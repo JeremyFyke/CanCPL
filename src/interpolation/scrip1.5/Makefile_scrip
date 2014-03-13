@@ -1,0 +1,161 @@
+# Makefile to compile /home/rls/src/coupler/src/scrip/scrip.F90
+
+# *** Requires GNU make ***
+
+# Created Fri Jun 28 17:17:42 PDT 2013 by Larry Solheim using ccmf with the following options:
+#   ccmf --nocc add_path=serial scrip.F90 --with_netcdf
+#
+
+# Determine kernel type and machine name
+MACH_TYPE := $(shell uname -s|tr '[A-Z]' '[a-z]')
+MACH_NAME := $(word 1,$(subst ., ,$(shell uname -n|awk -F'.' '{print $1}' -)))
+
+ifeq ($(MACH_TYPE), linux)
+  # Determine dns domain name
+  DOMAIN := $(subst int.cmc.,cmc.,$(shell dnsdomainname))
+endif
+
+ifeq ($(MACH_TYPE), aix)
+  # Determine dns domain name
+  DOMAIN := $(subst int.cmc.,cmc.,$(word 2,$(shell grep -E 'search|domain' /etc/resolv.conf)))
+endif
+
+# Determine location, typically either cccma or cmc
+# Knowing location is useful for setting lib paths etc
+LOCATION := $(word 1,$(subst ., ,$(DOMAIN)))
+ifndef LOCATION
+  $(error Unable to determine a value for LOCATION.)
+endif
+
+# Set default fortran compiler name and compiler flags
+# Remove any pgf90 or xlf90 options that determine source format
+# Source format is pre-determined for each file and rules
+# are written to use the FIXED or FREE macros accordingly
+DEF_FC := $(word 1, $(shell echo $$F77_float1))
+DEF_FFLAGS := $(filter-out -Mfixed -qfixed=72, $(wordlist 2, 100, $(shell echo $$F77_float1)))
+
+# Customized kernel or machine specific defaults can be set separately
+
+ifeq ($(MACH_TYPE), linux)
+  FC := $(DEF_FC)
+  FFLAGS := -mp $(DEF_FFLAGS)
+  FIXED := -Mfixed
+  FREE  := -Mfree
+  LDFLAGS :=
+  CC := gcc
+  CFLAGS :=
+  CPPFLAGS := -DpgiFortran
+  # NETCDF_LIBS := -L/usr/local/netcdf-4.2.1/lib -lnetcdff -lnetcdf -lhdf5_hl -lhdf5 -ludunits2 -lm -lz
+  # NETCDF_INCS := -I/usr/local/netcdf-4.2.1/include
+
+  NETCDF_INCS := -I/home/rls//local/linux64/netcdf3.6.3/include
+  NETCDF_LIBS := -L/home/rls//local/linux64/netcdf3.6.3/lib -lnetcdf
+
+  ifeq ($(LOCATION), cmc)
+    # Assume pollux or joule
+    NETCDF_INCS := -I/users/tor/acrn/rls/local/linux64/netcdf3.6.3/include
+    NETCDF_LIBS := -L/users/tor/acrn/rls/local/linux64/netcdf3.6.3/lib -lnetcdf
+  endif
+
+endif
+
+ifeq ($(MACH_TYPE), aix)
+  FC := $(DEF_FC)
+  FFLAGS := $(DEF_FFLAGS)
+  FIXED := -qfixed=72
+  FREE  := -qfree=f90
+  LDFLAGS :=
+  CC := xlc_r
+  CFLAGS :=
+  CPPFLAGS :=
+
+  NETCDF_INCS := -I/users/tor/acrn/rls/local/aix64/netcdf3.6.3/include
+  NETCDF_LIBS := -L/users/tor/acrn/rls/local/aix64/netcdf3.6.3/lib -lnetcdf
+
+endif
+
+LIBS := $(NETCDF_LIBS)
+INCS := $(NETCDF_INCS)
+
+.SILENT: clean
+
+.DEFAULT:
+	-echo  does not exist.
+
+all: scrip
+
+SCRIP_BroadcastMod.o : /home/rls/src/coupler/src/scrip/serial/SCRIP_BroadcastMod.F90 SCRIP_KindsMod.o SCRIP_CommMod.o SCRIP_ErrorMod.o  
+	$(FC) -c $(FREE) $(FFLAGS) $(INCS)    /home/rls/src/coupler/src/scrip/serial/SCRIP_BroadcastMod.F90
+SCRIP_CommMod.o : /home/rls/src/coupler/src/scrip/serial/SCRIP_CommMod.F90 SCRIP_KindsMod.o  
+	$(FC) -c $(FREE) $(FFLAGS) $(INCS)    /home/rls/src/coupler/src/scrip/serial/SCRIP_CommMod.F90
+SCRIP_ConfigMod.o : /home/rls/src/coupler/src/scrip/SCRIP_ConfigMod.F90 SCRIP_KindsMod.o SCRIP_ErrorMod.o SCRIP_IOUnitsMod.o SCRIP_CommMod.o SCRIP_BroadcastMod.o  
+	$(FC) -c $(FREE) $(FFLAGS) $(INCS)    /home/rls/src/coupler/src/scrip/SCRIP_ConfigMod.F90
+SCRIP_ErrorMod.o : /home/rls/src/coupler/src/scrip/SCRIP_ErrorMod.F90 SCRIP_KindsMod.o SCRIP_IOUnitsMod.o  
+	$(FC) -c $(FREE) $(FFLAGS) $(INCS)    /home/rls/src/coupler/src/scrip/SCRIP_ErrorMod.F90
+SCRIP_IOUnitsMod.o : /home/rls/src/coupler/src/scrip/SCRIP_IOUnitsMod.F90 SCRIP_KindsMod.o  
+	$(FC) -c $(FREE) $(FFLAGS) $(INCS)    /home/rls/src/coupler/src/scrip/SCRIP_IOUnitsMod.F90
+SCRIP_InitMod.o : /home/rls/src/coupler/src/scrip/SCRIP_InitMod.F90 SCRIP_KindsMod.o SCRIP_CommMod.o SCRIP_ErrorMod.o  
+	$(FC) -c $(FREE) $(FFLAGS) $(INCS)    /home/rls/src/coupler/src/scrip/SCRIP_InitMod.F90
+SCRIP_KindsMod.o : /home/rls/src/coupler/src/scrip/SCRIP_KindsMod.F90   
+	$(FC) -c $(FREE) $(FFLAGS) $(INCS)    /home/rls/src/coupler/src/scrip/SCRIP_KindsMod.F90
+SCRIP_NetcdfMod.o : /home/rls/src/coupler/src/scrip/SCRIP_NetcdfMod.F90 SCRIP_KindsMod.o SCRIP_ErrorMod.o  
+	$(FC) -c $(FREE) $(FFLAGS) $(INCS)    /home/rls/src/coupler/src/scrip/SCRIP_NetcdfMod.F90
+SCRIP_RemapParticleMod.o : /home/rls/src/coupler/src/scrip/SCRIP_RemapParticleMod.F90 SCRIP_KindsMod.o SCRIP_ErrorMod.o constants.o grids.o remap_vars.o  
+	$(FC) -c $(FREE) $(FFLAGS) $(INCS)    /home/rls/src/coupler/src/scrip/SCRIP_RemapParticleMod.F90
+constants.o : /home/rls/src/coupler/src/scrip/constants.f SCRIP_KindsMod.o  
+	$(FC) -c $(FIXED) $(FFLAGS) $(INCS)    /home/rls/src/coupler/src/scrip/constants.f
+grids.o : /home/rls/src/coupler/src/scrip/grids.f SCRIP_KindsMod.o SCRIP_ErrorMod.o SCRIP_IOUnitsMod.o constants.o SCRIP_NetcdfMod.o  
+	$(FC) -c $(FIXED) $(FFLAGS) $(INCS)    /home/rls/src/coupler/src/scrip/grids.f
+remap_bicubic.o : /home/rls/src/coupler/src/scrip/remap_bicubic.f SCRIP_KindsMod.o constants.o grids.o remap_vars.o  
+	$(FC) -c $(FIXED) $(FFLAGS) $(INCS)    /home/rls/src/coupler/src/scrip/remap_bicubic.f
+remap_bilinear.o : /home/rls/src/coupler/src/scrip/remap_bilinear.f SCRIP_KindsMod.o constants.o grids.o remap_vars.o  
+	$(FC) -c $(FIXED) $(FFLAGS) $(INCS)    /home/rls/src/coupler/src/scrip/remap_bilinear.f
+remap_conservative.o : /home/rls/src/coupler/src/scrip/remap_conservative.f SCRIP_KindsMod.o constants.o timers.o grids.o remap_vars.o  
+	$(FC) -c $(FIXED) $(FFLAGS) $(INCS)    /home/rls/src/coupler/src/scrip/remap_conservative.f
+remap_distance_weight.o : /home/rls/src/coupler/src/scrip/remap_distance_weight.f SCRIP_KindsMod.o constants.o grids.o remap_vars.o  
+	$(FC) -c $(FIXED) $(FFLAGS) $(INCS)    /home/rls/src/coupler/src/scrip/remap_distance_weight.f
+remap_vars.o : /home/rls/src/coupler/src/scrip/remap_vars.f SCRIP_KindsMod.o constants.o grids.o  
+	$(FC) -c $(FIXED) $(FFLAGS) $(INCS)    /home/rls/src/coupler/src/scrip/remap_vars.f
+remap_write.o : /home/rls/src/coupler/src/scrip/remap_write.f SCRIP_KindsMod.o SCRIP_ErrorMod.o SCRIP_NetcdfMod.o constants.o grids.o remap_vars.o  
+	$(FC) -c $(FIXED) $(FFLAGS) $(INCS)    /home/rls/src/coupler/src/scrip/remap_write.f
+
+MOBJS = SCRIP_KindsMod.o SCRIP_CommMod.o SCRIP_ErrorMod.o SCRIP_IOUnitsMod.o SCRIP_ConfigMod.o SCRIP_InitMod.o constants.o timers.o grids.o remap_vars.o remap_conservative.o remap_distance_weight.o remap_bilinear.o remap_bicubic.o SCRIP_RemapParticleMod.o remap_write.o SCRIP_BroadcastMod.o SCRIP_NetcdfMod.o
+OBJS = 
+
+scrip : /home/rls/src/coupler/src/scrip/scrip.F90 SCRIP_KindsMod.o SCRIP_CommMod.o SCRIP_ErrorMod.o SCRIP_IOUnitsMod.o SCRIP_ConfigMod.o SCRIP_InitMod.o constants.o timers.o grids.o remap_vars.o remap_conservative.o remap_distance_weight.o remap_bilinear.o remap_bicubic.o SCRIP_RemapParticleMod.o remap_write.o SCRIP_BroadcastMod.o SCRIP_NetcdfMod.o  
+	$(FC) -o scrip   $(FREE) $(FFLAGS) $(MOBJS) $(INCS) $(LIBS) $(OBJS) /home/rls/src/coupler/src/scrip/scrip.F90
+
+timers.o : /home/rls/src/coupler/src/scrip/timers.f SCRIP_KindsMod.o  
+	$(FC) -c $(FIXED) $(FFLAGS) $(INCS)    /home/rls/src/coupler/src/scrip/timers.f
+
+clean:
+	rm -f *.o *.lst *.mod  
+veryclean: clean
+	rm scrip
+
+.PHONY: debug
+debug:
+	@echo FC         = $(FC)
+	@echo FFLAGS     = $(FFLAGS)
+	@echo DEF_FC     = $(DEF_FC)
+	@echo DEF_FFLAGS = $(DEF_FFLAGS)
+	@echo LIBS       = $(LIBS)
+	@echo INCS       = $(INCS)
+	@echo OBJS       = $(OBJS)
+	@echo DOMAIN     = $(DOMAIN)
+	@echo LOCATION   = $(LOCATION)
+
+# Redefine certain default rules
+%.o: %.f
+	$(FC) -c $(FIXED) $(FFLAGS) $< $(INCS) -o $*.o
+%.o: %.F
+	$(FC) -c $(FIXED) $(FFLAGS) $< $(INCS) -o $*.o
+%.o: %.F90
+	$(FC) -c $(FREE) $(FFLAGS) $< $(INCS) -o $*.o
+%.o: %.f90
+	$(FC) -c $(FREE) $(FFLAGS) $< $(INCS) -o $*.o
+
+# Cancel the implicit RCS extraction rule to avoid getting out of date files
+# or unwanted source files copied to the build directory
+% :: RCS/%,v
+

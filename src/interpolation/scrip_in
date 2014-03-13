@@ -1,0 +1,19 @@
+&remapInputs
+  num_maps = 2
+  gridFile1 = '/home/rls/src/coupler/data/scrip_input_grid_atm_t63_nomask.nc'
+  gridFile2 = '/home/rls/src/coupler/data/scrip_input_grid_nemo_orca1_nomask.nc'
+  interpFile1 = 'remap_data1_20131024_095633_001'
+  interpFile2 = 'remap_data2_20131024_095633_001'
+  mapName1 = 'atm_t63_nomask to nemo_orca1_nomask'
+  mapName2 = 'nemo_orca1_nomask to atm_t63_nomask'
+  mapMethod = 'bicubic'
+  normalizeOpt = 'fracArea'
+  outputFormat = 'scrip'
+  restrict_type = 'latitude'
+  num_srch_bins = 180
+  luse_grid1_area = .false.
+  luse_grid2_area = .false.
+  num_polar_segs = 11
+  npole_threshold = 1.5
+  spole_threshold = -1.5
+/

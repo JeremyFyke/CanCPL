@@ -1,0 +1,10 @@
+*.[oa]
+*.mod
+*.lst
+*~
+tmp/
+svnrepo_sosie/
+model_coupling_toolkit/
+data/
+canesm4.2_ocn_mods/
+
