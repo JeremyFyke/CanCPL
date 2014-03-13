@@ -1,0 +1,179 @@
+#!/bin/sh
+set -a
+
+#  *               Sample diagnostic submission job for COUPLED RUN.
+
+. betapath2  # sets path for the beta-test version of the new diagnostics package
+
+  # Alternate path to a directory where .queue/.crawork will be found
+  JHOME=''
+
+  # Assign variables with the values of HOME and JHOME that have any
+  # trailing slash removed, to be used in the following comparison
+  jhomenoslash=`echo $JHOME|sed 's/\/$//'`
+  homenoslash=`echo $HOME|sed 's/\/$//'`
+  # If JHOME is set and not equal to HOME then JHOME is in use
+  if [ -n "$JHOME" -a x"$jhomenoslash" != x"$homenoslash" ]; then
+    # Allow optional reset of DATAPATH/RUNPATH
+    JHOME_DATA=''
+    DATAPATH=${JHOME_DATA:=$DATAPATH}
+    RUNPATH=${JHOME_DATA:=$RUNPATH}
+  fi
+
+#  * ........................... Parmsub Parameters ............................
+
+ year="yyy"; mon="mm"; days="DDD"; obsday="DDD"; year_offset="${year_offset}"; runid=whatever;
+ model1="mc_${runid}_${year}_m${mon}_";
+ flabel="dc_${runid}_${year}_m${mon}_";
+
+ resol="128_64";
+ obsfile="obs_sfc_${resol}";
+ obsfile2="pd_nmc_${resol}_1979_1988_m${mon}_";
+#
+  mask=land_mask_${resol};
+#
+
+ t1="        1"; t2="999999999"; t3="   1"; s3="   1";
+ r1="        1"; r2="999999999"; r3="   1";
+ g1="        1"; g2="999999999"; g3="   1";
+ a1="        1"; a2="999999999"; a3="   1";
+ lml="  995";  d="B";
+ lay="    2";   coord=" ET15"; topsig="-1.00"; moist=" QHYB"; plid="      50.0";
+ sref="   7.18E-3"; spow="        1.";
+ m01="  012";
+
+ itrvar="QHYB";   ntrac="   16";
+ trac=" BCO  BCY  OCO  OCY  SSA  SSC  DUA  DUC  DMS  SO2  SO4  CO2";
+
+# tracer names
+
+  it01=LWC;  it02=IWC;  it03=BCO;  it04=BCY;  it05=OCO;  
+  it06=OCY;  it07=SSA;  it08=SSC;  it09=DUA;  it10=DUC;  
+  it11=DMS;  it12=SO2;  it13=SO4;  it14=HPO;  it15=H2O;  
+  it16=CO2;
+
+# tracer reference values (default=0 for all tracers)
+
+  xref01=0.         #   LWC
+  xref02=0.         #   IWC
+  xref03=5.03e-10   #   BCO
+  xref04=3.93e-10   #   BCY
+  xref05=2.27e-09   #   OCO
+  xref06=3.35e-09   #   OCY
+  xref07=1.35e-08   #   SSA
+  xref08=1.07e-07   #   SSC
+  xref09=3.57e-06   #   DUA
+  xref10=2.79e-05   #   DUC
+  xref11=2.91e-10   #   DMS
+  xref12=5.72e-09   #   SO2
+  xref13=1.41e-09   #   SO4 
+  xref14=0.0        #   HPO
+  xref15=0.0        #   H2O
+  xref16=0.0        #   CO2
+
+# tracer power values (default=1 for all tracers)
+
+# tracer advection: 1/0 flag for tracer advection (on/off)
+  adv01=0;   adv02=0;  adv03=1;   adv04=1;    adv05=1;
+  adv06=1;   adv07=1;  adv08=1;   adv09=1;    adv10=1;
+  adv11=1;   adv12=1;  adv13=1;   adv14=0;    adv15=0;
+  adv16=1;
+
+ plv="   37"; p01="-0100"; p02="-0200"; p03="-0300"; p04="-0500"; p05="-0700";
+            p06="   10"; p07="   20"; p08="   30"; p09="   50"; p10="   70";
+            p11="  100"; p12="  125"; p13="  150"; p14="  175"; p15="  200";
+            p16="  225"; p17="  250"; p18="  300"; p19="  350"; p20="  400";
+            p21="  450"; p22="  500"; p23="  550"; p24="  600"; p25="  650";
+            p26="  700"; p27="  750"; p28="  775"; p29="  800"; p30="  825";
+            p31="  850"; p32="  875"; p33="  900"; p34="  925"; p35="  950";
+            p36="  975"; p37=" 1000"; p38="     "; p39="     "; p40="     ";
+            p41="     "; p42="     "; p43="     "; p44="     "; p45="     ";
+            p46="     "; p47="     "; p48="     "; p49="     "; p50="     ";
+ kax="    1"; kin="    1"; lxp="    0"; map="    0"; b="  +";
+
+ dtime="1200"; gptime="1200"; stime="1200";
+ crawork="diag_${runid}";
+
+ username=acrnrml; plunit=dow; plpfn=$flabel;
+ user="RML";
+ lopgm="lopgm";
+
+ oldiag="diag4"; 
+
+ memory1="200mb"; memory2="200mb"; memory3="200mb";
+ lrt="   63"; lmt="   63"; typ="    2";
+ lon="  128"; lat="   64"; npg="    2";
+ ncx="    2"; ncy="    2";
+ delt="    900.0";
+
+#  * ............................ Condef Parameters ............................
+
+join=1
+auto=on
+stat2nd=off
+nextjob=on
+noprint=on
+tnoprint=on
+datatype=specsig
+gcmtsav=on
+gcm2plus=on
+wxstats=on
+xtracld=off
+obsdat=off
+xtradif=on
+colourplots=off
+
+tmpsave=on
+
+splitfiles=on       # switch on the splitting mode.
+#splitfiles_gg=on   # the above switch is equivalent to the following three switches.
+#splitfiles_sp=on
+#splitfiles_td=on
+
+# daily_cmip5_tiers is a space separated list of integers indicating which
+# daily data types are to be processed by daily_cmip5.dk
+#  1 - (sub)daily 2D variables (for all runs/periods) --- suffix "_dd"
+#  2 - (sub)daily 3D variables on pressure levels (for some runs/periods) --- suffix "_dp"
+daily_cmip5_tiers='1 2'
+
+# gssave=on means (sub)daily 3D variables on model levels are selected in
+# daily_cmip5.dk, in addition to whatever is specified by daily_cmip5_tiers
+# These files are given the suffix "_ds"
+gssave=off
+
+# year_offset is required by the daily_cmip5 deck
+year_offset=0 
+
+#  * ............................. Deck Definition .............................
+
+# --------------------------------- Compute beta/del and process DATA
+#                                   DESCRIPTION records.
+. delmodinfo.dk
+# --------------------------------- Interpolate model data on pressure
+#                                   levels + PMSL.
+. gpintstat2.dk
+# --------------------------------- Model physics statistics (from gs files).
+. gsstats6.dk
+# --------------------------------- Tracer statistics.
+. xstats5.dk
+# --------------------------------- "xtrachem" diagnostics.
+. xtrachem.dk
+# --------------------------------- "xtraconv" diagnostics.
+. xtraconv2.dk
+# --------------------------------- Snow property diagnostic deck (for ISNOALB).
+. effrdsrbc1.dk
+# --------------------------------- Duo's extra diagnostics.
+#. xtradust_bulk.dk
+#. aodpth_volc1.dk
+#. aerorf.dk
+# --------------------------------- COSP diagnostics.
+#. cosp4_daily.dk
+#. cosp4_monthly.dk
+# --------------------------------- daily data for CMIP5 (dp and ds files)
+. daily_cmip5.dk
+# --------------------------------- Creation of cp file (from cm files)
+#. cmstats2.dk
+# --------------------------------- cleanup
+. cleanall.dk
+
+#end_of_job

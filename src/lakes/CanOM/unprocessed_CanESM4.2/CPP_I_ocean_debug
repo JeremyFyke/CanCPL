@@ -1,0 +1,43 @@
+cpp3   ====  Flags for diagnosing OGCM/CGCM
+cpp3         -  not a standard tool -> Check with WGL
+cpp3         -  WGL Feb 25/09 -> This section can probably
+cpp3         -  go back to be hidden in the OGCm/CGCM source.
+
+cpp3---------------------------------------------------
+cpp3  begin --- ocean/coupler debug output flags
+
+cpp3   ---- The fortran line defined here is inserted in any location
+cpp3   ---- where the word "HERE" is inserted in the ocean code.
+cpp3   ---- This option is used for debugging to output subprogram name
+cpp3   ---- and line number (to stdout) as they are encounted.
+#define   HERE   call here(6, __FILE__,__LINE__)
+
+cpp3   ---- Selects message/no_message at beginning and end of subroutines.
+#define NOprint_sub_calls
+#if defined print_sub_calls
+#define R_START_ write(6,*) "Starting at ",__FILE__,m_top, __LINE__
+#define R_FINI_  write(6,*) "Endind at ",__FILE__,m_top, __LINE__
+#else
+#define R_START_
+#define R_FINI_
+#endif
+
+#define noprnt_init1
+#define noprnt_init2
+#define noprnt_scans
+#define noprnt_omp_thread
+#define noocean_print_sub_calls
+
+cpp3---------------------------------------------------
+cpp3  begin --- optional output (of all mpi nodes)
+#define noOUTPUT_ALL_NODES
+cpp3  end   --- optional output (of all mpi nodes)
+cpp3---------------------------------------------------
+
+#define noUSE_TIMERS
+#define noUSE_TIMERS_jrow
+
+
+cpp3  end   --- ocean/coupler debug output flags
+cpp3---------------------------------------------------
+

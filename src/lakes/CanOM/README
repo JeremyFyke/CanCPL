@@ -1,0 +1,33 @@
+This dir contains required source files from the old ocean (CanESM4.2)
+The subdir unprocessed_CanESM4.2 contains all source code from the original CanESM4.2
+ocean directory plus a CPP_I file corresponding to a "typical" gcm18 coupled run.
+This allows cpp preprocessing of files therein. The script process_CanESM4.2 may
+be used to preprocess files in unprocessed_CanESM4.2 and place them in this directory. 
+
+The plan is to populate this dir with a minimal subset of preprocessed old ocean files.
+This subset will be only what is required in the coupler to support legacy code that must
+be included to handle such things as lakes/RES and river routing.
+
+All *.f files found in this dir will be compiled and added to the coupler library.
+
+The cpp preprocessor has trouble with some files.
+  - etm2ctm.F
+    This file contains labeled lines of the form
+
+  10  if (emon.gt.12) then
+
+    which cpp will replace with
+
+  10 if (emon.gt.12) then
+
+    which causes the fortran compiler to choke since the "if" begins in column 5.
+    Apparently multiple spaces between the label and the first keyword are
+    replaced by a single space
+
+    Replacing this line with
+
+   10 if (emon.gt.12) then
+
+    seems to fix the problem.
+    
+    This was done for all labled lines in etm2ctm.F

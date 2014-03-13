@@ -1,0 +1,153 @@
+#!/bin/bash
+# @ job_type = parallel
+# @ job_name = gen00
+# @ initialdir = /tmp
+# @ input = /dev/null
+# @ output = /users/tor/acrn/XXX/tmp/out_gen00
+# @ error  = /users/tor/acrn/XXX/tmp/err_gen00
+# @ class = development
+# @ preemption_ok = 1
+# @ notification = error 
+# @ checkpoint = no
+# @ wall_clock_limit = 360
+# @ core_limit = unlimited
+# @ node_usage = not_shared
+# @ node_resources = ConsumableCpus(64) ConsumableMemory(51gb)
+# @ task_geometry = {(0,1,2,3,4,5,6,7)(8,9,10,11,12,13,14,15)(16,17)}
+# @ network.MPI = sn_all,,US,,instances=max,,
+# @ environment = MP_SHARED_MEMORY=yes; MP_COREFILE_FORMAT=STDERR
+# @ bulkxfer = yes
+# @ queue
+
+#########################################################################
+# Coupled model batch job
+#########################################################################
+
+set -a
+
+# Run ID
+runid=xyz
+
+# This may get reset below
+wall_in=`date +%s`
+
+# Identify, by name, the machine this script is running on
+this_host=`uname -n|awk -F\. '{print \$1}' -`
+
+# this_mach will be a known alias or the machine name according to uname
+this_mach=$this_host
+case $this_mach in
+    c1*) this_mach=spica  ;;
+    c2*) this_mach=hadar  ;;
+   ib3*) this_mach=pollux ;;
+ joule*) this_mach=joule  ;;
+esac
+
+[ -z "$CCRNTMP" ] && CCRNTMP=$(ssh $this_mach 'echo $CCRNTMP')
+[ -z "$CCRNTMP" ] && bail "Unable to determine CCRNTMP"
+[ -d "$CCRNTMP" ] || bail "CCRNTMP=$CCRNTMP is not a directory."
+
+# Simple error exit routine
+bail() {
+  echo "${runid}: *** ERROR *** $*"
+  date
+  wall_out=`date +%s`
+  wall_time=`expr $wall_out - $wall_in`
+  echo "Wall clock time in seconds: $wall_time"
+  exit 1
+}
+
+# Set a flag to determine if the tmp dir gets deleted after successful completion
+clean=0
+
+# Define the number of MPI tasks to be used by each component model
+# This must be consistent with task_geometry as defined in the preamble
+atm_mpi_tasks=16
+ocn_mpi_tasks=1
+cpl_mpi_tasks=1
+ice_mpi_tasks=0
+
+# Keep track of this dir
+CWD=`pwd`
+
+# Create a tmp dir and run the model there
+stamp=`date "+%j%H%M%S"$$`
+TMPDIR=$CCRNTMP/tmp_${runid}_$stamp
+mkdir $TMPDIR || bail "Unable to create tmp dir $TMPDIR"
+cd $TMPDIR
+
+  ### DO HERE ### Copy or access any files required to run/complie etc in this tmp dir
+
+  # MP_PROCS is the total number of MPI tasks
+  export MP_PROCS=`expr $cpl_mpi_tasks + $atm_mpi_tasks + $ocn_mpi_tasks`
+
+  # Set OpenMP/MPI related env vars
+  export XLSMPOPTS='stack=134217728'
+  export MP_PULSE=0
+  export MP_S_NOCATCH=11
+  export MP_SHARED_MEMORY=YES
+  export MP_BUFFER_MEM=256M
+  export SPINLOOPTIME=5000
+  export LLAPIERRORMSGS=yes
+  export LAPI_DEBUG_STRIPE_ENABLE_PING=no
+  export MP_STDOUTMODE=ordered
+  export MP_LABELIO=yes
+  export MP_EUILIB=us
+  export MP_EUIDEVICE=sn_all
+  export MP_INFOLEVEL=2
+  export MP_USE_BULK_XFER=YES
+  export MP_PGMMODEL=mpmd
+  export MP_CMDFILE=poe.cmdfile
+
+  # Create the poe cmdfile
+  echo '#!/usr/bin/ksh93' > poe.cmdfile
+
+  # The atm gets task zero
+  NN=1
+  while [ $NN -le $atm_mpi_tasks ]; do
+    # OMP_NUM_THREADS is the number of openMP processes per MPI task
+    echo "env OMP_NUM_THREADS=4 GCM" >> poe.cmdfile
+    NN=`expr $NN + 1`
+  done
+
+  NN=1
+  while [ $NN -le $ocn_mpi_tasks ]; do
+    # OMP_NUM_THREADS is the number of openMP processes per MPI task
+    echo "env OMP_NUM_THREADS=32 OGCM" >> poe.cmdfile
+    NN=`expr $NN + 1`
+  done
+
+  NN=1
+  while [ $NN -le $cpl_mpi_tasks ]; do
+    # OMP_NUM_THREADS is the number of openMP processes per MPI task
+    echo "env OMP_NUM_THREADS=1 cpl_main" >> poe.cmdfile
+    NN=`expr $NN + 1`
+  done
+
+  NN=1
+  while [ $NN -le $ice_mpi_tasks ]; do
+    # OMP_NUM_THREADS is the number of openMP processes per MPI task
+    echo "env OMP_NUM_THREADS=1 ice_main" >> poe.cmdfile
+    NN=`expr $NN + 1`
+  done
+
+  chmod u+x poe.cmdfile
+
+  date
+  wall_in=`date +%s`
+
+  # Execute
+  poe || bail "$? from poe"
+
+  date
+  wall_out=`date +%s`
+  wall_time=`expr $wall_out - $wall_in`
+  echo "Wall clock time in seconds: $wall_time"
+
+  ### DO HERE ### Do any post processing (saving file etc) that is required
+
+cd $CWD
+
+# Clean up
+[ $clean -eq 1 ] && rm -fr $TMPDIR
+

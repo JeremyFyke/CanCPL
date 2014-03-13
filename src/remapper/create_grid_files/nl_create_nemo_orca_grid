@@ -1,0 +1,16 @@
+&grid_inputs
+    ! nemo_coord_file_in  = 'nemo_3.3_orca2_coordinates.nc'
+    ! nemo_scrip_file_out = 'nemo_grid_orca2.nc'
+    ! grid_name = 'NEMO ORCA2 grid -- 182x149'
+    ! nemo_coord_file_in  = 'nemo_3.4_orca1_coordinates_ukorca1.nc'
+    ! nemo_scrip_file_out = 'nemo_grid_orca1.nc'
+    ! grid_name = 'NEMO ORCA1 grid -- 362x292'
+     nemo_coord_file_in  = 'nemo_3.4_orca025_coordinates_cmc.nc'
+     nemo_scrip_file_out = 'nemo_grid_orca025.nc'
+     grid_name = 'NEMO ORCA025 grid -- 1442x1021'
+    nemo_lon = 'glamt'
+    nemo_lat = 'gphit'
+    nemo_mask = 'none'
+    nemo_mask_value = 10
+/
+

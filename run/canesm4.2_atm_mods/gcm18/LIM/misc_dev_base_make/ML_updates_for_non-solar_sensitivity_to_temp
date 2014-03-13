@@ -1,0 +1,70 @@
+%id slim_lim2_sensitivity_field
+%i compak12.360
+      COMMON /PAK/ SLIMPAL(IP0J)
+%i comrow12.352
+      COMMON /ROW/ SLIMROL (ILG)
+%i init12.363
+      CALL PKZEROS2(SLIMPAL,IJPAK,  1)
+%i unpack10.360
+        SLIMROL(I) = SLIMPAL(IOFF+I)
+%i pack10.367
+        SLIMPAL(IOFF+I) = SLIMROL(I)
+%i rstarth.2924
+
+          IBUF(3) = NC4TO8("SLIM")
+          CALL RPKPHS4(LU,SLIMPAL,  1,IBUF,LONSL,NLAT,ILAT,LEV,LH,GLL,
+     1                 OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+%i rstarth.5420
+
+          IBUF(3) = NC4TO8("SLIM")
+          CALL WPKPHS4(LU,SLIMPAL,  1,IBUF,LONSL,NLAT,ILAT,ILEV,LEV,LH)
+%i gcm18.2427
+      CALL PKZEROS2(SLIMPAL, IJPAK,   1)
+%i gcm18.4165
+      CALL PKZEROS2(SLIMPAL, IJPAK,   1)
+%i physici.2803
+C
+C     * ADD L/W CONTRIBUTION TO LIM SENSITIVITY FIELD (SLIM).
+C
+      DO I=IL1,IL2
+        IF(SICNROW(I).GT.0.) THEN
+          SLIMROL(I) = SLIMROL(I) + 4.*SBC*EMISROT(I,IOSIC)*
+     1                 (GTROT(I,IOSIC)**3)*SAVEBEG
+        ENDIF
+      ENDDO
+%d physici.2818
+     D              BEGIROL,BEGOROL,OBEGROL, BEGROW,HFLIROL,SLIMROL,
+%d sfcproc2.16
+     E              BEGIROL,BEGOROL,OBEGROL, BEGROW,HFLIROL,SLIMROL,
+%d sfcproc2.415
+     1     BEGIROL,BEGOROL,OBEGROL, BEGROW,HFLIROL,SLIMROL,
+%d sfcproc2.682
+     6                         BEGO,     BWGO,     SLIM,   FACSLIM,
+%d sfcproc2.828
+      HFSI=0.    ; HFLI=0.    ; QFXO=0.    ; ROF=0.    ; SLIM=0.   ;
+      FACSLIM=0. ;
+%d sfcproc2.1894,1896
+     1                QFXGAT,  CDHGAT,   CDMGAT,   FACSLIM,
+     2                SFCTGAT, SFCUGAT,  SFCVGAT,  SFCQGAT,  
+     3                SFCHGAT, DRGAT,    GCGAT,    ULGAT,
+%i sfcproc2.1910
+            SLIM(IWMOS(K)) = SPHAIR         *FACSLIM(K) + 
+     1                       (CLHMLT+CLHVAP)*FACSLIM(K)*
+     2                       (CLHMLT+CLHVAP)*QGGAT(K)/
+     3                       (RGASV*(GTGAT(K)**2))
+%i sfcproc2.2134
+          SLIMROL(I) = SLIMROL(I) + SLIM   (I)      *SAVEBEG
+
+### update sub ###
+
+%id slim_lim2_sensitivity_field
+%d oiflux11.3
+     1                    CDH,    CDM,   FACSLIM,
+%d oiflux11.70
+     1                           CDH,CDM,FACSLIM,ST,SU,SV,SQ,SRH,DRAG
+%i oiflux11.139
+          FACSLIM(I)=RHOAIR*CFLUX(I)

@@ -1,0 +1,5 @@
+    &rf_rtp
+    rf_scenario = "CFMIPA"
+    trop_idx = -1
+    start_year_r = 1850
+    /

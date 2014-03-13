@@ -1,0 +1,52 @@
+#!/bin/bash
+
+runid=tcpl_gcm17
+
+start=1851
+stop=1851
+
+restart=mc_tcpl00_1850_m12_rs
+
+jobdefs=jobdefs_`date "+%j%H%M%S"$$`
+cat >> $jobdefs << end_jobdefs
+  uxxx=mc
+  runid=$runid
+  months=6
+  shortermdir=on
+  masterdir=off
+  nolist=off
+  noprint=off
+
+  debug=off
+
+  gcmtime=10800
+
+  # Identify the restart file
+  # If restart is not defined (ie commented out or define as an empty string)
+  # then cccjob will assume you are starting from initial conditions and you
+  # must also set samerun and initsp appropriately here
+  restart=$restart
+  samerun=off
+  initsp=off
+
+  # Coupling related parameters
+  coupled=on
+  ocnmod="00002"
+  icemod="00001"
+  ksteps=96
+  float1=off
+
+  # User supplied ocean source directory
+  # user_source=/users/tor/acrn/rls/src/coupler/canesm4.2_ocn_mods
+
+end_jobdefs
+
+# tcpl_base is almost exactly the same as orig_eer_base
+# JOBDESC="tcpl_base:m"
+JOBDESC="orig_eer_base:m"
+fout="${runid}_gcm17_1year_job"
+
+cccjob --out=$fout --job="$JOBDESC" --start=$start --stop=$stop --restart=$restart $jobdefs
+
+rm -f $jobdefs
+

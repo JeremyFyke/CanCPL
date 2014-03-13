@@ -1,0 +1,3996 @@
+This dir contains the code from
+    /users/tor/acrn/rls/ocean/CanESM4.1
+with the code from
+    /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/
+on top (ie any files from the latter dir replace files from CanESM4.1). This dir contains the following files.
+    cpl_driver.F
+    cpl_ibuf.h
+    cpl_read_spec_bc.F
+    ctem.F
+    ctem.h
+    ctem_allcar.F
+    ctem_bio2str.F
+    ctem_cpl.F
+    ctem_disturb.F
+    ctem_hetresg.F
+    ctem_hetresv.F
+    ctem_init.F
+    ctem_luc.F
+    ctem_mainres.F
+    ctem_mortalty.F
+    ctem_phenolgy.F
+    ctem_read_fld.F
+    ctem_send_fld.F
+    ctem_turnover.F
+    ctem_write_fld.F
+    taginfo.h
+The code from
+    /users/tor/acrn/rwl/PRODUCTION/csf/patch_source_csf/
+was then merged in to form the final product. This third dir contains only 2 files
+    ocn_init1.F
+    sflx3_bio.F
+
+The file changes in ocn_init1.F and sflx3_bio.F will revert parameters used in dtrsafe
+(a root finder used in the ocean code) to those used for CanESM2 and the AR5 contribution.
+
+Another change to the ocean model was bathymetry. This change does not involve any source code
+modifications but does require an ocean restart file (os file) that contains a data description
+section that contains the new bathemetry and 3D salinity temp etc consistent with this new bathymetry.
+This os file should initially be copied from run CSF. Thereafter, restarts derived from this or
+subeseqent runs will contain the correct bathymetry and 3D ocean fields.
+
+See http://lxsrv.cccma.ec.gc.ca/cgi-bin/twiki/view/Main/CanESM42_ogcm for more info.
+
+
+===========================================================================================================
+===========================================================================================================
+
+diff -u ../CanESM4.1/ /users/tor/acrn/rwl/PRODUCTION/csf/patch_source_csf/|grep -v '^Only'
+
+diff -u ../CanESM4.1/ocn_init1.F /users/tor/acrn/rwl/PRODUCTION/csf/patch_source_csf/ocn_init1.F
+--- ../CanESM4.1/ocn_init1.F    2012-06-27 18:57:18.303376000 -0400
++++ /users/tor/acrn/rwl/PRODUCTION/csf/patch_source_csf/ocn_init1.F     2013-03-05 01:47:24.817329000 -0500
+@@ -549,8 +549,13 @@
+ #  endif
+ 
+ #  ifdef bio_phlohi_fixed
+-      phlo = 6.0
+-      phhi = 9.75
++c     phlo = 6.0
++c     phhi = 9.75
++c     WGL Feb 12, 2013  revert to old values
++
++      phlo = 7.0
++      phhi = 8.75
++
+ #  endif
+ 
+ #  ifdef run_carbon_equil
+diff -u ../CanESM4.1/sflx3_bio.F /users/tor/acrn/rwl/PRODUCTION/csf/patch_source_csf/sflx3_bio.F
+--- ../CanESM4.1/sflx3_bio.F    2012-06-27 18:57:18.401376000 -0400
++++ /users/tor/acrn/rwl/PRODUCTION/csf/patch_source_csf/sflx3_bio.F     2013-03-05 01:47:24.835327000 -0500
+@@ -1505,15 +1505,10 @@
+ c Maximum number of iterations
+ c
+ 
+-c WGL 2011-11-10 (IMD/IME)
+-c maxit changed to 100 and 100.
+-
+ #ifdef bio_kha
+-      maxit = 100
+-c     maxit = 15
++      maxit = 15
+ #else
+-      maxit = 100
+-c     maxit = 10
++      maxit = 10
+ #endif
+ 
+ c Get values for TA and dTA/dhtotal at htotal for phhi and phlo
+
+
+===========================================================================================================
+===========================================================================================================
+
+diff -u ../CanESM4.1/ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ | grep -v '^Only'
+
+diff -u ../CanESM4.1/cpl_driver.F /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/cpl_driver.F
+--- ../CanESM4.1/cpl_driver.F	2013-09-16 17:53:30.889560000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/cpl_driver.F	2013-09-16 17:58:49.187508000 -0400
+@@ -555,6 +555,10 @@
+ 
+ c.....Set parameters associated with ctem_write_fld
+ #ifdef ctem_write_spec_file
++# ifdef ctem_read_spec_file
++      !--- Both ctem_write_spec_file and ctem_read_spec_file are defined
++      call xit("CTRW:CFG",-1)
++# endif
+       !--- Define the name of an output file for CTEM fields
+       !--- Defining ctem_write_spec_file implies writing CTEM fields to a file
+       !--- This continuation line is used to maximize the possible length
+@@ -590,6 +594,10 @@
+ 
+ c.....Set parameters associated with ctem_read_fld
+ #ifdef ctem_read_spec_file
++# ifdef ctem_write_spec_file
++      !--- Both ctem_write_spec_file and ctem_read_spec_file are defined
++      call xit("CTRW:CFG",-1)
++# endif
+       !--- If the cpp macro ctem_read_spec_file has a value then assume
+       !--- it is the name of a file containing the fields to be read.
+       !--- This continuation line is used to maximize the possible length
+@@ -1337,7 +1345,7 @@
+         call date_and_time(values=time_values)
+         call convert2wall(time_values, time_in)
+ 
+-        call ctem_write_fld(cyear,cday,ctem_write_type,
++        call ctem_write_fld(cyear,cday,fcok,ctem_write_type,
+      &    ctem_local_file,ctem_write_year,ctem_write_month,0)
+ 
+         call date_and_time(values=time_values)
+@@ -1351,7 +1359,7 @@
+         call date_and_time(values=time_values)
+         call convert2wall(time_values, time_in)
+ 
+-        call ctem_read_fld(cyear,cday,ctem_read_type,
++        call ctem_read_fld(cyear,cday,fcok,ctem_read_type,
+      &                     ctem_read_file,0)
+ 
+         call date_and_time(values=time_values)
+@@ -1999,7 +2007,9 @@
+         ENDIF
+ 
+ # ifdef coupler_ctem
++#   ifndef ctem_read_spec_file
+          CALL CTEM_CPL(CDAY,TIMELABEL,GC,OUFS,OVFS)
++#   endif
+ # endif
+ 
+        END IF  ! atmosphere coupling
+diff -u ../CanESM4.1/cpl_ibuf.h /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/cpl_ibuf.h
+--- ../CanESM4.1/cpl_ibuf.h	2012-06-27 17:44:40.735361000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/cpl_ibuf.h	2013-09-03 13:56:13.642334000 -0400
+@@ -53,7 +53,8 @@
+       INTEGER, DIMENSION(8) :: ibuf_FCANMXARY, ibuf_ZOLNCARY,
+      +      ibuf_AILCARY, ibuf_CMASVGARY, ibuf_ALVISCARY,
+      +      ibuf_ALNIRCARY, ibuf_CURFRAC, ibuf_AILCGARY,
+-     +      ibuf_SLAIARY, ibuf_RMATCARY, ibuf_RMATCTMARY
++     +      ibuf_SLAIARY, ibuf_RMATCARY, ibuf_RMATCTMARY,
++     +      ibuf_PAICARY, ibuf_SLAICARY
+ #endif
+ 
+ 
+@@ -80,6 +81,7 @@
+      +      ,ibuf_AILCARY, ibuf_CMASVGARY, ibuf_ALVISCARY
+      +      ,ibuf_ALNIRCARY, ibuf_CURFRAC, ibuf_AILCGARY
+      +      ,ibuf_SLAIARY, ibuf_RMATCARY, ibuf_RMATCTMARY
++     +      ,ibuf_SLAICARY, ibuf_PAICARY
+ #endif
+ 
+ 
+diff -u ../CanESM4.1/cpl_read_spec_bc.F /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/cpl_read_spec_bc.F
+--- ../CanESM4.1/cpl_read_spec_bc.F	2012-06-27 19:05:34.697053000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/cpl_read_spec_bc.F	2013-09-03 13:56:13.643363000 -0400
+@@ -95,11 +95,11 @@
+         !--- In coupled runs, always fix SICN_CRT=0.15
+         real, parameter :: sicn_crt = 0.15
+ 
+-        !--- Dummy arguments passed back from SPWCON10
++        !--- Dummy arguments passed back from SPWCON11
+         real :: fvort, pii
+ 
+         !--- Common block used to define GTFSW in current routine
+-        !--- These values are defined by the call to SPWCON10
++        !--- These values are defined by the call to SPWCON11
+         real ::         csno, cpack, gtfsw, rkhi, sbc, snomax
+         common /param3/ csno, cpack, gtfsw, rkhi, sbc, snomax
+ 
+@@ -129,7 +129,7 @@
+         allocate( wrk2d(lon,lat) )
+ 
+         !--- Initialize common blocks used by PHSIL6
+-        call spwcon10 (fvort,pii)
++        call spwcon11 (fvort,pii)
+ 
+         if (verbose.gt.10) then
+           strng=' '
+diff -u ../CanESM4.1/ctem.F /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem.F
+--- ../CanESM4.1/ctem.F	2012-06-27 17:47:08.414268000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem.F	2013-09-03 13:56:13.644386000 -0400
+@@ -15,7 +15,8 @@
+      9                    EXTNPROB,   STDALN,     TBAR,     L2MAX,
+      A                    NOL2PFTS, PFCANCMX, NFCANCMX,  LNDUSEON,
+      B                      THICEC, SOILDPTH, SPINFAST,   TODFRAC,
+-     C                     WETFRAC,WETFRAC_S, 
++     C                     WETFRAC,WETFRAC_S,   POPDIN,    DOFIRE,
++     D                     ISAND,
+ C
+ C    -------------- INPUTS USED BY CTEM ARE ABOVE THIS LINE ---------
+ C
+@@ -37,15 +38,15 @@
+      O                   LITRFALL,  HUMIFTRS,  VEGHGHT,  ROOTDPTH,
+      P                        RML,       RMS,      RMR,  TLTRLEAF,
+      Q                   TLTRSTEM,  TLTRROOT, LEAFLITR,  ROOTTEMP,
+-     R                   BURNAREA, PROBFIRE,  LUCEMCOM,  LUCLTRIN, 
++     R                   BURNFRAC, PROBFIRE,  LUCEMCOM,  LUCLTRIN, 
+      S                   LUCSOCIN, DSTCEMLS3, GAVGNPLF,  GAVGNPST,
+      T                   GAVGNPRT,   CH4WET1,  CH4WET2,   WETFDYN,
+-     U                    CH4DYN1,   CH4DYN2)
++     U                    CH4DYN1,   CH4DYN2,  PAICGAT,  SLAICGAT)
+ C
+ C    ---------------- OUTPUTS ARE LISTED ABOVE THIS LINE ------------
+ C
+ C
+-C             CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) - V1.0
++C             CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) - V1.1 incomplete
+ C
+ C     19  SEP. 2001 - THIS IS THE MAIN TERRESTRIAL CARBON MODEL SUBROUTINE
+ C     V. ARORA        
+@@ -120,6 +121,7 @@
+ C                FROM A FILE
+ C   WETFRAC_S  - SLOPE BASED WETLAND FRACTION FOR ESTIMATING DYNAMIC
+ C                WETLAND FRACTION
++C     POPDIN   - POPULATION DENSITY (PEOPLE / KM^2)
+ C
+ C     UPDATES
+ C
+@@ -255,13 +257,15 @@
+ #endif
+       PARAMETER(KK=12)  ! PRODUCT OF CLASS PFTs AND L2MAX (4 x 3 = 12)
+ C
++      LOGICAL   DOFIRE, DO_MORTALITY
++
+       INTEGER      IC,      ICC,      ILG,      IL1,       IL2,      IG, 
+      1           IDAY,        I,        J,        K,    STDALN,    LATH,
+      2         ICHECK,   ICOUNT,        N,        M, SORT(ICC),   L2MAX,
+      3   NOL2PFTS(IC),       K1,       K2, LNDUSEON,  SPINFAST
+ C
+       INTEGER       PANDAYS(ILG,ICC), CURLATNO(ILG),    COLDDAYS(ILG,2),
+-     1             LFSTATUS(ILG,ICC)                 
++     1             LFSTATUS(ILG,ICC), ISAND(ILG,IG)                 
+ C
+       REAL FSNOW(ILG),  SAND(ILG,IG),  CLAY(ILG,IG),     THLIQC(ILG,IG),
+      1     TCANO(ILG),    TCANS(ILG), TBARC(ILG,IG),   RMATC(ILG,IC,IG),
+@@ -346,11 +350,18 @@
+      2     STEMLTDT(ILG,ICC),   ROOTLTDT(ILG,ICC),   GLFLTRDT(ILG,ICC),
+      3     BLFLTRDT(ILG,ICC),   GLCAEMLS(ILG,ICC),   BLCAEMLS(ILG,ICC),
+      4     RTCAEMLS(ILG,ICC),   STCAEMLS(ILG,ICC),   LTRCEMLS(ILG,ICC),
+-     5     PFTAREAA(ILG,ICC),       BURNAREA(ILG),   DSCEMLV1(ILG,ICC),
+-     6     DSCEMLV2(ILG,ICC),       PROBFIRE(ILG)
++     5     PFTAREAA(ILG,ICC),       BURNFRAC(ILG),   DSCEMLV1(ILG,ICC),
++     6     DSCEMLV2(ILG,ICC),       PROBFIRE(ILG),    BURNVEG(ILG,ICC)
++C
++      REAL     EMIT_CO2(ILG),        EMIT_CO(ILG),       EMIT_CH4(ILG),
++     1        EMIT_NMHC(ILG),        EMIT_H2(ILG),       EMIT_NOX(ILG),
++     2         EMIT_N2O(ILG),      EMIT_PM25(ILG),       EMIT_TPM(ILG),
++     3          EMIT_TC(ILG),        EMIT_OC(ILG),        EMIT_BC(ILG)
+ C
+       REAL TLTRLEAF(ILG,ICC),   TLTRSTEM(ILG,ICC),   TLTRROOT(ILG,ICC)
+ C
++      REAL  PAICGAT(ILG,IC),  SLAICGAT(ILG,IC), POPDIN(ILG)  
++C
+       REAL      WETFRAC(ILG),        CH4WET1(ILG),        CH4WET2(ILG)
+       REAL    WETFRAC_S(ILG),        WETFDYN(ILG) 
+       REAL      CH4DYN1(ILG),        CH4DYN2(ILG)
+@@ -406,16 +417,10 @@
+ 
+ C
+ C     GROWTH RESPIRATION COEFFICIENT
+-C     DATA GRESCOEF/0.30, 0.30, 0.00,
+-C    &              0.30, 0.30, 0.30,
+-C    &              0.30, 0.30, 0.00,
+-C    &              0.30, 0.30, 0.00/
+-C    ---- testline -- \
+       DATA GRESCOEF/0.15, 0.15, 0.00,
+      &              0.15, 0.15, 0.15,
+      &              0.15, 0.15, 0.00,
+      &              0.15, 0.15, 0.00/
+-C    ---- testline -- /
+ C
+ C     HUMIFICATION FACTOR - USED FOR TRANSFERRING CARBON FROM LITTER INTO 
+ C     SOIL C POOL
+@@ -444,7 +449,7 @@
+      &           1.2, 1.2, 0.0/
+ C
+ C     LEAF LIFE SPAN (IN YEARS) FOR CTEM's 9 PFTs
+-      DATA  LFESPANY/2.5, 1.00, 0.00,
++      DATA  LFESPANY/5.0, 1.00, 0.00,
+      &              1.75, 1.00, 1.00,
+      &              1.75, 1.75, 0.00,
+      &              1.00, 1.00, 0.00/
+@@ -513,11 +518,11 @@
+ C       WL CONTAINS ZONAL WEIGHTS, LETS FIND MERIDIONAL WEIGHTS
+ C
+         DO 80 I = IL1,IL2
+-          ML(I) = 1.0/LON
++          ML(I) = 1.0/REAL(LON)
+ 80      CONTINUE 
+ C
+         DO 81 I = IL1, IL2
+-          GRCLAREA(I) = 4*PI*(EARTHRAD**2)*WL(CURLATNO(I))*ML(I)/2.0  !KM^2
++          GRCLAREA(I) = 4.0*PI*(EARTHRAD**2)*WL(CURLATNO(I))*ML(I)/2.0  !KM^2
+ C         DIVIDING BY 2.0 BECAUSE WL(1 TO LAT) ADD TO 2.0 NOT 1.0
+ 81      CONTINUE  
+ C
+@@ -542,7 +547,7 @@
+          CALL       LUC(     ICC,      ILG,      IL1,      IL2,
+      1                        IC, NOL2PFTS,    L2MAX,  
+      2                  GRCLAREA, PFCANCMX, NFCANCMX,     IDAY,
+-     3                   TODFRAC,  YESFRAC, 1,
++     3                   TODFRAC,  YESFRAC,   .FALSE.,
+      4                  GLEAFMAS, BLEAFMAS, STEMMASS, ROOTMASS,
+      5                  LITRMASS, SOILCMAS, VGBIOMAS, GAVGLTMS,
+      6                  GAVGSCMS,  FCANCMX,   FCANMX,
+@@ -745,21 +750,21 @@
+ C     TEMPERATURE AS A SURROGATE) CAN BE DIFFERENT FOR THESE TWO
+ C     SUBAREAS.
+ C
+-C     FIND MAINETANCE RESPIRATION FOR CANOPY OVER SNOW SUB-AREA
++C     FIND MAINTENANCE RESPIRATION FOR CANOPY OVER SNOW SUB-AREA
+ C     in uMOL CO2/M2/SEC
+ C
+       CALL   MAINRES (FCANCS,      FCS,     STEMMASS,   ROOTMASS,        
+      1                   ICC,       IG,          ILG,        IL1,
+-     2                   IL2,    TCANS,       TBARCS,   RMATCTEM,
+-     3                  SORT, NOL2PFTS,           IC,       SAND,
++     2                   IL2,       TA,       TBARCS,   RMATCTEM,
++     3                  SORT, NOL2PFTS,           IC,      ISAND,
+      4              RMSCSVEG, RMRCSVEG,     RTTEMPCS)
+ C
+-C     FIND MAINETANCE RESPIRATION FOR CANOPY OVER GROUND SUB-AREA
++C     FIND MAINTENANCE RESPIRATION FOR CANOPY OVER GROUND SUB-AREA
+ C
+       CALL   MAINRES ( FCANC,       FC,     STEMMASS,   ROOTMASS,        
+      1                   ICC,       IG,          ILG,        IL1,
+-     2                   IL2,    TCANO,        TBARC,   RMATCTEM,
+-     3                  SORT, NOL2PFTS,           IC,       SAND,
++     2                   IL2,       TA,        TBARC,   RMATCTEM,
++     3                  SORT, NOL2PFTS,           IC,      ISAND,
+      4              RMSCGVEG, RMRCGVEG,     RTTEMPCG)
+ C
+ C
+@@ -783,10 +788,10 @@
+             PANCSVEG(I,J)=ANCSVEG(I,J)   ! TO BE USED FOR PHENOLOGY
+             PANCGVEG(I,J)=ANCGVEG(I,J)   ! PURPOSES
+             IF(SLAI(I,J).GT.AILCG(I,J))THEN
+-              TERM =( (1/KN(SORT(J)))*(1-EXP(-KN(SORT(J))*AILCG(I,J))) / 
+-     &                (1/KN(SORT(J)))*(1-EXP(-KN(SORT(J))* SLAI(I,J))) )
+-              RMLCGVEG(I,J)=RMLCGVEG(I,J)*TERM
+-              RMLCSVEG(I,J)=RMLCSVEG(I,J)*TERM
++             TERM=((1.0/KN(SORT(J)))*(1.0-EXP(-KN(SORT(J))*AILCG(I,J))) 
++     &          /(1.0/KN(SORT(J)))*(1.0-EXP(-KN(SORT(J))* SLAI(I,J))))
++             RMLCGVEG(I,J)=RMLCGVEG(I,J)*TERM
++             RMLCSVEG(I,J)=RMLCSVEG(I,J)*TERM
+             ENDIF
+           ENDIF
+ 190     CONTINUE
+@@ -871,7 +876,8 @@
+      1                      ICC,       IG,      ILG,      IL1,
+      2                      IL2,   TBARCS,   THLIQC,     SAND,
+      3                     CLAY, RTTEMPCS,    ZBOTW,     SORT,
+-     4                 LTRSVGCS, SCRSVGCS) 
++     4                     ISAND,
++     5                 LTRSVGCS, SCRSVGCS) 
+ C
+ C     FIND HETEROTROPHIC RESPIRATION RATES FOR CANOPY OVER GROUND 
+ C     SUBAREA
+@@ -880,7 +886,9 @@
+      1                      ICC,       IG,      ILG,      IL1,
+      2                      IL2,    TBARC,   THLIQC,     SAND,
+      3                     CLAY, RTTEMPCG,    ZBOTW,     SORT,
+-     4                 LTRSVGCG, SCRSVGCG)
++     4                     ISAND,
++     5                 LTRSVGCG, SCRSVGCG) 
++
+ C
+ C     FIND HETEROTROPHIC RESPIRATION RATES FROM BARE GROUND SUBAREA
+ C
+@@ -888,7 +896,8 @@
+      1                      ILG,      IL1,      IL2,    TBARG,   
+      2                   THLIQG,     SAND,      CLAY,   ZBOTW,   
+      3                       FG,        0,
+-     4                   LTRSBRG,  SCRSBRG)
++     4                     ISAND,
++     5                   LTRSBRG,  SCRSBRG)
+ C
+ C     FIND HETEROTROPHIC RESPIRATION RATES FROM SNOW OVER GROUND 
+ C     SUBAREA
+@@ -897,7 +906,8 @@
+      1                      ILG,      IL1,      IL2,   TBARGS,   
+      2                   THLIQG,     SAND,      CLAY,   ZBOTW,   
+      3                      FGS,        1,
+-     4                   LTRSBRGS, SCRSBRGS)
++     4                     ISAND,
++     5                   LTRSBRGS, SCRSBRGS)
+ C
+ C
+ C     FIND VEGETATION AVERAGED LITTER AND SOIL C RESPIRATION RATES
+@@ -979,7 +989,7 @@
+ C
+           HUMTRSVG(I,J)=HUTRSTEP(I,J)*(963.62/DELTAT) ! u-MOL CO2/M2.SEC
+           SOILCMAS(I,J)=SOILCMAS(I,J) + 
+-     &                  SPINFAST * (HUTRSTEP(I,J) -  SCRESTEP(I,J)) 
++     &          REAL(SPINFAST) * (HUTRSTEP(I,J) -  SCRESTEP(I,J)) 
+ C
+           IF(LITRMASS(I,J).LT.ZERO) LITRMASS(I,J)=0.0
+           IF(SOILCMAS(I,J).LT.ZERO) SOILCMAS(I,J)=0.0
+@@ -1036,8 +1046,8 @@
+      1                         ICC,       IG,      ILG,       IL1,
+      2                         IL2,     SAND,     CLAY,  RMATCTEM,
+      3                    GLEAFMAS, STEMMASS, ROOTMASS,      SORT,
+-     4                       L2MAX, NOL2PFTS,       IC,
+-     5                     AFRLEAF,  AFRSTEM,  AFRROOT,  WILTSM,
++     4                       L2MAX, NOL2PFTS,       IC,   FCANCMX,
++     5                     AFRLEAF,  AFRSTEM,  AFRROOT,    WILTSM,
+      6                     FIELDSM, WTSTATUS, LTSTATUS)
+ C
+ C    ------------------------------------------------------------------
+@@ -1140,6 +1150,7 @@
+ C         TO AVOID OVER/UNDERFLOW PROBLEMS SET GLEAFMAS, STEMMASS, AND
+ C         ROOTMASS TO ZERO IF THEY GET TOO SMALL
+ C
++          IF(BLEAFMAS(I,J).LT.ZERO) BLEAFMAS(I,J)=0.0
+           IF(GLEAFMAS(I,J).LT.ZERO) GLEAFMAS(I,J)=0.0
+           IF(STEMMASS(I,J).LT.ZERO) STEMMASS(I,J)=0.0
+           IF(ROOTMASS(I,J).LT.ZERO) ROOTMASS(I,J)=0.0
+@@ -1196,7 +1207,7 @@
+      2                      THLIQC,   WILTSM,  FIELDSM,       TA,
+      3                    PHEANVEG,     IDAY,     RADJ, ROOTTEMP,
+      4                    RMATCTEM, STEMMASS, ROOTMASS,     SORT,
+-     5                       L2MAX, NOL2PFTS,       IC,
++     5                       L2MAX, NOL2PFTS,       IC,  FCANCMX,
+      6                    FLHRLOSS, LEAFLITR, LFSTATUS,  PANDAYS,
+      7                    COLDDAYS)
+ C
+@@ -1207,7 +1218,7 @@
+ C
+             CALL TURNOVER (STEMMASS, ROOTMASS,  LFSTATUS,    AILCG,
+      1                          ICC,      ILG,       IL1,      IL2,
+-     2                         SORT, NOL2PFTS,        IC,
++     2                         SORT, NOL2PFTS,        IC,  FCANCMX,
+      3                     STMHRLOS, ROTHRLOS,
+      4                     STEMLITR, ROOTLITR)
+ C
+@@ -1282,16 +1293,19 @@
+ C     DISTURBANCES AND THE SUBSEQUENT LITTER THAT IS GENERATED IS 
+ C     CALCULATED IN THE DISTURB SUBROUTINE.
+ C    
+-C     SET ICHECK TO 1 TO SWITCH OFF MORTALITY DUE TO AGE AND REDUCED GROWTH. 
+-C
+-      ICHECK=1 
++C     SET DO_MORTALITY=.FALSE. TO SWITCH OFF MORTALITY DUE TO AGE AND 
++C     REDUCED GROWTH. MORTALITY IS LINKED TO THE COMPETITION PARAMETERIZATION 
++C     AND GENERATES BARE FRACTION.
++
++
++      DO_MORTALITY=.FALSE.
+ C
+-      CALL       MORTALTY (STEMMASS, ROOTMASS,    AILCG, GLEAFMAS,
+-     1                     BLEAFMAS,      ICC,      ILG,      IL1, 
+-     2                          IL2,     IDAY,   ICHECK,     SORT,
+-     3                     LYSTMMAS, LYROTMAS, TYMAXLAI, GRWTHEFF,
+-     4                     STEMLTRM, ROOTLTRM, GLEALTRM, GEREMORT,
+-     5                     INTRMORT)
++      CALL       MORTALTY (STEMMASS, ROOTMASS,        AILCG, GLEAFMAS,
++     1                     BLEAFMAS,      ICC,          ILG,      IL1, 
++     2                          IL2,     IDAY, DO_MORTALITY,     SORT,
++     3                      FCANCMX, LYSTMMAS,     LYROTMAS, TYMAXLAI,
++     4                     GRWTHEFF, STEMLTRM,     ROOTLTRM, GLEALTRM,
++     5                     GEREMORT, INTRMORT)
+ C
+ C    ------------------------------------------------------------------
+ C
+@@ -1350,10 +1364,15 @@
+      3                    PRBFRHUC, RMATCTEM, EXTNPROB, PFTAREAB,
+      4                         IL1,      IL2,       IG,      ICC,
+      5                         ILG,     SORT, NOL2PFTS,       IC,
+-     6                    GRCLAREA,   THICEC,
+-     7                    STEMLTDT, ROOTLTDT, GLFLTRDT, BLFLTRDT,
+-     8                    PFTAREAA, GLCAEMLS, RTCAEMLS, STCAEMLS,
+-     9                    BLCAEMLS, LTRCEMLS, BURNAREA, PROBFIRE)
++     6                    GRCLAREA,   THICEC,   POPDIN, LUCEMCOM,
++     7                      DOFIRE,
++C    IN ABOVE, OUT BELOW 
++     8                    STEMLTDT, ROOTLTDT, GLFLTRDT, BLFLTRDT,
++     9                    PFTAREAA, GLCAEMLS, RTCAEMLS, STCAEMLS,
++     A                    BLCAEMLS, LTRCEMLS, BURNFRAC, PROBFIRE,
++     B                    EMIT_CO2, EMIT_CO,  EMIT_CH4, EMIT_NMHC,
++     C                    EMIT_H2,  EMIT_NOX, EMIT_N2O, EMIT_PM25,
++     D                    EMIT_TPM, EMIT_TC,  EMIT_OC,  EMIT_BC)
+ C
+ C    ------------------------------------------------------------------
+ C
+@@ -1400,6 +1419,7 @@
+ 1040    CONTINUE
+ 1030  CONTINUE
+ C
++
+       DO 1041 I = IL1, IL2
+         NBP(I)=NEP(I)-DSTCEMLS2(I)
+         DSTCEMLS3(I)=DSTCEMLS2(I)-DSTCEMLS1(I)
+@@ -1437,7 +1457,7 @@
+      &     TLTRSTEM(I,J)+TLTRROOT(I,J))
+           GAVGLTMS(I)=GAVGLTMS(I)+FCANCMX(I,J)*LITRMASS(I,J)
+           GAVGSCMS(I)=GAVGSCMS(I)+FCANCMX(I,J)*SOILCMAS(I,J)
+-          GAVGLAI (I)=GAVGLAI (I)+FCANCMX(I,J)*AILCG(I,J)
++C         GAVGLAI (I)=GAVGLAI (I)+FCANCMX(I,J)*AILCG(I,J)
+ C
+           GAVGLFMS(I)=GAVGLFMS(I)+FCANCMX(I,J)*GLEAFMAS(I,J)
+           GAVGSTMS(I)=GAVGSTMS(I)+FCANCMX(I,J)*STEMMASS(I,J)
+@@ -1512,7 +1532,17 @@
+      4                          AILCG,    AILCB,     AILC,    ZOLNC,
+      5                          RMATC, RMATCTEM,     SLAI,  BMASVEG,
+      6                       CMASVEGC,  VEGHGHT, ROOTDPTH,   ALVISC,
+-     8                         ALNIRC)
++     8                         ALNIRC,
++     9                         PAICGAT,SLAICGAT  )
++C
++C    CALCULATION OF GAVGLAI IS MOVED FROM LOOP 1100 TO HERE 
++C    SINCE AILCG IS UPDATED BY BIO2STR
++C
++      DO J = 1, ICC
++        DO I = IL1, IL2
++          GAVGLAI (I)=GAVGLAI (I)+FCANCMX(I,J)*AILCG(I,J)
++        ENDDO
++      ENDDO
+ C
+ C
+ C     -----------------------------------------------------------------
+diff -u ../CanESM4.1/ctem.h /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem.h
+--- ../CanESM4.1/ctem.h	2013-06-09 15:27:05.696211000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem.h	2013-09-03 13:56:13.646338000 -0400
+@@ -33,7 +33,7 @@
+ 
+       COMMON /CTEM10/ CTEMMOD,LNDCVRMOD,LNDCVR_OFFSET,INITPOOL
+      +               ,LNDCVRYR1, LNDCVRYR2, LNDCVRYR3
+-     +               ,PHTSYNON,DYNVEGON, LNDUSEON, STDALN
++     +               ,PHTSYNON,DYNVEGON, LNDUSEON, STDALN, DOFIRE
+ 
+ 
+       CHARACTER*25 STRING, STRING1, FILENAME
+@@ -86,7 +86,7 @@
+ 
+       REAL, PARAMETER :: RLIM=1.E-8
+ C
+-      LOGICAL CEXIST
++      LOGICAL CEXIST, DOFIRE
+ C
+ C     REGULAR VARIABLES & QUANTITIES
+ C
+@@ -113,6 +113,7 @@
+      6         THLIQC(LL1,IG),      THLIQG(LL1,IG),           CTMDELTAT,
+      7             UWIND(LL1),          VWIND(LL1),        LIGHTNG(LL1),
+      8          PRBFRHUC(LL1),       EXTNPROB(LL1),        TBAR(LL1,IG),
++     +          ISAND(LL1,IG),
+ C
+      9      PFCANCMX(LL1,ICC),   STEMMASS(LL1,ICC),   ROOTMASS(LL1,ICC),
+      A      LITRMASS(LL1,ICP),   SOILCMAS(LL1,ICP),   GLEAFMAS(LL1,ICC),
+@@ -143,7 +144,8 @@
+      X           GAVGNPLF(LL1),      GAVGNPST(LL1),       GAVGNPRT(LL1),
+      Y            WETFRAC(LL1),       CH4WET1(LL1),        CH4WET2(LL1),
+      Z          WETFRAC_S(LL1),       WETFDYN(LL1),        CH4DYN1(LL1),
+-     Z            CH4DYN2(LL1)
++     Z            CH4DYN2(LL1),       PAIC(LL1,IC),       SLAIC(LL1,IC),
++     1             POPDIN(LL1)
+ C
+       INTEGER PANDAYS(LL1,ICC),  LFSTATUS(LL1,ICC),     COLDDAYS(LL1,2),
+      1                SPINFAST
+@@ -153,7 +155,7 @@
+      +              ,TCANS,TBARC,TBARCS,TBARG,TBARGS,TA
+      +              ,DELZW,ANCSVEG,ANCGVEG,RMLCSVEG,RMLCGVEG,ZBOTW
+      +              ,THLIQC,THLIQG,CTMDELTAT,UWIND,VWIND,LIGHTNG
+-     +              ,PRBFRHUC,EXTNPROB,TBAR
++     +              ,PRBFRHUC,EXTNPROB,TBAR, POPDIN, ISAND
+      +              ,PFCANCMX,STEMMASS,ROOTMASS,LITRMASS,SOILCMAS
+      +              ,GLEAFMAS
+      +              ,BLEAFMAS,AILCG,AILC,ZOLNC,RMATCTEM,RMATC
+@@ -171,7 +173,7 @@
+      +              ,PANDAYS,LFSTATUS,COLDDAYS,SPINFAST
+      +              ,GAVGLFMS, GAVGRTMS, GAVGSTMS, GAVGNPLF, GAVGNPST
+      +              ,GAVGNPRT, CH4WET1, CH4WET2, WETFRAC, WETFRAC_S
+-     +              ,WETFDYN, CH4DYN1, CH4DYN2
++     +              ,WETFDYN, CH4DYN1, CH4DYN2, PAIC, SLAIC
+ 
+ 
+       PARAMETER (L2=LAT/2)
+@@ -195,7 +197,8 @@
+      3     RMATCARY(LON,LAT,IC,IG)
+ C
+       REAL   AILCGARY(LON,LAT,ICC),     SLAIARY(LON,LAT,ICC),
+-     1  RMATCTMARY(LON,LAT,ICC,IG)
++     1  RMATCTMARY(LON,LAT,ICC,IG),     PAICARY(LON,LAT,IC),
++     2        SLAICARY(LON,LAT,IC)   
+ C
+       REAL     CVEGARY(LON,LAT),   CDEBARY(LON,LAT),   CHUMARY(LON,LAT),
+      1         CLAIARY(LON,LAT),   CFNPARY(LON,LAT),   CFNEARY(LON,LAT),
+@@ -229,6 +232,7 @@
+      +              ,CH4HARY, CH4NARY, WFRAARY, CW1DARY
+      +              ,CW2DARY
+      +              ,CFSCARY, CFHTARY, CFLTARY, CFLRARY
++     +              ,PAICARY, SLAICARY
+ 
+ 
+ cxxx #endif
+diff -u ../CanESM4.1/ctem_allcar.F /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_allcar.F
+--- ../CanESM4.1/ctem_allcar.F	2012-06-27 17:44:40.785322000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_allcar.F	2013-09-03 13:56:13.647339000 -0400
+@@ -8,15 +8,23 @@
+      1                         ICC,       IG,      ILG,       IL1,     
+      2                         IL2,     SAND,     CLAY,  RMATCTEM,    
+      3                    GLEAFMAS, STEMMASS, ROOTMASS,      SORT,
+-     4                       L2MAX, NOL2PFTS,       IC,
++     4                       L2MAX, NOL2PFTS,       IC,   FCANCMX,
+ C    5 ------------------ INPUTS ABOVE THIS LINE ----------------------   
+      6                     AFRLEAF,  AFRSTEM,  AFRROOT,  WILTSM,
+      7                     FIELDSM, WTSTATUS, LTSTATUS)
+ C    8 ------------------OUTPUTS  ABOVE THIS LINE ---------------------
+ C
+-C               CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.0
++C               CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.1
+ C                            ALLOCATION SUBROUTINE
+ C
++C     22  NOV 2012  - CALLING THIS VERSION 1.1 SINCE A FAIR BIT OF CTEM
++C     V. ARORA        SUBROUTINES WERE CHANGED FOR COMPATIBILITY WITH CLASS
++C                     VERSION 3.6 INCLUDING THE CAPABILITY TO RUN CTEM IN
++C                     MOSAIC/TILE VERSION ALONG WITH CLASS.
++C
++C     24  SEP 2012  - ADD IN CHECKS TO PREVENT CALCULATION OF NON-PRESENT
++C     J. MELTON       PFTS
++C
+ C     05  MAY 2003  - THIS SUBROUTINE CALCULATES THE ALLOCATION FRACTIONS
+ C     V. ARORA        FOR LEAF, STEM, AND ROOT COMPONENTS FOR CTEM's PFTs 
+ C
+@@ -44,6 +52,8 @@
+ C     L2MAX     - MAXIMUM NUMBER OF LEVEL 2 CTEM PFTs
+ C     NOL2PFTS  - NUMBER OF LEVEL 2 CTEM PFTs
+ C     IC        - NUMBER OF CLASS PFTs
++C     FCANCMX   - MAX. FRACTIONAL COVERAGE OF CTEM's 9 PFTs, BUT THIS CAN BE
++C                MODIFIED BY LAND-USE CHANGE, AND COMPETITION BETWEEN PFTs
+ C
+ C     OUTPUTS
+ C
+@@ -72,7 +82,8 @@
+      3           SAND(ILG,IG),      CLAY(ILG,IG),        THPOR(ILG,IG),
+      4         PSISAT(ILG,IG),         B(ILG,IG),       GRKSAT(ILG,IG)
+ C
+-      REAL   AFRLEAF(ILG,ICC),  AFRSTEM(ILG,ICC),     AFRROOT(ILG,ICC)
++      REAL   AFRLEAF(ILG,ICC),  AFRSTEM(ILG,ICC),     AFRROOT(ILG,ICC),
++     1       FCANCMX(ILG,ICC)
+ C
+       REAL          OMEGA(KK),      EPSILONL(KK),         EPSILONS(KK),
+      1           EPSILONR(KK),            KN(KK),                 ZERO,
+@@ -210,11 +221,11 @@
+           THPOR(I,J) = (-0.126*SAND(I,J)+48.9)/100.0
+           B(I,J)     = 0.159*CLAY(I,J)+2.91
+ C
+-          WILTSM(I,J) = (150./PSISAT(I,J))**(-1/B(I,J))
++          WILTSM(I,J) = (150./PSISAT(I,J))**(-1.0/B(I,J))
+           WILTSM(I,J) = THPOR(I,J) * WILTSM(I,J)
+ C
+           FIELDSM(I,J) = (1.157E-09/GRKSAT(I,J))**
+-     &      (1/(2*B(I,J)+3))
++     &      (1./(2.*B(I,J)+3.))
+           FIELDSM(I,J) = THPOR(I,J) *  FIELDSM(I,J)
+ C
+ 170     CONTINUE
+@@ -229,6 +240,7 @@
+ C
+       DO 200 J = 1, ICC
+         DO 210 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN 
+          AVWILTSM(I,J) =  WILTSM(I,1)*RMATCTEM(I,J,1) +
+      &                    WILTSM(I,2)*RMATCTEM(I,J,2) +
+      &                    WILTSM(I,3)*RMATCTEM(I,J,3)
+@@ -246,6 +258,7 @@
+      &                    THLIQ(I,3)*RMATCTEM(I,J,3)
+          AVTHLIQ(I,J)  = AVTHLIQ(I,J) /
+      &    (RMATCTEM(I,J,1)+RMATCTEM(I,J,2)+RMATCTEM(I,J,3))
++         ENDIF
+ 210     CONTINUE
+ 200   CONTINUE
+ C
+@@ -255,7 +268,7 @@
+ C
+       DO 230 J = 1, ICC
+         DO 240 I = IL1, IL2
+-C
++         IF (FCANCMX(I,J).GT.0.0) THEN 
+           IF(AVTHLIQ(I,J).LE.AVWILTSM(I,J))THEN
+             WTSTATUS(I,J)=0.0
+           ELSE IF(AVTHLIQ(I,J).GT.AVWILTSM(I,J).AND.
+@@ -265,7 +278,7 @@
+           ELSE
+             WTSTATUS(I,J)=1.0
+           ENDIF
+-C
++         ENDIF
+ 240     CONTINUE
+ 230   CONTINUE
+ C
+@@ -298,7 +311,9 @@
+ C
+       DO 380 J = 1,ICC
+         DO 390 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN 
+           WNSTATUS(I,J)=MIN(NSTATUS(I,J),WTSTATUS(I,J))
++         ENDIF
+ 390     CONTINUE
+ 380   CONTINUE
+ C
+@@ -324,7 +339,7 @@
+      &                     DENOM  
+             AFRROOT(I,M)=( EPSILONR(N)+OMEGA(N)*(1.0-WNSTATUS(I,M)) )/
+      &                     DENOM  
+-            AFRLEAF(I,M)=  EPSILONL(N)/DENOM  
++            AFRLEAF(I,M)=  EPSILONL(N)/DENOM 
+           ELSE IF (J.EQ.4) THEN     !GRASSES
+             DENOM = 1.0 + (OMEGA(N)*( 1.0+LTSTATUS(I,M)-WNSTATUS(I,M) ))
+             AFRLEAF(I,M)=( EPSILONL(N) + OMEGA(N)*LTSTATUS(I,M) ) /DENOM  
+@@ -342,9 +357,11 @@
+       IF(CONSALLO)THEN
+         DO 420 J = 1, ICC
+           DO 421 I = IL1, IL2
++           IF (FCANCMX(I,J).GT.0.0) THEN 
+             AFRLEAF(I,J)=CALEAF(SORT(J))
+             AFRSTEM(I,J)=CASTEM(SORT(J))
+             AFRROOT(I,J)=CAROOT(SORT(J))
++           ENDIF
+ 421       CONTINUE
+ 420     CONTINUE
+       ENDIF
+@@ -353,6 +370,7 @@
+ C
+       DO 430 J = 1, ICC
+         DO 440 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN 
+           IF( ABS(AFRSTEM(I,J)+AFRROOT(I,J)+AFRLEAF(I,J)-1.0).GT.ZERO ) 
+      &    THEN  
+            WRITE(6,2000) I,J,(AFRSTEM(I,J)+AFRROOT(I,J)+AFRLEAF(I,J))
+@@ -360,6 +378,7 @@
+      &NOT ADDING TO ONE. SUM  = ',F12.7)
+            CALL XIT('ALLCAR',-2)
+           ENDIF
++         ENDIF
+ 440     CONTINUE
+ 430   CONTINUE
+ C
+@@ -381,6 +400,7 @@
+        K2 = K1 + NOL2PFTS(J) - 1
+        DO 505 M = K1, K2
+         DO 510 I = IL1, IL2
++         IF (FCANCMX(I,M).GT.0.0) THEN 
+           IF(LFSTATUS(I,M).EQ.1) THEN
+             ALEAF(I,M)=ALDRLFON(SORT(M))
+ C
+@@ -419,6 +439,7 @@
+             AFRSTEM(I,M)=ASTEM(I,M)
+             AFRROOT(I,M)=AROOT(I,M)
+           ENDIF
++         ENDIF
+ 510     CONTINUE
+ 505    CONTINUE
+ 500   CONTINUE
+@@ -436,6 +457,7 @@
+       DO 530 J = 1, ICC
+         N=SORT(J)
+         DO 540 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN 
+ C         FIND MIN. STEM+ROOT BIOMASS NEEDED TO SUPPORT THE GREEN LEAF 
+ C         BIOMASS.
+           MNSTRTMS(I,J)=ETA(N)*(GLEAFMAS(I,J)**KAPPA(N))
+@@ -459,6 +481,7 @@
+               AFRROOT(I,J)=DIFF*0.5 + AFRROOT(I,J)
+             ENDIF
+           ENDIF
++         ENDIF
+ 540     CONTINUE
+ 530   CONTINUE
+ C
+@@ -468,6 +491,7 @@
+       DO 541 J = 1, ICC
+         N=SORT(J)
+         DO 542 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN 
+           IF( (STEMMASS(I,J)+GLEAFMAS(I,J)).GT.0.05)THEN
+             IF( (ROOTMASS(I,J)/(STEMMASS(I,J)+GLEAFMAS(I,J))).
+      &      LT.RTSRMIN(N) ) THEN  
+@@ -477,6 +501,7 @@
+               AFRROOT(I,J)=AFRROOT(I,J)+DIFF
+             ENDIF
+           ENDIF
++         ENDIF
+ 542     CONTINUE
+ 541   CONTINUE
+ C
+@@ -485,6 +510,7 @@
+ C
+       DO 550 J = 1, ICC
+         DO 560 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN 
+           IF( (AFRLEAF(I,J).LT.0.0).OR.(AFRSTEM(I,J).LT.0.0).OR.
+      &    (AFRROOT(I,J).LT.0.0))THEN
+            WRITE(6,2200) I,J
+@@ -494,11 +520,13 @@
+ 2100       FORMAT(' ALEAF = ',F12.9,' ASTEM = ',F12.9,' AROOT = ',F12.9)
+            CALL XIT('ALLOCATE',-3)
+           ENDIF
++         ENDIF
+ 560     CONTINUE
+ 550   CONTINUE
+ C
+       DO 580 J = 1, ICC
+         DO 590 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN 
+           IF( ABS(AFRSTEM(I,J)+AFRROOT(I,J)+AFRLEAF(I,J)-1.0).GT.ZERO ) 
+      &    THEN  
+            WRITE(6,2300) I,J,(AFRSTEM(I,J)+AFRROOT(I,J)+AFRLEAF(I,J))
+@@ -506,6 +534,7 @@
+      &NOT ADDING TO ONE. SUM  = ',F12.7)
+            CALL XIT('ALLOCATE',-4)
+           ENDIF
++         ENDIF
+ 590     CONTINUE
+ 580   CONTINUE
+ C
+diff -u ../CanESM4.1/ctem_bio2str.F /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_bio2str.F
+--- ../CanESM4.1/ctem_bio2str.F	2012-06-27 17:44:40.793406000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_bio2str.F	2013-09-03 13:56:13.647361000 -0400
+@@ -12,13 +12,32 @@
+      5                          AILCG,    AILCB,     AILC,    ZOLNC,
+      6                          RMATC, RMATCTEM,     SLAI,  BMASVEG,
+      7                       CMASVEGC,  VEGHGHT, ROOTDPTH,   ALVISC,
+-     8                         ALNIRC)
++     8                         ALNIRC,     PAIC,    SLAIC)
+ C
+ C     ----------------------------------------------------------------
+ C
+-C           CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.0
++C           CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.1
+ C        BIOMASS TO STRUCTURAL ATTRIBUTES CONVERSION SUBROUTINE 
+ C
++C     22  NOV 2012  - CALLING THIS VERSION 1.1 SINCE A FAIR BIT OF CTEM
++C     V. ARORA        SUBROUTINES WERE CHANGED FOR COMPATIBILITY WITH CLASS
++C                     VERSION 3.6 INCLUDING THE CAPABILITY TO RUN CTEM IN
++C                     MOSAIC/TILE VERSION ALONG WITH CLASS.
++C
++C     24  SEP 2012  - ADD IN CHECKS TO PREVENT CALCULATION OF NON-PRESENT
++C     J. MELTON       PFTS. CLEANED UP INITIALIZATION
++C
++C     18  MAY  2012 - FIX BUG FOR SOILS WITH THE DEPTH CLOSE TO THE
++C     J. MELTON       BOUNDARY BETWEEN LAYERS, WAS RESULTING IN ROOTS 
++C                     BEING PLACED INCORRECTLY.
++C
++C     28  NOV. 2011 - MAKE CHANGES FOR COUPLING WITH CLASS 3.5
++C     Y. PENG
++C
++C     31  AUG. 2009 - MAKE CHANGES FOR COUPLING WITH CLASS 3.4. INCLUDE
++C     V. ARORA        NEW OUTPUT VARIABLE CALLED PLANT AREA INDEX
++C                     (PAIC) AND STORAGE LEAF AREA INDEX (SLAIC) 
++C
+ C     14  MAR. 2003 - THIS SUBROUTINE CONVERTS LEAF, STEM, AND ROOT BIOMASS 
+ C     V. ARORA        INTO LAI, VEGETATION HEIGHT, AND FRACTION OF ROOTS
+ C                     IN EACH SOIL LAYER. STORAGE LAI IS ALSO CALCULATED.
+@@ -90,23 +109,32 @@
+ C                 HOW VEGETATION GROWS ABOVE AND BELOW GROUND, RESPECTIVELY.
+ C     ALVISC    - ALBEDO FOR 4 CLASS PFTs SIMULATED BY CTEM, VISIBLE 
+ C     ALNIRC    - ALBEDO FOR 4 CLASS PFTs SIMULATED BY CTEM, NEAR IR
++C     PAIC      - PLANT AREA INDEX FOR CLASS' 4 PFTs. THIS IS THE SUM OF
++C                 LEAF AREA INDEX AND STEM AREA INDEX.
++C     SLAIC     - STORAGE LAI. THIS WILL BE USED AS MIN. LAI THAT CLASS
++C                 SEES SO THAT IT DOESN'T BLOW UP IN ITS STOMATAL
++C                 CONDUCTANCE CALCULATIONS.
++C 
+ C     ----------------------------------------------------------------    
+ C
+       IMPLICIT NONE
+ 
+-      INTEGER IC,  ICC,  ILG, IL1, IL2, IG, I, J, K, M, N, KK, K1, K2
+-      INTEGER NOL2PFTS(IC), L2MAX, ICOUNT, SORT(ICC)  
++      INTEGER IC,  ICC,  ILG, IL1, IL2, IG, I, J, K, M, N, KK, K1C, K2C
++      INTEGER NOL2PFTS(IC), L2MAX, ICOUNT, SORT(ICC),KEND
++
++      LOGICAL DEEPROOTS
+       
+       PARAMETER (KK=12) ! PRODUCT OF L2MAX AND CLASS' PFTs
+   
+       REAL  GLEAFMAS(ILG,ICC),  BLEAFMAS(ILG,ICC),  STEMMASS(ILG,ICC),
+      1      ROOTMASS(ILG,ICC),     AILCG(ILG,ICC),     AILCB(ILG,ICC),   
+-     2           AILC(ILG,IC),      ZOLNC(ILG,IC),  
++     2           AILC(ILG,IC),      ZOLNC(ILG,IC),      PAIC(ILG, IC),
+      3       RMATC(ILG,IC,IG),   FCANCMX(ILG,ICC),      DELZW(ILG,IG),
+      4          ZBOTW(ILG,IG),                   RMATCTEM(ILG,ICC,IG),
+      5          SLAI(ILG,ICC),   BMASVEG(ILG,ICC),   CMASVEGC(ILG,IC),
+      6           SAI(ILG,ICC),       SAIC(ILG,IC),   SFCANCMX(ILG,IC),
+-     7         ALVISC(ILG,IC),     ALNIRC(ILG,IC)
++     7         ALVISC(ILG,IC),     ALNIRC(ILG,IC),       PAI(ILG,ICC),
++     8          SLAIC(ILG,IC)
+ 
+       REAL       LFESPANY(KK),           SLA(ICC),   VEGHGHT(ILG,ICC),
+      1      LNRGHLTH(ILG,ICC),   AVEROUGH(ILG,IC),           ABAR(KK),
+@@ -115,9 +143,11 @@
+      4          USEB(ILG,ICC),              ZROOT,      SOILDPTH(ILG),
+      5           PRCNSLAI(KK),            ETA(KK),          KAPPA(KK),
+      6            MINSLAI(KK),        SPECSLA(KK),             KN(KK),
+-     7           MXRTDPTH(KK),         ALBVIS(KK),         ALBNIR(KK)
++     7           MXRTDPTH(KK),         ALBVIS(KK),         ALBNIR(KK),
++     8       ETMP(ILG,ICC,IG),    TOTALA(ILG,ICC)
+ 
+       REAL             FCOEFF,               ZERO,           FRACBOFG
++      REAL           RMAT_SUM          
+ C
+ C
+       COMMON /CTEM1/ ETA, KAPPA, KN
+@@ -171,15 +201,9 @@
+ C      CONSTRAINED TO REALISTIC VALUES
+ C
+        DATA MXRTDPTH/3.00, 3.00, 0.00,
+-C    testline ---\
+-C    &               3.75, 3.25, 3.00,
+      &               5.00, 5.00, 3.00,
+-C    testline ---/
+      &               2.00, 2.00, 0.00,
+-C    testline ---\
+-C    &               0.60, 0.60, 0.00/
+      &               1.00, 1.00, 0.00/
+-C    testline ---/
+ C
+ C     VISIBLE AND NEAR IR ALBEDOS OF THE 9 CTEM PFTs
+ C
+@@ -195,6 +219,17 @@
+ C
+       DATA ZERO/1.0E-12/
+ C
++
++C     CLASS' ORIGINAL ROOT PARAMETERIZATION HAS DEEPER ROOTS THAN CTEM'S
++C     DEFAULT VALUES BASED ON LITERATURE. IN THE COUPLED MODEL THIS LEADS
++C     TO LOWER EVAPOTRANSPIRATION (ET) VALUES. AN OPTION IS PROVIDED HERE TO
++C     DEEPEN ROOTS, BUT THIS WILL ALSO INCREASE PHOTOSYNTHESIS AND VEGETATION
++C     BIOMASS SLIGHTLY, DUE TO MORE ACCESS TO SOIL WATER. SO WHILE USE OF
++C     DEEPER ROOTS IS DESIRABLE IN THE COUPLED GLOBAL MODEL, ONE MAY DECIDE
++C     TO USE CTEM'S DEFAULT PARAMETERIZARION FOR STAND ALONE SIMULATIONS, AND
++C     SET DEEPROOTS TO .FALSE. 
++C
++      DATA DEEPROOTS/.FALSE./
+ C     ---------------------------------------------------------------
+ C
+       IF(ICC.NE.9)                            CALL XIT('BIO2STR',-1)  
+@@ -206,6 +241,7 @@
+         DO 40 K = 1,IG
+           DO 50 I = IL1,IL2
+             RMATCTEM(I,J,K)=0.0
++            ETMP(I,J,K)    =0.0
+ 50        CONTINUE
+ 40      CONTINUE
+ 30    CONTINUE
+@@ -231,6 +267,8 @@
+         DO 70 I =  IL1, IL2
+           AILC(I,J)=0.0
+           SAIC(I,J)=0.0
++          PAIC(I,J)=0.0
++          SLAIC(I,J)=0.0
+           ZOLNC(I,J)=0.0
+           AVEROUGH(I,J)=0.0
+           ALVISC(I,J)=0.0
+@@ -253,6 +291,7 @@
+           SLAI(I,J)=0.0
+           SAI(I,J)=0.0
+           BMASVEG(I,J)=0.0
++          PAI(I,J)=0.0
+ 90      CONTINUE
+ 80    CONTINUE
+ C
+@@ -280,12 +319,38 @@
+ C
+       DO 150 J = 1,ICC
+         DO 160 I = IL1,IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN
+           AILCG(I,J)=SLA(J)*GLEAFMAS(I,J)
+           AILCB(I,J)=SLA(J)*BLEAFMAS(I,J)*FRACBOFG
+-C         SAI(I,J)=0.55*(1.0-EXP(-0.175*STEMMASS(I,J))) !STEM AREA INDEX
++          SAI(I,J)=0.55*(1.0-EXP(-0.175*STEMMASS(I,J))) !STEM AREA INDEX
++C         PLANT AREA INDEX IS SUM OF GREEN AND BROWN LEAF AREA INDICES
++C         AND STEM AREA INDEX
++          PAI(I,J)=AILCG(I,J)+AILCB(I,J)+SAI(I,J)
++
++C         MAKE CLASS SEE SOME MINIMUM PAI, OTHERWISE IT RUNS INTO NUMERICAL
++C         PROBLEMS
++          PAI(I,J)=MAX(0.3,PAI(I,J))
++         ENDIF
+ 160     CONTINUE
+ 150   CONTINUE
+ C
++C
++C     -------------------  2. CALCULATE STORAGE LAI  --------------------
++C
++      DO 170 J = 1, ICC
++        DO 171 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN
++          SLAI(I,J)=((STEMMASS(I,J)+ROOTMASS(I,J))/ETA(SORT(J)))
++     &     **(1./KAPPA(SORT(J)))
++          SLAI(I,J)=(PRCNSLAI(SORT(J))/100.0)*SLA(J)*SLAI(I,J)
++C
++C         NEED A MINIMUM SLAI TO BE ABLE TO GROW FROM SCRATCH. CONSIDER
++C         THIS AS MODEL SEEDS.
++          SLAI(I,J)=MAX(SLAI(I,J),MINSLAI(SORT(J)))
++         ENDIF
++171     CONTINUE
++170   CONTINUE
++C
+ C     GET FCANCMX WEIGHTED LEAF AREA INDEX FOR USE BY CLASS
+ C       NEEDLE LEAF EVG + DCD = TOTAL NEEDLE LEAF    
+ C       BROAD LEAF EVG + DCD CLD + DCD DRY = TOTAL BROAD LEAF    
+@@ -297,20 +362,23 @@
+ C     PHOTOSYNTHESIS SUBROUTINE IS ONLY BASED ON GREEN LAI.
+ C     THAT IS ALTHOUGH BOTH GREEN+BROWN LEAVES INTERCEPT
+ C     WATER AND LIGHT, ONLY THE GREEN PORTION PHOTOSYNTHESIZES.
++C     ALSO LUMP STEM AND PLANT AREA INDICES FOR CLASS' 4 PFTs
+ C
+-      K1=0
++      K1C=0
+       DO 200 J = 1, IC
+         IF(J.EQ.1) THEN
+-          K1 = K1 + 1
++          K1C = K1C + 1
+         ELSE
+-          K1 = K1 + NOL2PFTS(J-1)
++          K1C = K1C + NOL2PFTS(J-1)
+         ENDIF
+-        K2 = K1 + NOL2PFTS(J) - 1
+-        DO 210 M = K1, K2
++        K2C = K1C + NOL2PFTS(J) - 1
++        DO 210 M = K1C, K2C
+           DO 220 I = IL1, IL2
+             SFCANCMX(I,J)=SFCANCMX(I,J)+FCANCMX(I,M)
+             AILC(I,J)=AILC(I,J)+(FCANCMX(I,M)*(AILCG(I,M)+AILCB(I,M)))
+             SAIC(I,J)=SAIC(I,J)+(FCANCMX(I,M)*SAI(I,M))
++            PAIC(I,J)=PAIC(I,J)+(FCANCMX(I,M)*PAI(I,M))
++            SLAIC(I,J)=SLAIC(I,J)+(FCANCMX(I,M)*SLAI(I,M))
+ 220       CONTINUE
+ 210     CONTINUE
+ 200   CONTINUE
+@@ -321,14 +389,13 @@
+           IF(SFCANCMX(I,J).GT.ZERO)THEN
+              AILC(I,J)=AILC(I,J)/SFCANCMX(I,J)
+              SAIC(I,J)=SAIC(I,J)/SFCANCMX(I,J)
+-C            COMMENT THE FOLLOWING LINE FOR NOW. IT APPEARS LEAVING THE
+-C            STEM AREA INDEX HANGING AROUND IN WINTER CAUSES SOIL
+-C            TEMPERATURES TO RISE SO MUCH THAT LEAF ONSET IS NO LONGER
+-C            CONTROLLED BY SOIL TEMPERATURE FOR BDL DCD COLD PFT.
+-C            AILC(I,J)=MAX(AILC(I,J),SAIC(I,J))
++             PAIC(I,J)=PAIC(I,J)/SFCANCMX(I,J)
++             SLAIC(I,J)=SLAIC(I,J)/SFCANCMX(I,J)
+           ELSE
+-            AILC(I,J)=0.0
+-            SAIC(I,J)=0.0
++             AILC(I,J)=0.0
++             SAIC(I,J)=0.0
++             PAIC(I,J)=0.0
++             SLAIC(I,J)=0.0
+           ENDIF
+ C         FOR CROPS AND GRASSES SET THE MINIMUM LAI TO A SMALL NUMBER, OTHER
+ C         WISE CLASS WILL NEVER RUN TSOLVC AND THUS PHTSYN AND CTEM WILL NOT
+@@ -338,7 +405,7 @@
+ 240     CONTINUE
+ 230   CONTINUE
+ C
+-C     ------ 2. CONVERSION OF STEM BIOMASS INTO ROUGHNESS LENGTH -------
++C     ------ 3. CONVERSION OF STEM BIOMASS INTO ROUGHNESS LENGTH -------
+ C 
+ C     CLASS USES LOG OF ROUGHNESS LENGTH (ZOLN) AS AN INPUT PARAMETER. WHEN 
+ C     VEGETATION GROWS AND DIES AS PER CTEM, THEN ZOLN IS PROVIDED BY CTEM.
+@@ -348,15 +415,15 @@
+ C     2. CONVERT VEGETATION HEIGHT INTO ROUGHNESS LENGTH & TAKE ITS LOG
+ C     3. LUMP THIS FOR CTEM's 9 PFTs INTO CLASS' 4 PFTs
+ C
+-      K1=0
++      K1C=0
+       DO 250 J = 1, IC
+         IF(J.EQ.1) THEN
+-          K1 = K1 + 1
++          K1C = K1C + 1
+         ELSE
+-          K1 = K1 + NOL2PFTS(J-1)
++          K1C = K1C + NOL2PFTS(J-1)
+         ENDIF
+-        K2 = K1 + NOL2PFTS(J) - 1
+-        DO 260 M = K1, K2
++        K2C = K1C + NOL2PFTS(J) - 1
++        DO 260 M = K1C, K2C
+           DO 270 I = IL1, IL2
+ C          
+           IF (J.LE.2) THEN                            ! TREES
+@@ -373,15 +440,16 @@
+ 260     CONTINUE
+ 250   CONTINUE
+ C
+-      K1=0
++
++      K1C=0
+       DO 300 J = 1, IC
+         IF(J.EQ.1) THEN
+-          K1 = K1 + 1
++          K1C = K1C + 1
+         ELSE
+-          K1 = K1 + NOL2PFTS(J-1)
++          K1C = K1C + NOL2PFTS(J-1)
+         ENDIF
+-        K2 = K1 + NOL2PFTS(J) - 1
+-        DO 310 M = K1, K2
++        K2C = K1C + NOL2PFTS(J) - 1
++        DO 310 M = K1C, K2C
+           DO 320 I = IL1, IL2
+             AVEROUGH(I,J)=AVEROUGH(I,J)+(FCANCMX(I,M)*LNRGHLTH(I,M))
+ 320       CONTINUE
+@@ -402,7 +470,7 @@
+ 330   CONTINUE
+ C
+ C
+-C     ------ 3. ESTIMATING FRACTION OF ROOTS IN EACH SOIL LAYER FOR -----
++C     ------ 4. ESTIMATING FRACTION OF ROOTS IN EACH SOIL LAYER FOR -----
+ C     ------      CTEM's EACH VEGETATION TYPE, USING ROOT BIOMASS   -----
+ C
+ C     
+@@ -413,25 +481,27 @@
+         DO 360 M = 1, NOL2PFTS(J)
+           N = (J-1)*L2MAX + M
+           ICOUNT = ICOUNT + 1
+-C         B(ICOUNT) = ABAR(N) * (AVERTMAS(N)**ALPHA(N))
+-C         testline --- \
+-C         Use decreased ABAR for all PFTs to deepen roots
+-          B(ICOUNT) = (ABAR(N)-1.5) * (AVERTMAS(N)**ALPHA(N)) ! testline
+-C         testline --- /
++C         USE DECREASED ABAR FOR ALL PFTS TO DEEPEN ROOTS TO ACCOUNT
++C         FOR HYDRAULIC REDISTRUBUTION
++          IF(DEEPROOTS) THEN
++              B(ICOUNT) = (ABAR(N)-1.5) * (AVERTMAS(N)**ALPHA(N))
++          ELSE
++              B(ICOUNT) = ABAR(N) * (AVERTMAS(N)**ALPHA(N))
++          ENDIF
+ 360     CONTINUE
+ 350   CONTINUE
+ C
+ C     USE B TO ESTIMATE 99% ROOTING DEPTH
+ C
+-      K1=0
++      K1C=0
+       DO 370 J = 1,IC
+         IF(J.EQ.1) THEN
+-          K1 = K1 + 1
++          K1C = K1C + 1
+         ELSE
+-          K1 = K1 + NOL2PFTS(J-1)
++          K1C = K1C + NOL2PFTS(J-1)
+         ENDIF
+-        K2 = K1 + NOL2PFTS(J) - 1
+-        DO 380 M = K1, K2
++        K2C = K1C + NOL2PFTS(J) - 1
++        DO 380 M = K1C, K2C
+           DO 390 I = IL1, IL2
+ C
+             USEB(I,M)=B(M)
+@@ -442,14 +512,16 @@
+ C           THE MAXIMUM ROOTING DEPTH THEN ADJUST ROOTING DEPTH AND
+ C           PARAMETER ALPHA
+ C
+-            IF(ROOTDPTH(I,M).GT.MIN(SOILDPTH(I),MXRTDPTH(SORT(M))))THEN
+-              ROOTDPTH(I,M) = MIN(SOILDPTH(I),MXRTDPTH(SORT(M)))
++C           ALSO FIND "A" (PARAMETER DETERMINING ROOT PROFILE). THIS IS 
++C           THE "A" WHICH DEPENDS ON TIME VARYING ROOT BIOMASS 
++C
++C
++            IF(ROOTDPTH(I,M).GT.MIN(SOILDPTH(I),ZBOTW(I,IG),
++     1                                MXRTDPTH(SORT(M))))THEN
++              ROOTDPTH(I,M) = MIN(SOILDPTH(I),ZBOTW(I,IG),
++     1                                  MXRTDPTH(SORT(M)))
+               IF(ROOTDPTH(I,M).LE.ZERO)THEN
+                 A(I,M)=100.0
+-                WRITE(6,*)'BIO2STR NOTE 1'
+-                WRITE(6,*)'AT I = ',I,' FOR PFT = ',M
+-                WRITE(6,*)'ROOTMASS = ',ROOTMASS(I,M)
+-                WRITE(6,*)'SOILDPTH = ',SOILDPTH(I)
+               ELSE
+                 A(I,M)=4.605/ROOTDPTH(I,M)
+               ENDIF
+@@ -465,72 +537,104 @@
+ 380     CONTINUE
+ 370   CONTINUE
+ C
+-C     FIND A (PARAMETER DETERMINING ROOT PROFILE). THIS IS THE A WHICH DEPENDS
+-C     ON TIME VARYING ROOT BIOMASS 
+-C
+-
+       DO 400 J = 1,ICC
+         DO 410 I = IL1, IL2
++
++           KEND=9999  ! INITIALIZE WITH A DUMMY VALUE
+ C
+-C         USING PARAMETER A WE CAN FIND FRACTION OF ROOTS IN EACH SOIL LAYER
++C          USING PARAMETER "A" WE CAN FIND FRACTION OF ROOTS IN EACH SOIL LAYER
++C          JUST LIKE CLASS
+ C
+-C         testline ---\
+-C         A(I,J)=3.0  ! testline - SEE IF THIS HELPS TO INCREASE ET 
+-C         testline ---/
+-          ZROOT=ROOTDPTH(I,J)
+-          IF(ZROOT.LE.ZBOTW(I,1)) THEN
+-              RMATCTEM(I,J,1)=1.0
+-              RMATCTEM(I,J,2)=0.0
+-              RMATCTEM(I,J,3)=0.0
+-          ELSE
+-              FCOEFF=EXP(-A(I,J)*ZROOT)
+-              RMATCTEM(I,J,1)=
+-     &          1.0-(EXP(-A(I,J)*ZBOTW(I,1))-FCOEFF)/(1.0-FCOEFF)
+-              IF(ZROOT.LE.ZBOTW(I,2)) THEN
+-                  RMATCTEM(I,J,2)=1.0-RMATCTEM(I,J,1)
+-                  RMATCTEM(I,J,3)=0.0
+-              ELSE
+-                  RMATCTEM(I,J,3)=
+-     &              (EXP(-A(I,J)*ZBOTW(I,2))-FCOEFF)/(1.0-FCOEFF)
+-                  RMATCTEM(I,J,2)=1.0-RMATCTEM(I,J,1)-RMATCTEM(I,J,3)
+-              ENDIF
+-          ENDIF
++           ZROOT=ROOTDPTH(I,J)
++
++           TOTALA(I,J) = 1.0-EXP(-A(I,J)*ZROOT)
++
++           IF(ZROOT.LE.ZBOTW(I,1))THEN
++C           IF ROOTDEPTH IS SHALLOWER THAN THE BOTTOM OF THE FIRST LAYER
++            RMATCTEM(I,J,1)=1.0
++            DO 414 K=2,IG
++             RMATCTEM(I,J,K)=0.0
++414         CONTINUE
++            KEND=1
++           ELSE
++C
++            DO 415 K=2,IG
++             IF(ZROOT.LE.ZBOTW(I,K).AND.ZROOT.GT.ZBOTW(I,K-1))THEN
++C             IF ROOTDEPTH IS SHALLOWER THAN THE BOTTOM OF CURRENT LAYER AND
++C             IS DEEPER THAN BOTTOM OF THE PREVIOUS TOP LAYER
++              KEND=K ! KEND = SOIL LAYER NUMBER IN WHICH THE ROOTS END  
++             ENDIF
++415         CONTINUE
++C
++            IF (KEND .EQ. 9999) THEN
++              WRITE(6,2100) I,J,K,KEND
++2100          FORMAT(' AT (I) = (',I3,'), PFT=',I2,', DEPTH=',I2,' KEND 
++     & IS NOT ASSIGNED. KEND  = ',I5)
++              CALL XIT('BIO2STR',-3)
++            END IF
++
++            ETMP(I,J,1)=EXP(-A(I,J)*ZBOTW(I,1))
++            RMATCTEM(I,J,1)=(1.0-ETMP(I,J,1))/TOTALA(I,J)
++            IF (KEND .EQ. 2) THEN
++C             IF ROOTDEPTH IS SHALLOWER THAN THE BOTTOM OF 2ND LAYER
++               ETMP(I,J,KEND)=EXP(-A(I,J)*ZROOT)
++               RMATCTEM(I,J,KEND)=(ETMP(I,J,KEND-1)-ETMP(I,J,KEND))
++     1                          /TOTALA(I,J)
++            ELSEIF (KEND .GT. 2) THEN
++C             IF ROOTDEPTH IS SHALLOWER THAN THE BOTTOM OF 3RD LAYER 
++C             OR EVEN THE DEEPER LAYER (IG>3)
++
++              DO 416 K=2,KEND-1
++                ETMP(I,J,K)=EXP(-A(I,J)*ZBOTW(I,K))
++                RMATCTEM(I,J,K)=(ETMP(I,J,K-1)-ETMP(I,J,K))/TOTALA(I,J)
++416           CONTINUE
++
++              ETMP(I,J,KEND)=EXP(-A(I,J)*ZROOT)
++              RMATCTEM(I,J,KEND)=(ETMP(I,J,KEND-1)-ETMP(I,J,KEND))
++     1                          /TOTALA(I,J)
++            ENDIF
++           ENDIF
+ C
+ 410     CONTINUE
+ 400   CONTINUE
+ C
++C    MAKE SURE ALL FRACTIONS (OF ROOTS IN EACH LAYER) ADD TO ONE.
++C
+       DO 411 J = 1, ICC
+         DO 412 I = IL1, IL2
+-          IF( ABS(RMATCTEM(I,J,1)+RMATCTEM(I,J,2)+
+-C    &    RMATCTEM(I,J,3)-1.0).GT.ZERO) THEN
+-     &    RMATCTEM(I,J,3)-1.0).GT.1E-10) THEN
+-           WRITE(6,2300) I,J,(RMATCTEM(I,J,1)+RMATCTEM(I,J,2)+
+-     &     RMATCTEM(I,J,3))
++         IF (FCANCMX(I,J).GT.0.0) THEN
++          RMAT_SUM = 0.0
++          DO 413 K = 1, IG
++            RMAT_SUM = RMAT_SUM + RMATCTEM(I,J,K)
++413       CONTINUE
++C
++          IF( ABS(RMAT_SUM-1.0).GT.1E-10) THEN
++           WRITE(6,2300) I,J,RMAT_SUM
+ 2300       FORMAT(' AT (I) = (',I3,'), PFT=',I2,' FRACTIONS OF ROOTS
+      &NOT ADDING TO ONE. SUM  = ',F12.7)
+            CALL XIT('BIO2STR',-3)
+           ENDIF
++         ENDIF
+ 412     CONTINUE
+ 411   CONTINUE
+-
+-
+ C
+-C     LUMP RMATCTEM(I,9,3)  INTO RMATC(I,4,3) FOR USE BY CLASS
++C     LUMP RMATCTEM(I,9,IG)  INTO RMATC(I,4,IG) FOR USE BY CLASS
+ C
+-
+-      K1=0
++      K1C=0
+       DO 420 J = 1, IC
+         IF(J.EQ.1) THEN
+-          K1 = K1 + 1
++          K1C = K1C + 1
+         ELSE
+-          K1 = K1 + NOL2PFTS(J-1)
++          K1C = K1C + NOL2PFTS(J-1)
+         ENDIF
+-        K2 = K1 + NOL2PFTS(J) - 1
+-        DO 430 M = K1, K2
++        K2C = K1C + NOL2PFTS(J) - 1
++        DO 430 M = K1C, K2C
+           DO 440 I = IL1, IL2
+-            RMATC(I,J,1)=RMATC(I,J,1)+(FCANCMX(I,M)*RMATCTEM(I,M,1))
+-            RMATC(I,J,2)=RMATC(I,J,2)+(FCANCMX(I,M)*RMATCTEM(I,M,2))
+-            RMATC(I,J,3)=RMATC(I,J,3)+(FCANCMX(I,M)*RMATCTEM(I,M,3))
++C   
++            DO 441 K = 1, IG
++              RMATC(I,J,K)=RMATC(I,J,K)+(FCANCMX(I,M)*RMATCTEM(I,M,K))  
++441         CONTINUE
++C
+ 440       CONTINUE
+ 430     CONTINUE
+ 420   CONTINUE
+@@ -539,40 +643,28 @@
+         DO 460 I = IL1, IL2
+ C
+           IF(SFCANCMX(I,J).GT.ZERO)THEN
+-             RMATC(I,J,1)=RMATC(I,J,1)/SFCANCMX(I,J)
+-             RMATC(I,J,2)=RMATC(I,J,2)/SFCANCMX(I,J)
+-             RMATC(I,J,3)=RMATC(I,J,3)/SFCANCMX(I,J)
++             DO 461 K = 1, IG
++               RMATC(I,J,K)=RMATC(I,J,K)/SFCANCMX(I,J)
++461          CONTINUE
+           ELSE
+-            RMATC(I,J,1)=1.0
+-            RMATC(I,J,2)=0.0
+-            RMATC(I,J,3)=0.0
++             RMATC(I,J,1)=1.0
++             DO 462 K = 2, IG
++               RMATC(I,J,K)=0.0
++462          CONTINUE
+           ENDIF
+ C
+ 460     CONTINUE
+ 450   CONTINUE
+ C
+ C
+-C     -------------------  4. CALCULATE STORAGE LAI  --------------------
+-C
+-      DO 500 J = 1, ICC
+-        DO 510 I = IL1, IL2
+-          SLAI(I,J)=((STEMMASS(I,J)+ROOTMASS(I,J))/ETA(SORT(J)))
+-     &     **(1/KAPPA(SORT(J)))
+-          SLAI(I,J)=(PRCNSLAI(SORT(J))/100.0)*SLA(J)*SLAI(I,J)
+-C
+-C         NEED A MINIMUM SLAI TO BE ABLE TO GROW FROM SCRATCH. CONSIDER
+-C         THIS AS MODEL SEEDS.
+-          SLAI(I,J)=MAX(SLAI(I,J),MINSLAI(SORT(J)))
+-510     CONTINUE
+-500   CONTINUE
+-C
+-C
+ C     --- 5. CALCULATE TOTAL VEGETATION BIOMASS FOR EACH CTEM PFT, AND --
+ C     ---------------- CANOPY MASS FOR EACH CLASS PFT ------------------
+ C
+       DO 550 J = 1, ICC
+         DO 560 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN
+           BMASVEG(I,J)=GLEAFMAS(I,J)+STEMMASS(I,J)+ROOTMASS(I,J)
++         ENDIF
+ 560     CONTINUE
+ 550   CONTINUE
+ C
+@@ -580,15 +672,15 @@
+ C     INPUT, WE FIND CANOPY MASS AS A SUM OF STEM AND LEAF MASS, FOR EACH
+ C     CLASS PFT, I.E. ONLY ABOVE GROUND BIOMASS. 
+ C
+-      K1=0
++      K1C=0
+       DO 600 J = 1, IC
+         IF(J.EQ.1) THEN
+-          K1 = K1 + 1
++          K1C = K1C + 1
+         ELSE
+-          K1 = K1 + NOL2PFTS(J-1)
++          K1C = K1C + NOL2PFTS(J-1)
+         ENDIF
+-        K2 = K1 + NOL2PFTS(J) - 1
+-        DO 610 M = K1, K2
++        K2C = K1C + NOL2PFTS(J) - 1
++        DO 610 M = K1C, K2C
+           DO 620 I = IL1, IL2
+             CMASVEGC(I,J)= CMASVEGC(I,J) +
+      &      (FCANCMX(I,M)*(BLEAFMAS(I,M)+GLEAFMAS(I,M)+STEMMASS(I,M)))  
+@@ -619,15 +711,15 @@
+ C     --- 6. CALCULATE ALBEDO FOR CLASS' 4 PFTs BASED ON SPECIFIED ----
+ C     ------ ALBEDOS OF CTEM 9 PFTs AND THEIR FRACTIONAL COVERAES -----
+ C
+-      K1=0
++      K1C=0
+       DO 700 J = 1, IC
+         IF(J.EQ.1) THEN
+-          K1 = K1 + 1
++          K1C = K1C + 1
+         ELSE
+-          K1 = K1 + NOL2PFTS(J-1)
++          K1C = K1C + NOL2PFTS(J-1)
+         ENDIF
+-        K2 = K1 + NOL2PFTS(J) - 1
+-        DO 710 M = K1, K2
++        K2C = K1C + NOL2PFTS(J) - 1
++        DO 710 M = K1C, K2C
+           DO 720 I = IL1, IL2
+             ALVISC(I,J)= ALVISC(I,J) + (FCANCMX(I,M)*ALBVIS(SORT(M)))  
+             ALNIRC(I,J)= ALNIRC(I,J) + (FCANCMX(I,M)*ALBNIR(SORT(M)))  
+diff -u ../CanESM4.1/ctem_cpl.F /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_cpl.F
+--- ../CanESM4.1/ctem_cpl.F	2012-06-27 17:47:08.479292000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_cpl.F	2013-09-03 13:56:13.649338000 -0400
+@@ -55,11 +55,13 @@
+                    TBARGS(CCOUNT,K)=TBARGSARY(I,J,K) + 273.16
+ 
+ C                  testline ----\
++C
+                    TBARC (CCOUNT,K)=TBARARY(I,J,K)
+                    TBARCS(CCOUNT,K)=TBARARY(I,J,K)
+                    TBARG (CCOUNT,K)=TBARARY(I,J,K)
+                    TBARGS(CCOUNT,K)=TBARARY(I,J,K)
+ C                  testline ----/
++C
+ 
+                    THLIQC(CCOUNT,K)=THLIQCARY(I,J,K)
+                    THLIQG(CCOUNT,K)=THLIQGARY(I,J,K)
+@@ -96,7 +98,8 @@
+      9                   EXTNPROB,    STDALN,      TBAR,     L2MAX,
+      A                   NOL2PFTS,  PFCANCMX,  NFCANCMX,  LNDUSEON,
+      B                     THICEC,  DPTHSOIL,  SPINFAST,   TODFRAC,
+-     C                    WETFRAC, WETFRAC_S, 
++     C                    WETFRAC, WETFRAC_S,   POPDIN,    DOFIRE,
++     D                     ISAND, 
+ C    -------------- INPUTS USED BY CTEM ARE ABOVE THIS LINE ---------
+      C                   STEMMASS,  ROOTMASS,  LITRMASS,  GLEAFMAS,
+      D                   BLEAFMAS,  SOILCMAS,     AILCG,      AILC,
+@@ -117,7 +120,7 @@
+      R                   BURNAREA,  PROBFIRE,  LUCEMCOM,  LUCLTRIN,
+      S                   LUCSOCIN,  DSTCEMLD,  GAVGNPLF,  GAVGNPST,
+      T                   GAVGNPRT,   CH4WET1,   CH4WET2,   WETFDYN,
+-     U                    CH4DYN1,   CH4DYN2)
++     U                    CH4DYN1,   CH4DYN2,      PAIC,    SLAIC)
+ 
+ C    ---------------- OUTPUTS ARE LISTED ABOVE THIS LINE ------------
+ C
+@@ -168,6 +171,8 @@
+                  DO K = 1, IC
+                    FCANMXARY(I,J,K)=FCANMX(CCOUNT,K)
+                    AILCARY  (I,J,K)=AILC(CCOUNT,K)
++                   PAICARY  (I,J,K)=PAIC(CCOUNT,K)
++                   SLAICARY  (I,J,K)=SLAIC(CCOUNT,K)
+                    ZOLNCARY (I,J,K)=ZOLNC(CCOUNT,K)
+                    ALVISCARY(I,J,K)=ALVISC(CCOUNT,K)
+                    ALNIRCARY(I,J,K)=ALNIRC(CCOUNT,K)
+@@ -369,28 +374,18 @@
+      &                      ,0,LON,LAT,0,1)
+            CALL PUTFLD2(NF9, CFNRARY,    ibuf,     MAXX)
+ 
+-C          28. CH4 WETLAND EMISSIONS, HETEROTROPHIC RESP. BASED
+-           CALL SETLAB(ibuf, nc4to8("GRID"), TIMELABEL, nc4to8("CH4H")
+-     &                      ,0,LON,LAT,0,1)
+-           CALL PUTFLD2(NF9, CH4HARY,    ibuf,     MAXX)
+-
+-C          29. CH4 WETLAND EMISSIONS, NPP BASED
+-           CALL SETLAB(ibuf, nc4to8("GRID"), TIMELABEL, nc4to8("CH4N")
+-     &                      ,0,LON,LAT,0,1)
+-           CALL PUTFLD2(NF9, CH4NARY,    ibuf,     MAXX)
+-
+-C          30. DYNAMIC WETLAND FRACTION
++C          28. DYNAMIC WETLAND FRACTION
+            CALL SETLAB(ibuf, nc4to8("GRID"), TIMELABEL, nc4to8("WFRA")
+      &                      ,0,LON,LAT,0,1)
+            CALL PUTFLD2(NF9, WFRAARY,    ibuf,     MAXX)
+ 
+-C          31. DYNAMIC CH4 WETLAND EMISSIONS, HETEROTROPHIC 
+-           CALL SETLAB(ibuf, nc4to8("GRID"), TIMELABEL, nc4to8("CW1D")
++C          29. DYNAMIC CH4 WETLAND EMISSIONS, HETEROTROPHIC 
++           CALL SETLAB(ibuf, nc4to8("GRID"), TIMELABEL, nc4to8("CH4H")
+      &                      ,0,LON,LAT,0,1)
+            CALL PUTFLD2(NF9, CW1DARY,    ibuf,     MAXX)
+ 
+-C          32. DYNAMIC CH4 WETLAND EMISSIONS, NPP 
+-           CALL SETLAB(ibuf, nc4to8("GRID"), TIMELABEL, nc4to8("CW2D")
++C          30. DYNAMIC CH4 WETLAND EMISSIONS, NPP 
++           CALL SETLAB(ibuf, nc4to8("GRID"), TIMELABEL, nc4to8("CH4N")
+      &                      ,0,LON,LAT,0,1)
+            CALL PUTFLD2(NF9, CW2DARY,    ibuf,     MAXX)
+ 
+diff -u ../CanESM4.1/ctem_disturb.F /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_disturb.F
+--- ../CanESM4.1/ctem_disturb.F	2012-06-27 17:44:40.797321000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_disturb.F	2013-09-03 13:56:13.650349000 -0400
+@@ -10,16 +10,27 @@
+      3                    PRBFRHUC, RMATCTEM, EXTNPROB, PFTAREAB,
+      4                         IL1,      IL2,       IG,      ICC,      
+      5                         ILG,     SORT, NOL2PFTS,       IC,
+-     6                    GRCLAREA,    THICE,  
+-C    7 ------------------ INPUTS ABOVE THIS LINE ----------------------   
+-     8                    STEMLTDT, ROOTLTDT, GLFLTRDT, BLFLTRDT,
+-     9                    PFTAREAA, GLCAEMLS, RTCAEMLS, STCAEMLS,
+-     A                    BLCAEMLS, LTRCEMLS, BURNAREA, PROBFIRE)
++     6                    GRCLAREA,    THICE,   POPDIN, LUCEMCOM,
++     7                      DOFIRE,
++C    8 ------------------ INPUTS ABOVE THIS LINE ----------------------   
++     9                    STEMLTDT, ROOTLTDT, GLFLTRDT, BLFLTRDT,
++     A                    PFTAREAA, GLCAEMLS, RTCAEMLS, STCAEMLS,
++     B                    BLCAEMLS, LTRCEMLS, BURNFRAC, PROBFIRE,
++     C                    EMIT_CO2, EMIT_CO,  EMIT_CH4, EMIT_NMHC,
++     D                    EMIT_H2,  EMIT_NOX, EMIT_N2O, EMIT_PM25,
++     E                    EMIT_TPM, EMIT_TC,  EMIT_OC,  EMIT_BC)
++
+ C    B ------------------OUTPUTS ABOVE THIS LINE ----------------------
+ C
+-C               CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.0
++C               CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.1
+ C                           DISTURBANCE SUBROUTINE
+ C
++C     24  SEP 2012  - ADD IN CHECKS TO PREVENT CALCULATION OF NON-PRESENT
++C     J. MELTON       PFTS
++C
++C     09  MAY 2012  - ADDITION OF EMISSION FACTORS AND REVISING OF THE
++C     J. MELTON       FIRE SCHEME
++C
+ C     15  MAY 2003  - THIS SUBROUTINE CALCULATES THE LITTER GENERATED
+ C     V. ARORA        AND C EMISSIONS FROM LEAVES, STEM, AND ROOT 
+ C                     COMPONENTS DUE TO FIRE. C EMISSIONS FROM BURNED
+@@ -55,6 +66,10 @@
+ C     IC        - NUMBER OF CLASS PFTs
+ C     GRCLAREA  - GCM GRID CELL AREA, KM^2
+ C     THICE     - FROZEN SOIL MOISTURE CONTENT OVER CANOPY FRACTION
++C     POPDIN    - POPULATION DENSITY (PEOPLE / KM^2)
++C     LUCEMCOM  - LAND USE CHANGE (LUC) RELATED COMBUSTION EMISSION LOSSES,
++C                 u-MOL CO2/M2.SEC 
++C     DOFIRE    - BOOLEAN, IF TRUE ALLOW FIRE, IF FALSE NO FIRE.
+ C
+ C     OUTPUTS
+ C
+@@ -63,17 +78,56 @@
+ C     GLFLTRDT  - GREEN LEAF LITTER GENERATED DUE TO DISTURBANCE (Kg C/M2)
+ C     BLFLTRDT  - BROWN LEAF LITTER GENERATED DUE TO DISTURBANCE (Kg C/M2)
+ C     BURNAREA  - TOTAL AREA BURNED, KM^2
++C     BURNFRAC  - TOTAL AREAL FRACTION BURNED, (%)
+ C     PROBFIRE  - PROBABILITY OF FIRE
+ C     PFTAREAA  - AREAS OF DIFFERENT PFTs IN A GRID CELL, AFTER FIRE, KM^2
+ C
+-C     NOTE THE FOLLOWING C EMISSIONS CAN BE EASILY CONVERTED INTO CO2
+-C     EMISSIONS BY MULTIPLYING WITH A CONSTANT.
++C     NOTE THE FOLLOWING C BURNED WILL BE CONVERTED TO A TRACE GAS 
++C     EMISSION OR AEROSOL ON THE BASIS OF EMISSION FACTORS.
+ C
+ C     GLCAEMLS  - GREEN LEAF CARBON EMISSION LOSSES, Kg C/M2
+ C     BLCAEMLS  - BROWN LEAF CARBON EMISSION LOSSES, Kg C/M2
+ C     RTCAEMLS  - ROOT CARBON EMISSION LOSSES, Kg C/M2
+ C     STCAEMLS  - STEM CARBON EMISSION LOSSES, Kg C/M2
+ C     LTRCEMLS  - LITTER CARBON EMISSION LOSSES, Kg C/M2
++
++C     EMISSION FACTORS FOR TRACE GASES AND AEROSOLS. UNITS ARE
++C     g OF COMPOUND EMITTED PER Kg OF DRY ORGANIC MATTER.
++C     VALUES ARE TAKEN FROM LI ET AL. 2012 BIOGEOSCI 
++C     EMIF_CO2  - CARBON DIOXIDE
++C     EMIF_CO   - CARBON MONOXIDE
++C     EMIF_CH4  - METHANE
++C     EMIF_NMHC - NON-METHANE HYDROCARBONS
++C     EMIF_H2   - HYDROGEN GAS
++C     EMIF_NOX  - NITROGEN OXIDES
++C     EMIF_N2O  - NITROUS OXIDE
++C     EMIF_PM25 - PARTICULATE MATTER LESS THAN 2.5 uM IN DIAMETER
++C     EMIF_TPM  - TOTAL PARTICULATE MATTER
++C     EMIF_TC   - TOTAL CARBON
++C     EMIF_OC   - ORGANIC CARBON
++C     EMIF_BC   - BLACK CARBON
++
++C     EMITTED COMPOUNDS FROM BIOMASS BURNING IN g OF COMPOUND
++C     EMIT_CO2  - CARBON DIOXIDE
++C     EMIT_CO   - CARBON MONOXIDE
++C     EMIT_CH4  - METHANE
++C     EMIT_NMHC - NON-METHANE HYDROCARBONS
++C     EMIT_H2   - HYDROGEN GAS
++C     EMIT_NOX  - NITROGEN OXIDES
++C     EMIT_N2O  - NITROUS OXIDE
++C     EMIT_PM25 - PARTICULATE MATTER LESS THAN 2.5 uM IN DIAMETER
++C     EMIT_TPM  - TOTAL PARTICULATE MATTER
++C     EMIT_TC   - TOTAL CARBON
++C     EMIT_OC   - ORGANIC CARBON
++C     EMIT_BC   - BLACK CARBON
++
++C     TOT_EMIT  - SUM OF ALL POOLS TO BE CONVERTED TO EMISSIONS/AEROSOLS (g C/M2)
++C     TOT_EMIT_DOM - TOT_EMIT CONVERTED TO Kg DOM / M2
++
++C     HB_INTERM - INTERM CALCULATION
++C     HBRATIO   - HEAD TO BACK RATIO OF ELLIPSE
++
++
+ C
+       IMPLICIT NONE
+ C
+@@ -84,25 +138,37 @@
+       PARAMETER (KK=12)  ! PRODUCT OF CLASS PFTs AND L2MAX
+ C
+       INTEGER       SORT(ICC),      NOL2PFTS(IC)
++
++      LOGICAL DOFIRE
+ C
+       REAL  STEMMASS(ILG,ICC), ROOTMASS(ILG,ICC), GLEAFMAS(ILG,ICC),
+      1      BLEAFMAS(ILG,ICC),     THLIQ(ILG,IG),    WILTSM(ILG,IG),
+      2        FIELDSM(ILG,IG),        UWIND(ILG),        VWIND(ILG),
+      3       FCANCMX(ILG,ICC),      LIGHTNG(ILG),LITRMASS(ILG,ICC+1),
+      4          PRBFRHUC(ILG),     EXTNPROB(ILG), PFTAREAB(ILG,ICC),
+-     5   RMATCTEM(ILG,ICC,IG),     THICE(ILG,IG)
++     5   RMATCTEM(ILG,ICC,IG),     THICE(ILG,IG),            POPDIN,
++     6          LUCEMCOM(ILG)
+ C
+       REAL  STEMLTDT(ILG,ICC), ROOTLTDT(ILG,ICC), GLFLTRDT(ILG,ICC),
+      1          BURNAREA(ILG), PFTAREAA(ILG,ICC), GLCAEMLS(ILG,ICC),
+      2      RTCAEMLS(ILG,ICC), STCAEMLS(ILG,ICC), LTRCEMLS(ILG,ICC),
+-     3      BLFLTRDT(ILG,ICC), BLCAEMLS(ILG,ICC)
++     3      BLFLTRDT(ILG,ICC), BLCAEMLS(ILG,ICC),     BURNFRAC(ILG),
++     4          EMIT_CO2(ILG),      EMIT_CO(ILG),     EMIT_CH4(ILG),
++     5         EMIT_NMHC(ILG),      EMIT_H2(ILG),     EMIT_NOX(ILG),
++     6          EMIT_N2O(ILG),    EMIT_PM25(ILG),     EMIT_TPM(ILG),
++     7           EMIT_TC(ILG),      EMIT_OC(ILG),      EMIT_BC(ILG)
+ C
+       REAL        BMASTHRS(2),                                ZERO,
+      1               EXTNMOIS,          LWRLTHRS,         HGRLTHRS,
+      2               PARMLGHT,          PARBLGHT,            ALPHA,
+-     3                     F0,           MAXSPRD,      FRCO2LF(KK),
++     3                     F0,       MAXSPRD(KK),      FRCO2LF(KK),
+      4            FRLTRLF(KK),      FRCO2STM(KK),     FRLTRSTM(KK),
+-     5            FRCO2RT(KK),       FRLTRRT(KK),     FRLTRBRN(KK)
++     5            FRCO2RT(KK),       FRLTRRT(KK),     FRLTRBRN(KK),
++     6                  C2DOM,
++     7           EMIF_CO2(KK),       EMIF_CO(KK),     EMIF_CH4(KK),
++     8          EMIF_NMHC(KK),       EMIF_H2(KK),     EMIF_NOX(KK),
++     9           EMIF_N2O(KK),     EMIF_PM25(KK),     EMIF_TPM(KK),
++     A            EMIF_TC(KK),       EMIF_OC(KK),      EMIF_BC(KK)
+ C
+       REAL   BIOMASS(ILG,ICC),        BTERM(ILG), DRGTSTRS(ILG,ICC),
+      1       BETADRGT(ILG,IG),     AVGDRYNS(ILG),        FCSUM(ILG),
+@@ -114,7 +180,10 @@
+      7              WIND(ILG),      WNDFUNC(ILG),     SPRDRATE(ILG),
+      8           LBRATIO(ILG),     ARBN1DAY(ILG),     AREAMULT(ILG),
+      9       BURNVEG(ILG,ICC),      VEGAREA(ILG),     GRCLAREA(ILG),
+-     A                REPAREA
++     A                REPAREA,          TOT_EMIT,      TOT_EMIT_DOM
++
++      REAL          HB_INTERM,      HBRATIO(ILG),       POPDTHRSHLD,
++     1                 FDEN_M
+ C
+ C     ------------------------------------------------------------------
+ C                     CONSTANTS USED IN THE MODEL
+@@ -127,13 +196,16 @@
+ C     GRASSES     |   C3        C4       ---
+ C
+ C     MIN. AND MAX. VEGETATION BIOMASS THRESHOLDS TO INITIATE FIRE, KG C/M^2
+-      DATA BMASTHRS/0.20, 1.0/
++C     DATA BMASTHRS/0.2, 1.0/
++      DATA BMASTHRS/0.25, 1.0/
+ C
+       REAL, PARAMETER :: PI=3.1415926535898d0
+ C
+ C     EXTINCTION MOISTURE CONTENT FOR ESTIMATING FIRE LIKELINESS DUE
+ C     TO SOIL MOISTURE
+-      DATA EXTNMOIS/0.30/
++C     DATA EXTNMOIS/0.35/
++C     FLAG TESTING:
++      DATA EXTNMOIS/0.21/
+ C
+ C     LOWER CLOUD-TO-GROUND LIGHTNING THRESHOLD FOR FIRE LIKELIHOOD
+ C     FLASHES/KM^2.YEAR
+@@ -151,12 +223,33 @@
+ C     PARAMETER ALPHA AND F0 USED FOR ESTIMATING WIND FUNCTION FOR
+ C     FIRE SPREAD RATE
+       DATA ALPHA/8.16326E-04/
+-      DATA F0/0.1/
++
++C     FLAG TESTING: 
++C     THE FIRE SPREAD RATE IN THE ABSENCE OF WIND, NOW A DERIVED 
++C     QUANTITY FROM THE FORMULATION OF THE WIND SPEED FIRE SPREAD
++C     RATE SCALAR
++C     OLD:
++C     DATA F0/0.1/
++C     NEW:
++      DATA F0/0.05/
++
+ C
+ C     MAX. FIRE SPREAD RATE, KM/HR
+-      DATA MAXSPRD/0.45/
+-C
+-C     FRACTION OF LEAF BIOMASS CONVERTED TO CO2 DUE TO COMBUSTION
++C     FLAG TRY HAVING A PFT-DEPENDENT MAX SPREAD RATE
++C     OLD:
++c     DATA MAXSPRD/0.45/
++C     LI ET AL. VALUES:
++C     DATA MAXSPRD/0.54, 0.54, 0.00,
++C     &             0.40, 0.40, 0.40,
++C     &             0.00, 0.00, 0.00,
++C     &             0.72, 0.72, 0.00/
++C     FLAG TESTING:
++      DATA MAXSPRD/0.32, 0.32, 0.00,
++     &             0.22, 0.22, 0.22,
++     &             0.00, 0.00, 0.00,
++     &             0.40, 0.40, 0.00/
++
++C     FRACTION OF LEAF BIOMASS CONVERTED TO GASES DUE TO COMBUSTION
+       DATA FRCO2LF/0.70, 0.70, 0.00,
+      &             0.70, 0.70, 0.70,
+      &             0.00, 0.00, 0.00,
+@@ -198,9 +291,105 @@
+      &              0.00, 0.00, 0.00,
+      &              0.70, 0.70, 0.00/
+ C
++C     ========================
++
++C     EMISSIONS FACTORS BY CHEMICAL SPECIES
++C     
++C     VALUES ARE FROM ANDREAE 2011 AS DESCRIBED IN LI ET AL. 2012
++C     BIOGEOSCI.
++
++C     PFT-SPECIFIC EMISSION FACTORS FOR CO2 
++      DATA EMIF_CO2/1576.0, 1576.0,   0.00,
++     &              1604.0, 1576.0, 1654.0,
++     &              1576.0, 1654.0,   0.00,
++     &              1576.0, 1654.0,   0.00/
++
++C     PFT-SPECIFIC EMISSION FACTORS FOR CO 
++      DATA EMIF_CO /106.0, 106.0, 0.00,
++     &              103.0, 106.0, 64.0,
++     &              106.0,  64.0, 0.00,
++     &              106.0,  64.0, 0.00/
++
++C     PFT-SPECIFIC EMISSION FACTORS FOR CH4 
++      DATA EMIF_CH4/ 4.8, 4.8, 0.0,
++     &               5.8, 4.8, 2.4,
++     &               4.8, 2.4, 0.0,
++     &               4.8, 2.4, 0.0/
++
++C     PFT-SPECIFIC EMISSION FACTORS FOR NMHC
++      DATA EMIF_NMHC/ 5.7, 5.7, 0.0,
++     &                6.4, 5.7, 3.7,
++     &                5.7, 3.7, 0.0,
++     &                5.7, 3.7, 0.0/
++
++C     PFT-SPECIFIC EMISSION FACTORS FOR H2
++      DATA EMIF_H2/ 1.80, 1.80, 0.00,
++     &              2.54, 1.80, 0.98,
++     &              1.80, 0.98, 0.00,
++     &              1.80, 0.98, 0.00/
++
++C     PFT-SPECIFIC EMISSION FACTORS FOR NOX
++      DATA EMIF_NOX/3.24, 3.24, 0.00,
++     &              2.90, 3.24, 2.49,
++     &              3.24, 2.49, 0.00,
++     &              3.24, 2.49, 0.00/
++
++C     PFT-SPECIFIC EMISSION FACTORS FOR N2O 
++      DATA EMIF_N2O/0.26, 0.26, 0.00,
++     &              0.23, 0.26, 0.20,
++     &              0.26, 0.20, 0.00,
++     &              0.26, 0.20, 0.00/
++
++C     EMISSION FACTORS FOR AEROSOLS
++
++C     PFT-SPECIFIC EMISSION FACTORS FOR PM2.5
++C     (PARTICLES LESS THAN 2.5 MICROMETERS IN 
++C     DIAMETER)
++      DATA EMIF_PM25/12.7, 12.7, 0.0,
++     &               10.5, 12.7, 5.2,
++     &               12.7,  5.2, 0.0,
++     &               12.7,  5.2, 0.0/
++
++C     PFT-SPECIFIC EMISSION FACTORS FOR TPM 
++C     (TOTAL PARTICULATE MATTER)
++      DATA EMIF_TPM/17.6, 17.6, 0.0,
++     &              14.7, 17.6, 8.5,
++     &              17.6,  8.5, 0.0,
++     &              17.6,  8.5, 0.0/
++
++C     PFT-SPECIFIC EMISSION FACTORS FOR TC
++C     (TOTAL CARBON)
++      DATA EMIF_TC/ 8.3, 8.3, 0.0,
++     &              7.2, 8.3, 3.4,
++     &              8.3, 3.4, 0.0,
++     &              8.3, 3.4, 0.0/
++
++C     PFT-SPECIFIC EMISSION FACTORS FOR OC 
++C     (ORGANIC CARBON)
++      DATA EMIF_OC/ 9.1, 9.1, 0.0,
++     &              6.7, 9.1, 3.2,
++     &              9.1, 3.2, 0.0,
++     &              9.1, 3.2, 0.0/
++
++C     PFT-SPECIFIC EMISSION FACTORS FOR BC
++C     (BLACK CARBON)
++      DATA EMIF_BC/ 0.56, 0.56, 0.00,
++     &              0.56, 0.56, 0.47,
++     &              0.56, 0.47, 0.00,
++     &              0.56, 0.47, 0.00/
++
++C     CONVERSION FACTOR FROM CARBON TO DRY ORGANIC MATTER
++C     VALUE IS FROM LI ET AL. 2012 BIOGEOSCI
++      DATA C2DOM/450.0/ ! gC / Kg DRY ORGANIC MATTER
++
++C     ========================
++
+ C     TYPICAL AREA REPRESENTING CTEM's FIRE PARAMETERIZATION
+       DATA REPAREA/1000.0/ ! KM^2
+ C
++C     THRESHOLD OF POPULATION DENSITY (PEOPLE/KM2) [Kloster et al., BioGeoSci. 2010]
++      DATA POPDTHRSHLD/300./
++
+ C     ZERO
+       DATA ZERO/1E-20/
+ C
+@@ -248,6 +437,7 @@
+         PROBFIRE(I)=0.0         !PROBABILITY OF FIRE
+         FIRE(I)=0               !FIRE, 1 MEANS YES, 0 MEANS NO
+         BURNAREA(I)=0.0         !TOTAL AREA BURNED DUE TO FIRE
++        BURNFRAC(I)=0.0         !TOTAL AREAL FRACTION BURNED DUE TO FIRE
+         BETMSPRD(I)=0.0         !BETA MOISTURE FOR CALCULATING FIRE SPREAD RATE
+         SMFUNC(I)=0.0           !SOIL MOISTURE FUNCTION USED FOR FIRE SPREAD RATE
+         WIND(I)=0.0             !WIND SPEED IN KM/HR
+@@ -257,7 +447,25 @@
+         ARBN1DAY(I)=0.0         !AREA BURNED IN 1 DAY, KM^2
+         AREAMULT(I)=0.0         !MULTIPLIER TO FIND AREA BURNED
+         VEGAREA(I)=0.0          !TOTAL VEGETATED AREA IN A GRID CELL
++
++        EMIT_CO2(I) = 0.0
++        EMIT_CO(I) = 0.0
++        EMIT_CH4(I) = 0.0
++        EMIT_NMHC(I) = 0.0
++        EMIT_H2(I) = 0.0
++        EMIT_NOX(I) = 0.0
++        EMIT_N2O(I) = 0.0
++        EMIT_PM25(I) = 0.0
++        EMIT_TPM(I) = 0.0
++        EMIT_TC(I) = 0.0
++        EMIT_OC(I) = 0.0
++        EMIT_BC(I) = 0.0
++
+ 180   CONTINUE
++
++C     IF NOT SIMULATING FIRE, LEAVE THE SUBROUTINE NOW.
++      IF (.NOT. DOFIRE) GOTO 600
++
+ C
+       DO 190 I = IL1, IL2
+         IF(EXTNPROB(I).LE.ZERO) THEN
+@@ -280,11 +488,13 @@
+ C
+       DO 200 J = 1, ICC
+         DO 210 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN
+ C         ROOT BIOMASS IS NOT USED TO INITIATE FIRE. FOR EXAMPLE IF
+ C         THE LAST FIRE BURNED ALL GRASS LEAVES, AND SOME OF THE ROOTS
+ C         WERE LEFT, ITS UNLIKELY THESE ROOTS COULD CATCH FIRE. 
+           BIOMASS(I,J)=GLEAFMAS(I,J)+BLEAFMAS(I,J)+STEMMASS(I,J)+
+      &                 LITRMASS(I,J)
++         ENDIF
+ 210     CONTINUE
+ 200   CONTINUE
+ C
+@@ -292,7 +502,9 @@
+ C
+       DO 220 J = 1, ICC
+         DO 230 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN
+           AVGBMASS(I) = AVGBMASS(I)+BIOMASS(I,J)*FCANCMX(I,J)
++         ENDIF
+ 230     CONTINUE
+ 220   CONTINUE 
+ C
+@@ -353,12 +565,14 @@
+ C
+       DO 320 J = 1, ICC
+         DO 330 I = IL1, IL2
+-         DRGTSTRS(I,J) =  (BETADRGT(I,1))*RMATCTEM(I,J,1) +
++         IF (FCANCMX(I,J).GT.0.0) THEN
++          DRGTSTRS(I,J) =  (BETADRGT(I,1))*RMATCTEM(I,J,1) +
+      &                    (BETADRGT(I,2))*RMATCTEM(I,J,2) +
+      &                    (BETADRGT(I,3))*RMATCTEM(I,J,3)
+-         DRGTSTRS(I,J) = DRGTSTRS(I,J) /
+-     &    (RMATCTEM(I,J,1)+RMATCTEM(I,J,2)+RMATCTEM(I,J,3))
+-         DRGTSTRS(I,J)=MAX(0.0, MIN(DRGTSTRS(I,J),1.0))
++          DRGTSTRS(I,J) = DRGTSTRS(I,J) /
++     &     (RMATCTEM(I,J,1)+RMATCTEM(I,J,2)+RMATCTEM(I,J,3))
++          DRGTSTRS(I,J)=MAX(0.0, MIN(DRGTSTRS(I,J),1.0))
++         ENDIF
+ 330     CONTINUE
+ 320   CONTINUE
+ C
+@@ -366,7 +580,9 @@
+ C
+       DO 350 J = 1, ICC
+         DO 360 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN
+           AVGDRYNS(I) = AVGDRYNS(I)+DRGTSTRS(I,J)*FCANCMX(I,J)
++         ENDIF
+ 360     CONTINUE
+ 350   CONTINUE 
+ C
+@@ -383,7 +599,8 @@
+ C
+       DO 380 I = IL1, IL2
+         IF(FCSUM(I).GT.ZERO)THEN
+-          MTERM(I)=EXP( -1.0*PI*(AVGDRYNS(I)/EXTNMOIS)**2 )
++C         MTERM(I)=EXP( -1.0*PI*(AVGDRYNS(I)/EXTNMOIS)**2 )
++          MTERM(I)=1.0-TANH((1.75*AVGDRYNS(I)/EXTNMOIS)**2)
+         ELSE
+           MTERM(I)=0.0   !NO FIRE LIKELIHOOD DUE TO MOISTURE IF NO VEGETATION
+         ENDIF
+@@ -411,23 +628,24 @@
+         YMAX=1.0/( 1.0+EXP((PARMLGHT-1.0)/PARBLGHT) )
+         SLOPE=ABS(0.0-YMIN)+ABS(1.0-YMAX)
+         TEMP=Y(I)+(0.0-YMIN)+BETALGHT(I)*SLOPE
++
++C     FLAG TESTING:
++C     DETERMINE THE PROBABILITY OF FIRE DUE TO HUMAN CAUSES
++C     THIS IS BASED UPON THE POPULATION DENSITY FROM THE .POPD
++C     READ-IN FILE
++        PRBFRHUC(I)=MIN(1.0,(POPDIN/POPDTHRSHLD)**0.43)
++
+         LTERM(I)=TEMP+(1.0-TEMP)*PRBFRHUC(I)
+         LTERM(I)=MAX(0.0, MIN(LTERM(I),1.0))
++
+ 400   CONTINUE
+ C
+ C     MULTIPLY THE BTERM, MTERM, AND THE LTERM TO FIND PROBABILITY OF
+ C     FIRE. ALSO GENERATE A RANDOM NUMBER TO SEE IF WE ARE GOING TO
+ C     START A FIRE OR NOT.
+ C
+-      CALL TIME(CTIME)
+-      ISEED=100000*NINT(CTIME)
+-      CALL SRAND (ISEED)
+       DO 420 I = IL1, IL2
+         PROBFIRE(I)=BTERM(I)*MTERM(I)*LTERM(I)
+-        RANDOM = RAND()     
+-        IF(RANDOM.LT.PROBFIRE(I))THEN
+-          FIRE(I)=1
+-        ENDIF
+ C       DON'T NEED THE RANDOM THING BECAUSE PROB. FIRE DETERMINES BURN
+ C       AREA ANYWAY.
+         FIRE(I)=1
+@@ -450,24 +668,89 @@
+           SMFUNC(I)=(1.0-BETMSPRD(I))**2.0
+           WIND(I)=SQRT(UWIND(I)**2.0 + VWIND(I)**2.0)
+           WIND(I)=WIND(I)*3.60     ! CHANGE M/S TO KM/HR
+-          WNDFUNC(I)=1.0 - ( (1.0-F0)*EXP(-1.0*ALPHA*WIND(I)**2) )
+-          SPRDRATE(I)=MAXSPRD* SMFUNC(I)* WNDFUNC(I)
+-C
++
+ C         LENGTH TO BREADTH RATIO OF FIRE
++C         FLAG TESTING: NOTE, LI ET AL. USE A VALUE OF -0.06
++C         ORIG A&B PAPER VALUE:
+           LBRATIO(I)=1.0+10.0*(1.0-EXP(-0.017*WIND(I)))
++C         LI ET AL. VALUE:
++C          LBRATIO(I)=1.0+10.0*(1.0-EXP(-0.06*WIND(I)))
++
++C         FLAG TESTING:
++C         CALCULATE THE HEAD TO BACK RATIO OF THE FIRE
++          HB_INTERM = (LBRATIO(I)**2 - 1.0)**0.5
++          HBRATIO(I) = (LBRATIO(I) + HB_INTERM)/(LBRATIO(I) - HB_INTERM)
++
++C         FLAG TESTING:
++C         FOLLOWING LI ET AL. 2012 THIS FUNCTION HAS BEEN DERIVED
++C         FROM THE FIRE RATE SPREAD PERPENDICULAR TO THE WIND 
++C         DIRECTION, IN THE DOWNWIND DIRECTION, THE HEAD TO BACK
++C         RATIO AND THE LENGTH TO BREADTH RATIO. F0 IS ALSO NOW
++C         A DERIVED QUANTITY (0.05)
++
++C         OLD:
++C          WNDFUNC(I)=1.0 - ( (1.0-F0)*EXP(-1.0*ALPHA*WIND(I)**2) )
++
++C         NEW:
++          WNDFUNC(I)= (2.0 * LBRATIO(I)) / (1.0 + 1.0 
++     &                     / HBRATIO(I)) * F0 
++
++C         FLAG: TRY A PFT-DEPENDENT SPREAD RATE
++C         OLD:
++C          SPRDRATE(I)=MAXSPRD* SMFUNC(I)* WNDFUNC(I)
++C         NEW:
++          DO 435 J = 1, ICC
++           N = SORT(J)
++           SPRDRATE(I)=SPRDRATE(I) + MAXSPRD(N) * SMFUNC(I)
++     &                          * WNDFUNC(I) * FCANCMX(I,J)
++435       CONTINUE
++
+ C
+ C         AREA BURNED IN 1 DAY, KM^2
+-          ARBN1DAY(I)=(PI*0.36*24*24*SPRDRATE(I)**2)/LBRATIO(I)
++C         THE ASSUMED RATIO OF THE HEAD TO BACK RATIO WAS 5.0 IN 
++C         ARORA AND BOER 2005 JGR, THIS VALUE CAN BE CALCULATED
++C         AS WAS POINTED OUT IN LI ET AL. 2012 BIOGEOSCI. WE 
++C         ADOPT THE CALCULATED VERSION BELOW
++C         FLAG TESTING:
++
++C         OLD:
++C          ARBN1DAY(I)=(PI*0.36*24*24*SPRDRATE(I)**2)/LBRATIO(I)
++
++C         NEW:
++          ARBN1DAY(I)=(PI*24.0*24.0*SPRDRATE(I)**2)/(4.0 * LBRATIO(I)) 
++     &                  *(1.0 + 1.0 / HBRATIO(I))**2
++
+ C
+ C         BASED ON FIRE EXTINGUISHING PROBABILITY WE ESTIMATE THE NUMBER 
+ C         WHICH NEEDS TO BE MULTIPLIED WITH ARBN1DAY TO ESTIMATE AVERAGE 
+ C         AREA BURNED
++
++C         FLAG TESTING:
++C         FIRE EXTINCTION IS BASED UPON POPULATION DENSITY
++           EXTNPROB(I)=MAX(0.0,0.9-EXP(-0.025*POPDIN))
++           EXTNPROB(I)=0.5+EXTNPROB(I)/2.0
++
+           AREAMULT(I)=((1.0-EXTNPROB(I))*(2.0-EXTNPROB(I)))/
+      &      EXTNPROB(I)**2.0                   
+ C
+ C         AREA BURNED, KM^2
+           BURNAREA(I)=ARBN1DAY(I)*AREAMULT(I)
+-          BURNAREA(I)=BURNAREA(I)*(GRCLAREA(I)/REPAREA)*PROBFIRE(I)
++C
++C         FLAG TESTING:
++C         SOME REGIONS CAN HAVE MULTIPLE FIRES IN OUR REPRESENTATIVE 
++C         AREA, TO ACCOMODATE THIS WE HAVE A FIRE DENSITY MULTIPLIER
++C         IN MOST REGIONS THIS IS UNITY. IN REGIONS WITH HIGH FIRE
++C         DENSITY THIS BECOMES DEPENDENT UPON THE AMOUNT OF GRASS IN 
++C         THE GRIDCELL, THE LOGIC IS THAT GRASSLANDS MORE RAPIDLY
++C         RESPOND TO DRYING CONDITIONS, RAPIDLY REFRESH THE C STOCKS
++C         AND DO NOT HAVE LONG LASTING, SMOULDERING FIRES
++C         SHOULD THIS BE PER MOSIAC OR PER GRIDCELL?? I THINK PER
++C         GRIDCELL BUT THIS WOULD MAKE THE MOSIACS ALL HIGHER...
++C         PROBLEM? -NOTHING IMPLIMENTED YET.
++C
++          BURNAREA(I)=BURNAREA(I)*(GRCLAREA(I)/REPAREA)*PROBFIRE(I) 
++          BURNFRAC(I)=100.*BURNAREA(I)/GRCLAREA(I)
++C
+         ENDIF
+ 430   CONTINUE
+ C
+@@ -480,6 +763,7 @@
+      &             PFTAREAB(I,7)+PFTAREAB(I,8)+PFTAREAB(I,9)  
+         IF(BURNAREA(I).GT.VEGAREA(I)) THEN
+           BURNAREA(I)=VEGAREA(I)
++          BURNFRAC(I)=100.*BURNAREA(I)/GRCLAREA(I)
+         ENDIF
+ 460   CONTINUE
+ C
+@@ -493,6 +777,7 @@
+        K2 = K1 + NOL2PFTS(J) - 1
+        DO 475 M = K1, K2
+         DO 480 I = IL1, IL2
++         IF (FCANCMX(I,M).GT.0.0) THEN
+           IF(VEGAREA(I).GT.ZERO)THEN
+             BURNVEG(I,M)= (BURNAREA(I)*PFTAREAB(I,M)/VEGAREA(I))
+             IF(J.EQ.3)THEN  !CROPS NOT ALLOWED TO BURN
+@@ -502,6 +787,7 @@
+             BURNVEG(I,M)= 0.0
+           ENDIF
+           PFTAREAA(I,M)=PFTAREAB(I,M)-BURNVEG(I,M)
++         ENDIF
+ 480     CONTINUE
+ 475    CONTINUE 
+ 470   CONTINUE 
+@@ -510,6 +796,7 @@
+        BURNAREA(I)=BURNVEG(I,1)+BURNVEG(I,2)+BURNVEG(I,3)+BURNVEG(I,4)+  
+      &             BURNVEG(I,5)+BURNVEG(I,6)+BURNVEG(I,7)+BURNVEG(I,8)+  
+      &             BURNVEG(I,9)
++       BURNFRAC(I)=100.*BURNAREA(I)/GRCLAREA(I)
+ 490   CONTINUE
+ C
+ C     CHECK THAT THE SUM OF FRACTION OF LEAVES, STEM, AND ROOT 
+@@ -536,6 +823,7 @@
+       DO 520 J = 1, ICC
+         N = SORT(J)
+         DO 530 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN
+ C
+           IF(PFTAREAB(I,J).GT.ZERO)THEN
+             GLFLTRDT(I,J)=FRLTRLF(N) *GLEAFMAS(I,J)*
+@@ -564,21 +852,59 @@
+ C
+             LTRCEMLS(I,J)=FRLTRBRN(N)*LITRMASS(I,J)*
+      &       (BURNVEG(I,J)/PFTAREAB(I,J))
+-          ELSE
+-            GLFLTRDT(I,J)=0.0
+-            BLFLTRDT(I,J)=0.0
+-            STEMLTDT(I,J)=0.0
+-            ROOTLTDT(I,J)=0.0
+-            GLCAEMLS(I,J)=0.0
+-            BLCAEMLS(I,J)=0.0
+-            STCAEMLS(I,J)=0.0
+-            RTCAEMLS(I,J)=0.0
+-            LTRCEMLS(I,J)=0.0
++
++C          CALCULATE THE EMISSIONS OF TRACE GASES AND AEROSOLS BASED UPON HOW
++C          MUCH PLANT MATTER WAS BURNT
++
++C          SUM ALL POOLS THAT WILL BE CONVERTED TO EMISSIONS/AEROSOLS (g C/M2)
++           TOT_EMIT = (GLCAEMLS(I,J) + BLCAEMLS(I,J) + RTCAEMLS(I,J)
++     &            + STCAEMLS(I,J) + LTRCEMLS(I,J)) * 1000.0
++
++C          ADD IN THE EMISSIONS DUE TO LUC FIRES (DEFORESTATION)
++C          THE LUC EMISSIONS ARE CONVERTED FROM umol CO2 m-2 s-1
++C          TO g C m-2 (day-1) BEFORE ADDING TO TOT_EMIT
++           TOT_EMIT = TOT_EMIT + (LUCEMCOM(I) / 963.62 * 1000.0)
++
++C          CONVERT BURNT PLANT MATTER FROM CARBON TO DRY ORGANIC MATTER USING 
++C          A CONVERSION FACTOR, ASSUME ALL PARTS OF THE PLANT HAS THE SAME
++C          RATIO OF CARBON TO DRY ORGANIC MATTER. UNITS: Kg DOM / M2
++           TOT_EMIT_DOM = TOT_EMIT / C2DOM
++
++C          CONVERT THE DOM TO EMISSIONS/AEROSOLS USING EMISSIONS FACTORS
++C          UNITS: g COMPOUND / M2
++
++           EMIT_CO2(I) = EMIT_CO2(I) + EMIF_CO2(J) * 
++     &                   TOT_EMIT_DOM * FCANCMX(I,J)
++           EMIT_CO(I) = EMIT_CO(I) + EMIF_CO(J) * 
++     &                   TOT_EMIT_DOM * FCANCMX(I,J)
++           EMIT_CH4(I) = EMIT_CH4(I) + EMIF_CH4(J) * 
++     &                   TOT_EMIT_DOM * FCANCMX(I,J)
++           EMIT_NMHC(I) = EMIT_NMHC(I) + EMIF_NMHC(J) * 
++     &                   TOT_EMIT_DOM * FCANCMX(I,J)
++           EMIT_H2(I) = EMIT_H2(I) + EMIF_H2(J) * 
++     &                   TOT_EMIT_DOM * FCANCMX(I,J)
++           EMIT_NOX(I) = EMIT_NOX(I) + EMIF_NOX(J) * 
++     &                   TOT_EMIT_DOM * FCANCMX(I,J)
++           EMIT_N2O(I) = EMIT_N2O(I) + EMIF_N2O(J) * 
++     &                   TOT_EMIT_DOM * FCANCMX(I,J)
++           EMIT_PM25(I) = EMIT_PM25(I) + EMIF_PM25(J) * 
++     &                   TOT_EMIT_DOM * FCANCMX(I,J)
++           EMIT_TPM(I) = EMIT_TPM(I) + EMIF_TPM(J) * 
++     &                   TOT_EMIT_DOM * FCANCMX(I,J)
++           EMIT_TC(I) = EMIT_TC(I) + EMIF_TC(J) * 
++     &                   TOT_EMIT_DOM * FCANCMX(I,J)
++           EMIT_OC(I) = EMIT_OC(I) + EMIF_OC(J) * 
++     &                   TOT_EMIT_DOM * FCANCMX(I,J)
++           EMIT_BC(I) = EMIT_BC(I) + EMIF_BC(J) * 
++     &                   TOT_EMIT_DOM * FCANCMX(I,J)
+           ENDIF
+ C
++         ENDIF
+ 530     CONTINUE
+ 520   CONTINUE
+ C
++600   CONTINUE
++
+       RETURN
+       END
+ 
+diff -u ../CanESM4.1/ctem_hetresg.F /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_hetresg.F
+--- ../CanESM4.1/ctem_hetresg.F	2012-06-27 17:47:08.486274000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_hetresg.F	2013-09-03 13:56:13.650363000 -0400
+@@ -7,17 +7,27 @@
+       SUBROUTINE HETRESG (LITRMASS, SOILCMAS,      ICC,       IG,      
+      1                         ILG,      IL1,      IL2,     TBAR,    
+      2                       THLIQ,     SAND,      CLAY,   ZBOTW,   
+-     3                        FRAC,    ISNOW,
++     3                        FRAC,    ISNOW,      ISAND,
+ C    -------------- INPUTS ABOVE THIS LINE, OUTPUTS BELOW -------------
+      4                      LITRES,   SOCRES)  
+ C
+-C               CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.0
++C               CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.1
+ C           HETEROTROPHIC RESPIRATION SUBTOUTINE FOR BARE FRACTION
+ C
+ C     11  APR. 2003 - THIS SUBROUTINE CALCULATES HETEROTROPHIC RESPIRATION
+ C     V. ARORA        OVER THE BARE SUBAREA OF A GRID CELL (I.E. GROUND ONLY
+ C                     AND SNOW OVER GROUND SUBAREAS).
+ C
++C     CHANGE HISTORY:
++C
++C     J. MELTON AND V.ARORA - CHANGED TANHQ10 PARAMETERS, THEY WERE SWITCHED
++C               25 SEP 2012
++C     J. MELTON 31 AUG 2012 - REMOVE ISNOW, IT IS NOT USED.
++C     J. MELTON 23 AUG 2012 - BRING IN ISAND, CONVERTING SAND TO
++C                             INT WAS MISSING SOME GRIDCELLS ASSIGNED
++C                             TO BEDROCK IN CLASSB
++
++C     ------
+ C     INPUTS 
+ C
+ C     LITRMASS  - LITTER MASS FOR THE 8 PFTs + BARE IN KG C/M2
+@@ -42,8 +52,12 @@
+ C                 IN uMOL CO2/M2.S
+ C
+       IMPLICIT NONE
+-
+-      INTEGER ILG, ICC, IG, IL1, IL2, I, J, K, ISNOW, ISAND(ILG,IG)
++C
++C     ISNOW IS CHANGED TO ISNOW(ILG) IN CLASST OF CLASS VERSION HIGHER 
++C     THAN 3.4 FOR COUPLING WITH CTEM
++C
++C      INTEGER ILG, ICC,IG,IL1,IL2,I,J,K,ISNOW(ILG),ISAND(ILG,IG)
++      INTEGER ILG, ICC,IG,IL1,IL2,I,J,K,ISNOW,ISAND(ILG,IG) !JM TEST
+ 
+       REAL                  LITRMASS(ILG,ICC+1),  SOILCMAS(ILG,ICC+1), 
+      1           TBAR(ILG,IG),    THLIQ(ILG,IG),         SAND(ILG,IG), 
+@@ -72,10 +86,6 @@
+ C
+ C     PARAMETERS OF THE HYPERBOLIC TAN Q10 FORMULATION
+ C
+-
+-C     WGL Nov 30, 2010 Correct parameters and re-run from IGA year 3000
+-
+-C     DATA TANHQ10/0.56, 1.44, 0.075, 46.0/
+       DATA TANHQ10/1.44, 0.56, 0.075, 46.0/
+ C                     A     B      C     D
+ C     Q10 = A + B * TANH[ C (D-Temperature) ]
+@@ -115,7 +125,7 @@
+           GRKSAT(I,J) = 0.0       ! SATURATION HYD. CONDUCTIVITY
+           THPOR(I,J) = 0.0        ! POROSITY
+           B(I,J) = 0.0            ! PARAMETER B OF CLAPP AND HORNBERGER
+-          ISAND(I,J)=NINT(SAND(I,J))
++C         ISAND(I,J)=NINT(SAND(I,J)) !NOW PASSED IN. JM. AUG 23 2012
+ 130     CONTINUE
+ 120   CONTINUE
+ C
+diff -u ../CanESM4.1/ctem_hetresv.F /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_hetresv.F
+--- ../CanESM4.1/ctem_hetresv.F	2012-06-27 17:47:08.495285000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_hetresv.F	2013-09-03 13:56:13.652342000 -0400
+@@ -8,16 +8,25 @@
+      1                      ICC,       IG,      ILG,      IL1,
+      2                      IL2,     TBAR,    THLIQ,     SAND,     
+      3                     CLAY, ROOTTEMP,    ZBOTW,     SORT,
++     4                     ISAND,
+ C    -------------- INPUTS ABOVE THIS LINE, OUTPUTS BELOW -------------
+-     4                 LTRESVEG, SCRESVEG)  
++     5                 LTRESVEG, SCRESVEG)  
+ C
+-C               CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.0
++C               CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.1
+ C           HETEROTROPHIC RESPIRATION SUBTOUTINE FOR VEGETATED FRACTION
+ C
+ C     16  OCT. 2001 - THIS SUBROUTINE CALCULATES HETEROTROPHIC RESPIRATION
+ C     V. ARORA        FOR A GIVEN SUB-AREA, FROM LITTER AND SOIL CARBON
+ C                     POOLS. 
+ C
++C     CHANGE HISTORY:
++
++C     J. MELTON AND V.ARORA - CHANGED TANHQ10 PARAMETERS, THEY WERE SWITCHED
++C               25 SEP 2012
++C     J. MELTON 23 AUG 2012 - BRING IN ISAND, CONVERTING SAND TO
++C                             INT WAS MISSING SOME GRIDCELLS ASSIGNED
++C                             TO BEDROCK IN CLASSB
++C     ------
+ C     INPUTS 
+ C
+ C     FCAN      - FRACTIONAL COVERAGE OF CTEM's 9 PFTs
+@@ -101,9 +110,6 @@
+ C
+ C     PARAMETERS OF THE HYPERBOLIC TAN Q10 FORMULATION
+ C
+-C     WGL Nov 30, 2010 Correct parameters and re-run from IGA year 3000
+-
+-C     DATA TANHQ10/0.56, 1.44, 0.075, 46.0/
+       DATA TANHQ10/1.44, 0.56, 0.075, 46.0/
+ C                     A     B      C     D
+ C     Q10 = A + B * TANH[ C (D-Temperature) ]
+@@ -141,7 +147,7 @@
+           THPOR(I,J) = 0.0        ! POROSITY
+           B(I,J) = 0.0            ! PARAMETER B OF CLAPP AND HORNBERGER
+           SCMOTRM(I,J)=0.0        ! SOIL CARBON MOISTURE TERM
+-          ISAND(I,J)=NINT(SAND(I,J))
++C         ISAND(I,J)=NINT(SAND(I,J)) !NOW PASSED IN. JM. AUG 23 2012
+ 130     CONTINUE
+ 120   CONTINUE
+ 
+@@ -166,7 +172,9 @@
+ C     
+       DO 200 J = 1,ICC
+         DO 210 I = IL1, IL2
+-          LITRTEMP(I,J)=ALPHA*TBAR(I,1)+ROOTTEMP(I,J)*(1-ALPHA)
++         IF (FCAN(I,J) .GT. 0.) THEN
++          LITRTEMP(I,J)=ALPHA*TBAR(I,1)+ROOTTEMP(I,J)*(1.0-ALPHA)
++         ENDIF
+ 210     CONTINUE
+ 200   CONTINUE
+ C
+@@ -181,6 +189,7 @@
+ C
+       DO 230 J = 1, ICC
+         DO 240 I = IL1, IL2
++         IF (FCAN(I,J) .GT. 0.) THEN
+ C
+           ZCARBON=3.0/ABAR(SORT(J))                ! 95% DEPTH
+           IF(ZCARBON.LE.ZBOTW(I,1)) THEN
+@@ -219,7 +228,7 @@
+           IF(ISAND(I,2).EQ.-3)THEN ! SECOND LAYER BED ROCK
+             SOLCTEMP(I,J)=TBAR(I,1)
+           ENDIF
+-
++        ENDIF
+ 240     CONTINUE     
+ 230   CONTINUE     
+ C
+@@ -265,6 +274,7 @@
+ C
+       DO 280 J = 1, ICC
+         DO 290 I = IL1, IL2
++         IF (FCAN(I,J) .GT. 0.) THEN
+           SOCMOSCL(I,J) = SCMOTRM(I,1)*FRACARB(I,J,1) + 
+      &                    SCMOTRM(I,2)*FRACARB(I,J,2) +
+      &                    SCMOTRM(I,3)*FRACARB(I,J,3)
+@@ -284,6 +294,7 @@
+             SOCMOSCL(I,J) = SCMOTRM(I,1)
+           ENDIF
+           SOCMOSCL(I,J)=MAX(0.2,MIN(1.0,SOCMOSCL(I,J)))
++         ENDIF
+ 290     CONTINUE     
+ 280   CONTINUE     
+ C
+@@ -313,6 +324,7 @@
+ C
+       DO 320 J = 1, ICC
+         DO 330 I = IL1, IL2
++         IF (FCAN(I,J) .GT. 0.) THEN
+ C
+ C         FIRST FIND THE Q10 RESPONSE FUNCTION TO SCALE BASE RESPIRATION
+ C         RATE FROM 15 C TO CURRENT TEMPERATURE, WE DO LITTER FIRST
+@@ -336,6 +348,7 @@
+      &      BSRATESC(SORT(J))*2.64*Q10FUNC  ! 2.64 CONVERTS BSRATESC FROM KG C/KG C.YEAR 
+ C                                           ! TO u-MOL CO2/KG C.S
+ C
++         ENDIF
+ 330     CONTINUE
+ 320   CONTINUE
+ C
+diff -u ../CanESM4.1/ctem_init.F /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_init.F
+--- ../CanESM4.1/ctem_init.F	2012-06-27 18:50:57.860536000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_init.F	2013-09-03 13:56:13.653348000 -0400
+@@ -25,7 +25,7 @@
+       REAL MONTH             ! Extended time month  (1, 2, 3 ...  12)
+       REAL    GC         (LON,LAT)     !  Ground cover (-1=land,0=ocean,1=ice)
+       REAL  CSEC
+-C
++C 
+       INTEGER START_DAYS_OF_MONTHS(12), TMESTMP1, TMESTMP2, MONTHP1,
+      &DIVDAYS, MONTHL1, MID_MONTH_DAYS(12)
+ C
+@@ -37,7 +37,6 @@
+       DATA MID_MONTH_DAYS /15,46,74,105,135,166,196,227,258,288,319,
+      +349/
+ 
+-
+ C
+       R_START_
+ # include "start.h"  /* This contains executable statements */
+@@ -598,9 +597,7 @@
+ C       WGL March 19/09 Print land cell count
+ 
+         WRITE(6,*)'CCOUNT : # LAND POINTS =  ',CCOUNT
+-
+-
+-
++C
+         CCOUNT=0
+         DO I = 1, LON
+           DO J = 1, LAT
+@@ -661,6 +658,7 @@
+                 ZBOTW(CCOUNT,K)=ZBOTARRY(I,J,K)
+                 DELZW(CCOUNT,K)=DELZARRY(I,J,K)
+                 SAND(CCOUNT,K) =SANDARRY(I,J,K)
++                ISAND(CCOUNT,K) =NINT(SANDARRY(I,J,K))
+                 CLAY(CCOUNT,K) =CLAYARRY(I,J,K)
+               ENDDO
+ 
+@@ -673,10 +671,12 @@
+               PRBFRHUC(CCOUNT)=PROBFRHC(I,J)
+               EXTNPROB(CCOUNT)=FREXNPRB(I,J)
+ 
+-              
+ C             testline ------------------------\
+-C             SET FIRE EXTINGUSING PROBABILITY TO 1.0 TO SWITCH OFF FIRE
+-              EXTNPROB(CCOUNT)=1.0
++C             SWITCH OFF FIRE FOR NOW
++              DOFIRE=.FALSE.
++C             SET POPULATION DENSITY TO ZERO BUT EVENTUALLY THIS NEEDS
++C             TO BE READ IN
++              POPDIN(CCOUNT)=0.0
+ C             testline ------------------------/
+ C
+               LIGHTNG(CCOUNT) =LGHTNING(I,J)
+@@ -686,10 +686,6 @@
+           ENDDO
+         ENDDO
+ C
+-
+-
+-
+-
+         ILG=CCOUNT
+         IL1=1
+         IL2=ILG
+@@ -711,11 +707,7 @@
+      5                          AILCG,    AILCB,     AILC,    ZOLNC,
+      6                          RMATC, RMATCTEM,     SLAI,  BMASVEG,
+      7                       CMASVEGC,  VEGHGHT, ROOTDPTH,   ALVISC,
+-     8                         ALNIRC)
+-
+-
+-       
+-
++     8                         ALNIRC,     PAIC,    SLAIC)
+ 
+ C
+ C       CONVERT FRACTIONAL COVERAGE OF CTEM 9 PFTs TO FRACTIONAL
+@@ -772,6 +764,8 @@
+         CMASVGARY(:,:,:)=0.0
+         ALVISCARY(:,:,:)=0.0
+         ALNIRCARY(:,:,:)=0.0
++        PAICARY(:,:,:)=0.0
++        SLAICARY(:,:,:)=0.0
+         AILCGARY (:,:,:)=0.0
+         SLAIARY  (:,:,:)=0.0
+         RMATCARY  (:,:,:,:)=0.0
+@@ -797,6 +791,10 @@
+                 ALVISCARY(I,J,K)=ALVISC(CCOUNT,K)
+ C               NIR ALBEDO FOR CLASS 4 PFTs
+                 ALNIRCARY(I,J,K)=ALNIRC(CCOUNT,K)
++C               PLANT AREA INDEX FOR CLASS 4 PFTs
++                PAICARY(I,J,K)=PAIC(CCOUNT,K)
++C               STORAGE LAI FOR CLASS 4 PFTs
++                SLAICARY(I,J,K)=SLAIC(CCOUNT,K)
+ C               FRACTION OF ROOTS IN EACH SOIL LAYER FOR EACH CLASS PFT                
+                 DO M = 1, IG
+                   RMATCARY(I,J,K,M)=RMATC(CCOUNT,K,M)
+diff -u ../CanESM4.1/ctem_luc.F /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_luc.F
+--- ../CanESM4.1/ctem_luc.F	2012-06-27 17:44:40.805342000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_luc.F	2013-09-03 13:56:13.653366000 -0400
+@@ -17,7 +17,7 @@
+ C
+ C     ----------------------------------------------------------------
+ C
+-C           CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.0
++C           CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.1
+ C                       LAND USE CHANGE SUBROUTINE 
+ C
+ C     02  JAN. 2004 - THIS SUBROUTINE DEALS WITH THE CHANGES IN THE LAND
+@@ -50,7 +50,7 @@
+ C     TODFRAC   - TODAY'S FRACTIONAL COVERAGE OF ALL PFTs 
+ C     YESFRAC   - YESTERDAY'S FRACTIONAL COVERAGE OF ALL PFTs 
+ C     INTERPOL  - IF TODFRAC & YESFRAC ARE PROVIDED THEN INTERPOL MUST
+-C                 BE SET TO 1 SO THAT THIS SUBROUTINE DOESN'T DO ITS
++C                 BE SET TO FALSE SO THAT THIS SUBROUTINE DOESN'T DO ITS
+ C                 OWN INTERPOLATION USING PFCANCMX AND NFCANCMX WHICH
+ C                 ARE YEAR END VALUES     
+ C     UPDATES
+@@ -80,8 +80,9 @@
+ 
+       INTEGER ICC,  ILG, IL1, IL2, IC, I, J, K, M, N, KK, K1, K2, IDAY
+       INTEGER    NOL2PFTS(IC),             L2MAX,       LUCTKPLC(ILG),
+-     1      FRACIORD(ILG,ICC), TREATIND(ILG,ICC),       BAREIORD(ILG),
+-     2               INTERPOL 
++     1      FRACIORD(ILG,ICC), TREATIND(ILG,ICC),       BAREIORD(ILG)
++
++      LOGICAL  INTERPOL 
+ C      
+       REAL  GLEAFMAS(ILG,ICC), BLEAFMAS(ILG,ICC),   STEMMASS(ILG,ICC),
+      1      ROOTMASS(ILG,ICC),  FCANCMX(ILG,ICC),   PFCANCMX(ILG,ICC),
+@@ -95,7 +96,7 @@
+      2            BMASTHRS(2),     GRCLAREA(ILG),   COMBUSTC(ILG,ICC), 
+      3        PAPERC(ILG,ICC), FURNTURC(ILG,ICC),   INCRLITR(ILG,ICC),
+      4      INCRSOLC(ILG,ICC),          TOLRNCE1,            TOLRNCE2,
+-     5          CHOPEDBM(ILG)
++     5          CHOPEDBM(ILG),           KM2TOM2
+ C
+       REAL          REDUBMAS1,              TERM,       BAREFRAC(ILG),  
+      1          GRSUMCOM(ILG),     GRSUMPAP(ILG),       GRSUMFUR(ILG),
+@@ -129,6 +130,7 @@
+       DATA TOLRNCE1/0.50/  ! KG C, TOLERANCE OF TOTAL C BALANCE 
+       DATA TOLRNCE2/0.005/ ! KG C/M2, TOLERANCE FOR TOTAL C DENSITY
+ C
++      DATA KM2TOM2/1.0E+06/ ! CHANGES FROM KM2 TO M2
+ C     ---------------------------------------------------------------
+ C
+       IF(ICC.NE.9)                               CALL XIT('LUC',-1)  
+@@ -151,13 +153,13 @@
+ C
+ C     FIND/USE PROVIDED CURRENT AND PREVIOUS DAY'S FRACTIONAL COVERAGE 
+ C
+-      IF(INTERPOL.EQ.0) THEN ! PERFORM INTERPOLATION 
++      IF(INTERPOL) THEN ! PERFORM INTERPOLATION 
+        DO 110 J = 1, ICC
+         DO 111 I = IL1, IL2
+           DELFRAC(I,J)=NFCANCMX(I,J)-PFCANCMX(I,J) !CHANGE IN FRACTION
+           DELFRAC(I,J)=DELFRAC(I,J)/365.0
+-          FCANCMX(I,J)=PFCANCMX(I,J)+(FLOAT(IDAY)*DELFRAC(I,J)) !  CURRENT DAY
+-          FCANCMY(I,J)=PFCANCMX(I,J)+(FLOAT(IDAY-1)*DELFRAC(I,J)) ! PREVIOUS DAY
++          FCANCMX(I,J)=PFCANCMX(I,J)+(REAL(IDAY)*DELFRAC(I,J)) !  CURRENT DAY
++          FCANCMY(I,J)=PFCANCMX(I,J)+(REAL(IDAY-1)*DELFRAC(I,J)) ! PREVIOUS DAY
+ C
+           IF( FCANCMX(I,J).LT.0.0.AND.ABS(FCANCMX(I,J)).LT.1.0E-05)THEN
+             FCANCMX(I,J)=0.0
+@@ -179,7 +181,7 @@
+ 
+ 111     CONTINUE
+ 110    CONTINUE
+-      ELSE IF(INTERPOL.EQ.1) THEN ! USE PROVIDED VALUES BUT STILL CHECK
++      ELSE IF(.NOT. INTERPOL) THEN ! USE PROVIDED VALUES BUT STILL CHECK
+ C                                   THEY ARE NOT -VE
+        DO 115 J = 1, ICC
+         DO 116 I = IL1, IL2
+@@ -337,7 +339,7 @@
+         DO 321 I = IL1, IL2
+           TOTLMASS(I)=TOTLMASS(I)+
+      &                (FCANCMY(I,J)*(GLEAFMAS(I,J)+BLEAFMAS(I,J)+
+-     &                 STEMMASS(I,J)+ROOTMASS(I,J))*GRCLAREA(I)*1.0E+06)
++     &                 STEMMASS(I,J)+ROOTMASS(I,J))*GRCLAREA(I)*KM2TOM2)
+ 321     CONTINUE
+ 320   CONTINUE
+ C
+@@ -349,9 +351,9 @@
+             TERM = PBAREFRA(I)
+           ENDIF
+           TOTDMAS1(I)=TOTDMAS1(I)+
+-     &                (TERM*LITRMASS(I,J)*GRCLAREA(I)*1.0E+06)
++     &                (TERM*LITRMASS(I,J)*GRCLAREA(I)*KM2TOM2)
+           TOTDMAS2(I)=TOTDMAS2(I)+
+-     &                (TERM*SOILCMAS(I,J)*GRCLAREA(I)*1.0E+06)
++     &                (TERM*SOILCMAS(I,J)*GRCLAREA(I)*KM2TOM2)
+ 341     CONTINUE
+ 340   CONTINUE
+ C
+@@ -426,10 +428,10 @@
+         DO 551 I = IL1, IL2
+           IF( ( FCANCMX(I,J).GT.FCANCMY(I,J)) .AND.
+      &        (ABS(FCANCMY(I,J)-FCANCMX(I,J)).GT.ZERO) ) THEN
+-              FRACIORD(I,J)=1
++              FRACIORD(I,J)=1  ! INCREASING
+           ELSE IF( ( FCANCMX(I,J).LT.FCANCMY(I,J)) .AND. 
+      &             (ABS(FCANCMY(I,J)-FCANCMX(I,J)).GT.ZERO) ) THEN
+-              FRACIORD(I,J)=-1
++              FRACIORD(I,J)=-1 ! DECREASING
+           ENDIF
+ 551     CONTINUE
+ 550   CONTINUE
+@@ -439,10 +441,10 @@
+       DO 560 I = IL1, IL2
+         IF( ( BAREFRAC(I).GT.PBAREFRA(I)) .AND.
+      &      (ABS(PBAREFRA(I)-BAREFRAC(I)).GT.ZERO) ) THEN
+-              BAREIORD(I)=1
++              BAREIORD(I)=1  !INCREASING
+         ELSE IF ( ( BAREFRAC(I).LT.PBAREFRA(I)) .AND.
+      &            (ABS(PBAREFRA(I)-BAREFRAC(I)).GT.ZERO) ) THEN
+-              BAREIORD(I)=-1
++              BAREIORD(I)=-1 !DECREASING
+         ENDIF
+ 560   CONTINUE
+ C
+@@ -483,7 +485,6 @@
+ C     FROM THE CHOPPED OFF FRACTION OF THIS PFT, GETS ASSIMILATED INTO
+ C     SOIL C OF ALL EXISTING PFTs AS WELL.
+ C
+-
+       K1=0
+       DO 600 J = 1, IC
+         IF(J.EQ.1) THEN
+@@ -497,9 +498,8 @@
+ C
+             IF(FRACIORD(I,M).EQ.-1)THEN
+ C             CHOP OFF ABOVE GROUND BIOMASS 
+-              REDUBMAS1=0.0
+               REDUBMAS1=(FCANCMY(I,M)-FCANCMX(I,M))*GRCLAREA(I)
+-     &                  *ABVGMASS(I,M)*1.0E+06 ! 1.0E+06 CHANGES KM2 -> M2
++     &                  *ABVGMASS(I,M)*KM2TOM2
+ C
+               IF(REDUBMAS1.LT.0.0)THEN
+                 WRITE(6,*)'REDUBMAS1 LESS THAN ZERO'
+@@ -512,9 +512,8 @@
+ C             ROOTMASS NEEDS TO BE CHOPPED AS WELL AND ALL OF IT GOES TO
+ C             THE LITTER/PAPER POOL
+ C
+-              REDUBMAS2=0.0
+               REDUBMAS2=(FCANCMY(I,M)-FCANCMX(I,M))*GRCLAREA(I)
+-     &                  *ROOTMASS(I,M)*1.0E+06 ! 1.0E+06 CHANGES KM2 -> M2
++     &                  *ROOTMASS(I,M)*KM2TOM2
+ C
+ C
+ C             KEEP ADDING CHOPPED OFF BIOMASS FOR EACH PFT TO GET THE TOTAL
+@@ -537,14 +536,12 @@
+ C             OFF PFT NEEDS TO BE ASSIMILATED, AND SO DOES SOIL C FROM
+ C             THE CHOPPED OFF FRACTION OF THE CHOPPED PFT
+ C
+-              REDUBMAS1=0.0
+               REDUBMAS1=(FCANCMY(I,M)-FCANCMX(I,M))*GRCLAREA(I)
+-     &                  *LITRMASS(I,M)*1.0E+06 ! 1.0E+06 CHANGES KM2 -> M2
++     &                  *LITRMASS(I,M)*KM2TOM2
+               INCRLITR(I,M)=REDUBMAS1
+ C
+-              REDUBMAS1=0.0
+               REDUBMAS1=(FCANCMY(I,M)-FCANCMX(I,M))*GRCLAREA(I)
+-     &                  *SOILCMAS(I,M)*1.0E+06 ! 1.0E+06 CHANGES KM2 -> M2
++     &                  *SOILCMAS(I,M)*KM2TOM2
+               INCRSOLC(I,M)=REDUBMAS1
+ C
+               GRSUMLIT(I)=GRSUMLIT(I)+INCRLITR(I,M)
+@@ -561,13 +558,12 @@
+ C
+       DO 630 I = IL1, IL2
+         IF(BAREIORD(I).EQ.-1)THEN
+-          REDUBMAS1=0.0
++
+           REDUBMAS1=(PBAREFRA(I)-BAREFRAC(I))*GRCLAREA(I)
+-     &              *LITRMASS(I,ICC+1)*1.0E+06 ! 1.0E+06 CHANGES KM2 -> M2
++     &              *LITRMASS(I,ICC+1)*KM2TOM2
+ C
+-          REDUBMAS2=0.0
+           REDUBMAS2=(PBAREFRA(I)-BAREFRAC(I))*GRCLAREA(I)
+-     &              *SOILCMAS(I,ICC+1)*1.0E+06 ! 1.0E+06 CHANGES KM2 -> M2
++     &              *SOILCMAS(I,ICC+1)*KM2TOM2
+ C
+           GRSUMLIT(I)=GRSUMLIT(I)+REDUBMAS1
+           GRSUMSOC(I)=GRSUMSOC(I)+REDUBMAS2
+@@ -599,11 +595,11 @@
+ C     CONVERT THE AVAILABLE C INTO DENSITY 
+ C
+       DO 640 I = IL1, IL2
+-        GRDENCOM(I)=GRSUMCOM(I)/(GRCLAREA(I)*1.0E+06)
+-        GRDENPAP(I)=GRSUMPAP(I)/(GRCLAREA(I)*1.0E+06)
+-        GRDENFUR(I)=GRSUMFUR(I)/(GRCLAREA(I)*1.0E+06)
+-        GRDENLIT(I)=GRSUMLIT(I)/(GRCLAREA(I)*1.0E+06)
+-        GRDENSOC(I)=GRSUMSOC(I)/(GRCLAREA(I)*1.0E+06)
++        GRDENCOM(I)=GRSUMCOM(I)/(GRCLAREA(I)*KM2TOM2)
++        GRDENPAP(I)=GRSUMPAP(I)/(GRCLAREA(I)*KM2TOM2)
++        GRDENFUR(I)=GRSUMFUR(I)/(GRCLAREA(I)*KM2TOM2)
++        GRDENLIT(I)=GRSUMLIT(I)/(GRCLAREA(I)*KM2TOM2)
++        GRDENSOC(I)=GRSUMSOC(I)/(GRCLAREA(I)*KM2TOM2)
+ 640   CONTINUE
+ C
+       DO 650 J = 1, ICC
+@@ -645,7 +641,6 @@
+         LUCSOCIN(I)=GRDENFUR(I) ! FLUX IN KG C/M2.DAY
+ C
+ C       CONVERT ALL LAND USE CHANGE FLUXES TO u-MOL CO2-C/M2.SEC
+-C
+         LUCEMCOM(I)=LUCEMCOM(I)*963.62
+         LUCLTRIN(I)=LUCLTRIN(I)*963.62
+         LUCSOCIN(I)=LUCSOCIN(I)*963.62
+@@ -657,7 +652,7 @@
+         DO 701 I = IL1, IL2
+           NTOTLMAS(I)=NTOTLMAS(I)+
+      &                (FCANCMX(I,J)*(GLEAFMAS(I,J)+BLEAFMAS(I,J)+
+-     &                STEMMASS(I,J)+ROOTMASS(I,J))*GRCLAREA(I)*1.0E+06)
++     &                STEMMASS(I,J)+ROOTMASS(I,J))*GRCLAREA(I)*KM2TOM2)
+ 701     CONTINUE
+ 700   CONTINUE
+ C
+@@ -669,9 +664,9 @@
+             TERM = BAREFRAC(I)
+           ENDIF
+           NTOTDMS1(I)=NTOTDMS1(I)+
+-     &                (TERM*LITRMASS(I,J)*GRCLAREA(I)*1.0E+06)
++     &                (TERM*LITRMASS(I,J)*GRCLAREA(I)*KM2TOM2)
+           NTOTDMS2(I)=NTOTDMS2(I)+
+-     &                (TERM*SOILCMAS(I,J)*GRCLAREA(I)*1.0E+06)
++     &                (TERM*SOILCMAS(I,J)*GRCLAREA(I)*KM2TOM2)
+ 711     CONTINUE
+ 710   CONTINUE
+ C
+@@ -733,9 +728,12 @@
+        IF( ABS(PVGBIOMS(I)+PGAVLTMS(I)+PGAVSCMS(I)-
+      &         VGBIOMAS(I)-GAVGLTMS(I)-GAVGSCMS(I)-
+      &         GRDENCOM(I)).GT.TOLRNCE2 ) THEN
++           WRITE(6,*)'IDAY = ',IDAY
+            WRITE(6,*)'AT GRID CELL = ',I
+            WRITE(6,*)'PBAREFRA(I) = ',PBAREFRA(I)
+            WRITE(6,*)'BAREFRAC(I) = ',BAREFRAC(I)
++           WRITE(6,*)'PFCANCMX(I,J) = ',(PFCANCMX(I,J),J=1,ICC)
++           WRITE(6,*)'NFCANCMX(I,J) = ',(NFCANCMX(I,J),J=1,ICC)
+            WRITE(6,*)'TOTAL CARBON DENSITY DOES NOT BALANCE AFTER LUC'
+            WRITE(6,*)'PVGBIOMS(I) = ',PVGBIOMS(I)
+            WRITE(6,*)'PGAVLTMS(I) = ',PGAVLTMS(I)
+diff -u ../CanESM4.1/ctem_mainres.F /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_mainres.F
+--- ../CanESM4.1/ctem_mainres.F	2012-06-27 17:44:40.805391000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_mainres.F	2013-09-03 13:56:13.656331000 -0400
+@@ -7,18 +7,27 @@
+       SUBROUTINE MAINRES (  FCAN,      FCT,     STEMMASS,   ROOTMASS, 
+      1                       ICC,       IG,          ILG,        IL1,
+      2                       IL2,     TCAN,         TBAR,   RMATCTEM,
+-     3                      SORT, NOL2PFTS,           IC,       SAND,
++     3                      SORT, NOL2PFTS,           IC,      ISAND,
+ C    -------------- INPUTS ABOVE THIS LINE, OUTPUTS BELOW ----------
+      4                      RMSVEG, RMRVEG,     ROOTTEMP)
+ C
+ C
+-C               CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.0
++C               CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.1
+ C                    MAINTENANCE RESPIRATION SUBTOUTINE
+ C
+ C     20  SEP. 2001 - THIS SUBROUTINE CALCULATES MAINTENANCE RESPIRATION,
+ C     V. ARORA        OVER A GIVEN SUB-AREA, FOR STEM AND ROOT COMPONENTS.
+ C                     LEAF RESPIRATION IS ESTIMATED WITHIN THE PHTSYN
+ C                     SUBROUTINE.
++
++C     CHANGE HISTORY:
++
++C     J. MELTON 20 SEP 2012 - MADE IT SO DOES NOT DO CALCS FOR PFTS WITH
++C                             FCAN = 0.
++C     J. MELTON 23 AUG 2012 - CHANGE SAND TO ISAND, CONVERTING SAND TO
++C                             INT WAS MISSING SOME GRIDCELLS ASSIGNED
++C                             TO BEDROCK IN CLASSB. ISAND IS NOW PASSED
++C                             IN.
+ C
+ C     INPUTS 
+ C
+@@ -40,14 +49,14 @@
+ C                 IN THE PARAMETER VECTORS
+ C     NOL2PFTS  - NUMBER OF LEVEL 2 CTEM PFTs
+ C     IC        - NUMBER OF CLASS PFTs, CURRENTLY 4
+-C     SAND      - PERCENTAGE SAND IN SOIL LAYERS
++C     ISAND      - FLAG FOR BEDROCK OR ICE IN A SOIL LAYER
+ C
+ C     OUTPUTS 
+ C
+ C     RMSVEG    - MAINTENANCE RESPIRATION FOR STEM FOR THE 9 PFTs
+ C     RMRVEG    - MAINTENANCE RESPIRATION FOR ROOT FOR THE 9 PFTs
+ C                 BOTH in u MOL CO2/M2. SEC
+-C     ROOTTEMP  - ROOT TEMPERATURE
++C     ROOTTEMP  - ROOT TEMPERATURE (K)
+ C
+       IMPLICIT NONE
+ C
+@@ -58,8 +67,7 @@
+ C
+       REAL  FCAN(ILG,ICC),         FCT(ILG),      STEMMASS(ILG,ICC), 
+      1          TCAN(ILG),     TBAR(ILG,IG),      ROOTMASS(ILG,ICC),   
+-     2    RMSVEG(ILG,ICC),  RMRVEG(ILG,ICC),   RMATCTEM(ILG,ICC,IG),
+-     3       SAND(ILG,IG)   
++     2    RMSVEG(ILG,ICC),  RMRVEG(ILG,ICC),   RMATCTEM(ILG,ICC,IG)   
+ C
+       REAL  BSRTSTEM(KK),      BSRTROOT(KK),      TEMPQ10R(ILG,ICC), 
+      3     TEMPQ10S(ILG), ROOTTEMP(ILG,ICC),                    Q10, 
+@@ -84,23 +92,20 @@
+ C     KG C/KG C.YEAR AT 15 DEGREES CELCIUS. NOTE THAT MAINTENANCE
+ C     RESPIRATION RATES OF ROOT ARE HIGHER BECAUSE THEY CONTAIN
+ C     BOTH WOOD (COARSE ROOTS) AND FINE ROOTS.
+-C
+-C     testline ---- \
+-C     DATA BSRTSTEM/0.2224, 0.1500, 0.0000,
+-C     Reduce maintenance respiration rates for needleleaf decd trees
+-      DATA BSRTSTEM/0.2224, 0.0350, 0.0000,
+-C     testline ---- /
+-     &              0.0150, 0.0300, 0.0300,
++
++C    NEW PARAMETER VALUES TO PRODUCE CARBON USE EFFICIENCIES MORE IN
++C    LINE WITH LITERATURE (ZHANG ET AL. 2009, LUYSSAERT ET AL. GCB 2007)
++c    VALUES CHANGED FOR BSRTSTEM AND BSRTROOT. JM 06.2012
++
++      DATA BSRTSTEM/0.0900, 0.0550, 0.0000,
++     &              0.0600, 0.0335, 0.0300,
+      &              0.0365, 0.0365, 0.0000,
+      &              0.0000, 0.0000, 0.0000/ ! NO STEM COMPONENT FOR GRASSES
+ 
+-C     testline ---- /
+-C     DATA BSRTROOT/0.5521, 0.4687, 0.0000,
+-      DATA BSRTROOT/0.5521, 0.1150, 0.0000,
+-C     testline ---- /
+-     &              0.0550, 0.0550, 0.0550,
++      DATA BSRTROOT/0.5000, 0.2850, 0.0000,
++     &              0.6500, 0.2250, 0.0550,
+      &              0.1600, 0.1600, 0.0000,
+-     &              0.8000, 0.8000, 0.0000/
++     &              0.1000, 0.1000, 0.0000/
+ C
+ C     SET THE FOLLOWING SWITCH TO .TRUE. FOR USING CONSTANT TEMPERATURE
+ C     INDEPEDENT Q10 SPECIFIED BELOW
+@@ -158,12 +163,6 @@
+ 125    CONTINUE 
+ 120   CONTINUE 
+ C
+-      DO 140 J = 1, IG
+-       DO 141 I = IL1, IL2
+-         ISAND(I,J)=NINT(SAND(I,J))
+-141    CONTINUE
+-140   CONTINUE
+-C
+ C     FRACTION OF ROOTS FOR EACH VEGETATION TYPE, FOR EACH SOIL LAYER, 
+ C     IN EACH GRID CELL IS GIVEN BY RMATCTEM (grid cell, veg type, soil layer) 
+ C     WHICH BIO2STR SUBROUTINE CALCULATES. RMATCTEM CAN THUS BE USED 
+@@ -171,11 +170,13 @@
+ C
+       DO 180 J = 1, ICC
+         DO 190 I = IL1, IL2
++         IF (FCAN(I,J) .GT. 0.) THEN
+           ROOTTEMP(I,J)=TBAR(I,1)*RMATCTEM(I,J,1) + 
+      &       TBAR(I,2)*RMATCTEM(I,J,2) +  
+      &       TBAR(I,3)*RMATCTEM(I,J,3)
+           ROOTTEMP(I,J)=ROOTTEMP(I,J) /
+      &       (RMATCTEM(I,J,1)+RMATCTEM(I,J,2)+RMATCTEM(I,J,3))
++
+ C
+ C        MAKE SURE THAT I DO NOT USE TEMPERATURES FROM 2ND AND 3RD LAYERS
+ C        IF THEY ARE BED ROCK
+@@ -188,7 +189,8 @@
+           ENDIF         
+           IF(ISAND(I,2).EQ.-3)THEN ! SECOND LAYER BED ROCK
+             ROOTTEMP(I,J)=TBAR(I,1)
+-          ENDIF         
++          ENDIF    
++         ENDIF !FCAN CHECK.     
+ 190     CONTINUE 
+ 180   CONTINUE 
+ C
+@@ -196,8 +198,7 @@
+ C     USING STEM AND ROOT TEMPERATURES WE CAN FIND THEIR MAINTENANCE 
+ C     RESPIRATIONS RATES
+ C
+-      DO 210 J = 1, ICC
+-        DO 200 I = IL1, IL2
++      DO 200 I = IL1, IL2
+ C
+ C         FIRST FIND THE Q10 RESPONSE FUNCTION TO SCALE BASE RESPIRATION
+ C         RATE FROM 15 C TO CURRENT TEMPERATURE, WE DO THE STEM FIRST.
+@@ -213,6 +214,15 @@
+ C
+           Q10FUNC = Q10**(0.1*(TCAN(I)-288.16))
+ C
++        DO 210 J = 1, ICC
++         IF (FCAN(I,J) .GT. 0.) THEN
++
++C         THIS Q10 VALUE IS THEN USED WITH THE BASE RATE OF RESPIRATION
++C         (COMMONLY TAKEN AT SOME REFERENCE TEMPERATURE (15 DEG C), SEE TJOELKER ET
++C         AL. 2009 NEW PHYTOLOGIST OR ATKIN ET AL. 2000 NEW PHYTO FOR 
++C         AN EXAMPLE.). LONG-TERM ACCLIMATION TO TEMPERATURE COULD BE OCCURING 
++C         SEE KING ET AL. 2006 NATURE SOM FOR A POSSIBLE APPROACH. JM.
++
+           RMSVEG(I,J)=STEMMASS(I,J)* LIVSTMFR(I,J)* Q10FUNC*
+      &     (BSRTSTEM(SORT(J))/365.0)
+ C
+@@ -234,8 +244,9 @@
+ C         CONVERT Kg C/M2.DAY -> u MOL CO2/M2.SEC
+           RMRVEG(I,J)= RMRVEG(I,J) * 963.62 
+ C
+-200     CONTINUE 
+-210   CONTINUE 
++         ENDIF !FCAN CHECK.   
++210     CONTINUE 
++200   CONTINUE 
+ C     
+       RETURN
+       END
+diff -u ../CanESM4.1/ctem_mortalty.F /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_mortalty.F
+--- ../CanESM4.1/ctem_mortalty.F	2012-06-27 17:44:40.807320000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_mortalty.F	2013-09-03 13:56:13.656348000 -0400
+@@ -6,17 +6,21 @@
+ 
+       SUBROUTINE MORTALTY (STEMMASS, ROOTMASS,    AILCG, GLEAFMAS,
+      1                     BLEAFMAS,      ICC,      ILG,      IL1, 
+-     2                          IL2,     IDAY,   ICHECK,     SORT,
+-C    3 ------------------ INPUTS ABOVE THIS LINE ----------------------   
++     2                          IL2,     IDAY,   DO_AGE_MORT, SORT,
++     3                      FCANCMX,
++C    + ------------------ INPUTS ABOVE THIS LINE ----------------------   
+      4                     LYSTMMAS, LYROTMAS, TYMAXLAI, GRWTHEFF,
+-C    5 -------------- INPUTS UPDATED ABOVE THIS LINE ------------------
+-     6                     STEMLTRM, ROOTLTRM, GLEALTRM, GEREMORT,
+-     7                     INTRMORT)
+-C    8 ------------------OUTPUTS ABOVE THIS LINE ----------------------
++C    + -------------- INPUTS UPDATED ABOVE THIS LINE ------------------
++     5                     STEMLTRM, ROOTLTRM, GLEALTRM, GEREMORT,
++     6                     INTRMORT)
++C    + ------------------OUTPUTS ABOVE THIS LINE ----------------------
+ C
+-C               CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.0
++C               CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.1
+ C                             MORTALITY SUBROUTINE
+ C
++C     24  SEP 2012  - ADD IN CHECKS TO PREVENT CALCULATION OF NON-PRESENT
++C     J. MELTON       PFTS
++C
+ C     07  MAY 2003  - THIS SUBROUTINE CALCULATES THE LITTER GENERATED
+ C     V. ARORA        FROM LEAVES, STEM, AND ROOT COMPONENTS AFTER
+ C                     VEGETATION DIES DUE TO REDUCED GROWTH EFFICIENCY
+@@ -38,7 +42,7 @@
+ C     ILG       - NO. OF GRID CELLS IN LATITUDE CIRCLE
+ C     IL1,IL2   - IL1=1, IL2=ILG
+ C     IDAY      - DAY OF THE YEAR
+-C     ICHECK    - SWITCH TO TURNOFF MORTALITY BY SETTING ITS VALUE TO 1.
++C     DO_AGE_MORT - SWITCH TO CONTROL CALC OF AGE MORTALITY (FALSE=NOT DONE)
+ C     SORT      - INDEX FOR CORRESPONDENCE BETWEEN CTEM 9 PFTs AND SIZE
+ C                 12 OF PARAMETERS VECTORS
+ C
+@@ -52,18 +56,20 @@
+ C
+       IMPLICIT NONE
+ C
+-      INTEGER ILG, ICC, IL1, IL2, I, J, K, IDAY, ICHECK, KK, N
++      INTEGER ILG, ICC, IL1, IL2, I, J, K, IDAY, KK, N
+ C
+       PARAMETER (KK=12)  ! PRODUCT OF CLASS PFTs AND L2MAX
+ C
+       INTEGER       SORT(ICC)
+ C
++      LOGICAL      DO_AGE_MORT
++C
+       REAL  STEMMASS(ILG,ICC), ROOTMASS(ILG,ICC), GLEAFMAS(ILG,ICC),
+      1         AILCG(ILG,ICC), GRWTHEFF(ILG,ICC), LYSTMMAS(ILG,ICC),
+      2      LYROTMAS(ILG,ICC), TYMAXLAI(ILG,ICC), BLEAFMAS(ILG,ICC)
+ C
+       REAL  STEMLTRM(ILG,ICC), ROOTLTRM(ILG,ICC), GLEALTRM(ILG,ICC),
+-     1      GEREMORT(ILG,ICC), INTRMORT(ILG,ICC)
++     1      GEREMORT(ILG,ICC), INTRMORT(ILG,ICC), FCANCMX(ILG,ICC)
+ C
+       REAL       MXMORTGE(KK),            KMORT1,             ZERO,
+      1             MAXAGE(KK)
+@@ -128,7 +134,7 @@
+       DO 200 J = 1, ICC
+         N = SORT(J)
+         DO 210 I = IL1, IL2
+-C
++         IF (FCANCMX(I,J).GT.0.0) THEN
+           IF(IDAY.EQ.1)THEN
+             TYMAXLAI(I,J) =0.0
+           ENDIF
+@@ -153,11 +159,11 @@
+ C         EFFICIENCY OR THE NEW GROWTH EFFICIENCY IF DAY IS 365 AND
+ C         GROWTH EFFICIENCY ESTIMATE HAS BEEN UPDATED ABOVE.
+ C
+-          GEREMORT(I,J)=MXMORTGE(N)/(1+KMORT1*GRWTHEFF(I,J))
++          GEREMORT(I,J)=MXMORTGE(N)/(1.0+KMORT1*GRWTHEFF(I,J))
+ C
+ C         CONVERT (1/YEAR) RATE INTO (1/DAY) RATE   
+           GEREMORT(I,J)=GEREMORT(I,J)/365.0
+-C
++         ENDIF
+ 210     CONTINUE
+ 200   CONTINUE
+ C
+@@ -170,6 +176,7 @@
+       DO 250 J = 1, ICC
+         N = SORT(J)
+         DO 260 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN
+           IF(MAXAGE(N).GT.ZERO)THEN
+             INTRMORT(I,J)=1.0-EXP(-4.605/MAXAGE(N))
+           ELSE
+@@ -177,15 +184,18 @@
+           ENDIF
+ C         CONVERT (1/YEAR) RATE INTO (1/DAY) RATE   
+           INTRMORT(I,J)=INTRMORT(I,J)/365.0
++         ENDIF
+ 260     CONTINUE
+ 250   CONTINUE 
+ C
+       DO 270 J = 1,ICC
+         DO 280 I = IL1, IL2
+-          IF(ICHECK.EQ.1)THEN
++         IF (FCANCMX(I,J).GT.0.0) THEN
++          IF(.NOT. DO_AGE_MORT)THEN
+             GEREMORT(I,J)=0.0
+             INTRMORT(I,J)=0.0
+           ENDIF
++         ENDIF
+ 280     CONTINUE
+ 270   CONTINUE
+ C
+@@ -194,12 +204,14 @@
+ C
+       DO 300 J = 1, ICC
+         DO 310 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN
+           STEMLTRM(I,J)=STEMMASS(I,J)*
+      &    ( 1.0-EXP(-1.0*(GEREMORT(I,J)+INTRMORT(I,J))) )
+           ROOTLTRM(I,J)=ROOTMASS(I,J)*
+      &    ( 1.0-EXP(-1.0*(GEREMORT(I,J)+INTRMORT(I,J))) )
+           GLEALTRM(I,J)=GLEAFMAS(I,J)*
+      &    ( 1.0-EXP(-1.0*(GEREMORT(I,J)+INTRMORT(I,J))) )
++         ENDIF
+ 310     CONTINUE
+ 300   CONTINUE
+ C
+diff -u ../CanESM4.1/ctem_phenolgy.F /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_phenolgy.F
+--- ../CanESM4.1/ctem_phenolgy.F	2012-06-27 17:44:40.808358000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_phenolgy.F	2013-09-03 13:56:13.658336000 -0400
+@@ -9,15 +9,18 @@
+      2                       THLIQ,   WILTSM,  FIELDSM,       TA,  
+      3                       ANVEG,     IDAY,     RADL, ROOTTEMP,
+      4                    RMATCTEM, STEMMASS, ROOTMASS,     SORT,
+-     5                       L2MAX, NOL2PFTS,       IC,  
++     5                       L2MAX, NOL2PFTS,       IC,  FCANCMX,
+ C    6 ------------------ INPUTS ABOVE THIS LINE ----------------------   
+      7                    FLHRLOSS, LEAFLITR, LFSTATUS,  PANDAYS,
+      8                    COLDDAYS)  
+ C    9 --- VARIABLES WHICH ARE UPDATED AND OUTPUTS ABOVE THIS LINE ----
+ C
+-C               CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.0
++C               CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.1
+ C               PHENOLOGY, LEAF TURNOVER & MORTALITY SUBROUTINE
+ C
++C     24  SEP 2012  - ADD IN CHECKS TO PREVENT CALCULATION OF NON-PRESENT
++C     J. MELTON       PFTS
++C
+ C     15  APR. 2003 - THIS SUBROUTINE CALCULATES THE LEAF STATUS 
+ C     V. ARORA        FOR CTEM's PFTs AND LEAF LITTER GENERATED BY
+ C                     NORMAL TURNOVER OF LEAVES AND COLD AND DROUGHT 
+@@ -27,6 +30,8 @@
+ C
+ C     INPUTS 
+ C
++C     FCANCMX  - MAX. FRACTIONAL COVERAGE OF CTEM's 9 PFTs, BUT THIS CAN BE
++C                MODIFIED BY LAND-USE CHANGE, AND COMPETITION BETWEEN PFTs
+ C     GLEAFMAS  - GREEN OR LIVE LEAF MASS IN KG C/M2, FOR THE 9 PFTs
+ C     BLEAFMAS  - BROWN OR DEAD LEAF MASS IN KG C/M2, FOR THE 9 PFTs
+ C     ICC       - NO. OF CTEM PLANT FUNCTION TYPES, CURRENTLY 9
+@@ -90,7 +95,7 @@
+      1           TBAR(ILG,IG),     THLIQ(ILG,IG),         SAND(ILG,IG), 
+      2           CLAY(ILG,IG),    ANVEG(ILG,ICC),    LEAFLITR(ILG,ICC),
+      3      ROOTTEMP(ILG,ICC),                    RMATCTEM(ILG,ICC,IG),
+-     4      STEMMASS(ILG,ICC), ROOTMASS(ILG,ICC)
++     4      STEMMASS(ILG,ICC), ROOTMASS(ILG,ICC),     FCANCMX(ILG,ICC)
+ C
+ C
+       REAL     LFESPANY(KK),       DRLSRTMX(KK),          CDLSRTMX(KK), 
+@@ -130,13 +135,17 @@
+ C     GRASSES     |   C3        C4       ---
+ C
+ C     MAX. LOSS RATE FOR COLD STRESS FOR ALL 8 PFTs, (1/DAY)
+-      DATA CDLSRTMX/0.30, 0.30, 0.00,
++C     FLAG testing new parameter values Needle EVG JM 07.06.2012
++C     DATA CDLSRTMX/0.30, 0.30, 0.00,
++      DATA CDLSRTMX/0.15, 0.30, 0.00,
+      &              0.30, 0.15, 0.15,
+      &              0.15, 0.15, 0.00,
+      &              0.15, 0.15, 0.00/
+ C
+ C     MAX. LOSS RATE FOR DROUGHT STRESS FOR ALL 9 PFTs, (1/DAY)
+-      DATA DRLSRTMX/0.005, 0.005, 0.000,
++C     FLAG testing new parameter values  Needle EVG JM 07.06.2012
++C     DATA DRLSRTMX/0.005, 0.005, 0.000,
++      DATA DRLSRTMX/0.0025, 0.005, 0.000,
+      &              0.005, 0.005, 0.025,
+      &              0.005, 0.005, 0.000,
+      &              0.050, 0.050, 0.000/    
+@@ -196,12 +205,11 @@
+ C
+ C     ROOT TEMPERATURE THRESHOLD FOR INITIATING LEAF ONSET FOR COLD
+ C     BROADLEAF DECIDUOUS PFT, DEGREES CELCIUS
+-      DATA ROOTHRSH/2.0/
++      DATA ROOTHRSH/15.0/
+ C
+ C     ZERO
+       DATA ZERO/1E-20/
+ 
+-C     Define pi
+       REAL, PARAMETER :: PI=3.1415926535898d0
+ C
+ C     ---------------------------------------------------------------
+@@ -209,10 +217,6 @@
+       IF(ICC.NE.9)                            CALL XIT('PHENOLGY',-1)
+ C
+ C     INITIALIZE REQUIRED ARRAYS TO ZERO
+-
+-      DO 110 J = 1, ICC
+-        SLA(J)=0.0                ! SPECIFIC LEAF AREA
+-110   CONTINUE
+ C
+       DO 120 J = 1, IG
+         DO 130 I = IL1, IL2
+@@ -221,6 +225,9 @@
+ 120   CONTINUE
+ C
+       DO 140 J = 1,ICC
++
++        SLA(J)=0.0                ! SPECIFIC LEAF AREA
++
+         DO 150 I = IL1, IL2
+           AILCG(I,J)=0.0          ! GREEN LAI
+           AILCB(I,J)=0.0          ! BROWN LAI
+@@ -246,31 +253,28 @@
+ C     AREA (SLA, M2/KG C) ESTIMATED USING LEAF LIFE SPAN. SEE BIO2STR
+ C     SUBROUTINE FOR MORE DETAILS. 
+ C
+-      DO 160 J = 1,ICC
++      DO 170 J = 1,ICC
++
+         SLA(J) = 25.0*(LFESPANY(SORT(J))**(-0.50))
+         IF(SPECSLA(SORT(J)).GT.ZERO) SLA(J)=SPECSLA(SORT(J))
+-160   CONTINUE
+-C
+-      DO 170 J = 1,ICC
++
+         N = SORT(J)
++
+         DO 180 I = IL1,IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN 
+           AILCG(I,J)=SLA(J)*GLEAFMAS(I,J)
+           AILCB(I,J)=SLA(J)*BLEAFMAS(I,J)*FRACBOFG
+ C         ALSO FIND THRESHOLD LAI AS A FUNCTION OF STEM+ROOT BIOMASS
+ C         WHICH IS USED TO DETERMINE LEAF STATUS
+           LFTHRS(I,J)=((STEMMASS(I,J)+ROOTMASS(I,J))/ETA(N))
+-     &     **(1/KAPPA(N))   
++     &     **(1.0/KAPPA(N))   
+           LFTHRS(I,J)=(THRPRCNT(N)/100.0)*SLA(J)*LFTHRS(I,J)
+-180     CONTINUE
+-170   CONTINUE
+-C
+-C     USING GREEN LEAF AREA INDEX (AILCG) DETERMINE THE LEAF STATUS FOR
+-C     EACH PFT. LOOPS 190 AND 200 THUS INITIALIZE LFSTATUS, IF THIS
+-C     THIS INFORMATION IS NOT PASSED SPECIFICALLY AS AN INITIALIZATION
+-C     QUANTITY. 
+-C
+-      DO 190 J = 1, ICC
+-        DO 200 I = IL1, IL2
++
++C        USING GREEN LEAF AREA INDEX (AILCG) DETERMINE THE LEAF STATUS FOR
++C        EACH PFT. LOOPS 190 AND 200 THUS INITIALIZE LFSTATUS, IF THIS
++C        THIS INFORMATION IS NOT PASSED SPECIFICALLY AS AN INITIALIZATION
++C        QUANTITY. 
++
+           IF(LFSTATUS(I,J).EQ.0)THEN
+             IF(AILCG(I,J).LE.ZERO)THEN            
+               LFSTATUS(I,J)=4                      !NO LEAVES
+@@ -279,9 +283,11 @@
+             ELSE                                  
+               LFSTATUS(I,J)=4                      !TREAT THIS AS NO LEAVES
+             ENDIF                                  !SO THAT WE START GROWING 
+-          ENDIF                                    !IF POSSIBLE
+-200     CONTINUE
+-190   CONTINUE
++           ENDIF                                    !IF POSSIBLE
++C
++         ENDIF !FCANCMX
++180     CONTINUE
++170   CONTINUE
+ C
+ C     KNOWING LFSTATUS (AFTER INITIALIZATION ABOVE OR USING VALUE FROM
+ C     FROM PREVIOUS TIME STEP) WE DECIDE IF WE STAY IN A GIVEN LEAF
+@@ -296,6 +302,7 @@
+       DO 220 J = 1, ICC
+         N = SORT(J)
+         DO 230 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN 
+           IF(ANVEG(I,J).GT.ZERO) THEN
+             PANDAYS(I,J)=PANDAYS(I,J)+1
+             IF(PANDAYS(I,J).GT.DAYSCHK(N))THEN
+@@ -304,6 +311,7 @@
+           ELSE
+             PANDAYS(I,J)=0
+           ENDIF
++         ENDIF
+ 230     CONTINUE
+ 220   CONTINUE
+ C
+@@ -314,6 +322,7 @@
+       DO 240 J = 1, ICC
+         N = SORT(J)
+         DO 250 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN 
+           IF(CHKMODE(I,J).EQ.0.AND.LFSTATUS(I,J).EQ.4)THEN
+             IF(PANDAYS(I,J).GE.DAYSCHK(N))THEN
+               LFSTATUS(I,J)=1        ! SWITCH TO "MAX. GROWTH" MODE
+@@ -323,19 +332,20 @@
+               CHKMODE(I,J)=1         ! MODE CHECKED, NO MORE CHECKS FURTHER DOWN
+             ENDIF
+           ENDIF
++         ENDIF
+ 250     CONTINUE
+ 240   CONTINUE
+ C
+ C     FIND DAY LENGTH USING DAY OF YEAR AND LATITUDE. THIS IS TO BE USED FOR
+ C     INITIATING LEAF OFFSET FOR BROAD LEAF DCD TREES.
+ C
+-      DAY=FLOAT(IDAY)
++      DAY=REAL(IDAY)
+       DO 260 I = IL1, IL2
+-       THETA=0.2163108 + 2*ATAN(0.9671396*TAN(0.0086*(DAY-186.0)))
++       THETA=0.2163108 + 2.0*ATAN(0.9671396*TAN(0.0086*(DAY-186.0)))
+        DECLI=ASIN(0.39795*COS(THETA))    !DECLINATION
+        TERM=(SIN(RADL(I))*SIN(DECLI))/(COS(RADL(I))*COS(DECLI))
+        TERM=MAX(-1.0,MIN(TERM,1.0))
+-       DAYLNGTH(I)=24.0-(24.0/pi)*ACOS(TERM)
++       DAYLNGTH(I)=24.0-(24.0/PI)*ACOS(TERM)
+ 260   CONTINUE
+ C
+ C     EVEN IF PANDAYS CRITERIA HAS BEEN SATISFIED DO NOT GO INTO MAX. GROWTH
+@@ -344,38 +354,48 @@
+ C
+       DO 270 I = IL1, IL2
+ C       NEEDLE LEAF DCD
++       IF (FCANCMX(I,2).GT.0.0) THEN 
+         IF(LFSTATUS(I,2).EQ.1.AND.CHKMODE(I,2).EQ.1)THEN
+           IF(TA(I).LT.(COLDTHRS(1)+273.16))THEN
+             LFSTATUS(I,2)=4
+           ENDIF
+         ENDIF
++       ENDIF
+ C
+ C       BROAD LEAF DCD CLD & DRY
++       IF (FCANCMX(I,4).GT.0.0) THEN 
+         IF(LFSTATUS(I,4).EQ.1.AND.CHKMODE(I,4).EQ.1)THEN
+           IF(ROOTTEMP(I,4).LT.(ROOTHRSH+273.16).OR.
+      &    (DAYLNGTH(I).LT.11.0.AND.ROOTTEMP(I,4).LT.(11.15+273.16)))THEN
+             LFSTATUS(I,4)=4
+           ENDIF
+         ENDIF
++       ENDIF
+ 
++       IF (FCANCMX(I,5).GT.0.0) THEN 
+         IF(LFSTATUS(I,5).EQ.1.AND.CHKMODE(I,5).EQ.1)THEN
+           IF(ROOTTEMP(I,5).LT.(ROOTHRSH+273.16).OR.
+      &    (DAYLNGTH(I).LT.11.0.AND.ROOTTEMP(I,5).LT.(11.15+273.16)))THEN
+             LFSTATUS(I,5)=4
+           ENDIF
+         ENDIF
++       ENDIF
+ C
+ C       CROPS
++       IF (FCANCMX(I,6).GT.0.0) THEN 
+         IF(LFSTATUS(I,6).EQ.1.AND.CHKMODE(I,6).EQ.1)THEN
+           IF(TA(I).LT.(COLDTHRS(2)+273.16))THEN
+             LFSTATUS(I,6)=4
+           ENDIF
+         ENDIF
++       ENDIF
++       IF (FCANCMX(I,7).GT.0.0) THEN 
+         IF(LFSTATUS(I,7).EQ.1.AND.CHKMODE(I,7).EQ.1)THEN
+           IF(TA(I).LT.(COLDTHRS(2)+273.16))THEN
+             LFSTATUS(I,7)=4
+           ENDIF
+         ENDIF
++       ENDIF
+ 270   CONTINUE
+ C
+ C     SIMILAR TO THE WAY WE COUNT NO. OF DAYS WHEN An IS POSITIVE, WE
+@@ -409,6 +429,7 @@
+ C
+       DO 300 J = 1, ICC
+         DO 310 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN 
+           IF(CHKMODE(I,J).EQ.0.AND.LFSTATUS(I,J).EQ.1)THEN
+             IF(AILCG(I,J).GE.LFTHRS(I,J))THEN
+               LFSTATUS(I,J)=2        ! SWITCH TO "NORMAL GROWTH" MODE
+@@ -457,6 +478,7 @@
+             ENDIF
+ 
+           ENDIF
++         ENDIF
+ 310     CONTINUE
+ 300   CONTINUE
+ C
+@@ -470,6 +492,7 @@
+       DO 320 I =  IL1, IL2
+ C
+ C       NEEDLE LEAF EVG
++       IF (FCANCMX(I,1).GT.0.0) THEN 
+         IF(CHKMODE(I,1).EQ.0.AND.LFSTATUS(I,1).EQ.2)THEN
+           IF(AILCG(I,1).LT.LFTHRS(I,1).AND.AILCG(I,1).GT.ZERO)THEN  
+             LFSTATUS(I,1)=1         ! GO BACK TO "MAX. GROWTH" MODE
+@@ -482,9 +505,11 @@
+             LFSTATUS(I,1)=2         ! STAY IN "NORMAL GROWTH" MODE
+             CHKMODE(I,1)=1         
+           ENDIF
+-        ENDIF 
++        ENDIF
++       ENDIF 
+ C
+ C       NEEDLE LEAF DCD
++       IF (FCANCMX(I,2).GT.0.0) THEN 
+         IF(CHKMODE(I,2).EQ.0.AND.LFSTATUS(I,2).EQ.2)THEN
+           IF(AILCG(I,2).LT.LFTHRS(I,2).AND.
+      &      COLDDAYS(I,1).GE.COLDLMT(1).AND.
+@@ -500,8 +525,10 @@
+             CHKMODE(I,2)=1         
+           ENDIF
+         ENDIF
++      ENDIF
+ C
+ C       BROAD LEAF EVG
++       IF (FCANCMX(I,3).GT.0.0) THEN 
+         IF(CHKMODE(I,3).EQ.0.AND.LFSTATUS(I,3).EQ.2)THEN
+           IF(AILCG(I,3).LT.LFTHRS(I,3).AND.AILCG(I,3).GT.ZERO)THEN  
+             LFSTATUS(I,3)=1         ! GO BACK TO "MAX. GROWTH" MODE
+@@ -515,9 +542,11 @@
+             CHKMODE(I,3)=1         
+           ENDIF
+         ENDIF 
++       ENDIF
+ C
+ C       BROAD LEAF DCD COLD
+ C       WE USE DAYLENGTH AND ROOTTEMP TO INITIATE LEAF OFFSET
++       IF (FCANCMX(I,4).GT.0.0) THEN 
+         IF(CHKMODE(I,4).EQ.0.AND.LFSTATUS(I,4).EQ.2)THEN
+           IF( AILCG(I,4).GT.ZERO.AND. 
+      &    ((DAYLNGTH(I).LT.11.0.AND.ROOTTEMP(I,4).LT.(11.15+273.16))  
+@@ -538,12 +567,14 @@
+             CHKMODE(I,4)=1         
+           ENDIF
+         ENDIF 
++       ENDIF
+ C
+ C       BROAD LEAF DCD DRY
+ C       WE STILL USE DAYLENGTH AND ROOTTEMP TO INITIATE LEAF OFFSET,
+ C       FOR THE PATHOLOGICAL CASES OF DRY DCD TREES BEING FURTHER
+ C       AWAY FROM THE EQUATOR THEN WE CAN IMAGINE. OTHER WISE LEAF
+ C       LOSS WILL OCCUR DUE TO DROUGHT ANYWAY.
++       IF (FCANCMX(I,5).GT.0.0) THEN 
+         IF(CHKMODE(I,5).EQ.0.AND.LFSTATUS(I,5).EQ.2)THEN
+           IF( AILCG(I,5).GT.ZERO.AND. 
+      &    ((DAYLNGTH(I).LT.11.0.AND.ROOTTEMP(I,5).LT.(11.15+273.16))  
+@@ -562,6 +593,7 @@
+             CHKMODE(I,5)=1         
+           ENDIF
+         ENDIF 
++       ENDIF
+ C
+ 320   CONTINUE
+ C
+@@ -574,6 +606,7 @@
+       DO 340 J = 6,7
+        N = SORT(J)
+         DO 350 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN 
+           IF(CHKMODE(I,J).EQ.0.AND.LFSTATUS(I,J).EQ.2)THEN
+             IF(AILCG(I,J).GE.HARVTHRS(N))THEN
+               LFSTATUS(I,J)=3        ! GO INTO "HARVEST" MODE
+@@ -594,6 +627,7 @@
+               CHKMODE(I,J)=1         
+             ENDIF
+           ENDIF
++         ENDIF
+ 350     CONTINUE
+ 340   CONTINUE
+ C
+@@ -601,6 +635,7 @@
+ C
+       DO 370 J = 8,9
+         DO 380 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN 
+           IF(CHKMODE(I,J).EQ.0.AND.LFSTATUS(I,J).EQ.2)THEN
+             IF(AILCG(I,J).LT.LFTHRS(I,J).AND.AILCG(I,J).GT.ZERO)THEN  
+               LFSTATUS(I,J)=1        ! SWITCH BACK TO "MAX. GROWTH" MODE
+@@ -614,6 +649,7 @@
+               CHKMODE(I,J)=1
+             ENDIF
+           ENDIF
++         ENDIF
+ 380     CONTINUE
+ 370   CONTINUE 
+ C
+@@ -635,6 +671,7 @@
+       DO 400 J = 1, ICC
+         IF(J.EQ.2.OR.J.EQ.4.OR.J.EQ.5.OR.J.EQ.6.OR.J.EQ.7)THEN  !ONLY DCD TREES AND CROPS
+           DO 410 I = IL1, IL2
++           IF (FCANCMX(I,J).GT.0.0) THEN 
+             IF(CHKMODE(I,J).EQ.0.AND.LFSTATUS(I,J).EQ.3)THEN
+               IF(AILCG(I,J).LE.0.01)THEN
+                 LFSTATUS(I,J)=4            ! GO INTO "NO LEAVES" MODE
+@@ -677,6 +714,7 @@
+                 ENDIF
+               ENDIF
+             ENDIF
++           ENDIF
+ 410       CONTINUE
+         ENDIF
+ 400   CONTINUE
+@@ -686,11 +724,13 @@
+ C
+       DO 411 J = 1, ICC
+         DO 412 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN 
+           IF(CHKMODE(I,J).EQ.0)THEN
+            WRITE(6,2000) I,J
+ 2000       FORMAT(' AT (I) = (',I3,'), PFT=',I2,' LFSTATUS NOT UPDATED')   
+            CALL XIT('PHENOLGY',-2)
+           ENDIF
++         ENDIF
+ 412     CONTINUE
+ 411   CONTINUE
+ C
+@@ -710,7 +750,9 @@
+       DO 420 J = 1, ICC
+         N = SORT(J)
+         DO 430 I = IL1, IL2
+-          NRMLLOSS(I,J)=GLEAFMAS(I,J)*(1.0-EXP(-1.0/(365*LFESPANY(N))))     
++         IF (FCANCMX(I,J).GT.0.0) THEN 
++         NRMLLOSS(I,J)=GLEAFMAS(I,J)*(1.0-EXP(-1.0/(365.0*LFESPANY(N)))) 
++         ENDIF    
+ 430     CONTINUE
+ 420   CONTINUE
+ C
+@@ -742,42 +784,29 @@
+ C     FOR EACH PFT
+ C
+       DO 480 J = 1, ICC
++        N = SORT(J)
+         DO 490 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN 
+           DRGTSTRS(I,J) =  (1.0-BETADRGT(I,1))*RMATCTEM(I,J,1) +  
+      &                     (1.0-BETADRGT(I,2))*RMATCTEM(I,J,2) +  
+      &                     (1.0-BETADRGT(I,3))*RMATCTEM(I,J,3)   
+           DRGTSTRS(I,J) = DRGTSTRS(I,J) /
+      &     (RMATCTEM(I,J,1)+RMATCTEM(I,J,2)+RMATCTEM(I,J,3))  
+           DRGTSTRS(I,J)=MAX(0.0, MIN(1.0,DRGTSTRS(I,J)))
+-490     CONTINUE
+-480   CONTINUE
+ C
+-C     USING THIS DROUGHT STRESS TERM AND OUR TWO VEGETATION-DEPENDENT
+-C     PARAMETERS WE FIND LEAF LOSS RATE ASSOCIATED WITH DROUGHT
++C         USING THIS DROUGHT STRESS TERM AND OUR TWO VEGETATION-DEPENDENT
++C         PARAMETERS WE FIND LEAF LOSS RATE ASSOCIATED WITH DROUGHT
+ C
+-      DO 500 J = 1, ICC
+-        N = SORT(J)
+-        DO 510 I = IL1, IL2
+ C         DROUGHT RELATED LEAF LOSS RATE
+           DRGTLSRT(I,J)=DRLSRTMX(N)*(DRGTSTRS(I,J)**DRGTA(N))
+-510     CONTINUE
+-500   CONTINUE
+ C
+-C     ESTIMATE LEAF LOSS IN Kg C/M2 DUE TO DROUGHT STRESS
+-C
+-      DO 520 J = 1, ICC
+-        DO 530 I = IL1, IL2
++C         ESTIMATE LEAF LOSS IN Kg C/M2 DUE TO DROUGHT STRESS
+           DRGTLOSS(I,J)=GLEAFMAS(I,J)*( 1.0-EXP(-DRGTLSRT(I,J)) )
+-530     CONTINUE
+-520   CONTINUE
+-C
+-C     SIMILAR TO DRGTSTRS WE FIND COLDSTRS FOR EACH PFT. WE ASSUME THAT
+-C     MAX. COLD STRESS RELATED LEAF LOSS OCCURS WHEN TEMPERATURE IS 5 C
+-C     OR MORE BELOW PFT's THRESHOLD
+-C
+-      DO 550 J = 1, ICC
+-        N = SORT(J)
+-        DO 560 I = IL1, IL2
++
++C         SIMILAR TO DRGTSTRS WE FIND COLDSTRS FOR EACH PFT. WE ASSUME THAT
++C         MAX. COLD STRESS RELATED LEAF LOSS OCCURS WHEN TEMPERATURE IS 5 C
++C         OR MORE BELOW PFT's THRESHOLD
++
+           IF(TA(I).LE.(LWRTHRSH(N)-5.0+273.16))THEN
+             COLDSTRS(I,J)=1.0
+           ELSE IF(TA(I).GT.(LWRTHRSH(N)-5.0+273.16).AND.
+@@ -787,28 +816,20 @@
+             COLDSTRS(I,J)=0.0
+           ENDIF
+           COLDSTRS(I,J)=MAX(0.0, MIN(1.0,COLDSTRS(I,J)))
+-560     CONTINUE
+-550   CONTINUE
+-C
+-C     USING THIS COLD STRESS TERM AND OUR TWO VEGETATION-DEPENDENT
+-C     PARAMETERS WE FIND LEAF LOSS RATE ASSOCIATED WITH COLD
+-C
+-      DO 570 J = 1, ICC
+-        N = SORT(J)
+-        DO 580 I = IL1, IL2
++
++C         USING THIS COLD STRESS TERM AND OUR TWO VEGETATION-DEPENDENT
++C         PARAMETERS WE FIND LEAF LOSS RATE ASSOCIATED WITH COLD
++
+ C         COLD RELATED LEAF LOSS RATE
+           COLDLSRT(I,J)=CDLSRTMX(N)*(COLDSTRS(I,J)**COLDA(N))
+-580     CONTINUE
+-570   CONTINUE
+-C
+-C     ESTIMATE LEAF LOSS IN Kg C/M2 DUE TO COLD STRESS
+ C
+-      DO 600 J = 1, ICC
+-        DO 610 I = IL1, IL2
++C         ESTIMATE LEAF LOSS IN Kg C/M2 DUE TO COLD STRESS
+           COLDLOSS(I,J)=GLEAFMAS(I,J)*( 1.0-EXP(-COLDLSRT(I,J)) )
+-610     CONTINUE
+-600   CONTINUE
+-C
++
++         ENDIF
++490     CONTINUE 
++480   CONTINUE 
++
+ C     NOW THAT WE HAVE ALL TYPES OF LEAF LOSSES (DUE TO NORMAL TURNOVER,
+ C     COLD AND DROUGHT STRESS, AND FALL/HARVEST) WE TAKE THE LOSSES
+ C     FOR GRASSES AND USE THOSE TO TURN LIVE GREEN GRASS INTO DEAD
+@@ -818,6 +839,7 @@
+       DO 620 J = 8,9
+         N = SORT(J)
+         DO 630 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN 
+           GLEAFMAS(I,J)   = GLEAFMAS(I,J)-NRMLLOSS(I,J)-DRGTLOSS(I,J)-  
+      &                      COLDLOSS(I,J)
+           IF( GLEAFMAS(I,J).LT.0.0) THEN
+@@ -834,7 +856,8 @@
+ C         WE ASSUME LIFE SPAN OF BROWN GRASS IS 10% THAT OF GREEN GRASS
+ C         BUT THIS IS AN ADJUSTABLE PARAMETER.
+           NRMLLOSS(I,J) = BLEAFMAS(I,J)*
+-     &      (1.0-EXP(-1.0/(0.10*365*LFESPANY(N))))       
++     &      (1.0-EXP(-1.0/(0.10*365.0*LFESPANY(N)))) 
++         ENDIF      
+ 630     CONTINUE
+ 620   CONTINUE 
+ C
+@@ -844,8 +867,10 @@
+ C
+       DO 650 J = 1, ICC
+         DO 660 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN 
+           LEAFLITR(I,J) = NRMLLOSS(I,J)+DRGTLOSS(I,J)+COLDLOSS(I,J)+
+      &                    FLHRLOSS(I,J)
++         ENDIF
+ 660     CONTINUE
+ 650   CONTINUE
+ C
+diff -u ../CanESM4.1/ctem_read_fld.F /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_read_fld.F
+--- ../CanESM4.1/ctem_read_fld.F	2013-05-23 18:41:44.611558000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_read_fld.F	2013-09-06 19:47:05.728821000 -0400
+@@ -1,6 +1,6 @@
+ #include "CPP_I"
+ #include "CPP_I_coupler"
+-      subroutine ctem_read_fld(ryear,rday,ctem_read_type,
++      subroutine ctem_read_fld(ryear,rday,fcok,ctem_read_type,
+      &                         ctem_read_file,verbose)
+ c***********************************************************************
+ c Read daily CTEM data from a file.
+@@ -27,6 +27,9 @@
+         real    :: ryear, rday
+         integer ::  year,  day
+ 
++        !--- Surface carbon flux (diagnostic)
++        real :: fcok(lon,lat)
++
+         !--- An integer flag to indicate the type of data
+         !--- to be read from the file
+         !--- ctem_read_type = 1 ...Daily climatology (365 daily averages)
+@@ -35,7 +38,7 @@
+ 
+         !--- Name of a file (or file prefix for multi-year data)
+         !--- containing CTEM input data
+-        character*(*) :: ctem_read_file
++        character(*) :: ctem_read_file
+ 
+         !--- provide debugging/diagnostic info when verbose > 0
+         integer :: verbose
+@@ -94,6 +97,10 @@
+ c           SLAIARY(lon, lat, icc)     in common /CTEM14/  output name "SLAI"
+ c          RMATCARY(lon, lat, ic, ig)  in common /CTEM14/  output name "RMAT"
+ c        RMATCTMARY(lon, lat, icc, ig) in common /CTEM14/  output name "RMTC"
++c           PAICARY(lon, lat, ic)      in common /CTEM14/  output name "PAIC"
++c          SLAICARY(lon, lat, ic)      in common /CTEM14/  output name "SLAC"
++c           CFNBARY(lon, lat)          in common /CTEM14/  output name "CFNB"
++c              FCOK(lon, lat)          sub parameter list  output name "FCOK"
+ c
+ c       The following dimension sizes are also define as parameters in ctem.h
+ c       icc = 9
+@@ -118,7 +125,7 @@
+           write(6,*)'CTEM_READ_FLD: day=',day,' is out of range.'
+           call xit("CTEM_READ_FLD",-2)
+         endif
+-        if (ctem_read_type.lt.1 .or. ctem_read_type.gt.2) then
++        if (ctem_read_type.lt.1 .or. ctem_read_type.gt.3) then
+           write(6,*)'CTEM_READ_FLD: ctem_read_type=',ctem_read_type
+      &      ,' is out of range.'
+            call xit("CTEM_READ_FLD",-3)
+@@ -163,7 +170,7 @@
+           !--- will contain the complete file name
+           local_read_file = trim(ctem_read_file)
+         else if (ctem_read_type .eq. 2) then
+-          !--- When multi-year data is read, ctem_read_file will contain
++          !--- When monthly multi-year data is read, ctem_read_file will contain
+           !--- the file name prefix. The file read will be that prefix with an
+           !--- underscore, the current year and current month appened to it.
+           !--- A single year of CTEM data is around 2GB at T63, therefore
+@@ -172,6 +179,14 @@
+           strng=' '
+           write(strng,'(a,i4.4,a,i2.2)')"_",year,"_m",month
+           local_read_file = trim(ctem_read_file)//trim(strng)
++        else if (ctem_read_type .eq. 3) then
++          !--- When multi-year data is read is read from files containing a single
++          !--- year of data per file, ctem_read_file will contain a file name prefix.
++          !--- The file read will be that prefix followed by an underscore and then
++          !--- the current year.
++          strng=' '
++          write(strng,'(a,i4.4)')"_",year
++          local_read_file = trim(ctem_read_file)//trim(strng)
+         endif
+ 
+         !--- open the file containing CTEM data
+@@ -229,9 +244,31 @@
+           endif
+ 
+         else if (ctem_read_type .eq. 2) then
+-          !-----------------------------
+-          !--- Daily multi-year data ---
+-          !-----------------------------
++          !------------------------------------------------------
++          !--- Daily multi-year data read from monthly files ---
++          !------------------------------------------------------
++
++          !--- Determine the timestamp (ibuf2 value) of the records to
++          !--- be read from the daily data files
++          ib2 = year*1000000 + month*10000 + dom*100
++
++          if (verbose.gt.0) then
++            write(strng,'(3a,i12)')
++     &    "*** Reading daily multi-year CTEM fields from monthly files "
++     &        ,trim(local_read_file),'   ibuf2=',ib2
++            caller_line      = __LINE__
++            call dbg_out(strng, caller_file_name, caller_line,
++     &                   year, month)
++            write(strng,'(a,3g12.4)')" day,month,dom: ",day,month,dom
++            caller_line      = __LINE__
++            call dbg_out(strng, caller_file_name, caller_line,
++     &                   year, month)
++          endif
++
++        else if (ctem_read_type .eq. 3) then
++          !-----------------------------------------------------
++          !--- Daily multi-year data read from yearly files ---
++          !-----------------------------------------------------
+ 
+           !--- Determine the timestamp (ibuf2 value) of the records to
+           !--- be read from the daily data files
+@@ -239,7 +276,7 @@
+ 
+           if (verbose.gt.0) then
+             write(strng,'(3a,i12)')
+-     &        "*** Reading daily multi-year CTEM fields from file "
++     &    "*** Reading daily multi-year CTEM fields from yearly files "
+      &        ,trim(local_read_file),'   ibuf2=',ib2
+             caller_line      = __LINE__
+             call dbg_out(strng, caller_file_name, caller_line,
+@@ -467,6 +504,74 @@
+           enddo
+         enddo
+ 
++        !--- Read PAICARY(lon, lat, ic)
++        do idx1=1,ic
++          call getfld2(iuin,wrk2d,nc4to8("GRID"),ib2,nc4to8("PAIC"),
++     &                 idx1,ibuf,maxx,ok)
++          if (.not. ok) call xit("CTEM_READ_FLD",-23)
++          PAICARY(1:lon,1:lat,idx1) = wrk2d(1:lon,1:lat)
++
++          if (verbose.gt.1) then
++            gavg = sum(wrk2d)/size(wrk2d)
++            strng=' '
++            write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,1pg16.8)')
++     &        ibuf(1:8),'  avg=',gavg
++            caller_line      = __LINE__
++            call dbg_out(strng, caller_file_name, caller_line,
++     &                   year, month)
++          endif
++        enddo
++
++        !--- Read SLAICARY(lon, lat, ic)
++        do idx1=1,ic
++          call getfld2(iuin,wrk2d,nc4to8("GRID"),ib2,nc4to8("SLAC"),
++     &                 idx1,ibuf,maxx,ok)
++          if (.not. ok) call xit("CTEM_READ_FLD",-24)
++          SLAICARY(1:lon,1:lat,idx1) = wrk2d(1:lon,1:lat)
++
++          if (verbose.gt.1) then
++            gavg = sum(wrk2d)/size(wrk2d)
++            strng=' '
++            write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,1pg16.8)')
++     &        ibuf(1:8),'  avg=',gavg
++            caller_line      = __LINE__
++            call dbg_out(strng, caller_file_name, caller_line,
++     &                   year, month)
++          endif
++        enddo
++
++        !--- Read CFNBARY(lon, lat)
++        call getfld2(iuin,wrk2d,nc4to8("GRID"),ib2,nc4to8("CFNB"),
++     &               1,ibuf,maxx,ok)
++        if (.not. ok) call xit("CTEM_READ_FLD",-25)
++        CFNBARY(1:lon,1:lat) = wrk2d(1:lon,1:lat)
++
++        if (verbose.gt.1) then
++          gavg = sum(wrk2d)/size(wrk2d)
++          strng=' '
++          write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,1pg16.8)')
++     &      ibuf(1:8),'  avg=',gavg
++          caller_line      = __LINE__
++          call dbg_out(strng, caller_file_name, caller_line,
++     &                 year, month)
++        endif
++
++        !--- Read FCOK(lon, lat)
++        call getfld2(iuin,wrk2d,nc4to8("GRID"),ib2,nc4to8("FCOK"),
++     &               1,ibuf,maxx,ok)
++        if (.not. ok) call xit("CTEM_READ_FLD",-26)
++        FCOK(1:lon,1:lat) = wrk2d(1:lon,1:lat)
++
++        if (verbose.gt.1) then
++          gavg = sum(wrk2d)/size(wrk2d)
++          strng=' '
++          write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,1pg16.8)')
++     &      ibuf(1:8),'  avg=',gavg
++          caller_line      = __LINE__
++          call dbg_out(strng, caller_file_name, caller_line,
++     &                 year, month)
++        endif
++
+         !--- Close the file containing input CTEM data
+         !--- If this file was "access"ed by ccopen above then the link
+         !--- (or copy) will remain in the cwd and it will not need to be
+diff -u ../CanESM4.1/ctem_send_fld.F /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_send_fld.F
+--- ../CanESM4.1/ctem_send_fld.F	2012-06-27 17:44:40.811329000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_send_fld.F	2013-09-03 13:56:13.659365000 -0400
+@@ -55,6 +55,12 @@
+          CALL SETLAB(ibuf_RMATCTMARY, nc4to8("GRID"), TIMELABEL,
+      &                       nc4to8("RMTC"),0,LON,LAT,0,1)
+ 
++         CALL SETLAB(ibuf_PAICARY, nc4to8("GRID"), TIMELABEL,
++     &                       nc4to8("PAIC"),0,LON,LAT,0,1)
++         CALL SETLAB(ibuf_SLAICARY, nc4to8("GRID"), TIMELABEL,
++     &                       nc4to8("SLAC"),0,LON,LAT,0,1)
++
++
+          DO K = 1, IC+1
+           DO I = 1, LON
+            DO J = 1, LAT
+@@ -159,6 +165,24 @@
+           ENDDO
+          ENDDO
+ 
++         DO K = 1, IC
++          DO I = 1, LON
++           DO J = 1, LAT
++            CTEMP1(I,J)=PAICARY(I,J,K)
++           ENDDO
++          ENDDO
++          CALL Send_fld(CTEMP1,   ibuf_PAICARY,    atmos, a_paic)
++         ENDDO
++
++         DO K = 1, IC
++          DO I = 1, LON
++           DO J = 1, LAT
++            CTEMP1(I,J)=SLAICARY(I,J,K)
++           ENDDO
++          ENDDO
++          CALL Send_fld(CTEMP1,   ibuf_SLAICARY,    atmos, a_slaic)
++         ENDDO
++
+         ENDIF ! IF CTEMMOD.EQ.1
+ 
+ 
+diff -u ../CanESM4.1/ctem_turnover.F /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_turnover.F
+--- ../CanESM4.1/ctem_turnover.F	2012-06-27 17:44:40.812331000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_turnover.F	2013-09-03 13:56:13.661331000 -0400
+@@ -6,16 +6,19 @@
+ 
+       SUBROUTINE TURNOVER (STEMMASS, ROOTMASS,  LFSTATUS,    AILCG,
+      1                          ICC,      ILG,       IL1,      IL2,   
+-     2                         SORT, NOL2PFTS,        IC,
++     2                         SORT, NOL2PFTS,        IC,  FCANCMX,
+ C    3 ------------------ INPUTS ABOVE THIS LINE ----------------------   
+      4                     STMHRLOS, ROTHRLOS,
+ C    5 ----------- INPUTS WHICH ARE UPDATED ABOVE THIS LINE -----------
+      6                     STEMLITR, ROOTLITR)
+ C    7 ------------------OUTPUTS ABOVE THIS LINE ----------------------
+ C
+-C               CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.0
++C               CANADIAN TERRESTRIAL ECOSYSTEM MODEL (CTEM) V1.1
+ C                       STEM AND ROOT TURONOVER SUBROUTINE
+ C
++C     24  SEP 2012  - ADD IN CHECKS TO PREVENT CALCULATION OF NON-PRESENT
++C     J. MELTON       PFTS
++C
+ C     07  MAY 2003  - THIS SUBROUTINE CALCULATES THE LITTER GENERATED
+ C     V. ARORA        FROM STEM AND ROOT TURNOVER
+ C
+@@ -35,6 +38,8 @@
+ C                 SIZE 12 OF PARAMETER VECTORS
+ C     NOL2PFTS  - NUMBER OF LEVEL 2 CTEM PFTs
+ C     IC        - NUMBER OF CLASS PFTs
++C     FCANCMX   - MAX. FRACTIONAL COVERAGE OF CTEM's 9 PFTs, BUT THIS CAN BE
++C                MODIFIED BY LAND-USE CHANGE, AND COMPETITION BETWEEN PFTs
+ C
+ C     UPDATES
+ C
+@@ -59,7 +64,8 @@
+ C
+       INTEGER       SORT(ICC),      NOL2PFTS(IC)
+ C
+-      REAL  STEMMASS(ILG,ICC), ROOTMASS(ILG,ICC),    AILCG(ILG,ICC)
++      REAL  STEMMASS(ILG,ICC), ROOTMASS(ILG,ICC),    AILCG(ILG,ICC),
++     1       FCANCMX(ILG,ICC)
+ C
+       REAL  STEMLITR(ILG,ICC), ROOTLITR(ILG,ICC), NRMLSMLR(ILG,ICC),
+      1      NRMLRTLR(ILG,ICC), ROTHRLOS(ILG,ICC), STMHRLOS(ILG,ICC)
+@@ -79,23 +85,19 @@
+ C     GRASSES     |   C3        C4       ---
+ C
+ C     STEMLIFE, TURNOVER TIME SCALE FOR STEM FOR DIFFERENT PFTs
+-C     testline ---\
+-C     increase turnover time for root and stem for trees 
+-C     DATA  STEMLIFE/55.0, 50.0, 0.00,
+-C    &               35.0, 35.0, 35.0,
+-      DATA  STEMLIFE/60.0, 75.0, 0.00,
++C     FLAG testing new parameter values Needle EVG JM 07.06.2012
++C     DATA  STEMLIFE/60.0, 75.0, 0.00,
++      DATA  STEMLIFE/65.0, 75.0, 0.00,
+      &               45.0, 40.0, 45.0,
+-C     testline ---/
+      &               20.0, 20.0, 0.00,
+      &               0.00, 0.00, 0.00/
++
+ C
+ C     ROOTLIFE, TURNOVER TIME SCALE FOR ROOT FOR DIFFERENT PFTs
+-C     testline ---\
+-C     DATA  ROOTLIFE/8.5, 7.5, 0.0,
+-C    &               4.5, 4.5, 4.5,
+-      DATA  ROOTLIFE/8.5,11.5, 0.0,
++C     FLAG testing new parameter values Needle EVG JM 07.06.2012
++C     DATA  ROOTLIFE/8.5,11.5, 0.0,
++      DATA  ROOTLIFE/10.0,11.5, 0.0,
+      &               5.5, 5.5, 5.5,
+-C     testline ---/
+      &               3.0, 3.0, 0.0,
+      &               2.5, 2.5, 0.0/
+ C
+@@ -131,12 +133,14 @@
+       DO 200 J = 1, ICC
+        N = SORT(J)
+        DO 210 I = IL1, IL2
++       IF (FCANCMX(I,J).GT.0.0) THEN
+         IF(STEMLIFE(N).GT.ZERO)THEN
+-          NRMLSMLR(I,J)=STEMMASS(I,J)*(1.0-EXP(-1.0/(365*STEMLIFE(N))))  
++         NRMLSMLR(I,J)=STEMMASS(I,J)*(1.0-EXP(-1.0/(365.0*STEMLIFE(N))))  
+         ENDIF
+         IF(ROOTLIFE(N).GT.ZERO)THEN
+-          NRMLRTLR(I,J)=ROOTMASS(I,J)*(1.0-EXP(-1.0/(365*ROOTLIFE(N))))  
++         NRMLRTLR(I,J)=ROOTMASS(I,J)*(1.0-EXP(-1.0/(365.0*ROOTLIFE(N))))  
+         ENDIF
++       ENDIF
+ 210    CONTINUE
+ 200   CONTINUE
+ C
+@@ -154,6 +158,7 @@
+        K2 = K1 + NOL2PFTS(J) - 1
+        DO 255 M = K1, K2
+         DO 260 I = IL1, IL2
++         IF (FCANCMX(I,M).GT.0.0) THEN
+           IF(J.EQ.3)THEN     !STEM/ROOT HARVEST/DEATH FOR CROPS
+ C
+             IF(LFSTATUS(I,M).EQ.3.AND.STMHRLOS(I,M).LE.ZERO.AND.
+@@ -180,6 +185,7 @@
+             STMHRLOS(I,M)=0.0
+             ROTHRLOS(I,M)=0.0
+           ENDIF
++         ENDIF
+ 260     CONTINUE
+ 255    CONTINUE   
+ 250   CONTINUE   
+@@ -188,8 +194,10 @@
+ C
+       DO 350 J = 1, ICC
+         DO 360 I = IL1, IL2
++         IF (FCANCMX(I,J).GT.0.0) THEN
+           STEMLITR(I,J)=NRMLSMLR(I,J)+STMHRLOS(I,J)
+           ROOTLITR(I,J)=NRMLRTLR(I,J)+ROTHRLOS(I,J)
++         ENDIF
+ 360     CONTINUE
+ 350   CONTINUE
+ C
+diff -u ../CanESM4.1/ctem_write_fld.F /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_write_fld.F
+--- ../CanESM4.1/ctem_write_fld.F	2013-05-23 18:41:44.631533000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/ctem_write_fld.F	2013-09-06 19:47:23.019416000 -0400
+@@ -1,6 +1,6 @@
+ #include "CPP_I"
+ #include "CPP_I_coupler"
+-      subroutine ctem_write_fld(ryear,rday,ctem_write_type,
++      subroutine ctem_write_fld(ryear,rday,fcok,ctem_write_type,
+      &                          ctem_local_file,year,month,verbose)
+ c***********************************************************************
+ c Write daily CTEM data to a file.
+@@ -27,6 +27,9 @@
+         real    :: ryear, rday
+         integer ::  year,  day
+ 
++        !--- Surface carbon flux (diagnostic)
++        real :: fcok(lon,lat)
++
+         !--- ctem_write_type is currently not used but may be in the future
+         integer :: ctem_write_type
+ 
+@@ -81,6 +84,10 @@
+ c           SLAIARY(lon, lat, icc)     in common /CTEM14/  output name "SLAI"
+ c          RMATCARY(lon, lat, ic, ig)  in common /CTEM14/  output name "RMAT"
+ c        RMATCTMARY(lon, lat, icc, ig) in common /CTEM14/  output name "RMTC"
++c           PAICARY(lon, lat, ic)      in common /CTEM14/  output name "PAIC"
++c          SLAICARY(lon, lat, ic)      in common /CTEM14/  output name "SLAC"
++c           CFNBARY(lon, lat)          in common /CTEM14/  output name "CFNB"
++c              FCOK(lon, lat)          sub parameter list  output name "FCOK"
+ c
+ c       The following dimension sizes are also define as parameters in ctem.h
+ c       icc = 9
+@@ -383,6 +390,74 @@
+           enddo
+         enddo
+ 
++        !--- Write PAICARY(lon, lat, ic)
++        do idx1=1,ic
++          wrk2d(1:lon,1:lat) = PAICARY(1:lon,1:lat,idx1)
++          call setlab(ibuf,nc4to8("GRID"),ib2,nc4to8("PAIC"),idx1,
++     &                lon,lat,0,1)
++          call putfld2(iuout,wrk2d,ibuf,maxx)
++
++          if (verbose.gt.1) then
++            gavg = sum(wrk2d)/size(wrk2d)
++            strng=' '
++            write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,1pg16.8)')
++     &        ibuf(1:8),'  avg=',gavg
++            caller_line      = __LINE__
++            call dbg_out(strng,caller_file_name,caller_line,year,month)
++            if (verbose.gt.2) write(6,*)trim(strng)
++          endif
++        enddo
++
++        !--- Write SLAICARY(lon, lat, ic)
++        do idx1=1,ic
++          wrk2d(1:lon,1:lat) = SLAICARY(1:lon,1:lat,idx1)
++          call setlab(ibuf,nc4to8("GRID"),ib2,nc4to8("SLAC"),idx1,
++     &                lon,lat,0,1)
++          call putfld2(iuout,wrk2d,ibuf,maxx)
++
++          if (verbose.gt.1) then
++            gavg = sum(wrk2d)/size(wrk2d)
++            strng=' '
++            write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,1pg16.8)')
++     &        ibuf(1:8),'  avg=',gavg
++            caller_line      = __LINE__
++            call dbg_out(strng,caller_file_name,caller_line,year,month)
++            if (verbose.gt.2) write(6,*)trim(strng)
++          endif
++        enddo
++
++        !--- Write CFNBARY(lon, lat)
++        wrk2d(1:lon,1:lat) = CFNBARY(1:lon,1:lat)
++        call setlab(ibuf,nc4to8("GRID"),ib2,nc4to8("CFNB"),1,
++     &              lon,lat,0,1)
++        call putfld2(iuout,wrk2d,ibuf,maxx)
++
++        if (verbose.gt.1) then
++          gavg = sum(wrk2d)/size(wrk2d)
++          strng=' '
++          write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,1pg16.8)')
++     &      ibuf(1:8),'  avg=',gavg
++          caller_line      = __LINE__
++          call dbg_out(strng,caller_file_name,caller_line,year,month)
++          if (verbose.gt.2) write(6,*)trim(strng)
++        endif
++
++        !--- Write FCOK(lon, lat)
++        wrk2d(1:lon,1:lat) = FCOK(1:lon,1:lat)
++        call setlab(ibuf,nc4to8("GRID"),ib2,nc4to8("FCOK"),1,
++     &              lon,lat,0,1)
++        call putfld2(iuout,wrk2d,ibuf,maxx)
++
++        if (verbose.gt.1) then
++          gavg = sum(wrk2d)/size(wrk2d)
++          strng=' '
++          write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,1pg16.8)')
++     &      ibuf(1:8),'  avg=',gavg
++          caller_line      = __LINE__
++          call dbg_out(strng,caller_file_name,caller_line,year,month)
++          if (verbose.gt.2) write(6,*)trim(strng)
++        endif
++
+         !--- Close the file containing output CTEM data
+         close(iuout)
+ 
+diff -u ../CanESM4.1/taginfo.h /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/taginfo.h
+--- ../CanESM4.1/taginfo.h	2012-06-27 17:44:41.040340000 -0400
++++ /users/tor/acrn/cbn/PRODUCTION/eau/new_ctem_code_with_usual_parameters_for_gcm16_38_plus_CTEM1.1_gcm17/taginfo.h	2013-09-03 13:56:13.665341000 -0400
+@@ -72,7 +72,9 @@
+      +  a_rmatct = (/ 156, 156, nwds_a /),
+      +  a_ta     = (/ 157, 157, nwds_a /),
+      +  a_thicec = (/ 158, 158, nwds_a /),
+-     +  a_naod   = (/ 159, 159, nwds_a /)
++     +  a_naod   = (/ 159, 159, nwds_a /),
++     +  a_paic   = (/ 160, 160, nwds_a /),
++     +  a_slaic  = (/ 161, 161, nwds_a /)
+ 
+        INTEGER, PARAMETER, DIMENSION(3) ::
+      +  o_data = (/ 200, 200, nwds_o /),

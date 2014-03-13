@@ -1,0 +1,491 @@
+%id nemo_cice
+%d gcm18.2436,2552
+#if defined coupler_ghg
+      IF(MYNODE.EQ.0) THEN
+       call Recv_fld (GHG,  JBUF,   coupler, d_msg)
+      END IF
+C
+      IF (NNODE  > 1) THEN
+       CALL MPI_BCAST(GHG, 5_4, MY_REAL_TYPE, 0_4,
+     +                AGCM_COMMWRLD, ierr)
+      END IF
+C
+      CO2_PPM = GHG(1)
+      CH4_PPM = GHG(2)
+      N2O_PPM = GHG(3)
+      C11_PPM = GHG(4)
+      C12_PPM = GHG(5)
+#endif
+      CALL COUPLER_IN(
+     1 GTPAL,GCPAK,SICPAK,SICNPAK,SNOPAKO,RESPAK,XSFXPAK,
+     2 CFCANPAT,ZOLNCPAT,AILCPAT,CMASCPAT,CALVCPAT,CALICPAT,
+     3 FCANCPAT,AILCGPAT,SLAIPAT,RMATCPAT,RTCTMPAT,
+     4 PAICPAT,SLAICPAT,
+     5 GLL,
+     6 IOCEAN,ICEMOD,NTRAC,IJPAK,LON1,NLAT,NTLD,
+     7 IGND,ICAN,ICANP1,ICTEM,ICO2,
+     8 a_ogt, a_gc, a_sic, a_sicn, a_sno, a_res,
+     9 a_fcanm, a_zoln, a_ail, a_cmasv, a_alvis,
+     A a_alnir, a_curf, a_ailc, a_slai,
+     B a_rmat, a_rmatct, a_paic, a_slaic, a_xsfx)
+
+%d gcm18.4118,4308
+      CALL COUPLER_OUT(
+     1 UFSPAL,VFSPAL,OBEGPAL,OBWGPAL,ROFOPAL,
+     2 GTPAL,GCPAK,SICPAK,SICNPAK,SNOPAKO,OFSGPAL,
+     3 PMSLPAL,SWAPAL,XSRFPAL,
+     4 HSEAPAL,BEGOPAL,BEGIPAL,RAINSPAL,SNOWSPAL,BWGOPAL,HFLIPAL,
+     5 TAPTL,FSNOWPTL,TCANOPTL,TCANSPTL,
+     6 TBARPTL,TBARCPTL,TBARCSPTL,TBARGPTL,TBARGSPTL,THICECPTL,
+     7 THLIQCPTL,THLIQGPTL,ANCSPTL,ANCGPTL,RMLCSPTL,RMLCGPTL,
+     8 GLL,WRKS,
+     9 IOCEAN,ICEMOD,NTRAC,IJPAK,LON1,ILAT,
+     A LUIA,KHEM,NPGG,K,NGLL,
+     B NTLD,IGND,ICTEM,ICO2,
+     C a_oufs, a_ovfs, a_obeg, a_obwg, a_rofo,
+     D a_ogt, a_gc, a_sic, a_sicn, a_sno, a_ofsg,
+     E a_pmsl, a_swmx, a_xsrf,
+     F a_ta, a_fsnow, a_tcano, a_tcans,
+     G a_tbar, a_tbarc, a_tbarcs, a_tbarg, a_tbargs, a_thicec,
+     H a_thliqc, a_thliqg, a_ancs, a_ancg, a_rmlcs, a_rmlcg)
+C
+C     ***** DO WE REALLY NEED TO DO THE FOLLOWING? TEST? ******
+C
+      CALL PKZEROS2( RESPAK, IJPAK,   1)
+      CALL PKZEROS2(CBGOPAK, IJPAK,   1)
+#if defined coupler_ctem
+C
+C     * ZERO OUT INDIVIDUAL TIMESTEP CONTRIBUTION ARRAYS TO
+C     * COUPLER PERIOD AVERAGE FIELDS WHICH WERE JUST PASSED
+C     * TO COUPLER ABOVE.
+C
+C     ***** DO WE REALLY NEED TO DO THIS? TEST? ******
+C
+       FSNOWPAT = 0.
+       TCANOPAT = 0.
+       TCANSPAT = 0.
+       TBARCPAT = 0.
+      TBARCSPAT = 0.
+       TBARGPAT = 0.
+      TBARGSPAT = 0.
+      THLIQCPAT = 0.
+      THLIQGPAT = 0.
+      THICECPAT = 0.
+#endif
+%deck newdecks
+      SUBROUTINE COUPLER_IN (
+     1 GTPAL,GCPAK,SICPAK,SICNPAK,SNOPAKO,RESPAK,XSFXPAK,
+     2 CFCANPAT,ZOLNCPAT,AILCPAT,CMASCPAT,CALVCPAT,CALICPAT,
+     3 FCANCPAT,AILCGPAT,SLAIPAT,RMATCPAT,RTCTMPAT,
+     4 PAICPAT,SLAICPAT,
+     5 GLL,
+     6 IOCEAN,ICEMOD,NTRAC,IJPAK,LON1,NLAT,NTLD,
+     7 IGND,ICAN,ICANP1,ICTEM,ICO2,
+     8 a_ogt, a_gc, a_sic, a_sicn, a_sno, a_res,
+     9 a_fcanm, a_zoln, a_ail, a_cmasv, a_alvis,
+     A a_alnir, a_curf, a_ailc, a_slai,
+     B a_rmat, a_rmatct, a_paic, a_slaic, a_xsfx)
+C
+C     * July 06,2015 - M.Lazare.
+C     *
+C     * Routine to handle all code related to coupler
+C     * at beginning of model.
+C
+C     IMPLICIT NONE
+C
+C     * Fields read from coupler (depending on cpp directives):
+C
+      REAL, DIMENSION (IJPAK,NTRAC):: XSFXPAK
+      REAL, DIMENSION (IJPAK)      :: GTPAL,GCPAK,SICPAK,SICNPAK,
+     1                                SNOPAKO,RESPAK
+      REAL, DIMENSION (IJPAK,NTLD,ICANP1) ::
+     1                                CFCANPAT,CALVCPAT,CALICPAT
+      REAL, DIMENSION (IJPAK,NTLD,ICTEM) ::
+     1                                FCANCPAT,AILCGPAT,SLAIPAT
+      REAL, DIMENSION (IJPAK,NTLD,ICAN,IGND)  :: RMATCPAT
+      REAL, DIMENSION (IJPAK,NTLD,ICTEM,IGND) :: RTCTMPAT
+      REAL, DIMENSION (IJPAK,NTLD,ICAN) ::
+     1                                ZOLNCPAT,AILCPAT,CMASCPAT,
+     2                                PAICPAT,SLAICPAT
+C
+C     * Array sizes:
+C
+      INTEGER IOCEAN,ICEMOD,NTRAC,IJPAK,LON1,NLAT,NTLD,
+     1        IGND,ICAN,ICANP1,ICTEM
+C
+C     * Local integers:
+C
+      INTEGER K,L,M,NAM
+C
+C     * Pointers into tracer and tiled arrays:
+C
+      INTEGER ICO2
+C
+C     * Pointers to addresses in coupler file:
+C
+      INTEGER a_ogt, a_gc, a_sic, a_sicn, a_sno, a_res,
+     1        a_fcanm, a_zoln, a_ail, a_cmasv, a_alvis,
+     2        a_alnir, a_curf, a_ailc, a_slai,
+     3        a_rmat, a_rmatct, a_paic, a_slaic, a_xsfx
+C=====================================================================
+      CALL MPI_GETCPL2(GTPAL,   LON1,NLAT, 1, a_ogt)
+      CALL MPI_GETCPL2(GCPAK,   LON1,NLAT, 1, a_gc  )
+      CALL MPI_GETCPL2(SICPAK,  LON1,NLAT, 1, a_sic )
+      CALL MPI_GETCPL2(SICNPAK, LON1,NLAT, 1, a_sicn)
+      CALL MPI_GETCPL2(SNOPAKO, LON1,NLAT, 1, a_sno )
+#if defined coupler_specified_bc
+      CALL MPI_GETCPL2(   GLL, LON1,NLAT, 1, a_res )
+#else
+      CALL MPI_GETCPL2(RESPAK, LON1,NLAT, 1, a_res )
+#endif
+#if defined coupler_ctem
+C
+          DO K = 1, ICANP1
+          DO M = 1, NTLD
+           CALL MPI_GETCPL2(CFCANPAT(1,M,K), LON1,NLAT, 1, a_fcanm)
+          ENDDO
+          ENDDO
+C
+          DO K = 1, ICAN
+          DO M = 1, NTLD
+           CALL MPI_GETCPL2(ZOLNCPAT(1,M,K), LON1,NLAT, 1, a_zoln)
+          ENDDO
+          ENDDO
+C
+          DO K = 1, ICAN
+          DO M = 1, NTLD
+           CALL MPI_GETCPL2( AILCPAT(1,M,K), LON1,NLAT, 1, a_ail)
+          ENDDO
+          ENDDO
+C
+          DO K = 1, ICAN
+          DO M = 1, NTLD
+           CALL MPI_GETCPL2(CMASCPAT(1,M,K), LON1,NLAT, 1, a_cmasv)
+          ENDDO
+          ENDDO
+C
+          DO K = 1, ICANP1
+          DO M = 1, NTLD
+           CALL MPI_GETCPL2(CALVCPAT(1,M,K), LON1,NLAT, 1, a_alvis)
+          ENDDO
+          ENDDO
+C
+          DO K = 1, ICANP1
+          DO M = 1, NTLD
+           CALL MPI_GETCPL2(CALICPAT(1,M,K), LON1,NLAT, 1, a_alnir)
+          ENDDO
+          ENDDO
+C
+          DO K = 1, ICTEM
+          DO M = 1, NTLD
+           CALL MPI_GETCPL2(FCANCPAT(1,M,K), LON1,NLAT, 1, a_curf)
+          ENDDO
+          ENDDO
+C
+          DO K = 1, ICTEM
+          DO M = 1, NTLD
+           CALL MPI_GETCPL2(AILCGPAT(1,M,K), LON1,NLAT, 1, a_ailc)
+          ENDDO
+          ENDDO
+C
+          DO K = 1, ICTEM
+          DO M = 1, NTLD
+           CALL MPI_GETCPL2(SLAIPAT(1,M,K), LON1,NLAT, 1, a_slai)
+          ENDDO
+          ENDDO
+C
+          DO L = 1, IGND
+          DO K = 1, ICAN
+          DO M = 1, NTLD
+           CALL MPI_GETCPL2(RMATCPAT(1,M,K,L), LON1,NLAT, 1,  a_rmat)
+          ENDDO
+          ENDDO
+          ENDDO
+C
+          DO L = 1, IGND
+          DO K = 1, ICTEM
+          DO M = 1, NTLD
+           CALL MPI_GETCPL2(RTCTMPAT(1,M,K,L), LON1,NLAT, 1, a_rmatct)
+          ENDDO
+          ENDDO
+          ENDDO
+
+          DO K = 1, ICAN
+          DO M = 1, NTLD
+           CALL MPI_GETCPL2(PAICPAT(1,M,K), LON1,NLAT, 1, a_paic)
+          ENDDO
+          ENDDO
+C
+          DO K = 1, ICAN
+          DO M = 1, NTLD
+           CALL MPI_GETCPL2(SLAICPAT(1,M,K), LON1,NLAT, 1, a_slaic)
+          ENDDO
+          ENDDO
+#endif
+#if defined carbon
+C
+C         * GET COMBINED FLUX FROM OCEAN, LAND, AND/OR ANTHRO. EMISSIONS.
+C
+          CALL NAME2(NAM,'XS',ICO2)
+          CALL MPI_GETCPL2(XSFXPAK(1,ICO2),LON1,NLAT,1,a_xsfx)
+#endif
+      RETURN
+      END
+      SUBROUTINE COUPLER_OUT (
+     1 UFSPAL,VFSPAL,OBEGPAL,OBWGPAL,ROFOPAL,
+     2 GTPAL,GCPAK,SICPAK,SICNPAK,SNOPAKO,OFSGPAL,
+     3 PMSLPAL,SWAPAL,XSRFPAL,
+     4 HSEAPAL,BEGOPAL,BEGIPAL,RAINSPAL,SNOWSPAL,BWGOPAL,HFLIPAL,
+     5 TAPTL,FSNOWPTL,TCANOPTL,TCANSPTL,
+     6 TBARPTL,TBARCPTL,TBARCSPTL,TBARGPTL,TBARGSPTL,THICECPTL,
+     7 THLIQCPTL,THLIQGPTL,ANCSPTL,ANCGPTL,RMLCSPTL,RMLCGPTL,
+     8 GLL,WRKS,
+     9 IOCEAN,ICEMOD,NTRAC,IJPAK,LON1,ILAT,
+     A LUIA,KHEM,NPGG,K,NGLL,
+     B NTLD,IGND,ICTEM,ICO2,
+     C a_oufs, a_ovfs, a_obeg, a_obwg, a_rofo,
+     D a_ogt, a_gc, a_sic, a_sicn, a_sno, a_ofsg,
+     E a_pmsl, a_swmx, a_xsrf,
+     F a_ta, a_fsnow, a_tcano, a_tcans,
+     G a_tbar, a_tbarc, a_tbarcs, a_tbarg, a_tbargs, a_thicec,
+     H a_thliqc, a_thliqg, a_ancs, a_ancg, a_rmlcs, a_rmlcg)
+C
+C     * July 06,2015 - M.Lazare.
+C     *
+C     * Routine to handle all code related to coupler
+C     * at end of model.
+C
+C     IMPLICIT NONE
+C
+C     * Fields read from coupler (depending on cpp directives):
+C
+      REAL, DIMENSION (IJPAK,NTRAC):: XSRFPAL
+      REAL, DIMENSION (IJPAK)      :: UFSPAL,VFSPAL,OBEGPAL,OBWGPAL,
+     1                                ROFOPAL,PMSLPAL,SWAPAL
+      REAL, DIMENSION (IJPAK)      :: GTPAL,GCPAK,SICPAK,SICNPAK,
+     1                                SNOPAKO,OFSGPAL,
+     2                                HSEAPAL,BEGOPAL,BEGIPAL,
+     3                                RAINSPAL,SNOWSPAL,BWGOPAL,HFLIPAL
+      REAL, DIMENSION (IJPAK,NTLD) :: TAPTL,FSNOWPTL,TCANOPTL,TCANSPTL
+      REAL, DIMENSION (IJPAK,NTLD,IGND)  ::
+     1                                TBARPTL,TBARCPTL,TBARCSPTL,
+     2                                TBARGPTL,TBARGSPTL,THICECPTL
+      REAL, DIMENSION (IJPAK,NTLD,ICTEM) ::
+     1                                THLIQCPTL,THLIQGPTL,
+     2                                ANCSPTL,ANCGPTL,RMLCSPTL,RMLCGPTL
+C
+C     * Work array:
+C
+      REAL WRKS(1),GLL(NGLL)
+C
+C     * Array sizes:
+C
+      INTEGER IOCEAN,ICEMOD,NTRAC,IJPAK,LON1,ILAT,NTLD,IGND,ICTEM,
+     1        LUIA,KHEM,NPGG,K,NGLL
+C
+C     * Local integers:
+C
+      INTEGER L,M,NAM
+C
+C     * Pointers into tracer and tiled arrays:
+C
+      INTEGER ICO2
+C
+C     * Pointers to addresses in coupler file:
+C
+      INTEGER a_oufs, a_ovfs, a_obeg, a_obwg, a_rofo,
+     1        a_ogt, a_gc, a_sic, a_sicn, a_sno, a_ofsg,
+     2        a_pmsl, a_swmx, a_xsrf,
+     3        a_ta, a_fsnow, a_tcano, a_tcans,
+     4        a_tbar, a_tbarc, a_tbarcs, a_tbarg, a_tbargs, a_thicec,
+     5        a_thliqc, a_thliqg, a_ancs, a_ancg, a_rmlcs, a_rmlcg
+C=====================================================================
+      CALL MPI_PUTGGB2( UFSPAL,LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                 NC4TO8("OUFS"),1,GLL,WRKS,a_oufs)
+      CALL MPI_PUTGGB2( VFSPAL,LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                 NC4TO8("OVFS"),1,GLL,WRKS,a_ovfs)
+      CALL MPI_PUTGGB2(OBEGPAL,LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                 NC4TO8("OBEG"),1,GLL,WRKS,a_obeg)
+      CALL MPI_PUTGGB2(OBWGPAL,LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                 NC4TO8("OBWG"),1,GLL,WRKS,a_obwg)
+      CALL MPI_PUTGGB2(ROFOPAL,LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                 NC4TO8("ROFO"),1,GLL,WRKS,a_rofo)
+      CALL MPI_PUTGGB2(  GCPAK,LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                 NC4TO8("  GC"),1,GLL,WRKS,a_gc  )
+      CALL MPI_PUTGGB2(  GTPAL,LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                 NC4TO8("  GT"),1,GLL,WRKS,a_ogt )
+      CALL MPI_PUTGGB2( SICPAK,LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                 NC4TO8(" SIC"),1,GLL,WRKS,a_sic )
+      CALL MPI_PUTGGB2(SICNPAK,LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                 NC4TO8("SICN"),1,GLL,WRKS,a_sicn)
+      CALL MPI_PUTGGB2(SNOPAKO,LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                 NC4TO8(" SNO"),1,GLL,WRKS,a_sno )
+      CALL MPI_PUTGGB2(OFSGPAL,LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                 NC4TO8("OFSG"),1,GLL,WRKS,a_ofsg)
+C****************************************************************
+C     * NEED TO ADD MPI CALLS (AND POSSIBLY CONVERSION) FOR
+C     * THE FOLLOWING (MAY NEED TO PASS IN "GLL" ARRAY!):
+C     *
+C     * HSEAPAL,BEGOPAL,BEGIPAL,RAINSPAL,SNOWSPAL,BWGOPAL,HFLIPAL
+C     *
+C****************************************************************
+
+#if defined biogeochem
+      CALL MPI_PUTGGB2(PMSLPAL,LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                 NC4TO8("PMSL"),1,GLL,WRKS,a_pmsl)
+      CALL MPI_PUTGGB2(SWAPAL ,LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                 NC4TO8("SWMX"),1,GLL,WRKS,a_swmx)
+C
+      CALL NAME2(NAM,'XL',ICO2)
+      CALL MPI_PUTGGB2(XSRFPAL(1,ICO2),LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                 NAM,1,GLL,WRKS,a_xsrf)
+#endif
+C
+      CALL PKZEROS2(BEGIPAL, IJPAK,   1)
+      CALL PKZEROS2(BEGOPAL, IJPAK,   1)
+      CALL PKZEROS2(OBEGPAL, IJPAK,   1)
+      CALL PKZEROS2(BWGOPAL, IJPAK,   1)
+      CALL PKZEROS2(OBWGPAL, IJPAK,   1)
+      CALL PKZEROS2( UFSPAL, IJPAK,   1)
+      CALL PKZEROS2( VFSPAL, IJPAK,   1)
+      CALL PKZEROS2(ROFOPAL, IJPAK,   1)
+      CALL PKZEROS2(OFSGPAL, IJPAK,   1)
+      CALL PKZEROS2(HFLIPAL, IJPAK,   1)
+      CALL PKZEROS2(HSEAPAL, IJPAK,   1)
+      CALL PKZEROS2(RAINSPAL,IJPAK,   1)
+      CALL PKZEROS2(SNOWSPAL,IJPAK,   1)
+      CALL PKZEROS2(PMSLPAL, IJPAK,   1)
+      CALL PKZEROS2( SWAPAL, IJPAK,   1)
+
+      DO N=1,NTRAC
+         CALL PKZEROS2(XSRFPAL(1,N),IJPAK,   1)
+      ENDDO
+C
+#if defined coupler_ctem
+C
+C     * MPI CALLS TO SEND CTEM STUFF TO COUPLER.
+C
+      DO M = 1, NTLD
+        CALL MPI_PUTGGB2( TAPTL   (1,M),LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                    NC4TO8("CTEM"),1,GLL,WRKS,a_ta)
+      ENDDO
+C
+      DO M = 1, NTLD
+        CALL MPI_PUTGGB2( FSNOWPTL(1,M),LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                    NC4TO8("CTEM"),1,GLL,WRKS,a_fsnow)
+      ENDDO
+C
+      DO M = 1, NTLD
+        CALL MPI_PUTGGB2( TCANOPTL(1,M),LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                    NC4TO8("CTEM"),1,GLL,WRKS,a_tcano)
+      ENDDO
+C
+      DO M = 1, NTLD
+        CALL MPI_PUTGGB2( TCANSPTL(1,M),LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                    NC4TO8("CTEM"),1,GLL,WRKS,a_tcans)
+      ENDDO
+C
+      DO L = 1, IGND
+      DO M = 1, NTLD
+         CALL MPI_PUTGGB2( TBARPTL(1,M,L),LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                     NC4TO8("CTEM"),1,GLL,WRKS,a_tbar)
+      ENDDO
+      ENDDO
+C
+      DO L = 1, IGND
+      DO M = 1, NTLD
+         CALL MPI_PUTGGB2( TBARCPTL(1,M,L),LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                     NC4TO8("CTEM"),1,GLL,WRKS,a_tbarc)
+      ENDDO
+      ENDDO
+C
+      DO L = 1, IGND
+      DO M = 1, NTLD
+         CALL MPI_PUTGGB2(TBARCSPTL(1,M,L),LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                    NC4TO8("CTEM"),1,GLL,WRKS,a_tbarcs)
+      ENDDO
+      ENDDO
+C
+      DO L = 1, IGND
+      DO M = 1, NTLD
+         CALL MPI_PUTGGB2( TBARGPTL(1,M,L),LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                     NC4TO8("CTEM"),1,GLL,WRKS,a_tbarg)
+      ENDDO
+      ENDDO
+C
+      DO L = 1, IGND
+      DO M = 1, NTLD
+         CALL MPI_PUTGGB2(TBARGSPTL(1,M,L),LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                    NC4TO8("CTEM"),1,GLL,WRKS,a_tbargs)
+      ENDDO
+      ENDDO
+C
+      DO L = 1, IGND
+      DO M = 1, NTLD
+         CALL MPI_PUTGGB2(THLIQCPTL(1,M,L),LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                    NC4TO8("CTEM"),1,GLL,WRKS,a_thliqc)
+      ENDDO
+      ENDDO
+C
+      DO L = 1, IGND
+      DO M = 1, NTLD
+         CALL MPI_PUTGGB2(THLIQGPTL(1,M,L),LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                    NC4TO8("CTEM"),1,GLL,WRKS,a_thliqg)
+      ENDDO
+      ENDDO
+C
+      DO L = 1, ICTEM
+      DO M = 1, NTLD
+         CALL MPI_PUTGGB2( ANCSPTL(1,M,L),LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                     NC4TO8("CTEM"),1,GLL,WRKS,a_ancs)
+      ENDDO
+      ENDDO
+C
+      DO L = 1, ICTEM
+      DO M = 1, NTLD
+         CALL MPI_PUTGGB2( ANCGPTL(1,M,L),LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                     NC4TO8("CTEM"),1,GLL,WRKS,a_ancg)
+      ENDDO
+      ENDDO
+C
+      DO L = 1, ICTEM
+      DO M = 1, NTLD
+         CALL MPI_PUTGGB2(RMLCSPTL(1,M,L),LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                    NC4TO8("CTEM"),1,GLL,WRKS,a_rmlcs)
+      ENDDO
+      ENDDO
+C
+      DO L = 1, ICTEM
+      DO M = 1, NTLD
+         CALL MPI_PUTGGB2(RMLCGPTL(1,M,L),LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                    NC4TO8("CTEM"),1,GLL,WRKS,a_rmlcg)
+      ENDDO
+      ENDDO
+C
+      DO L = 1, IGND
+      DO M = 1, NTLD
+         CALL MPI_PUTGGB2(THICECPTL(1,M,L),LON1,ILAT,KHEM,NPGG,K,LUIA,
+     1                    NC4TO8("CTEM"),1,GLL,WRKS,a_thicec)
+      ENDDO
+      ENDDO
+C
+          TAPTL = 0.
+       FSNOWPTL = 0.
+       TCANOPTL = 0.
+       TCANSPTL = 0.
+        TBARPTL = 0.
+       TBARCPTL = 0.
+      TBARCSPTL = 0.
+       TBARGPTL = 0.
+      TBARGSPTL = 0.
+      THLIQCPTL = 0.
+      THLIQGPTL = 0.
+        ANCSPTL = 0.
+        ANCGPTL = 0.
+       RMLCSPTL = 0.
+       RMLCGPTL = 0.
+      THICECPTL = 0.
+#endif
+C
+      RETURN
+      END

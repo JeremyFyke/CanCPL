@@ -1,0 +1,185 @@
+#
+# Build CCCma specific tools
+#
+
+# Determine kernel type and machine name
+MACH_TYPE := $(shell uname -s|tr '[A-Z]' '[a-z]')
+MACH_NAME := $(shell uname -n|awk -F\. '{print $1}' -)
+
+# Determine location, typically either cccma or cmc
+DOMAIN := $(subst int.cmc.,cmc.,$(word 2,$(shell grep search /etc/resolv.conf)))
+LOCATION := $(word 1,$(subst ., ,$(DOMAIN)))
+ifndef LOCATION
+  $(error Unable to determine a value for LOCATION.)
+endif
+
+ifeq ($(LOCATION), cmc)
+  # This is a machine in Dorval
+  ifeq ($(MACH_TYPE), linux)
+    NETCDFINC = -I/users/tor/acrn/rls/local/linux64/netcdf3.6.3/include
+    NETCDFLIB = -L/users/tor/acrn/rls/local/linux64/netcdf3.6.3/lib
+
+    FC_FREE  = pgf90 -Mfree
+    FC_FIXED = pgf90
+    LD = pgf90
+    FFLAGS = -O -mcmodel=medium $(NETCDFINC)
+    LIB  = $(NETCDFLIB) -lnetcdf 
+  endif
+
+  ifeq ($(MACH_TYPE), aix)
+    NETCDFINC = -I/users/tor/acrn/rls/local/aix64/netcdf3.6.3/include
+    NETCDFLIB = -L/users/tor/acrn/rls/local/aix64/netcdf3.6.3/lib
+
+    export OBJECT_MODE=64
+    FC_FIXED = xlf90_r -qfixed=72
+    FC_FREE  = xlf90_r
+    LD = xlf90_r
+    FFLAGS = -O $(NETCDFINC) -qmaxmem=-1 -qextname
+    LIB  = $(NETCDFLIB) -lnetcdf 
+  endif
+else
+  # This is a machine in Victoria
+  ifeq ($(MACH_TYPE), linux)
+    NETCDFINC = -I/home/rls/local/linux/include
+    NETCDFLIB = -L/home/rls/local/linux/lib
+
+    FC_FIXED = pgf90
+    FC_FREE  = pgf90 -Mfree
+    LD = pgf90
+    FFLAGS = -O -mcmodel=medium $(NETCDFINC)
+    LIB  = $(NETCDFLIB) -lnetcdf
+  endif
+endif
+
+COMMDIR = ../SCRIP/source/serial
+SRCDIR  = ../SCRIP/source
+
+# Order is important in MOBJS
+MOBJS := SCRIP_KindsMod.o \
+         SCRIP_IOUnitsMod.o \
+         SCRIP_ErrorMod.o \
+         SCRIP_CommMod.o  \
+         SCRIP_BroadcastMod.o \
+         SCRIP_NetcdfMod.o \
+         SCRIP_ConfigMod.o \
+         SCRIP_InitMod.o \
+         constants.o \
+         grids.o \
+         remap_vars.o \
+         timers.o \
+         SCRIP_RemapParticleMod.o
+
+FSRC := $(notdir $(wildcard $(SRCDIR)/*.f $(SRCDIR)/*.F90 $(COMMDIR)/*.F90))
+FOBJS := $(filter-out $(MOBJS), $(patsubst %.F90,%.o,$(patsubst %.f,%.o,$(FSRC))))
+
+# Determine CCCma dependencies
+PROGS := create_atm_grid.F \
+         CreateLatLon.F90 \
+         create_ocn_grid.F90 \
+         create_etopo_grid.F90 \
+         remap_etopo_grid.F90 \
+         create_nemo_orca_grid.F90
+
+EXECS := $(patsubst %.F,%,$(patsubst %.F90,%,$(patsubst %.f,%,$(PROGS))))
+ifeq ($(wildcard DEPENDS),)
+  ifneq ($(MAKECMDGOALS),depends)
+    $(error The file DEPENDS does not exist. Use "make depends" to create it)
+  endif
+else
+  CCCSUB := $(filter-out $(PROGS), $(notdir $(shell cat DEPENDS)))
+  CCCOBJ := $(patsubst %.F,%.o,$(patsubst %.f,%.o,$(CCCSUB)))
+  CCCOBJ := $(sort $(patsubst %.cdk,%.o,$(patsubst %.dk,%.o,$(CCCOBJ))))
+endif
+
+# Define VPATH so that CCCma routines may be found
+ifndef CCRNSRC
+  $(error CCRNSRC is not defined.)
+endif
+VPATH := $(CCRNSRC)/source/lssub/comm/io \
+         ${CCRNSRC}/source/lssub/comm/gen \
+         ${CCRNSRC}/source/lssub/comm/nrecipes \
+         ${CCRNSRC}/source/lssub/comm/trans \
+         ${CCRNSRC}/source/lssub/comm/ocean \
+         ${CCRNSRC}/source/lssub/diag/gen \
+         ${CCRNSRC}/source/lssub/diag/trans
+
+all: $(EXECS)
+
+debug:
+	@echo CCCSUB = $(CCCSUB)
+	@echo CCCOBJ = $(CCCOBJ)
+	@echo PROGS  = $(PROGS)
+	@echo EXECS  = $(EXECS)
+	@echo FSRC   = $(FSRC)
+	@echo MOBJS  = $(MOBJS)
+	@echo FOBJS  = $(FOBJS)
+
+depends: $(PROGS)
+	@echo "Creating dependencies file for $(PROGS)"
+	fordep --filepath=DEPENDS --filepath_copy --nofilepath_macros --clean $(PROGS) ccopen.f betainf.f
+
+CreateLatLon: $(MOBJS) $(FOBJS) $(CCCOBJ) CreateLatLon.o
+	$(LD) $(FFLAGS) $(MOBJS) $(FOBJS) $(CCCOBJ) CreateLatLon.o $(LIB) -o CreateLatLon
+
+create_atm_grid: $(MOBJS) $(FOBJS) $(CCCOBJ) create_atm_grid.o
+	$(LD) $(FFLAGS) $(MOBJS) $(FOBJS) $(CCCOBJ) create_atm_grid.o $(LIB) -o create_atm_grid
+
+create_ocn_grid: $(MOBJS) $(FOBJS) $(CCCOBJ) create_ocn_grid.o
+	$(LD) $(FFLAGS) $(MOBJS) $(FOBJS) $(CCCOBJ) create_ocn_grid.o $(LIB) -o create_ocn_grid
+
+create_etopo_grid: $(MOBJS) $(FOBJS) $(CCCOBJ) create_etopo_grid.o
+	$(LD) $(FFLAGS) $(MOBJS) $(FOBJS) $(CCCOBJ) create_etopo_grid.o $(LIB) -o create_etopo_grid
+
+remap_etopo_grid: $(MOBJS) $(FOBJS) $(CCCOBJ) remap_etopo_grid.o
+	$(LD) $(FFLAGS) $(MOBJS) $(FOBJS) $(CCCOBJ) remap_etopo_grid.o $(LIB) -o $@
+
+create_nemo_orca_grid: $(MOBJS) $(FOBJS) $(CCCOBJ) create_nemo_orca_grid.o
+	$(LD) $(FFLAGS) $(MOBJS) $(FOBJS) $(CCCOBJ) create_nemo_orca_grid.o $(LIB) -o create_nemo_orca_grid
+
+# Targets used to build SCRIP routines
+%.o: $(COMMDIR)/%.F90
+	$(FC_FREE) $(FFLAGS) -c $< -o $*.o
+
+%.o: $(SRCDIR)/%.F90
+	$(FC_FREE) $(FFLAGS) -c $< -o $*.o
+
+%.o: $(SRCDIR)/%.f
+	$(FC_FIXED) $(FFLAGS) -c $< -o $*.o
+
+# create_atm_grid requires some preprecessing
+create_atm_grid.o: create_atm_grid.F
+	sed 's/^#define *_NX_ .*/#define _NX_ 128/' create_atm_grid.F >XXX && \
+	    mv XXX create_atm_grid.F
+	sed 's/^#define *_NY_ .*/#define _NY_  64/' create_atm_grid.F >XXX && \
+	    mv XXX create_atm_grid.F
+	$(FC_FIXED) -c $(FFLAGS) $(CCCINCS) $(CCCLIBS) $< -o $@
+
+# Define explicit and implicit rules for CCCma source files
+xit2.o: xit2.F
+	$(FC_FIXED) $(FFLAGS) -c xit2.F -o $@
+
+xit2.F:
+	cp $(CCRNSRC)/source/lsmod/agcm/gcm15h/xit2.cdk xit2.cdk
+	sed 's/^ *CALL *FLUSH.*//g' xit2.cdk > XXX && mv XXX xit2.cdk
+	up2cpp --out_file=xit2.F --overwrite --out_dir=' ' --quiet --gcmver=15h xit2.cdk
+
+# Cancel and redefine implicit rules for .f .F and .F90
+%.o : %.f
+%.o : %.F
+%.o : %.F90
+
+%.o : %.f
+	$(FC_FIXED) -c $(FFLAGS) $(CCCINCS) $(CCCLIBS) $< -o $@
+
+%.o : %.F
+	$(FC_FIXED) -c $(FFLAGS) $(CCCINCS) $(CCCLIBS) $< -o $@
+
+%.o : %.F90
+	$(FC_FREE) -c $(FFLAGS) $(CCCINCS) $(CCCLIBS) $< -o $@
+
+# Cancel the implicit RCS extraction rule to avoid getting out of date files
+% :: RCS/%,v
+
+clean: 
+	/bin/rm -f $(EXECS) *.o *.mod
+

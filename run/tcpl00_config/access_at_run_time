@@ -1,0 +1,35 @@
+#!/bin/bash
+#
+# Access all binaries, restarts and forcing files required at run time
+# by gcm17/CanESM4.2 in tests of new coupler
+
+# Executables and restarts
+access GCM   mc_tcpl00_testing_ab    nocp=off
+access OGCM  mc_tcpl00_testing_ob    nocp=off
+access OLDCS mc_tcpl00_testing_oldcs nocp=off
+access OLDOS mc_tcpl00_testing_oldos nocp=off
+access OLDRS mc_tcpl00_testing_oldrs nocp=off
+
+# Forcing data etc
+access AN             mc_tcpl00_testing_an
+access EM_CO2         mc_tcpl00_testing_em_co2
+access LAKES          mc_tcpl00_testing_lakes
+access SOLVAR         mc_tcpl00_testing_solvar
+access SPFILT         mc_tcpl00_testing_spfilt
+access FLUX2          mc_tcpl00_testing_flux2
+access FLUX           mc_tcpl00_testing_flux
+access ALBTABLE       mc_tcpl00_testing_albtable
+access RESID          mc_tcpl00_testing_resid
+access HISTOZ_CHEM    mc_tcpl00_testing_histoz_chem
+access HISTOZ_RAD     mc_tcpl00_testing_histoz_rad
+access VTAU           mc_tcpl00_testing_vtau
+access SNOWRTLUT      mc_tcpl00_testing_snowrtlut
+access TROPC          mc_tcpl00_testing_tropc
+access CLIM           mc_tcpl00_testing_clim
+access TRANS          mc_tcpl00_testing_trans
+access TARGET         mc_tcpl00_testing_target
+access LNDCVR18502100 mc_tcpl00_testing_lndcvr18502100
+access CTEM_AN_FILE   mc_tcpl00_testing_ctem_an_file
+access tidal_eddy_mix mc_tcpl00_testing_tidal_eddy_mix
+access IRONMASK       mc_tcpl00_testing_ironmask
+access CLIM_BCH       mc_tcpl00_testing_clim_bch

@@ -1,0 +1,438 @@
+#undef COMMENT
+#ifdef COMMENT
+  ! ==========================================================
+  ! Set the use of solar variability.
+  ! ==========================================================
+#endif
+#define with_solvar
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Set the use of explosive volcanoes.
+  ! ==========================================================
+#endif
+#define explvol
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Set the saving of extra chemical diagnostic fields.
+  ! ==========================================================
+#endif
+#define xtrachem
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Set the saving of extra convective diagnostic fields.
+  ! ==========================================================
+#endif
+#define xtraconv
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Set the saving of extra cloud microphysics diagnostic fields.
+  ! ==========================================================
+#endif
+#undef xtrals
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Set the use of McICA and or COSP 
+  ! ==========================================================
+#endif
+#undef use_cosp
+#define use_mcica
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Set the calculation and saving of radiative forcing fields
+  ! ==========================================================
+#endif
+#undef radforce
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Set the use of relaxation/nudging
+  ! ==========================================================
+#endif
+#undef relax
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Set the saving of results for aerosol optical calculations.
+  ! ==========================================================
+#endif
+#define aodpth
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Set the saving of diagnostics for updated dust emission scheme.
+  ! ==========================================================
+#endif
+#define xtradust
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Include extra chemical diagnostic code in AGCM for consistency
+  ! ==========================================================
+#endif
+#if defined xtradust || defined aodpth
+#   define xtrachem
+#endif
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Set the choice for surface albedo calculation (NOTE: mutually exclusive!)
+  ! ==========================================================
+#endif
+#define salbtable
+#undef salbform1
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Set the use of AMIP vs climatological boundary layer
+  ! forcing (NB: non-coupled runs only!!!).
+  ! ==========================================================
+#endif
+#define myrssti
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Set the saving of fields with date/time stamps.
+  ! ==========================================================
+#endif
+#undef isavdts
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Use new snow albedo paramterization (defined) or CLASS 3.6 parameterization (undef)
+  ! ==========================================================
+#endif
+#define isnoalb
+
+#undef xtrasulf
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Use PAM aerosol model.
+  ! ==========================================================
+#endif
+#define pla
+#if defined pla
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Use aerosol and cloud droplet forcing data set.
+  ! ==========================================================
+#endif
+#undef pfrc
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Switches for individual forcing agents.
+  ! ==========================================================
+#endif
+#undef amradfrc
+#undef ssradfrc
+#undef dsradfrc
+#undef bcradfrc
+#undef ocradfrc
+#undef cdncfrc
+#undef bcicfrc
+#undef bcdpfrc
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Set the saving of results for extra PLA output.
+  ! ==========================================================
+#endif
+#undef xtraplafrc
+#define xtrapla1
+#undef xtrapla2
+#endif
+
+#undef tprhs
+#undef qprhs
+#undef uprhs
+#undef vprhs
+#undef xprhs
+
+#undef tprhsc
+#undef qprhsc
+#undef uprhsc
+#undef vprhsc
+#undef xprhsc
+
+#undef rcm
+#undef mam
+#undef mamchem
+
+#undef x01
+#undef x02
+#undef x03
+#undef x04
+#undef x05
+#undef x06
+#undef x07
+#undef x08
+#undef x09
+
+#undef timers
+#undef parallel_io
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Select one (only) of the following for model resolution.
+  ! ==========================================================
+#endif
+#undef model192x96v5
+#undef model192x96l29_3x3v2
+#undef model256x192l29
+#undef model256x192l33v1
+#      define model256x192l40v1
+#undef model256x192l45v1
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Select operating mode(s) for the coupler
+  ! ==========================================================
+#endif
+#      define coupler_cgcm
+#undef coupler_sa
+#undef coupler_debug
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Flag for selecting use of the biogeochem option
+  ! ==========================================================
+#endif
+#define biogeochem
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Flag for using the ctem code
+  ! ==========================================================
+#endif
+#define coupler_ctem
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Check to see if either of the above options are set to run in
+  ! carbon cycle mode. If so, set the "carbon" flag
+  ! ==========================================================
+#endif
+#undef carbon
+#if defined biogeochem || defined coupler_ctem
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Include carbon model specific code in AGCM
+  ! ==========================================================
+#endif
+#   define carbon
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Flag for using cmoc cholorophyll for solar heating (defined)
+  ! or not. If cmoc is not defined, then the observed chlorophyll
+  ! will be used (read from file).
+  ! ==========================================================
+#endif
+#   define bio_cmoc_chl_solar_heating
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Flag for running free-co2 but specifying CO2 in lowest level (only)
+  ! based on specified CO2 concentrations and a correction for the
+  ! annual mean. NOTE! **NOT** to be run with "specified_co2"!!
+  ! NOTE! For this option, or for "free_co2", one must "deke" the
+  !       the conservation constants for CO2 if starting from a
+  !       "specified_co2" restart!!!!!!!!!!!!!!!
+  ! ==========================================================
+#endif
+#undef specified_anncycle_co2_lowlev
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Flag for using inverse calculation of emissions from concentrations
+  ! NOTE: Only active when "carbon" switch is!!!
+  ! ==========================================================
+#endif
+#      define specified_co2
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Flag for using decoupled radiation (ie GHG constant) in full
+  ! carbon cycle model
+  ! NOTE: Only active when "carbon" switch is!!!
+  ! ==========================================================
+#endif
+#undef decoupled_rad_co2
+#endif
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Flag to set instantaneous doubling of CO2
+  ! ==========================================================
+#endif
+#undef co2_x2
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Flag to set instantaneous quadrupiling of CO2
+  ! ==========================================================
+#endif
+#undef co2_x4
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Flag to set instantaneous octupling of CO2
+  ! ==========================================================
+#endif
+#undef co2_x8
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Flag to set 1% per year increase of CO2
+  ! ==========================================================
+#endif
+#undef co2_1ppy  
+
+#undef histemi
+#      define emists
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! transient aerosols switch.
+  ! NOTE! There must be consistency with the above parmsub variable
+  !       "em_aerosols" as noted in the comments in that section.
+  ! ==========================================================
+#endif
+#undef transient_aerosol_emissions
+#if defined emists || defined histemi
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Include transient_aerosol_emissions model specific code in AGCM
+  ! ==========================================================
+#endif
+#   define transient_aerosol_emissions
+#endif
+
+#define histoz
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! transient ozone switch.
+  ! NOTE! There must be consistency with the above parmsub variable
+  !       "conc_ozone" as noted in the comments in that section.
+  ! ==========================================================
+#endif
+#undef transient_ozone_concentrations
+
+#if defined histoz
+#ifdef COMMENT
+  ! ==========================================================
+  ! Include transient_ozone_concentrations model specific code in AGCM
+  ! ==========================================================
+#endif
+#   define transient_ozone_concentrations
+#endif
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Select whether specified aerosol loading or not ***through coupler***
+  ! ==========================================================
+#endif
+#undef coupler_aerosols
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Select greenhouse gas code for coupler
+  ! ==========================================================
+#endif
+#undef coupler_ghg
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Use "effective" CFC11 concentrations that are representative of
+  ! a combination of CFC11 and a number of other GHGs whose effects
+  ! are not explicit in the model
+  ! ==========================================================
+#endif
+#define cfc11_effective
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! Read specified boundary conditions from a file in the coupler
+  ! The 3D ocean code will not run (=> no gz,cm,os files are created)
+  ! The value of this macro determines the type of boundary conditions
+  !   1 - climatological boundary conditions (12 monthtly averages)
+  !   2 - climatological boundary conditions (365 daily averages)
+  !   3 - multi-year boundary conditions (monthly averages)
+  !   4 - multi-year boundary conditions (daily averages)
+  ! ==========================================================
+#endif
+#undef coupler_specified_bc
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! If defined, coupler_specified_bc_file must be the name of the file
+  ! containing specified boundary conditions read through the coupler.
+  ! If coupler_specified_bc_file is not defined and monthly averaged
+  ! climatological boundary conditions are used (coupler_specified_bc = 1)
+  ! then the "AN" file will be used, otherwise a runtime error will occur.
+  ! Choose one of the following if activating:
+  ! #define coupler_specified_bc_file amipbc_ar5_128x64_1870_2010m03
+  ! #define coupler_specified_bc_file td_cfsr-cfsv2-amip_197901_201405_gp_128_64
+  ! ==========================================================
+#endif
+#undef coupler_specified_bc_file
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! If defined, ctem_write_spec_file forms part of a file name for a file
+  ! containing the daily CTEM data that is passed back to the atm at each
+  ! coupling interval. This file name will be the value of ctem_write_spec_file
+  ! appended with either "_YYYY_mMM" (for monthly) or "_YYYY" (for yearly)
+  ! depending on the value of ctem_write_spec_type
+  ! ==========================================================
+#endif
+#undef ctem_write_spec_file
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! ctem_write_spec_type determines the type of file created when
+  ! ctem_write_spec_file is defined
+  ! The default is 1 if ctem_write_spec_type is not defined
+  !    ctem_write_spec_type = 1  means write yearly files of daily data
+  !    ctem_write_spec_type = 2  means write monthly files of daily data
+  ! ==========================================================
+#endif
+#undef ctem_write_spec_type
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! If defined, ctem_read_spec_file forms part or all of a file name for a file
+  ! containing daily CTEM data that is read read from a file in the coupler.
+  ! This daily CTEM data is passed to the atm and will replace similar fields
+  ! that would normally be created in the coupler then passed to the atm.
+  ! The name of the file that is read will be the value of ctem_read_spec_file
+  ! when ctem_read_spec_type = 1
+  ! The name of the file that is read will be the value of ctem_read_spec_file
+  ! appended with "_YYYY_mMM" when ctem_read_spec_type = 2 or the value
+  ! of ctem_read_spec_file appended with "_YYYY" if ctem_read_spec_type = 3
+  ! ==========================================================
+#endif
+#undef ctem_read_spec_file
+
+#ifdef COMMENT
+  ! ==========================================================
+  ! ctem_read_spec_type determines the type of file read when
+  ! ctem_read_spec_file is defined
+  ! The default is 1 if ctem_read_spec_type is not defined
+  !    ctem_read_spec_type = 1  means read a yearly climatology of daily data
+  !    ctem_read_spec_type = 2  means read daily data ...one month per file
+  !    ctem_read_spec_type = 3  means read daily data ...one year per file
+  ! ==========================================================
+#endif
+#undef ctem_read_spec_type

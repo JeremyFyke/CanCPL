@@ -1,0 +1,26 @@
+
+cpp0   ---- Flags for selecting mpi and openmp for the ocean model.
+#define   mpi_ocean
+#define   openmp
+
+cpp2   ====  Model-only section that defines model operation mode
+cpp2         *** users should not change this section ***
+
+cpp2   ---- Set the "using_mpi" flag if the coupler or ocean requires mpi.
+#if (defined(mpi_ocean) || defined(coupler_cgcm))
+#define using_mpi
+#endif
+
+cpp2  ---- Check to see if any of the options are set to run in
+cpp2  ---- coupled mode. If so, set the coupler_mode flag
+
+#if (defined(coupler_cgcm) || defined(coupler_sa) || defined(coupler_debug))
+#define coupler_mode
+#endif
+
+
+#include  "CPP_I_coupler"
+#include  "CPP_I_ocean_debug"
+#include  "CPP_I_ocean_main"
+#include  "CPP_I_bio_geo_chem"
+

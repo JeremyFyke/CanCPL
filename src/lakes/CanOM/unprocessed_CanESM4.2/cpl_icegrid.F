@@ -1,0 +1,128 @@
+#include "CPP_I"
+#include "CPP_I_ocean"
+
+#ifdef coupler_cgcm
+      SUBROUTINE ICEGRID
+C
+C     * OCT 1/1996 G.FLATO. - INITIAL VERSION
+C
+C     * CONSTRUCT ICE DYNAMICS MODEL GRID (ARAKAWA C-GRID) GIVEN
+C     * GC FIELD. NOTE THAT VELOCITY GRID POINTS ARE LOCATED SO THAT
+C     * TRACER GRID CELL IS CONSISTENT WITH GAUSSIAN WEIGHTS. ALSO
+C     * COMPUTE GAUSSIAN WEIGHTS AND LATITUDES OF GRID CELL BOUNDARIES,
+C     * AND DX AND DY ARRAYS.
+C
+C---------------------------------------------------------------------
+C
+C     * DICTIONARY OF VARIABLES AND PARAMETERS
+C
+C     *--  ARRAYS
+C     DX      ZONAL GRID SPACING AT GAUSSIAN GRID LATITUDE
+C     DXP     ZONAL GRID SPACING BETWEEN GAUSSIAN GRID LATITUDES
+C     DY      MERIDIONAL GRID SPACING AT GAUSSIAN GRID LATITUDE
+C     DYP     MERIDIONAL GRID SPACING BETWEEN GAUSSIAN GRID LATITUDES
+C     GC      GROUND COVER TYPE (1=ICE, 0=OCEAN, -1=LAND)
+C     HMASK   TRACER MASK FOR DYNAMIC CALCULATIONS
+C     RAD     LATITUDE OF GAUSSIAN GRID (TRACER) POINTS (RADIANS)
+C     RADP    LATITUDE OF VECTOR GRID POINTS (RADIANS)
+C     UMASK   ZONAL VECTOR MASK FOR DYNAMIC CALCULATIONS
+C     VMASK   MERIDIONAL VECTOR MASK FOR DYNAMIC CALCULATIONS
+C     WT      GAUSSIAN WEIGHT
+C
+C     *--  PARAMETERS
+C     LON     NUMBER OF EAST-WEST GRID POINTS + 1 
+C     LX      NUMBER OF EAST-WEST GRID POINTS 
+C     LY      NUMBER OF NORTH-SOUTH GRID POINTS 
+C     REARTH  RADIUS OF EARTH (M)
+C
+C---------------------------------------------------------------------
+C
+C     * DIMENSION ARRAYS
+C 
+      PARAMETER(LY=_LAT_,LON=_LON_,LX=LON-1)
+
+      COMMON/MASKS/ GC(LON,LY),HMASK(LON,LY),
+     1              UMASK(LON,LY),VMASK(LON,LY)
+      COMMON/GRID/ WT(LY),RAD(LY),RADP(LY-1),FCOR(LY),DX(LY),DXP(LY-1),
+     1             DY(LY),DYP(LY-1)
+      COMMON/CONSTS/ DNI,DNSW,SICMIN,PI,CDWAT,TAWAT,SINTW,COSTW,
+     1               PSTAR,CSTRG,KLOOP,NSPD,NDAYS,REARTH
+      DIMENSION F(LY),SIA(LY),WOCS(LY)
+C
+C---------------------------------------------------------------------
+C
+C     * SET UP SCALER MASK FROM GC FIELD
+C     * HMASK=1 FOR ICE/OCEAN POINTS AND 0 FOR LAND POINTS
+C
+      DO J=1,LY 
+         DO I=1,LX 
+            IF(GC(I,J).LT.-0.5) THEN 
+               HMASK(I,J)=0.  
+            ELSE 
+               HMASK(I,J)=1.  
+            ENDIF 
+         ENDDO
+         HMASK(LON,J)=HMASK(1,J)    ! WRAPAROUND
+      ENDDO
+C
+C     * SET UP VECTOR MASK FROM HMASK
+C
+      DO J=1,LY-1
+         DO I=1,LX
+            UMASK(I,J)=0.
+            VMASK(I,J)=0.
+            HMX=HMASK(I+1,J+1)+HMASK(I,J+1)
+            HMY=HMASK(I+1,J+1)+HMASK(I+1,J)
+            IF(HMX.GT.1.5) UMASK(I,J)=1.
+            IF(HMY.GT.1.5) VMASK(I,J)=1.
+         ENDDO
+         UMASK(LON,J)=UMASK(1,J)     ! WRAPAROUND
+         VMASK(LON,J)=VMASK(1,J)     ! WRAPAROUND
+      ENDDO
+C
+C     * MASK OUT NORTHERNMOST ROW VECTOR POINTS AS THESE DO NOT
+C     * AFFECT CALCULATIONS ANYWAY AND WE DON'T WANT MEANINGLESS
+C     * VALUES TO APPEAR THERE
+C
+      DO I=1,LON
+         UMASK(I,LY)=0.              ! POLE POINT
+         VMASK(I,LY)=0.              ! POLE POINT
+      ENDDO
+C
+C---------------------------------------------------------------------
+C
+C     * COMPUTE GAUSSIAN WEIGHTS AND GRID POINT LATITUDES
+C     * (ALGORITHM BASED ON NOTES FROM DAVE RAMSDEN)
+C
+      CALL GAUSSG(LY/2,F,WT,SIA,RAD,WOCS)
+      CALL TRIGL (LY/2,F,WT,SIA,RAD,WOCS)
+C
+      OLDSUM=0.
+      DO J=1,LY-1
+         SUM=OLDSUM+WT(J)
+         RADP(J)=ASIN(-1.+SUM)
+         OLDSUM=SUM
+      ENDDO
+C
+C---------------------------------------------------------------------
+C
+C     * COMPUTE GRID SPACING ARRAYS, DX, DY, DXP, AND DYP
+C
+      DO J=1,LY
+         DX(J)=REARTH*2.*PI*COS(RAD(J))/FLOAT(LX)
+      ENDDO
+      DO J=1,LY-1
+         DXP(J)=REARTH*2.*PI*COS(RADP(J))/FLOAT(LX)
+         DYP(J)=REARTH*(RAD(J+1)-RAD(J))
+      ENDDO
+      DO J=2,LY-1
+         DY(J)=REARTH*(RADP(J)-RADP(J-1))
+      ENDDO
+      DY(LY)=REARTH*((PI/2.)-RADP(LY-1))
+      DY(1) =DY(LY)
+C
+C---------------------------------------------------------------------
+C
+      RETURN
+      END
+#endif

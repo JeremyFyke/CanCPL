@@ -1,0 +1,109 @@
+cpp5  ==== OGCM-specific flags
+cpp5       - allowable options selected in section 1 will
+cpp5         select/deselect these OGCM/CGCM source flags.
+cpp5       - This section was not meant to be modified by general users
+cpp5
+cpp5---------------------------------------------------
+cpp5  begin --- ocean model standard flags
+
+
+#define   gm_2d_thickness
+
+#define nonew_eos
+#define nojclpnt_call
+#define   slab_equiv
+#define   readnthreads
+#define   readchunk
+#define noconvectout
+#define nofullconvect
+#define   diag_surf_press
+#define   upwind3
+#define   islands
+#define   fourfil
+#define nonorthpolecheck
+#define   northpole
+#define   northpoleunify
+#define   taperhrzvd
+#define   freezecheck
+#define notopostress
+#define   implicitvmix
+
+#if defined model192x96v5
+#define nokmix
+#endif
+#if defined model256x192l40v1
+#define   kmix
+#endif
+
+#define nokmixcheckekmo
+#define nokmixnori
+#define nokmixdd
+
+#if defined model192x96v5
+#define   constvmix
+#endif
+#if defined model256x192l40v1
+#define noconstvmix
+#endif
+
+#define   consthmix
+#define   isopycmix
+#define   isopycmixspatialvar
+
+#if defined model192x96v5
+#define noaniso_mixing
+#endif
+#if defined model256x192l40v1
+#define   aniso_mixing
+#endif
+
+#if defined model192x96v5
+#define notidal_mixing
+#endif
+#if defined model256x192l40v1
+#define   tidal_mixing
+#endif
+
+#define   cyclic
+#define   ewmix
+#define noewmix2
+
+#if defined model192x96v5
+#define   ewmix3
+#endif
+#if defined model256x192l40v1
+#define noewmix3
+#endif
+
+#if defined model192x96v5
+#define   clinic_bering
+#endif
+#if defined model256x192l40v1
+#define noclinic_bering
+#endif
+
+#define norhs_avg
+#define nomod_river_salt_flux
+#define   river_spread
+
+cpp5  end   --- ocean model standard flags
+cpp5---------------------------------------------------
+
+cpp5---------------------------------------------------
+cpp5  begin --- ocean optimization test flags
+
+#define noPSTEP_EXC_DBG
+#define nodeltaz_recip
+#define noprecalc_fm_gm
+#define noprecalc_rossby
+#define   new_iso_slope3
+#define   new_iso_slope2
+#define   new_iso_slope1
+#define   new_abc_pole
+#define   new_hdir_fdir
+#define   kmijp_opt
+#define nomintemp_opt
+
+cpp5  end   --- ocean optimization test flags
+cpp5---------------------------------------------------
+

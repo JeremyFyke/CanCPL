@@ -13,11 +13,16 @@
 # @ core_limit = unlimited
 # @ node_usage = not_shared
 # @ node_resources = ConsumableCpus(64) ConsumableMemory(102gb)
-# @ task_geometry = {(0,1,2,3,4,5,6,7,8,9)}
+# @ task_geometry = {(0,1,2,3,4,5,6,7,8,9,10)}
 # @ network.MPI = sn_all,,US,,instances=max,,
 # @ environment = MP_SHARED_MEMORY=yes; MP_COREFILE_FORMAT=STDERR
 # @ bulkxfer = yes
 # @ queue
+
+# # With no ICE MODEL use
+# # @ task_geometry = {(0,1,2,3,4,5,6,7,8,9)}
+# # With ICE MODEL use
+# # @ task_geometry = {(0,1,2,3,4,5,6,7,8,9,10)}
 
 set -a
 
@@ -27,8 +32,11 @@ runid=cpltst00
 # This may get reset below
 wall_in=`date +%s`
 
+# Identify, by name, the machine this script is running on
+this_host=`uname -n|awk -F\. '{print \$1}' -`
+
 # this_mach will be a known alias or the machine name according to uname
-this_mach=`uname -n|awk -F\. '{print \$1}' -`
+this_mach=$this_host
 case $this_mach in
     c1*) this_mach=spica  ;;
     c2*) this_mach=hadar  ;;
@@ -51,6 +59,16 @@ bail() {
   exit 1
 }
 
+# Set up env to use gnu make 3.82 when running on the back end
+MAKE=make
+case $this_host in
+  c1*|c2*) # This is spica or hadar
+    # Requires gnu make 3.82 or better
+    MAKE=/users/tor/acrn/rls/local/aix64/make3.82/bin/make
+    [ -x "$MAKE" ] || bail "$MAKE is not executable"
+    ;;
+esac
+
 # Set a flag to determine if the tmp dir gets deleted after successful completion
 clean=0
 
@@ -59,6 +77,8 @@ clean=0
 atm_mpi_tasks=8
 ocn_mpi_tasks=1
 cpl_mpi_tasks=1
+ice_mpi_tasks=1
+couple_ICE_MODEL=1
 
 # Keep track of this dir
 CWD=`pwd`
@@ -70,18 +90,22 @@ mkdir $TMPDIR || bail "Unable to create tmp dir $TMPDIR"
 cd $TMPDIR
 
   # Copy any files required into this tmp dir
-  cp -r /users/tor/acrn/rls/src/coupler/src/cpl/ .
-  cp -r /users/tor/acrn/rls/src/coupler/src/mpi/ .
+  cp -r /users/tor/acrn/rls/src/coupler/src/ .
 
-  # Build the data programs and copy the resulting executables to cwd
-  (cd cpl; make clean && make data) || bail "Unable to build data"
-  cp cpl/cpl_main cpl/data_atm cpl/data_ocn .
+  # Build the data programs and copy the resulting executables to this dir
+  install_dir=`pwd`
+  (cd src; $MAKE clean && $MAKE install install_dir=$install_dir) ||
+      bail "Unable to build coupler"
 
   # OMP_NUM_THREADS is the number of openMP processes per MPI task
   export OMP_NUM_THREADS=1
 
   # MP_PROCS is the total number of MPI tasks
-  export MP_PROCS=`expr $cpl_mpi_tasks + $atm_mpi_tasks + $ocn_mpi_tasks`
+  if [ $couple_ICE_MODEL -eq 1 ]; then
+    export MP_PROCS=`expr $cpl_mpi_tasks + $atm_mpi_tasks + $ocn_mpi_tasks + $ice_mpi_tasks`
+  else
+    export MP_PROCS=`expr $cpl_mpi_tasks + $atm_mpi_tasks + $ocn_mpi_tasks`
+  fi
 
   # Set OpenMP/MPI related env vars
   export XLSMPOPTS='stack=134217728'
@@ -122,6 +146,14 @@ cd $TMPDIR
     echo "env OMP_NUM_THREADS=1 data_ocn" >> poe.cmdfile
     NN=`expr $NN + 1`
   done
+
+  if [ $couple_ICE_MODEL -eq 1 ]; then
+    NN=1
+    while [ $NN -le $ice_mpi_tasks ]; do
+      echo "env OMP_NUM_THREADS=1 data_ice" >> poe.cmdfile
+      NN=`expr $NN + 1`
+    done
+  fi
 
   chmod u+x poe.cmdfile
 

@@ -1,0 +1,1144 @@
+module history
+  !--- History file related procedures for CanCPL
+
+  use com_cpl
+  use ccc_esmf
+  use ccc_netcdf
+  use store
+
+  implicit none
+
+  private
+  public :: history_write
+
+  !--- Define grid sizes used in the history file using info from com_cpl
+  !--- nlon_a and nlon_o DO NOT include overlap longitude
+  integer(kind=4), parameter :: nlon_atm = nlon_a+olap_a  !--- include overlap lon
+  integer(kind=4), parameter :: nlat_atm = nlat_a
+
+  integer(kind=4), parameter :: nlon_ocn = nlon_o+olap_o  !--- include overlap lon
+  integer(kind=4), parameter :: nlat_ocn = nlat_o
+
+  !--- A derived type to hold meta info about variables written to the history file
+  type hist_var_t
+    !--- name is a "known" name found in the current cpl_var_list
+    character(len=32) :: name = " "
+    !--- Group ID that is associated with this variable
+    integer :: gid = 0
+    !--- The name of the grid this variable is defined on (e.g. atm, ocn, ...)
+    character(128) :: grid
+    !--- Dimension sizes of the 2D variable to be written to the history file
+    integer ::  nx = 0
+    integer ::  ny = 0
+    !--- Pointer to the next list element
+    type(hist_var_t), pointer :: next => null()
+  end type hist_var_t
+
+  type(hist_var_t), save, pointer :: hist_var_list => null()
+
+  logical, save :: history_initialized = .false.
+
+  integer(kind=8), parameter :: secs_per_day=86400
+
+  contains
+
+    !***************************************************************************
+    !--- Copy one hist_var_t variable to another
+    !***************************************************************************
+    subroutine copy_hist_var_t(var_in, var_out)
+      type(hist_var_t), intent(in) :: var_in
+      type(hist_var_t), pointer, intent(inout) :: var_out
+      nullify(var_out)
+      allocate(var_out)
+      var_out%name = var_in%name
+      var_out%gid  = var_in%gid
+      var_out%grid = var_in%grid
+      var_out%nx   = var_in%nx
+      var_out%ny   = var_in%ny
+      if ( associated(var_in%next) ) then
+        var_out%next => var_in%next
+      else
+        var_out%next => null()
+      endif
+    end subroutine copy_hist_var_t
+
+    !***************************************************************************
+    !--- Print info about a single hist_var_t variable
+    !***************************************************************************
+    subroutine print_hist_var_t(var)
+      type(hist_var_t) :: var
+      write(6,*)" name=",trim(var%name)
+      write(6,*)"  gid=",var%gid
+      write(6,*)" grid=",var%grid
+      write(6,*)"   nx=",var%nx
+      write(6,*)"   ny=",var%ny
+      call flush(6)
+    end subroutine print_hist_var_t
+
+    !***************************************************************************
+    !--- Append a history variable to the internal list
+    !***************************************************************************
+    subroutine hist_var_list_append(new_var)
+      type(hist_var_t), intent(in) :: new_var
+      type(hist_var_t), pointer :: curr_var
+      if ( .not. associated(hist_var_list) ) then
+        !--- The list is empty, assign the first element
+        call copy_hist_var_t(new_var, hist_var_list)
+        hist_var_list%next => null()
+        return
+      endif
+      !--- Find the last element in the list then append
+      nullify(curr_var)
+      curr_var => hist_var_list
+      do
+        if ( associated(curr_var%next) ) then
+          curr_var => curr_var%next
+          cycle
+        else
+          !--- End of list
+          !--- Append the new variable and exit loop
+          call copy_hist_var_t(new_var, curr_var%next)
+          curr_var => curr_var%next
+          curr_var%next => null()
+          exit
+        endif
+      enddo
+    end subroutine hist_var_list_append
+
+    !***************************************************************************
+    !--- Print info about all history variables in the internal list
+    !***************************************************************************
+    subroutine hist_var_list_print()
+      type(hist_var_t), pointer :: curr_var
+      integer :: nvar
+      if ( .not. associated(hist_var_list) ) then
+        !--- The list is empty
+        write(6,*)"hist_var_list_print: The history variable list is empty."
+        call flush(6)
+        return
+      endif
+      nullify(curr_var)
+      curr_var => hist_var_list
+      nvar = 0
+      do
+        if ( associated(curr_var) ) then
+          nvar = nvar+1
+          write(6,*)"=== history variable ",nvar
+          call print_hist_var_t(curr_var)
+        endif
+        if ( associated(curr_var%next) ) then
+          curr_var => curr_var%next
+          cycle
+        endif
+        exit
+      enddo
+    end subroutine hist_var_list_print
+
+    !***************************************************************************
+    !--- Determine if a history variable currently exists in the internal list
+    !***************************************************************************
+    function hist_var_list_find(name, gid) result(found)
+      character(*), intent(in) :: name
+      integer,      intent(in) :: gid
+      logical :: found
+
+      !--- Local
+      type(hist_var_t), pointer :: curr_var
+
+      if ( .not. associated(hist_var_list) ) then
+        !--- The list is empty
+        found = .false.
+        return
+      endif
+      found = .false.
+      nullify(curr_var)
+      curr_var => hist_var_list
+      do
+        if ( associated(curr_var) ) then
+          if ( (trim(adjustl(name)) .eq. &
+                trim(adjustl(curr_var%name))) .and. &
+               (gid == curr_var%gid) ) then
+            found = .true.
+            exit
+          endif
+        endif
+        if ( associated(curr_var%next) ) then
+          curr_var => curr_var%next
+          cycle
+        endif
+        exit
+      enddo
+    end function hist_var_list_find
+
+    !***************************************************************************
+    !--- Add a history variable to the internal list
+    !***************************************************************************
+    subroutine register_hist_var(name, gid, grid)
+      !--- The name of the variable
+      character(*), intent(in) :: name
+
+      !--- The group ID for this variable
+      integer,      intent(in) :: gid
+
+      !--- A string to identify the grid this variable is defined on
+      !--- This is only required when the input variable name is not defined
+      !--- in the global variable cpl_var_list
+      character(*), intent(in), optional :: grid
+
+      !--- Local
+      type(hist_var_t)  :: curr_var
+      type(cpl_vinfo_t), pointer :: curr_vinfo
+      integer :: status
+
+      if ( hist_var_list_find(name, gid) ) then
+        !--- This variable already exists in the list
+        write(6,*)"register_hist_var: Variable ",trim(name),"  gid=",gid," exits."
+        call flush(6)
+        return
+      endif
+
+      nullify(curr_vinfo)
+      allocate(curr_vinfo)
+      curr_vinfo = find_cpl_vinfo( name=trim(adjustl(name)), status=status )
+      if ( status /= 0 ) then
+        !--- The record does not exist in cpl_var_list
+        !--- If grid is present then use it to create the cpl_var_list entry
+        !--- If grid is not present then issue a warning and return (do not abort)
+        if ( present(grid) ) then
+          !--- Create an entry in cpl_var_list for this variable
+          curr_vinfo%name     = trim(adjustl(name))
+          curr_vinfo%grid     = trim(adjustl(grid))
+          curr_vinfo%tag      = cpl_var_new_tag(6000)
+          curr_vinfo%ncopy    = 1
+          curr_vinfo%ccc_name = "XXX"
+          curr_vinfo%regrid%method   = "conservative"
+          curr_vinfo%regrid%norm_opt = "fracarea"
+          curr_vinfo%regrid%masked   = .false.
+          select case( trim(adjustl(grid)) )
+            case( "atm" )
+              curr_vinfo%freq     = cpl_atm_freq
+              curr_vinfo%size     = (nlon_a+olap_a)*nlat_a
+              curr_vinfo%nlon     = nlon_a
+              curr_vinfo%nlat     = nlat_a
+              curr_vinfo%olap     = olap_a
+            case( "ocn" )
+              curr_vinfo%freq     = cpl_ocn_freq
+              curr_vinfo%size     = (nlon_o+olap_o)*nlat_o
+              curr_vinfo%nlon     = nlon_o
+              curr_vinfo%nlat     = nlat_o
+              curr_vinfo%olap     = olap_o
+            case( "msg" )
+              curr_vinfo%freq     = -1
+              curr_vinfo%size     = 8
+              curr_vinfo%nlon     = 8
+              curr_vinfo%nlat     = 1
+              curr_vinfo%olap     = 0
+            case default
+              write(6,*)"register_hist_var: Invalid grid --> ",trim(grid)," <--"
+              call xit("register_hist_var",-1)
+          end select
+          !--- Add this variable defintion to cpl_var_list
+          call add_cpl_var(curr_vinfo, exists=0)
+        else
+          !--- Abort when the entry cannot be found or created
+          write(6,'(3a)')"register_hist_var: No info for ",trim(name), &
+                         " was found. It will not be written to the history file."
+          call flush(6)
+          return
+        endif
+      endif
+
+      !--- Define this history variable and add it to the list
+      curr_var%name = trim(name)
+      curr_var%gid  = gid
+      curr_var%grid = trim(adjustl(curr_vinfo%grid))
+      curr_var%nx   = curr_vinfo%nlon + curr_vinfo%olap
+      curr_var%ny   = curr_vinfo%nlat
+      curr_var%next => null()
+      call hist_var_list_append(curr_var)
+
+      deallocate(curr_vinfo)
+
+    end subroutine register_hist_var
+
+    !***************************************************************************
+    !--- Initialize the list of history variables (aka hist_var_list)
+    !***************************************************************************
+    subroutine history_init()
+      integer :: idx1, idx2, gid
+      character(32) :: name
+      integer :: verbose=1
+      logical :: found
+      character(32), pointer :: tmp_atm_names(:), tmp_ocn_names(:), tmp_cpl_names(:)
+      integer, pointer       :: tmp_atm_gids(:), tmp_ocn_gids(:), tmp_cpl_gids(:)
+      type(hist_var_t) :: new_var
+
+      !--- Do nothing if history_init has already been called
+      if ( history_initialized ) return
+
+      if ( .not. associated(event) ) then
+        write(6,*)"history_init: event is not defined."
+        write(6,*)"              Unable to initialize history variable list."
+        call xit("history_init",-1)
+      endif
+
+      if ( nevents < 1 ) then
+         write(6,*)"history_init: nevents is out of range. nevents=",nevents
+         call xit("history_init",-2)
+      endif
+
+      do idx1=1,nevents
+        if ( event(idx1)%is_msg ) then
+          !--- Ignore message variables
+          cycle
+        endif
+
+        !--- Count the number of variables to be sent to the ocean
+        !--- and populate tmp_ocn_names with their names
+        if ( trim(adjustl(event(idx1)%put_model)) .eq. "ocn" ) then
+          name = trim(adjustl(event(idx1)%put_var))
+          gid  = filter_group_ID(event(idx1)%put_var, atm_gid)
+          call register_hist_var(name, gid)
+        endif
+
+        !--- Count the number of variables to be sent from the ocean
+        !--- and populate tmp_ocn_names with their names
+        if ( trim(adjustl(event(idx1)%get_model)) .eq. "ocn" ) then
+          name = trim(adjustl(event(idx1)%get_var))
+          gid  = filter_group_ID(event(idx1)%get_var, ocn_gid)
+          call register_hist_var(name, gid)
+        endif
+
+        !--- Count the number of variables to be sent to the agcm
+        !--- and populate tmp_atm_names with their names
+        if ( trim(adjustl(event(idx1)%put_model)) .eq. "atm" ) then
+          name = trim(adjustl(event(idx1)%put_var))
+          if ( atm_forcing_from_file ) then
+            !--- Origin is atm when reading AGCM forcing data from a file
+            gid  = filter_group_ID(event(idx1)%put_var, atm_gid)
+          else
+            gid  = filter_group_ID(event(idx1)%put_var, ocn_gid)
+          endif
+          call register_hist_var(name, gid)
+        endif
+
+        !--- Count the number of variables to be sent from the agcm
+        !--- and populate tmp_atm_names with their names
+        if ( trim(adjustl(event(idx1)%get_model)) .eq. "atm" ) then
+          name = trim(adjustl(event(idx1)%get_var))
+          gid  = filter_group_ID(event(idx1)%get_var, atm_gid)
+          call register_hist_var(name, gid)
+        endif
+
+      enddo
+
+      !--- Add variables that are used only in the coupler
+
+#ifdef bulk_in_cpl
+      call register_hist_var("O_dQlwdT", atm_gid)
+      call register_hist_var("O_dQshdT", atm_gid)
+      call register_hist_var("O_dQlhdT", atm_gid)
+#endif
+      call register_hist_var("GTICE_ocn", atm_gid)
+
+      if ( verbose > 2 ) then
+        write(6,*)"Printing list"
+        call flush(6)
+        call hist_var_list_print()
+      endif
+
+      history_initialized = .true.
+
+    end subroutine history_init
+
+    !***************************************************************************
+    !--- Write a CanCPL history file
+    !***************************************************************************
+    subroutine history_write(hist_file, cpl_start_time, cpl_stop_time)
+      !--- The name of the history file to be written
+      character(*), intent(in) :: hist_file
+
+      !--- Coupler start time as an ESMF time object
+      type(ESMF_Time), intent(in) :: cpl_start_time
+
+      !--- Coupler stop time as an ESMF time object
+      type(ESMF_Time), intent(in) :: cpl_stop_time
+
+      !--- Local
+      type(cpl_vinfo_t) :: curr_vinfo
+      type(hist_var_t), pointer :: curr_var
+      character(len=32) :: time_string
+      integer(kind=4) :: fid, ncstat, vid, time_id, rec_dimid
+      integer(kind=4) :: start_idx(3), count_idx(3), ntime, time_idx
+      integer :: idx1, nwrds, status, gid
+      character(32)  :: var_name
+      character(64)  :: msg
+      character(128) :: cs_file
+      character(len=128) :: grid_type
+      !--- Space for data that is read from storage and written to the file
+      real(kind=8) :: time_val
+      real(kind=8), pointer :: vals(:)
+      real(kind=8), pointer :: vals2d(:,:)
+      integer :: verbose = 0
+
+      !--- Open a history file (or create if missing) and return the netcdf file id
+      call history_open(hist_file, fid, cpl_start_time, cpl_stop_time)
+
+      ncstat = nf90_Inquire(fid, unlimitedDimId=rec_dimid)
+      msg = "history_write: retrieving unlimited dim ID"
+      call nc_error_handler(fid, ncstat, 1, msg=trim(msg))
+
+      !--- Determine the number of time records currently in the history file
+      ncstat = nf90_inq_dimid(fid, "time", time_id)
+      call nc_error_handler(fid, ncstat, 1, "retrieving time ID")
+      ncstat = nf90_inquire_dimension(fid, time_id, len=ntime)
+      call nc_error_handler(fid, ncstat, 2, "retrieving max record length")
+
+      !--- cpl_elapsed_time_secs is defined in cpl_main and use associated through com_cpl
+      !--- Covert cpl_elapsed_time_secs to days
+      time_val = real(cpl_elapsed_time_secs,kind=8)/real(secs_per_day,kind=8)
+
+write(6,*)"history_write: fid, time_id, rec_dimid, ntime, time_val = ",fid,time_id,rec_dimid,ntime,time_val
+call flush(6)
+      if ( ntime > 0 ) then
+        time_idx = ntime + 1
+      else
+        time_idx = 1
+      endif
+if (.false.) then
+      if ( ntime > 0 ) then
+        !--- Read the current time values
+        if ( associated(vals) ) deallocate(vals)
+        allocate( vals(ntime) )
+        ncstat = nf90_get_var( fid, time_id, vals, start=(/1_4/), count=(/ntime/) )
+        msg = " "
+        write(msg,'(a,i4,a,i2)')"history_write: Reading ",ntime," time values from vid=",time_id
+        call nc_error_handler(fid, ncstat, 3, msg=trim(msg))
+
+        !--- Set time_idx to the index for the next new time record
+        time_idx = ntime + 1
+
+        !--- Look for time_val in the existing time coordinate values
+        do idx1=1,size(vals)
+          if ( vals(idx1) == time_val ) then
+            !--- time_val already exists as a time coordinate
+            !--- Reset time_idx to the index of this time value
+            time_idx = idx1
+            exit
+          endif
+        enddo
+        deallocate(vals)
+write(6,*)"history_write: time_idx = ",time_idx
+call flush(6)
+      else
+        time_idx = 1
+      endif
+endif
+
+      !--- Write the time coordinate value for the next record
+      ncstat = nf90_inq_varid(fid, "time", vid)
+      call nc_error_handler(fid, ncstat, 4, "getting time variable ID")
+      ncstat = nf90_put_var( fid, vid, (/time_val/), start=(/time_idx/), count=(/1_4/) )
+      call nc_error_handler(fid, ncstat, 5, "writing time value")
+
+      !--- Define the starting indicies for each variable write done below
+      start_idx(1) = 1
+      start_idx(2) = 1
+      start_idx(3) = time_idx
+
+      !--- Loop over all entries in the history variable list and write these
+      !--- variables to the coupler history file
+      nullify(curr_var)
+      curr_var => hist_var_list
+      do
+        if ( associated(curr_var) ) then
+          !--- Define the number of indicies along each dimension
+          count_idx(1) = curr_var%nx
+          count_idx(2) = curr_var%ny
+          count_idx(3) = 1
+
+          if ( associated(vals2d) ) deallocate(vals2d)
+          allocate( vals2d(curr_var%nx,curr_var%ny) )
+
+          !--- Get field data from internal storage
+          !--- Get the record with time = cpl_elapsed_time_secs for the current name
+!          nwrds = store_readRecord(curr_var%name, anygid, vals, time=cpl_elapsed_time_secs)
+          nwrds = store_readRecord(curr_var%name, curr_var%gid, vals, time=cpl_elapsed_time_secs)
+
+          if ( nwrds /= curr_var%nx * curr_var%ny ) then
+            write(6,'(3a)')"history_write: Size mismatch reading ", &
+                           trim(curr_var%name)," from internal storage."
+            write(6,*)"   Expected size ",curr_var%nx*curr_var%ny,"  Found size ",nwrds
+            call xit("history_write",-1)
+          endif
+
+          !--- Assign these values to a 2d array for the write to the history
+          vals2d(:,:) = reshape( vals(1:nwrds), (/curr_var%nx, curr_var%ny/) )
+
+          !--- Write this field to the history file
+          ncstat = nf90_inq_varid(fid, trim(curr_var%name), vid)
+          if (ncstat /= NF90_NOERR) then
+            !--- The current variable does not exists in the history file
+            !--- Define it and return the variable ID
+            call history_add_var(fid, curr_var%name, curr_var%grid, vid)
+          endif
+          ncstat = nf90_put_var( fid, vid, vals2d, start=start_idx, count=count_idx )
+          call nc_error_handler(fid, ncstat, 2, "writing "//trim(curr_var%name))
+
+          if ( verbose > 0 ) then
+            write(6,'(4a)')"history_write: Wrote ",trim(curr_var%name), &
+                           " to ",trim(hist_file)
+            call flush(6)
+          endif
+
+          deallocate(vals2d)
+
+          curr_var => curr_var%next
+          cycle
+        endif
+        exit
+      enddo
+      if ( associated(vals) ) deallocate( vals )
+
+      !--- Close the history file
+      ncstat = nf90_close(fid)
+      call nc_error_handler(fid, ncstat, 99)
+
+    end subroutine history_write
+
+    !***************************************************************************
+    !--- Add a variable definition to the history file
+    !***************************************************************************
+    subroutine history_add_var(fid, name, grid, vid)
+      integer(kind=4), intent( in) :: fid
+      character(*),    intent( in) :: name
+      character(*),    intent( in) :: grid
+      integer(kind=4), intent(out) :: vid
+
+      !--- Local
+      integer (kind=4) :: ncstat, lon_id, lat_id, time_id
+      integer :: verbose = 1
+
+      !--- Read dimension IDs
+      ncstat = nf90_inq_dimid(fid, "time", time_id)
+      call nc_error_handler(fid, ncstat, 1, "history_add_var: retrieving time ID")
+
+      select case( trim(adjustl(grid)) )
+        case( "atm" )
+          ncstat = nf90_inq_dimid(fid, "lon_a", lon_id)
+          call nc_error_handler(fid, ncstat, 1, "history_add_var: retrieving lon ID")
+          ncstat = nf90_inq_dimid(fid, "lat_a", lat_id)
+          call nc_error_handler(fid, ncstat, 1, "history_add_var: retrieving lat ID")
+
+        case( "ocn" )
+          ncstat = nf90_inq_dimid(fid, "nlon_o", lon_id)
+          call nc_error_handler(fid, ncstat, 1, "history_add_var: retrieving lon ID")
+          ncstat = nf90_inq_dimid(fid, "nlat_o", lat_id)
+          call nc_error_handler(fid, ncstat, 1, "history_add_var: retrieving lat ID")
+
+        case default
+          write(6,*)"history_add_var: Invalid grid type --> ",trim(grid)," <--"
+          call xit("history_add_var",-1)
+
+      end select
+
+      !--- Put the file into define mode
+      ncstat = nf90_redef(fid)
+      call nc_error_handler(fid, ncstat, 1, &
+          "history_add_var: Enter define mode. var="//trim(name))
+
+      !--- Define the variable
+      ncstat = nf90_def_var(fid, trim(adjustl(name)), NF90_FLOAT, &
+                            (/lon_id, lat_id, time_id/), vid)
+      call nc_error_handler(fid, ncstat, 1, "history_add_var: defining "//trim(name))
+
+      !--- Add variable specific meta data
+      call nc_add_var_meta_data(name, fid, vid)
+
+      !--- Get out of define mode
+      ncstat = nf90_enddef(fid)
+      call nc_error_handler(fid, ncstat, 14, &
+          "history_add_var: Exit define mode. var="//trim(name))
+
+      if ( verbose > 0 ) then
+        write(6,'(5a,4(a,i6))')"history_add_var: Defined var=",trim(name), &
+            " on the ",trim(grid)," grid.","  vid=",vid, &
+            "  lon_id=",lon_id,"  lat_id=",lat_id,"  time_id=",time_id
+        call flush(6)
+      endif
+
+    end subroutine history_add_var
+
+    !***************************************************************************
+    !--- Open or create a history file
+    !***************************************************************************
+    subroutine history_open(hist_file, fid, cpl_start_time, cpl_stop_time)
+      character(*),    intent(in)  :: hist_file
+      integer(kind=4), intent(out) :: fid
+
+      !--- Coupler start time as an ESMF time object
+      type(ESMF_Time), intent(in) :: cpl_start_time
+
+      !--- Coupler stop time as an ESMF time object
+      type(ESMF_Time), intent(in) :: cpl_stop_time
+
+      !--- Local
+      integer (kind=4) :: ncstat, vid, idx
+      integer (kind=4) :: time_dim_id, time_id
+      integer (kind=4) :: lon_dim_atm_id, lat_dim_atm_id
+      integer (kind=4) :: lon_dim_ocn_id, lat_dim_ocn_id
+      integer (kind=4) :: lon_atm_id, lat_atm_id
+      integer (kind=4) :: lon_ocn_id, lat_ocn_id
+      integer (kind=4) :: mask_atm_id, mask_ocn_id
+      integer (kind=4) :: atm_fland_id, atm_grid_cell_area_id, ocn_grid_cell_area_id
+      integer :: idx1, nvar_atm, nvar_ocn, grid_file_type, verbose=1
+      character(32) :: var_name
+      logical :: exists, found
+      character(64) :: strng
+      character(32) :: time_string
+      character(8)  :: curr_date
+      character(10) :: curr_time
+
+      !--- A temporary variable used to create new entries in cpl_var_list
+      type(cpl_vinfo_t), pointer :: tmp_vinfo
+
+      !--- The total number of points in each grid
+      integer :: grid_size_atm, grid_size_ocn
+
+      !--- The shape of each grid ie (nx,ny)
+      integer :: grid_dims_atm(2), grid_dims_ocn(2)
+
+      !--- lon/lat of grid cell centers
+      real(kind=8), pointer ::  mid_lon_atm(:,:), mid_lon_ocn(:,:)
+      real(kind=8), pointer ::  mid_lat_atm(:,:), mid_lat_ocn(:,:)
+
+      !--- Integer mask (1 means valid grid cell, 0 means ignore this grid cell)
+      integer, pointer :: mask_atm(:,:), mask_ocn(:,:)
+
+      !--- tmp array
+      real(kind=8), pointer :: wrk2d(:,:)
+      integer :: nwrds
+
+      !--- On return the netcdf file will be open and in data mode
+
+      !--- Ensure the list of history variables is defined
+      call history_init()
+
+      inquire( file=trim(hist_file), exist=exists )
+
+      if ( exists ) then
+        !--- Open the file for writing
+        ncstat = nf90_open(hist_file, NF90_WRITE, fid)
+        call nc_error_handler(fid, ncstat, 1, "Opening history file "//trim(hist_file))
+        return
+      else
+        !--- Create the output netcdf file in netcdf 4 format
+        ncstat = nf90_create(hist_file, NF90_NETCDF4, fid)
+        call nc_error_handler(fid, ncstat, 2, "Creating history file "//trim(hist_file))
+      endif
+
+      !--- Write global attributes
+      time_string = " "
+      call ESMF_TimeGet(cpl_start_time, timeStringISOFrac=time_string)
+      do idx1=1,len_trim(time_string)
+        if ( time_string(idx1:idx1) .eq. "T" ) time_string(idx1:idx1) = " "
+      enddo
+      ncstat = nf90_put_att(fid, NF90_GLOBAL, "model_start", trim(time_string) )
+      call nc_error_handler(fid, ncstat, 3, "adding global attribute model_start")
+
+      time_string = " "
+      call ESMF_TimeGet(cpl_stop_time, timeStringISOFrac=time_string)
+      do idx1=1,len_trim(time_string)
+        if ( time_string(idx1:idx1) .eq. "T" ) time_string(idx1:idx1) = " "
+      enddo
+      ncstat = nf90_put_att(fid, NF90_GLOBAL, "model_stop", trim(time_string) )
+      call nc_error_handler(fid, ncstat, 4, "adding global attribute model_stop")
+
+      if ( len_trim(env_runid) > 0 ) then
+        ncstat = nf90_put_att(fid, NF90_GLOBAL, "CCCma_runid", trim(env_runid) )
+        call nc_error_handler(fid, ncstat, 5, "adding global attribute CCCma_runid")
+      endif
+
+      call date_and_time(curr_date, curr_time)
+      strng = "created: "//curr_date(1:4)//"-"//curr_date(5:6)//"-"     &
+          //curr_date(7:8)//" "//curr_time(1:2)//":"//curr_time(3:4)  &
+          //":"//curr_time(5:6)
+      ncstat = nf90_put_att(fid, NF90_GLOBAL, "history", trim(strng) )
+      call nc_error_handler(fid, ncstat, 6, "adding global attribute history")
+
+      if ( len_trim(env_runid) > 0 ) then
+        ncstat = nf90_put_att(fid, NF90_GLOBAL, "CCCma_runid", trim(env_runid) )
+        call nc_error_handler(fid, ncstat, 3, "adding global attribute CCCma_runid")
+      endif
+
+      if ( len_trim(cpl_build_commit_id) > 0 ) then
+        ncstat = nf90_put_att(fid, NF90_GLOBAL, "CanCPL_build_commit", trim(cpl_build_commit_id) )
+        call nc_error_handler(fid, ncstat, 7, "adding global attribute CanCPL_build_commit")
+      endif
+
+      if ( len_trim(cpl_build_repo_path) > 0 ) then
+        ncstat = nf90_put_att(fid, NF90_GLOBAL, "CanCPL_build_repo", trim(cpl_build_repo_path) )
+        call nc_error_handler(fid, ncstat, 8, "adding global attribute CanCPL_build_repo")
+      endif
+
+      if ( len_trim(cpl_runtime_commit) > 0 ) then
+        ncstat = nf90_put_att(fid, NF90_GLOBAL, "CanCPL_runtime_commit", trim(cpl_runtime_commit) )
+        call nc_error_handler(fid, ncstat, 7, "adding global attribute CanCPL_runtime_commit")
+      endif
+
+      if ( len_trim(cpl_runtime_repo_path) > 0 ) then
+        ncstat = nf90_put_att(fid, NF90_GLOBAL, "CanCPL_runtime_repo", trim(cpl_runtime_repo_path) )
+        call nc_error_handler(fid, ncstat, 8, "adding global attribute CanCPL_runtime_repo")
+      endif
+
+      if ( len_trim(nemo_commit) > 0 ) then
+        ncstat = nf90_put_att(fid, NF90_GLOBAL, "NEMO_build_commit", trim(nemo_commit) )
+        call nc_error_handler(fid, ncstat, 7, "adding global attribute NEMO_commit")
+      endif
+
+      if ( len_trim(nemo_repo_path) > 0 ) then
+        ncstat = nf90_put_att(fid, NF90_GLOBAL, "NEMO_build_repo", trim(nemo_repo_path) )
+        call nc_error_handler(fid, ncstat, 8, "adding global attribute NEMO_repo")
+      endif
+
+      if ( len_trim(nemo_config) > 0 ) then
+        ncstat = nf90_put_att(fid, NF90_GLOBAL, "NEMO_build_config", trim(nemo_config) )
+        call nc_error_handler(fid, ncstat, 8, "adding global attribute NEMO_config")
+      endif
+
+      if ( len_trim(nemo_build_cancpl_commit) > 0 ) then
+        ncstat = nf90_put_att(fid, NF90_GLOBAL, "NEMO_build_cancpl_commit", trim(nemo_build_cancpl_commit) )
+        call nc_error_handler(fid, ncstat, 7, "adding global attribute NEMO_build_cancpl_commit")
+      endif
+
+      if ( len_trim(nemo_build_cancpl_repo_path) > 0 ) then
+        ncstat = nf90_put_att(fid, NF90_GLOBAL, "NEMO_build_cancpl_repo", trim(nemo_build_cancpl_repo_path) )
+        call nc_error_handler(fid, ncstat, 8, "adding global attribute NEMO_build_cancpl_repo")
+      endif
+
+      if ( len_trim(nemo_runtime_commit) > 0 ) then
+        ncstat = nf90_put_att(fid, NF90_GLOBAL, "NEMO_runtime_commit", trim(nemo_runtime_commit) )
+        call nc_error_handler(fid, ncstat, 7, "adding global attribute NEMO_runtime_commit")
+      endif
+
+      if ( len_trim(nemo_runtime_repo_path) > 0 ) then
+        ncstat = nf90_put_att(fid, NF90_GLOBAL, "NEMO_runtime_repo", trim(nemo_runtime_repo_path) )
+        call nc_error_handler(fid, ncstat, 8, "adding global attribute NEMO_runtime_repo")
+      endif
+
+      if ( len_trim(nemo_runtime_config) > 0 ) then
+        ncstat = nf90_put_att(fid, NF90_GLOBAL, "NEMO_runtime_config", trim(nemo_runtime_config) )
+        call nc_error_handler(fid, ncstat, 8, "adding global attribute NEMO_runtime_config")
+      endif
+
+      strng = " "
+      strng = nf90_inq_libvers()
+      do idx1=1,len_trim(strng)
+        if ( strng(idx1:idx1) .eq. "$" ) strng(idx1:idx1) = " "
+      enddo
+      ncstat = nf90_put_att(fid, NF90_GLOBAL, "netcdf_version", trim(strng) )
+      call nc_error_handler(fid, ncstat, 9, "adding global attribute netcdf_version")
+
+      !--- Define dimension IDs
+      ncstat = nf90_def_dim(fid, "lon_a", nlon_atm, lon_dim_atm_id)
+      call nc_error_handler(fid, ncstat, 10, "Defining lon dim atm")
+
+      ncstat = nf90_def_dim(fid, "lat_a", nlat_atm, lat_dim_atm_id)
+      call nc_error_handler(fid, ncstat, 11, "Defining lat dim atm")
+
+      ncstat = nf90_def_dim(fid, "nlon_o", nlon_ocn, lon_dim_ocn_id)
+      call nc_error_handler(fid, ncstat, 12, "Defining lon dim ocn")
+
+      ncstat = nf90_def_dim(fid, "nlat_o", nlat_ocn, lat_dim_ocn_id)
+      call nc_error_handler(fid, ncstat, 13, "Defining lat dim ocn")
+
+      ncstat = nf90_def_dim(fid, "time", NF90_UNLIMITED, time_dim_id)
+      call nc_error_handler(fid, ncstat, 14, "Defining time dim")
+
+      !--- Define time coordinate
+      ncstat = nf90_def_var(fid, "time", NF90_DOUBLE, (/time_dim_id/), time_id)
+      call nc_error_handler(fid, ncstat, 60, "Defining time")
+      ncstat = nf90_put_att( fid, time_id, "long_name", "Time" )
+      call nc_error_handler(fid, ncstat, 60, "Defining time long_name")
+      time_string = " "
+      call ESMF_TimeGet(cpl_start_time, timeStringISOFrac=time_string)
+      do idx1=1,len_trim(time_string)
+        if ( time_string(idx1:idx1) .eq. "T" ) time_string(idx1:idx1) = " "
+      enddo
+      ncstat = nf90_put_att( fid, time_id, "units", "days since "//trim(time_string) )
+      call nc_error_handler(fid, ncstat, 60, "Defining time units")
+
+      !--- Define ATM coordinate variables
+      lon_atm_id = -1
+      lat_atm_id = -1
+      if ( len_trim(atm_grid_desc) > 0 ) then
+        !--- Because the lon dimension size, nlon_atm, will always contain the overlap longitude
+        !--- we must supply overlap = T in the call to read_scrip_grid_file so that the fields
+        !--- mid_lon_atm, mid_lat_atm and mask_atm will be dimensioned consistent with nlon_atm
+        grid_file_type = grid_desc_file_type(atm_grid_desc)
+        select case (grid_file_type)
+          case (1) !--- A SCRIP format file
+            call read_scrip_grid_file(atm_grid_desc, grid_size=grid_size_atm, &
+                   grid_dims=grid_dims_atm, mid_lon=mid_lon_atm, mid_lat=mid_lat_atm, &
+                   imask=mask_atm, overlap=.true.)
+          case (2) !--- A NEMO "mesh_mask" format file
+            call read_NEMO_mesh_mask_file(atm_grid_desc, grid_size=grid_size_atm, &
+                   grid_dims=grid_dims_atm, mid_lon=mid_lon_atm, mid_lat=mid_lat_atm, &
+                   imask=mask_atm, overlap=.true.)
+          case default
+            write(6,*)'history_open: ',trim(atm_grid_desc), &
+                '  Invalid grid_file_type = ',grid_file_type
+            call xit("history_open",-1)
+        end select
+        if ( verbose > 0 ) then
+          write(6,*)"history_open: ATM grid_size, grid_dims = ",grid_size_atm,grid_dims_atm
+        endif
+        if ( associated(mid_lon_atm) ) then
+          !--- Define the ATM lon coordinate as a 1d array
+          ncstat = nf90_def_var(fid, "lon_a", NF90_DOUBLE, &
+                                (/lon_dim_atm_id/), lon_atm_id)
+          call nc_error_handler(fid, ncstat, 8, "defining lon_a")
+          ncstat = nf90_put_att( fid, lon_atm_id, "long_name", "Longitude (atm grid)" )
+          call nc_error_handler(fid, ncstat, 8, "Defining lon_a long_name")
+          ncstat = nf90_put_att( fid, lon_atm_id, "units", "degrees_east" )
+          call nc_error_handler(fid, ncstat, 8, "Defining lon_a units")
+          if (verbose > 1) then
+            write(6,*)"history_open: nlon_atm, nlat_atm, shape(mid_lon_atm) = ", &
+                      nlon_atm,nlat_atm,shape(mid_lon_atm)
+          endif
+        endif
+        if ( associated(mid_lat_atm) ) then
+          !--- Define the ATM lat coordinate as a 1d array
+          ncstat = nf90_def_var(fid, "lat_a", NF90_DOUBLE, &
+                                (/lat_dim_atm_id/), lat_atm_id)
+          call nc_error_handler(fid, ncstat, 9, "defining lat_a")
+          ncstat = nf90_put_att( fid, lat_atm_id, "long_name", "Latitude (atm grid)" )
+          call nc_error_handler(fid, ncstat, 8, "Defining lat_a long_name")
+          ncstat = nf90_put_att( fid, lat_atm_id, "units", "degrees_north" )
+          call nc_error_handler(fid, ncstat, 8, "Defining lat_a units")
+          if (verbose > 1) then
+            write(6,*)"history_open: nlon_atm, nlat_atm, shape(mid_lat_atm) = ", &
+                      nlon_atm,nlat_atm,shape(mid_lat_atm)
+          endif
+        endif
+!xxx        if ( associated(mask_atm) ) then
+!xxx          !--- Define the ATM mask as a 2d integer array
+!xxx          ncstat = nf90_def_var(fid, "mask_atm", NF90_INT, &
+!xxx                                (/lon_dim_atm_id, lat_dim_atm_id/), mask_atm_id)
+!xxx          call nc_error_handler(fid, ncstat, 9, "defining mask_atm")
+!xxx          ncstat = nf90_put_att( fid, mask_atm_id, "long_name", "Land Mask (1=land, 0=ocean)" )
+!xxx          call nc_error_handler(fid, ncstat, 60, "Defining mask_atm long_name")
+!xxx          if (verbose > 1) then
+!xxx            write(6,*)"history_open: nlon_atm, nlat_atm, shape(mask_atm) = ", &
+!xxx                      nlon_atm,nlat_atm,shape(mask_atm)
+!xxx          endif
+!xxx        endif
+      endif
+
+      !--- Define OCN coordinate variables
+      lon_ocn_id = -1
+      lat_ocn_id = -1
+      if ( len_trim(ocn_grid_desc) > 0 ) then
+        !--- Because the lon dimension size, nlon_ocn, will always contain the overlap longitude
+        !--- we must supply overlap = T in the call to read_scrip_grid_file so that the fields
+        !--- mid_lon_ocn, mid_lat_ocn and mask_ocn will be dimensioned consistent with nlon_ocn
+        grid_file_type = grid_desc_file_type(ocn_grid_desc)
+        select case (grid_file_type)
+          case (1) !--- A SCRIP format file
+            call read_scrip_grid_file(ocn_grid_desc, grid_size=grid_size_ocn, &
+                   grid_dims=grid_dims_ocn, mid_lon=mid_lon_ocn, mid_lat=mid_lat_ocn, &
+                   imask=mask_ocn, overlap=.true.)
+          case (2) !--- A NEMO "mesh_mask" format file
+            call read_NEMO_mesh_mask_file(ocn_grid_desc, grid_size=grid_size_ocn, &
+                   grid_dims=grid_dims_ocn, mid_lon=mid_lon_ocn, mid_lat=mid_lat_ocn, &
+                   imask=mask_ocn, overlap=.true.)
+          case default
+            write(6,*)'history_open: ',trim(ocn_grid_desc), &
+                '  Invalid grid_file_type = ',grid_file_type
+            call xit("history_open",-2)
+        end select
+        if ( verbose > 0 ) then
+          write(6,*)"history_open: OCN grid_size, grid_dims = ",grid_size_ocn,grid_dims_ocn
+        endif
+        if ( associated(mid_lon_ocn) ) then
+          !--- Define the OCN lon coordinate as a 2d array
+          ncstat = nf90_def_var(fid, "lon_ocn", NF90_DOUBLE, &
+                                (/lon_dim_ocn_id, lat_dim_ocn_id/), lon_ocn_id)
+          call nc_error_handler(fid, ncstat, 10, "defining lon_ocn")
+          ncstat = nf90_put_att( fid, lon_ocn_id, "long_name", "Longitude (ocn grid)" )
+          call nc_error_handler(fid, ncstat, 10, "Defining lon_ocn long_name")
+          ncstat = nf90_put_att( fid, lon_ocn_id, "units", "degrees_east" )
+          call nc_error_handler(fid, ncstat, 10, "Defining lon_ocn units")
+          if (verbose > 1) then
+            write(6,*)"history_open: nlon_ocn, nlat_ocn, shape(mid_lon_ocn) = ", &
+                      nlon_ocn,nlat_ocn,shape(mid_lon_ocn)
+          endif
+        endif
+        if ( associated(mid_lat_ocn) ) then
+          !--- Define the OCN lat coordinate as a 2d array
+          ncstat = nf90_def_var(fid, "lat_ocn", NF90_DOUBLE, &
+                                (/lon_dim_ocn_id, lat_dim_ocn_id/), lat_ocn_id)
+          call nc_error_handler(fid, ncstat, 11, "defining lat_ocn")
+          ncstat = nf90_put_att( fid, lat_ocn_id, "long_name", "Latitude (ocn grid)" )
+          call nc_error_handler(fid, ncstat, 11, "Defining lat_ocn long_name")
+          ncstat = nf90_put_att( fid, lat_ocn_id, "units", "degrees_north" )
+          call nc_error_handler(fid, ncstat, 11, "Defining lat_ocn units")
+          if (verbose > 1) then
+            write(6,*)"history_open: nlon_ocn, nlat_ocn, shape(mid_lat_ocn) = ", &
+                      nlon_ocn,nlat_ocn,shape(mid_lat_ocn)
+          endif
+        endif
+        if ( associated(mask_ocn) ) then
+          !--- Define the OCN mask as a 2d integer array
+          ncstat = nf90_def_var(fid, "mask_ocn", NF90_INT, &
+                                (/lon_dim_ocn_id, lat_dim_ocn_id/), mask_ocn_id)
+          call nc_error_handler(fid, ncstat, 11, "defining mask_ocn")
+          ncstat = nf90_put_att( fid, mask_ocn_id, "long_name", "Ocean Mask (1=ocean, 0=land)" )
+          call nc_error_handler(fid, ncstat, 60, "Defining mask_ocn long_name")
+          if (verbose > 1) then
+            write(6,*)"history_open: nlon_ocn, nlat_ocn, shape(mask_ocn) = ", &
+                      nlon_ocn,nlat_ocn,shape(mask_ocn)
+          endif
+        endif
+      endif
+
+      !--- Define the AGCM fractional land mask
+      atm_fland_id = -1
+      if ( associated(atm_fland) ) then
+        !--- Define the ATM mask as a 2d real*8 array
+        if ( size(atm_fland) /= nlon_atm*nlat_atm ) then
+          write(6,*)"history_open: shape missmatch for atm_fland"
+          write(6,*)"    atm_fland nx*ny: ",size(atm_fland)
+          write(6,*)"    expected  nx*ny: ",nlon_atm*nlat_atm
+          call xit("history_open",-4)
+        endif
+        ncstat = nf90_def_var(fid, "fland_atm", NF90_DOUBLE, &
+                              (/lon_dim_atm_id, lat_dim_atm_id/), atm_fland_id)
+        call nc_error_handler(fid, ncstat, 9, "defining atm_fland")
+        ncstat = nf90_put_att( fid, atm_fland_id, "long_name", "AGCM Fractional Land Mask" )
+        call nc_error_handler(fid, ncstat, 60, "Defining fland_atm long_name")
+        ncstat = nf90_put_att( fid, atm_fland_id, "units", "1" )
+        call nc_error_handler(fid, ncstat, 61, "Defining fland_atm units")
+        if (verbose > 1) then
+          write(6,*)"history_open: nlon_atm, nlat_atm, shape(atm_fland) = ", &
+                    nlon_atm,nlat_atm,shape(atm_fland)
+        endif
+      endif
+
+      !--- Define the AGCM grid cell area
+      atm_grid_cell_area_id = -1
+      if ( associated(atm_grid_cell_area) ) then
+        !--- Define the ATM mask as a 2d real*8 array
+        !--- Allow atm_grid_cell_area to contain or not contain the overlap lon
+        !--- The field written to the history file will always have shape (nlon_atm,nlat_atm)
+        found = (size(atm_grid_cell_area,dim=1) == nlon_atm .or. &
+                 size(atm_grid_cell_area,dim=1) == nlon_atm-1) .and. &
+                 size(atm_grid_cell_area,dim=2) == nlat_atm
+        if ( .not. found ) then
+          write(6,*)"history_open: shape missmatch for atm_grid_cell_area"
+          write(6,*)"    atm_grid_cell_area nx,ny: ",size(atm_grid_cell_area,dim=1),size(atm_grid_cell_area,dim=2)
+          write(6,*)"    expected           nx,ny: ",nlon_atm,nlat_atm," or ",nlon_atm-1,nlat_atm
+          call xit("history_open",-4)
+        endif
+        ncstat = nf90_def_var(fid, "atm_grid_cell_area", NF90_DOUBLE, &
+                              (/lon_dim_atm_id, lat_dim_atm_id/), atm_grid_cell_area_id)
+        call nc_error_handler(fid, ncstat, 9, "defining atm_grid_cell_area")
+        ncstat = nf90_put_att( fid, atm_grid_cell_area_id, "long_name", "AGCM Grid Cell Area" )
+        call nc_error_handler(fid, ncstat, 60, "Defining atm_grid_cell_area long_name")
+        if ( maxval(atm_grid_cell_area) > 1e4 ) then
+          !--- Assume units are meters squared
+          ncstat = nf90_put_att( fid, atm_grid_cell_area_id, "units", "m2" )
+        else
+          !--- Assume units are dimensionless
+          ncstat = nf90_put_att( fid, atm_grid_cell_area_id, "units", "1" )
+        endif
+        call nc_error_handler(fid, ncstat, 61, "Defining atm_grid_cell_area units")
+        if (verbose > 1) then
+          write(6,*)"history_open: nlon_atm, nlat_atm, shape(atm_grid_cell_area) = ", &
+                    nlon_atm,nlat_atm,shape(atm_grid_cell_area)
+        endif
+      endif
+
+      !--- Define the ocean grid cell area
+      ocn_grid_cell_area_id = -1
+      if ( associated(ocn_grid_cell_area) ) then
+        !--- Define the OCN mask as a 2d real*8 array
+        !--- Allow ocn_grid_cell_area to contain or not contain the overlap lons
+        !--- The field written to the history file will always have shape (nlon_ocn,nlat_ocn)
+        found = (size(ocn_grid_cell_area,dim=1) == nlon_ocn .or. &
+                 size(ocn_grid_cell_area,dim=1) == nlon_ocn-2) .and. &
+                 size(ocn_grid_cell_area,dim=2) == nlat_ocn
+        if ( .not. found ) then
+          write(6,*)"history_open: shape missmatch for ocn_grid_cell_area"
+          write(6,*)"    ocn_grid_cell_area nx,ny: ",size(ocn_grid_cell_area,dim=1),size(ocn_grid_cell_area,dim=2)
+          write(6,*)"    expected           nx,ny: ",nlon_ocn,nlat_ocn," or ",nlon_ocn-2,nlat_ocn
+          call xit("history_open",-4)
+        endif
+        ncstat = nf90_def_var(fid, "ocn_grid_cell_area", NF90_DOUBLE, &
+                              (/lon_dim_ocn_id, lat_dim_ocn_id/), ocn_grid_cell_area_id)
+        call nc_error_handler(fid, ncstat, 9, "defining ocn_grid_cell_area")
+        ncstat = nf90_put_att( fid, ocn_grid_cell_area_id, "long_name", "NEMO Grid Cell Area" )
+        call nc_error_handler(fid, ncstat, 60, "Defining ocn_grid_cell_area long_name")
+        if ( maxval(ocn_grid_cell_area) > 1e4 ) then
+          !--- Assume units are meters squared
+          ncstat = nf90_put_att( fid, ocn_grid_cell_area_id, "units", "m2" )
+        else
+          !--- Assume units are dimensionless
+          ncstat = nf90_put_att( fid, ocn_grid_cell_area_id, "units", "1" )
+        endif
+        call nc_error_handler(fid, ncstat, 61, "Defining ocn_grid_cell_area units")
+        if (verbose > 1) then
+          write(6,*)"history_open: nlon_ocn, nlat_ocn, shape(ocn_grid_cell_area) = ", &
+                    nlon_ocn,nlat_ocn,shape(ocn_grid_cell_area)
+        endif
+      endif
+
+      !--- All other history variables will be defined the first time
+      !--- they are written to the history file
+
+      !--- Get out of define mode
+      ncstat = nf90_enddef(fid)
+      call nc_error_handler(fid, ncstat, 14)
+
+      !--- Write coordinate values to the history file
+      if ( lon_atm_id > -1 ) then
+        if ( .not. associated(mid_lon_atm) ) then
+          write(6,'(3a)')"history_open: Data values are missing for lon_atm."
+          call xit("history_open",-3)
+        endif
+        ncstat = nf90_put_var( fid, lon_atm_id, mid_lon_atm(1:nlon_atm,1) )
+        call nc_error_handler(fid, ncstat, 51, "assigning lon_atm")
+      endif
+
+      if ( lat_atm_id > -1 ) then
+        if ( .not. associated(mid_lat_atm) ) then
+          write(6,'(3a)')"history_open: Data values are missing for lat_atm."
+          call xit("history_open",-4)
+        endif
+        ncstat = nf90_put_var( fid, lat_atm_id, mid_lat_atm(1,1:nlat_atm) )
+        call nc_error_handler(fid, ncstat, 52, "assigning lat_atm")
+      endif
+
+      if ( lon_ocn_id > -1 ) then
+        if ( .not. associated(mid_lon_ocn) ) then
+          write(6,'(3a)')"history_open: Data values are missing for lon_ocn."
+          call xit("history_open",-5)
+        endif
+        ncstat = nf90_put_var( fid, lon_ocn_id, mid_lon_ocn )
+        call nc_error_handler(fid, ncstat, 53, "assigning lon_ocn")
+      endif
+
+      if ( lat_ocn_id > -1 ) then
+        if ( .not. associated(mid_lat_ocn) ) then
+          write(6,'(3a)')"history_open: Data values are missing for lat_ocn."
+          call xit("history_open",-6)
+        endif
+        ncstat = nf90_put_var( fid, lat_ocn_id, mid_lat_ocn )
+        call nc_error_handler(fid, ncstat, 54, "assigning lat_ocn")
+      endif
+
+      if ( mask_ocn_id > -1 ) then
+        if ( .not. associated(mask_ocn) ) then
+          write(6,'(3a)')"history_open: Data values are missing for mask_ocn."
+          call xit("history_open",-8)
+        endif
+        ncstat = nf90_put_var( fid, mask_ocn_id, mask_ocn )
+        call nc_error_handler(fid, ncstat, 51, "assigning mask_ocn")
+
+        !--- Define a cpl_vinfo_t variable to use for the OCN mask
+        allocate( tmp_vinfo )
+        tmp_vinfo%name     = "Mask_ocn"
+        tmp_vinfo%grid     = "ocn"
+        tmp_vinfo%tag      = cpl_var_new_tag(5000)
+        tmp_vinfo%size     = size(mask_ocn, dim=1) * size(mask_ocn, dim=2)
+        tmp_vinfo%nlon     = size(mask_ocn, dim=1) - olap_o
+        tmp_vinfo%nlat     = size(mask_ocn, dim=2)
+        tmp_vinfo%olap     = olap_o
+        tmp_vinfo%ncopy    = 1
+        tmp_vinfo%freq     = 0
+        tmp_vinfo%ccc_name = "OMSK"
+        tmp_vinfo%regrid%method   = 'bilinear'
+        tmp_vinfo%regrid%norm_opt = 'fracarea'
+        tmp_vinfo%regrid%masked   = .false.
+        !--- Add this variable defintion
+        call add_cpl_var(tmp_vinfo, exists=0)
+        nullify( tmp_vinfo )
+
+        !--- Add the OCN mask to internal storage
+        call store_AppendRecord("Mask_ocn", ocn_gid, mask_ocn, create=.true.)
+      endif
+
+      !--- Write agcm fractional land mask to the history file
+      if ( atm_fland_id > -1 ) then
+        if ( .not. associated(atm_fland) ) then
+          write(6,'(3a)')"history_open: Data values are missing for atm_fland."
+          call xit("history_open",-7)
+        endif
+        if ( associated(wrk2d) ) deallocate(wrk2d)
+        allocate( wrk2d(nlon_atm,nlat_atm) )
+        !--- Assign to a 2d array for the write to the history
+        nwrds = nlon_atm*nlat_atm
+        wrk2d = reshape( atm_fland(1:nwrds), (/nlon_atm, nlat_atm/) )
+        ncstat = nf90_put_var( fid, atm_fland_id, wrk2d )
+        call nc_error_handler(fid, ncstat, 51, "assigning atm_fland")
+        deallocate(wrk2d)
+      endif
+
+      !--- Write agcm grid cell area to the history file
+      if ( atm_grid_cell_area_id > -1 ) then
+        if ( associated(atm_grid_cell_area) ) then
+          if ( size(atm_grid_cell_area,dim=1) == nlon_atm .and. &
+               size(atm_grid_cell_area,dim=2) == nlat_atm) then
+            ncstat = nf90_put_var( fid, atm_grid_cell_area_id, atm_grid_cell_area )
+            call nc_error_handler(fid, ncstat, 51, "assigning atm_grid_cell_area")
+          else if ( size(atm_grid_cell_area,dim=1) == nlon_atm-1 .and. &
+                    size(atm_grid_cell_area,dim=2) == nlat_atm) then
+            !--- Add the overlap longitude to the output array
+            if ( associated(wrk2d) ) deallocate(wrk2d)
+            allocate( wrk2d(nlon_atm,nlat_atm) )
+            wrk2d(1:nlon_atm-1,:) = atm_grid_cell_area(1:nlon_atm-1,:)
+            wrk2d(nlon_atm,:) = atm_grid_cell_area(1,:)
+            ncstat = nf90_put_var( fid, atm_grid_cell_area_id, wrk2d )
+            call nc_error_handler(fid, ncstat, 51, "assigning atm_grid_cell_area")
+            deallocate(wrk2d)
+          endif
+        else
+          write(6,'(3a)')"history_open: Data values are missing for atm_grid_cell_area."
+          call xit("history_open",-7)
+        endif
+      endif
+
+      !--- Write ocean grid cell area to the history file
+      if ( ocn_grid_cell_area_id > -1 ) then
+        if ( associated(ocn_grid_cell_area) ) then
+          if ( size(ocn_grid_cell_area,dim=1) == nlon_ocn .and. &
+               size(ocn_grid_cell_area,dim=2) == nlat_ocn) then
+            ncstat = nf90_put_var( fid, ocn_grid_cell_area_id, ocn_grid_cell_area )
+            call nc_error_handler(fid, ncstat, 51, "assigning ocn_grid_cell_area")
+          else if ( size(ocn_grid_cell_area,dim=1) == nlon_ocn-2 .and. &
+                    size(ocn_grid_cell_area,dim=2) == nlat_ocn) then
+            !--- Add the overlap longitude to the output array
+            if ( associated(wrk2d) ) deallocate(wrk2d)
+            allocate( wrk2d(nlon_ocn,nlat_ocn) )
+            wrk2d(1:nlon_ocn-2,:) = ocn_grid_cell_area(1:nlon_ocn-2,:)
+            wrk2d(nlon_ocn-1,:)   = ocn_grid_cell_area(1,:)
+            wrk2d(nlon_ocn,:)     = ocn_grid_cell_area(2,:)
+            ncstat = nf90_put_var( fid, ocn_grid_cell_area_id, wrk2d )
+            call nc_error_handler(fid, ncstat, 51, "assigning ocn_grid_cell_area")
+            deallocate(wrk2d)
+          endif
+        else
+          write(6,'(3a)')"history_open: Data values are missing for ocn_grid_cell_area."
+          call xit("history_open",-7)
+        endif
+      endif
+
+      if ( verbose > -1 ) then
+        write(6,'(2a)')"history_open: Create coupler history file ",trim(hist_file)
+        call flush(6)
+      endif
+
+    end subroutine history_open
+
+end module history
+

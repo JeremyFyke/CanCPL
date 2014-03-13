@@ -1,0 +1,1484 @@
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+lsmod updates for radiative transfer tiles.
+- From Jason's debj9_base
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#
+# New radiation tiling related mods
+#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#
+%id rad_tiling
+%i compak12.227
+      COMMON /PAK/ WRKAPAT(IP0J,IM,NBS)
+%i compak12.228
+      COMMON /PAK/ WRKBPAT(IP0J,IM,NBS)
+%i compak12.246
+      COMMON /PAK/ CLBPAT (IP0J,IM)
+%i compak12.254
+      COMMON /PAK/ CSBPAT (IP0J,IM)
+%i compak12.255
+      COMMON /PAK/ CSDPAT (IP0J,IM)
+%i compak12.256
+      COMMON /PAK/ CSFPAT (IP0J,IM)
+%i compak12.268
+      COMMON /PAK/ FDLPAT (IP0J,IM)
+%i compak12.270
+      COMMON /PAK/ FDLCPAT(IP0J,IM)
+%i compak12.278
+      COMMON /PAK/ FLGPAT (IP0J,IM)
+%i compak12.287
+      COMMON /PAK/ FSDPAT (IP0J,IM)
+%i compak12.288
+      COMMON /PAK/ FSFPAT (IP0J,IM)
+%i compak12.291
+      COMMON /PAK/ FSGIPAL(IP0J)
+      COMMON /PAK/ FSGOPAL(IP0J)
+      COMMON /PAK/ FSGPAT (IP0J,IM)
+%i compak12.292
+      COMMON /PAK/ FSIPAT (IP0J,IM)
+%i compak12.304
+      COMMON /PAK/ FSVPAT (IP0J,IM)
+%i compak12.305
+      COMMON /PAK/ FSDBPAT (IP0J,IM,NBS)
+%i compak12.306
+      COMMON /PAK/ FSFBPAT (IP0J,IM,NBS)
+%i compak12.307
+      COMMON /PAK/ CSDBPAT (IP0J,IM,NBS)
+%i compak12.308
+      COMMON /PAK/ CSFBPAT (IP0J,IM,NBS)
+%i compak12.309
+      COMMON /PAK/ FSSBPAT (IP0J,IM,NBS)
+%i compak12.310
+      COMMON /PAK/ FSSCBPAT(IP0J,IM,NBS)
+%i compak12.333
+      COMMON /PAK/ PARPAT (IP0J,IM)
+%i compak12.799
+      COMMON /PAK/ CSBPAT_R (IP0J,IM,NRFP)
+      COMMON /PAK/ CLBPAT_R (IP0J,IM,NRFP)
+      COMMON /PAK/ FSGPAT_R (IP0J,IM,NRFP)
+      COMMON /PAK/ FLGPAT_R (IP0J,IM,NRFP)
+%i comrow12.225
+      COMMON /ROW/ WRKAROT(ILG,IM,NBS)
+%i comrow12.226
+      COMMON /ROW/ WRKBROT(ILG,IM,NBS)
+%i comrow12.242
+      COMMON /ROW/ CLBROT (ILG,IM)
+%i comrow12.250
+      COMMON /ROW/ CSBROT (ILG,IM)
+%i comrow12.251
+      COMMON /ROW/ CSDROT (ILG,IM)
+%i comrow12.252
+      COMMON /ROW/ CSFROT (ILG,IM)
+%i comrow12.264
+      COMMON /ROW/ FDLROT (ILG,IM)
+%i comrow12.263
+      COMMON /ROW/ FDLCROT (ILG,IM)
+%i comrow12.273
+      COMMON /ROW/ FLGROT (ILG,IM)
+%i comrow12.281
+      COMMON /ROW/ FSDROT (ILG,IM)
+%i comrow12.283
+      COMMON /ROW/ FSFROT (ILG,IM)
+%i comrow12.285
+      COMMON /ROW/ FSGIROL(ILG)
+      COMMON /ROW/ FSGOROL(ILG)
+      COMMON /ROW/ FSGROT (ILG,IM)
+%i comrow12.287
+      COMMON /ROW/ FSIROT (ILG,IM)
+%i comrow12.299
+      COMMON /ROW/ FSVROT (ILG,IM)
+%i comrow12.300
+      COMMON /ROW/ FSDBROT (ILG,IM,NBS)
+%i comrow12.301
+      COMMON /ROW/ FSFBROT (ILG,IM,NBS)
+%i comrow12.302
+      COMMON /ROW/ CSDBROT (ILG,IM,NBS)
+%i comrow12.303
+      COMMON /ROW/ CSFBROT (ILG,IM,NBS)
+%i comrow12.304
+      COMMON /ROW/ FSSBROT (ILG,IM,NBS)
+%i comrow12.305
+      COMMON /ROW/ FSSCBROT(ILG,IM,NBS)
+%i comrow12.326
+      COMMON /ROW/ PARROT (ILG,IM)
+%i comrow12.745
+      COMMON /ROW/ CSBROT_R (ILG,IM,NRFP)
+      COMMON /ROW/ CLBROT_R (ILG,IM,NRFP)
+      COMMON /ROW/ FSGROT_R (ILG,IM,NRFP)
+      COMMON /ROW/ FLGROT_R (ILG,IM,NRFP)
+%i unpack10.299
+        FSGIROL(I) = FSGIPAL(IOFF+I)
+        FSGOROL(I) = FSGOPAL(IOFF+I)
+%i unpack10.387
+      CLBROT (IL1:IL2,:)=CLBPAT (IOFF+IL1:IOFF+IL2,:)
+      CSBROT (IL1:IL2,:)=CSBPAT (IOFF+IL1:IOFF+IL2,:)
+      CSDROT (IL1:IL2,:)=CSDPAT (IOFF+IL1:IOFF+IL2,:)
+      CSFROT (IL1:IL2,:)=CSFPAT (IOFF+IL1:IOFF+IL2,:)
+      FDLROT (IL1:IL2,:)=FDLPAT (IOFF+IL1:IOFF+IL2,:)
+      FDLCROT(IL1:IL2,:)=FDLCPAT(IOFF+IL1:IOFF+IL2,:)
+      FLGROT (IL1:IL2,:)=FLGPAT (IOFF+IL1:IOFF+IL2,:)
+      FSDROT (IL1:IL2,:)=FSDPAT (IOFF+IL1:IOFF+IL2,:)
+      FSFROT (IL1:IL2,:)=FSFPAT (IOFF+IL1:IOFF+IL2,:)
+      FSGROT (IL1:IL2,:)=FSGPAT (IOFF+IL1:IOFF+IL2,:)
+      FSIROT (IL1:IL2,:)=FSIPAT (IOFF+IL1:IOFF+IL2,:)
+      FSVROT (IL1:IL2,:)=FSVPAT (IOFF+IL1:IOFF+IL2,:)
+      PARROT (IL1:IL2,:)=PARPAT (IOFF+IL1:IOFF+IL2,:)
+%i unpack10.400
+C
+      DO L = 1, NBS
+        DO M = 1, IM
+          DO I = IL1, IL2
+            FSDBROT (I,M,L)  = FSDBPAT (IOFF+I,M,L)
+            FSFBROT (I,M,L)  = FSFBPAT (IOFF+I,M,L)
+            CSDBROT (I,M,L)  = CSDBPAT (IOFF+I,M,L)
+            CSFBROT (I,M,L)  = CSFBPAT (IOFF+I,M,L)
+            FSSBROT (I,M,L)  = FSSBPAT (IOFF+I,M,L)
+            FSSCBROT(I,M,L)  = FSSCBPAT(IOFF+I,M,L)
+            WRKAROT (I,M,L)  = WRKAPAT (IOFF+I,M,L)
+            WRKBROT (I,M,L)  = WRKBPAT (IOFF+I,M,L)
+          END DO
+        END DO
+      END DO
+C
+%i unpack10.864
+      DO M = 1, IM
+       CSBROT_R(IL1:IL2,M,1:NRFP) = CSBPAT_R(IOFF+IL1:IOFF+IL2,M,1:NRFP)
+       CLBROT_R(IL1:IL2,M,1:NRFP) = CLBPAT_R(IOFF+IL1:IOFF+IL2,M,1:NRFP)
+       FSGROT_R(IL1:IL2,M,1:NRFP) = FSGPAT_R(IOFF+IL1:IOFF+IL2,M,1:NRFP)
+       FLGROT_R(IL1:IL2,M,1:NRFP) = FLGPAT_R(IOFF+IL1:IOFF+IL2,M,1:NRFP)
+      END DO ! M 
+%i pack10.308
+        FSGIPAL(IOFF+I) = FSGIROL(I)
+        FSGOPAL(IOFF+I) = FSGOROL(I)
+%i pack10.396
+      CLBPAT (IOFF+IL1:IOFF+IL2,:)=CLBROT (IL1:IL2,:)
+      CSBPAT (IOFF+IL1:IOFF+IL2,:)=CSBROT (IL1:IL2,:)
+      CSDPAT (IOFF+IL1:IOFF+IL2,:)=CSDROT (IL1:IL2,:)
+      CSFPAT (IOFF+IL1:IOFF+IL2,:)=CSFROT (IL1:IL2,:)
+      FDLPAT (IOFF+IL1:IOFF+IL2,:)=FDLROT (IL1:IL2,:)
+      FDLCPAT(IOFF+IL1:IOFF+IL2,:)=FDLCROT(IL1:IL2,:)
+      FLGPAT (IOFF+IL1:IOFF+IL2,:)=FLGROT (IL1:IL2,:)
+      FSDPAT (IOFF+IL1:IOFF+IL2,:)=FSDROT (IL1:IL2,:)
+      FSFPAT (IOFF+IL1:IOFF+IL2,:)=FSFROT (IL1:IL2,:)
+      FSGPAT (IOFF+IL1:IOFF+IL2,:)=FSGROT (IL1:IL2,:)
+      FSIPAT (IOFF+IL1:IOFF+IL2,:)=FSIROT (IL1:IL2,:)
+      FSVPAT (IOFF+IL1:IOFF+IL2,:)=FSVROT (IL1:IL2,:)
+      PARPAT (IOFF+IL1:IOFF+IL2,:)=PARROT (IL1:IL2,:)
+%i pack10.409
+C
+      DO L = 1, NBS
+        DO M = 1, IM
+          DO I = IL1, IL2
+            FSDBPAT (IOFF+I,M,L)  = FSDBROT (I,M,L)
+            FSFBPAT (IOFF+I,M,L)  = FSFBROT (I,M,L)
+            CSDBPAT (IOFF+I,M,L)  = CSDBROT (I,M,L)
+            CSFBPAT (IOFF+I,M,L)  = CSFBROT (I,M,L)
+            FSSBPAT (IOFF+I,M,L)  = FSSBROT (I,M,L)
+            FSSCBPAT(IOFF+I,M,L)  = FSSCBROT(I,M,L)
+            WRKAPAT (IOFF+I,M,L)  = WRKAROT (I,M,L)
+            WRKBPAT (IOFF+I,M,L)  = WRKBROT (I,M,L)
+          END DO
+        END DO
+      END DO
+C
+%i pack10.853
+      DO M = 1, IM
+       CSBPAT_R(IOFF+IL1:IOFF+IL2,M,1:NRFP) = CSBROT_R(IL1:IL2,M,1:NRFP)
+       CLBPAT_R(IOFF+IL1:IOFF+IL2,M,1:NRFP) = CLBROT_R(IL1:IL2,M,1:NRFP)
+       FSGPAT_R(IOFF+IL1:IOFF+IL2,M,1:NRFP) = FSGROT_R(IL1:IL2,M,1:NRFP)
+       FLGPAT_R(IOFF+IL1:IOFF+IL2,M,1:NRFP) = FLGROT_R(IL1:IL2,M,1:NRFP)
+      END DO ! M
+%i zeroacc4.629
+C
+      CSBPAT_R (:,:,:) = 0.0
+      CLBPAT_R (:,:,:) = 0.0
+      FSGPAT_R (:,:,:) = 0.0
+      FLGPAT_R (:,:,:) = 0.0
+%i init12.358
+      CALL PKZEROS2(FSGIPAL,IJPAK,   1)
+      CALL PKZEROS2(FSGOPAL,IJPAK,   1)
+%i saveacc6.2190
+          CALL PUTGGB3(FSGIPAL,LON1,ILAT,KHEM,NPGG,K,NUPR,NC4TO8("FSGI")
+     1                        ,1,GLL,WRKS)
+          CALL PUTGGB3(FSGOPAL,LON1,ILAT,KHEM,NPGG,K,NUPR,NC4TO8("FSGO")
+     1                        ,1,GLL,WRKS)
+%i saveacc6.2223
+          CALL PKZEROS2(FSGIPAL,IJPAK,   1)
+          CALL PKZEROS2(FSGOPAL,IJPAK,   1)
+%i rstarth.2884
+C
+C         * Read the label at the current file pointer then reposition the
+C         * pointer at the start of this label. 
+C
+          CALL FBUFFIN (-LU,JBUF,-8,KK,KLEN)
+          IF(KK.GE.0) GO TO 500
+          BACKSPACE (LU)
+          IF (JBUF(3).NE.NC4TO8("FSGI")) THEN
+          FSGIPAL=0.
+          FSGOPAL=0.
+          ELSE
+
+          IBUF(3) = NC4TO8("FSGI")
+          CALL RPKPHS4(LU,FSGIPAL,   1,IBUF,LONSL,NLAT,ILAT,LEV,LH,GLL,
+     1                 OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8("FSGO")
+          CALL RPKPHS4(LU,FSGOPAL,   1,IBUF,LONSL,NLAT,ILAT,LEV,LH,GLL,
+     1                 OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+          ENDIF
+
+%i rstarth.3004
+C
+C         * Read the label at the current file pointer then reposition the
+C         * pointer at the start of this label. 
+C
+          CALL FBUFFIN (-LU,JBUF,-8,KK,KLEN)
+          IF(KK.GE.0) GO TO 500
+          BACKSPACE (LU)
+          IF (JBUF(3).NE.NC4TO8(" CLB")) THEN
+            DO M=1,IM
+              CLBPAT (:,M) = CLBPAL(:)
+              CSBPAT (:,M) = CSBPAL(:)
+              CSDPAT (:,M) = CSDPAL(:)
+              CSFPAT (:,M) = CSFPAL (:)
+              FDLPAT (:,M) = FDLPAL (:)
+              FDLCPAT(:,M) = FDLCPAL(:)
+              FLGPAT (:,M) = FLGPAL (:)
+              FSDPAT (:,M) = FSDPAL (:)
+              FSFPAT (:,M) = FSFPAL (:)
+              FSGPAT (:,M) = FSGPAL (:)
+              FSIPAT (:,M) = FSIPAL (:)
+              FSVPAT (:,M) = FSVPAL (:)
+              PARPAT (:,M) = PARPAL (:)
+C
+              DO L=1,NBS
+                FSDBPAT (:,M,L) = FSDBPAL (:,L)
+                FSFBPAT (:,M,L) = FSFBPAL (:,L)
+                FSSBPAT (:,M,L) = FSSBPAL (:,L)
+                CSDBPAT (:,M,L) = CSDBPAL (:,L)
+                CSFBPAT (:,M,L) = CSFBPAL (:,L)
+                FSSCBPAT(:,M,L) = FSSCBPAL(:,L)
+                WRKAPAT (:,M,L) = WRKAPAL (:,L)
+                WRKBPAT (:,M,L) = WRKBPAL (:,L)
+              ENDDO
+            ENDDO
+            GO TO 430
+          ELSE
+
+          IBUF(3) = NC4TO8(" CLB")
+          CALL RPKPHS4(LU, CLBPAT,  IM,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LLWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8(" CSB")
+          CALL RPKPHS4(LU, CSBPAT,  IM,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LSWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8(" CSD")
+          CALL RPKPHS4(LU, CSDPAT,  IM,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LSWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8(" CSF")
+          CALL RPKPHS4(LU, CSFPAT,  IM,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LSWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8(" FDL")
+          CALL RPKPHS4(LU, FDLPAT,  IM,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LLWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8("FDLC")
+          CALL RPKPHS4(LU,FDLCPAT,  IM,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LLWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8(" FLG")
+          CALL RPKPHS4(LU, FLGPAT,  IM,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LLWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8(" FSD")
+          CALL RPKPHS4(LU, FSDPAT,  IM,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LSWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8(" FSF")
+          CALL RPKPHS4(LU, FSFPAT,  IM,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LSWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8(" FSG")
+          CALL RPKPHS4(LU, FSGPAT,  IM,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LSWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8(" FSI")
+          CALL RPKPHS4(LU, FSIPAT,  IM,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LSWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8(" FSV")
+          CALL RPKPHS4(LU, FSVPAT,  IM,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LSWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8(" PAR")
+          CALL RPKPHS4(LU, PARPAT,  IM,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LSWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          NTBS=IM*NBS
+          IBUF(3) = NC4TO8("FSDB")
+          CALL RPKPHS4(LU,FSDBPAT,NTBS,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LSWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8("FSFB")
+          CALL RPKPHS4(LU,FSFBPAT,NTBS,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LSWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8("FSSB")
+          CALL RPKPHS4(LU,FSSBPAT,NTBS,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LSWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8("CSDB")
+          CALL RPKPHS4(LU,CSDBPAT,NTBS,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LSWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8("CSFB")
+          CALL RPKPHS4(LU,CSFBPAT,NTBS,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LSWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8("FSCB")
+          CALL RPKPHS4(LU,FSSCBPAT,NTBS,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LSWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8("WRKA")
+          CALL RPKPHS4(LU,WRKAPAT,NTBS,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LSWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+
+          IBUF(3) = NC4TO8("WRKB")
+          CALL RPKPHS4(LU,WRKBPAT,NTBS,IBUF,LONSL,NLAT,ILAT,LEV,
+     1                 LSWT,GLL,OK)
+          IF (.NOT.OK )  THEN
+            IBUFBAD=IBUF(3)
+            GO TO 500
+          ENDIF
+          ENDIF
+  430 CONTINUE
+%i rstarth.5405
+
+          IBUF(3) = NC4TO8("FSGI")
+          CALL WPKPHS4(LU,FSGIPAL,   1,IBUF,LONSL,NLAT,ILAT,ILEV,LEV,LH)
+
+          IBUF(3) = NC4TO8("FSGO")
+          CALL WPKPHS4(LU,FSGOPAL,   1,IBUF,LONSL,NLAT,ILAT,ILEV,LEV,LH)
+
+%i rstarth.5450
+
+          IBUF(3) = NC4TO8(" CLB")
+          CALL WPKPHS4(LU, CLBPAT,  IM,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LLWT)
+
+          IBUF(3) = NC4TO8(" CSB")
+          CALL WPKPHS4(LU, CSBPAT,  IM,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LSWT)
+
+          IBUF(3) = NC4TO8(" CSD")
+          CALL WPKPHS4(LU, CSDPAT,  IM,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LSWT)
+
+          IBUF(3) = NC4TO8(" CSF")
+          CALL WPKPHS4(LU, CSFPAT,  IM,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LSWT)
+
+          IBUF(3) = NC4TO8(" FDL")
+          CALL WPKPHS4(LU, FDLPAT,  IM,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LLWT)
+
+          IBUF(3) = NC4TO8("FDLC")
+          CALL WPKPHS4(LU,FDLCPAT,  IM,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LLWT)
+
+          IBUF(3) = NC4TO8(" FLG")
+          CALL WPKPHS4(LU, FLGPAT,  IM,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LLWT)
+
+          IBUF(3) = NC4TO8(" FSD")
+          CALL WPKPHS4(LU, FSDPAT,  IM,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LSWT)
+
+          IBUF(3) = NC4TO8(" FSF")
+          CALL WPKPHS4(LU, FSFPAT,  IM,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LSWT)
+
+          IBUF(3) = NC4TO8(" FSG")
+          CALL WPKPHS4(LU, FSGPAT,  IM,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LSWT)
+
+          IBUF(3) = NC4TO8(" FSI")
+          CALL WPKPHS4(LU, FSIPAT,  IM,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LSWT)
+
+          IBUF(3) = NC4TO8(" FSV")
+          CALL WPKPHS4(LU, FSVPAT,  IM,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LSWT)
+
+          IBUF(3) = NC4TO8(" PAR")
+          CALL WPKPHS4(LU, PARPAT,  IM,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LSWT)
+
+          NTBS=IM*NBS
+          IBUF(3) = NC4TO8("FSDB")
+          CALL WPKPHS4(LU, FSDBPAT,NTBS,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LSWT)
+
+          IBUF(3) = NC4TO8("FSFB")
+          CALL WPKPHS4(LU, FSFBPAT,NTBS,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LSWT)
+
+          IBUF(3) = NC4TO8("FSSB")
+          CALL WPKPHS4(LU, FSSBPAT,NTBS,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LSWT)
+
+          IBUF(3) = NC4TO8("CSDB")
+          CALL WPKPHS4(LU, CSDBPAT,NTBS,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LSWT)
+
+          IBUF(3) = NC4TO8("CSFB")
+          CALL WPKPHS4(LU, CSFBPAT,NTBS,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LSWT)
+
+          IBUF(3) = NC4TO8("FSCB")
+          CALL WPKPHS4(LU,FSSCBPAT,NTBS,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LSWT)
+
+          IBUF(3) = NC4TO8("WRKA")
+          CALL WPKPHS4(LU, WRKAPAT,NTBS,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LSWT)
+
+          IBUF(3) = NC4TO8("WRKB")
+          CALL WPKPHS4(LU, WRKBPAT,NTBS,IBUF,LONSL,NLAT,ILAT,ILEV,
+     1                 LEV,LSWT)
+%i gcm18.2422
+      CALL PKZEROS2(FSGIPAL, IJPAK,   1)
+      CALL PKZEROS2(FSGOPAL, IJPAK,   1)
+%i gcm18.4077
+      CALL PUTGGB3(FSGIPAL,LON1,ILAT,KHEM,NPGG,K,NUPR,
+     1             NC4TO8("FSGI"),1,GLL,WRKS)
+      CALL PUTGGB3(FSGOPAL,LON1,ILAT,KHEM,NPGG,K,NUPR,
+     1             NC4TO8("FSGO"),1,GLL,WRKS)
+%i gcm18.4160
+      CALL PKZEROS2(FSGIPAL, IJPAK,   1)
+      CALL PKZEROS2(FSGOPAL, IJPAK,   1)
+%d physici.655,656
+     8                                       SMFRAC,PBLHROL,CDH,CDM,           
+%i physici.663
+C
+C     * INTERNAL PHYSICS WORK ARRAYS TO SUPPORT TILING.
+C    
+C     * FIRST INPUT FIELDS:
+C
+      REAL SALBROX(ILG,NBS,IM), CSALROX(ILG,NBS,IM), EMISROX(ILG,IM)
+C
+C     * NOW OUTPUT FIELDS:
+C
+      REAL, DIMENSION(ILG,NBS,IM)    :: FSDBROX, FSFBROX, 
+     1                                  CSDBROX, CSFBROX, 
+     2                                  FSSBROX, FSSCBROX,
+     3                                  WRKAROX, WRKBROX
+
+      REAL, DIMENSION(ILG,ILEV,IM)   :: HRSROX, HRLROX
+
+      REAL, DIMENSION(ILG,ILEV,3,IM) :: HRSH2OROX
+      REAL, DIMENSION(ILG,ILEV,9,IM) :: HRSO3ROX, HRLH2OROX 
+      REAL, DIMENSION(ILG,ILEV,2,IM) :: HRSO2ROX, HRLCO2ROX
+      REAL, DIMENSION(ILG,ILEV,IM)   :: HRSCO2ROX, HRSCH4ROX, HRLO3ROX,
+     1                                  HRLCH4ROX, HRLN2OROX
+
+      REAL, DIMENSION(ILG,IM)        :: FLAMROX, FSAMROX, 
+     1                                  FSRROX,  FSRCROX,
+     2                                  OLRROX,  OLRCROX
+C
+C     * THE FOLLOWING NEED TO BE DEFINED ALWAYS, EVEN THOUGH
+C     * THEY ARE ONLY USED FOR RADIATIVE FORCING, BECAUSE
+C     * OF THE ADDED INDEX OVER TILES APPEARING IN THE
+C     * RADIATION DRIVER CALL.
+C     * ** NOTE **! THIS MIGHT BE ABLE TO BE RELAXED IF/WHEN
+C     *             WE MOVE TO TILING INSIDE THE RADIATION!
+C
+      REAL, DIMENSION(ILG,ILEV+2,IM)      :: ALNFROX,   ASNFROX,
+     1                                       CLNFROX,   CSNFROX
+
+#if defined (radforce)
+C
+      REAL, DIMENSION(ILG,NRFP,IM)        :: CLBROX_R,  CSBROX_R,
+     1                                       FLGROX_R,  FSGROX_R
+
+      REAL, DIMENSION(ILG,ILEV,NRFP,IM)   :: HRSROX_R,  HRLROX_R
+C
+      REAL, DIMENSION(ILG,ILEV+2,NRFP,IM) :: ALNFROX_R, ASNFROX_R, 
+     1                                       CLNFROX_R, CSNFROX_R
+      INTEGER LISEEDROW(ILG)
+#endif
+#if defined (aodpth)
+       REAL,DIMENSION(ILG,IM) :: 
+     1              EXB1ROX,EXB2ROX,EXB3ROX,EXB4ROX,
+     2              EXB5ROX,EXBTROX,ODB1ROX,ODB2ROX,                                                                                                      
+     3              ODB3ROX,ODB4ROX,ODB5ROX,ODBTROX,ODBVROX,
+     4              OFB1ROX,OFB2ROX,OFB3ROX,OFB4ROX,                                                                                                      
+     5              OFB5ROX,OFBTROX,ABB1ROX,ABB2ROX,                                                                                                      
+     6              ABB3ROX,ABB4ROX,ABB5ROX,ABBTROX,                                                                                                      
+     7              EXS1ROX,EXS2ROX,EXS3ROX,EXS4ROX,                                                                                                      
+     8              EXS5ROX,EXSTROX,ODS1ROX,ODS2ROX,                                                                                                      
+     9              ODS3ROX,ODS4ROX,ODS5ROX,ODSTROX,                                                                                                      
+     A              ODSVROX,OFS1ROX,OFS2ROX,OFS3ROX,                                                                                                      
+     B              OFS4ROX,OFS5ROX,OFSTROX,ABS1ROX,                                                                                                      
+     C              ABS2ROX,ABS3ROX,ABS4ROX,ABS5ROX,                                                                                                      
+     D              ABSTROX                                                                                                                                     
+#endif 
+%d physici.2108,2140
+C
+C     * REORDER INPUT TILED FIELDS TO RADIATION AND FILL IN MISSING
+C     * TILES WITH NON-ZERO DUMMY VALUES.
+C
+      DO L=1,NBS
+      DO M=1,IM
+      DO IL=IL1,IL2
+        IF (FAREROT(IL,M).NE.0.) THEN
+          CSALROX(IL,L,M)=CSALROT(IL,M,L)
+          SALBROX(IL,L,M)=SALBROT(IL,M,L)
+        ELSE
+          CSALROX(IL,L,M)=0.50
+          SALBROX(IL,L,M)=0.50
+        ENDIF
+      ENDDO
+      ENDDO
+      ENDDO
+C
+      DO M=1,IM
+      DO IL=IL1,IL2
+        IF (FAREROT(IL,M).NE.0.) THEN
+          EMISROX(IL,M)=EMISROT(IL,M)
+        ELSE
+          EMISROX(IL,M)=0.99
+        ENDIF
+      ENDDO
+      ENDDO
+C
+C     * FIRST INITIALIZE THE GRID-AVERAGE PRIOR TO ACCUMULATION.
+C
+      CLBROL =0.
+      CSBROL =0.
+      CSDROL =0.
+      CSFROL =0.
+      FDLROL =0.
+      FDLCROL=0.
+      FLGROL =0.
+      FLAMROL=0.
+      FSAMROL=0.
+      FSDROL =0.
+      FSFROL =0.
+      FSGROL =0.
+      FSIROL =0.
+      FSRROL =0.
+      FSRCROL=0.
+      FSVROL =0.
+      OLRROL =0.
+      OLRCROL=0.
+      PARROL =0.
+
+      FSDBROL=0.
+      FSFBROL=0.
+      CSDBROL=0.
+      CSFBROL=0.
+      FSSBROL=0.
+      FSSCBROL=0.
+      WRKAROL=0.
+      WRKBROL=0.
+
+      HRSROW=0.
+      HRLROW=0.
+
+      HRSH2OROW=0.
+      HRSO3ROW=0.
+      HRLH2OROW=0. 
+      HRSO2ROW=0.
+      HRLCO2ROW=0.
+      HRSCO2ROW=0.
+      HRSCH4ROW=0.
+      HRLO3ROW=0.
+      HRLCH4ROW=0.
+      HRLN2OROW=0.
+#if defined (aodpth)
+C
+      EXB1ROW=0.; EXB2ROW=0.; EXB3ROW=0.; EXB4ROW=0.; 
+      EXB5ROW=0.; EXBTROW=0.; ODB1ROW=0.; ODB2ROW=0.;                                                                                                       
+      ODB3ROW=0.; ODB4ROW=0.; ODB5ROW=0.; ODBTROW=0.; 
+      ODBVROW=0.; OFB1ROW=0.; OFB2ROW=0.; OFB3ROW=0.; 
+      OFB4ROW=0.; OFB5ROW=0.; OFBTROW=0.; ABB1ROW=0.;  
+      ABB2ROW=0.;                                                                                                       
+      ABB3ROW=0.; ABB4ROW=0.; ABB5ROW=0.; ABBTROW=0.;                                                                                                       
+      EXS1ROW=0.; EXS2ROW=0.; EXS3ROW=0.; EXS4ROW=0.;                                                                                                       
+      EXS5ROW=0.; EXSTROW=0.; ODS1ROW=0.; ODS2ROW=0.;                                                                                                       
+      ODS3ROW=0.; ODS4ROW=0.; ODS5ROW=0.; ODSTROW=0.;                                                                                                       
+      ODSVROW=0.; OFS1ROW=0.; OFS2ROW=0.; OFS3ROW=0.;                                                                                                       
+      OFS4ROW=0.; OFS5ROW=0.; OFSTROW=0.; ABS1ROW=0.;                                                                                                       
+      ABS2ROW=0.; ABS3ROW=0.; ABS4ROW=0.; ABS5ROW=0.;                                                                                                       
+      ABSTROW=0.; 
+#endif
+#if defined (radforce)
+      ALNFROL=0.;  ASNFROL=0.; CLNFROL=0.; CSNFROL=0.;
+      ALNFROX=0.;  ASNFROX=0.; CLNFROX=0.; CSNFROX=0.;
+
+C Grab the state of the random number generator so that we can re-start the RNG
+C exact same state when we do the radiative forcing calculations.
+
+      CALL RANDOM_SEED(GET=LISEEDROW(1:N_SEED))
+#endif
+
+      DO M=1,IM
+C
+C      * CALCULATE TOTAL FRACTION AROUND LATITUDE CIRCLE
+C      * TO AVOID DOING RIADATION FOR ZERO TILE POINTS.
+C
+       FAREM=0.
+       DO IL=IL1,IL2
+        FAREM=FAREM+FAREROT(IL,M)
+       ENDDO
+C
+       IF(FAREM.GT.0.)                                       THEN
+        CALL RADDRIV10(HRSROX(1,1,M),   HRLROX   (1,1,M), 
+     1              HRSH2OROX(1,1,1,M), HRSO3ROX (1,1,1,M), 
+     2              HRSCO2ROX(1,1,M),   HRSO2ROX (1,1,1,M),
+     3              HRSCH4ROX(1,1,M),   HRLH2OROX(1,1,1,M),
+     4              HRLO3ROX (1,1,M),   HRLCO2ROX(1,1,1,M),
+     5              HRLCH4ROX(1,1,M),   HRLN2OROX(1,1,M),
+     3              CSNFROX  (1,1,M),   ASNFROX  (1,1,M), 
+     +              CLNFROX  (1,1,M),   ALNFROX  (1,1,M),
+     4              FSGROT(1,M), FSDROT(1,M), FSFROT(1,M), FSVROT(1,M),
+     +              FSIROT(1,M), FDLROT(1,M), FLGROT(1,M), FDLCROT(1,M),
+     +              CSBROT(1,M), CLBROT(1,M), FSRROX(1,M), FSRCROX(1,M),
+     +              OLRROX(1,M), OLRCROX(1,M),PARROT(1,M), CSDROT(1,M), 
+     +              CSFROT(1,M), FSLOROL, FSAMROX(1,M), FLAMROX(1,M), 
+     +              FSOROL, FSDBROX(1,1,M), FSFBROX(1,1,M), 
+     +              CSDBROX(1,1,M), CSFBROX(1,1,M), FSSBROX(1,1,M),
+     +              FSSCBROX(1,1,M), WRKAROX(1,1,M),WRKBROX(1,1,M),
+     9              SHTJ, TFROW, SHJ, DSHJ, DZ, UNOTND, OZPHS(1,2),
+     A              QC, CO2ROX, CH4ROX, N2OROX,
+     B              F11ROX, F12ROX, F113ROX, F114ROX,
+     6              CCLD, RHC, ANU, ETA, AERIN, IDIMR, IPAM,
+     H              EXB1ROX(1,M),EXB2ROX(1,M),EXB3ROX(1,M),EXB4ROX(1,M),
+     +              EXB5ROX(1,M),EXBTROX(1,M),ODB1ROX(1,M),ODB2ROX(1,M),
+     +              ODB3ROX(1,M),ODB4ROX(1,M),ODB5ROX(1,M),ODBTROX(1,M),
+     +              ODBVROX(1,M),OFB1ROX(1,M),OFB2ROX(1,M),OFB3ROX(1,M),
+     +              OFB4ROX(1,M),OFB5ROX(1,M),OFBTROX(1,M),
+     +              ABB1ROX(1,M),ABB2ROX(1,M),ABB3ROX(1,M),ABB4ROX(1,M),
+     +              ABB5ROX(1,M),ABBTROX(1,M),EXS1ROX(1,M),EXS2ROX(1,M),
+     +              EXS3ROX(1,M),EXS4ROX(1,M),EXS5ROX(1,M),EXSTROX(1,M), 
+     N              ODS1ROX(1,M),ODS2ROX(1,M),ODS3ROX(1,M),ODS4ROX(1,M),
+     +              ODS5ROX(1,M),ODSTROX(1,M),ODSVROX(1,M),OFS1ROX(1,M),
+     +              OFS2ROX(1,M),OFS3ROX(1,M),OFS4ROX(1,M),OFS5ROX(1,M),
+     +              OFSTROX(1,M),ABS1ROX(1,M),ABS2ROX(1,M),ABS3ROX(1,M),
+     +              ABS4ROX(1,M),ABS5ROX(1,M),ABSTROX(1,M),
+     R              ISVAOD,IMAM,
+     S              SALBROX(1,1,M), CSALROX(1,1,M), PRESSG, GTROT(1,M),
+     +              OZTOP, CSZROW, 
+     T              SOLV, IEXPLVOL, VTAUROW, TROPROW, 
+     U              EMISROX(1,M), CLDTROL, RADJ,
+     V              REL_SUB, REI_SUB, CLW_SUB, CIC_SUB, NCLDY, 
+     W              WCDW, WCDI, RADEQVW, RADEQVI,
+     X              COLNUM_SW, COLNUM_LW, MAX_SAM,
+     Y              LCSW, LCLW, IL1, IL2, ILG, ILEV, LEV, NXLOC,
+     Z              SOLAR_C, CLDWATMIN, IVERS, JLAT, KOUNT, 
+     +              MCICA, IRADFORCE, IACTIVE_RT)
+       ENDIF
+      ENDDO
+C
+C     * REORDER OUTPUT TILED FIELDS TO RADIATION.
+C
+      DO L=1,NBS
+      DO M=1,IM
+      DO IL=IL1,IL2
+        IF (FAREROT(IL,M).NE.0.) THEN
+          FSDBROT (IL,M,L)=FSDBROX (IL,L,M)
+          FSFBROT (IL,M,L)=FSFBROX (IL,L,M)
+          CSDBROT (IL,M,L)=CSDBROX (IL,L,M)
+          CSFBROT (IL,M,L)=CSFBROX (IL,L,M)
+          FSSBROT (IL,M,L)=FSSBROX (IL,L,M)
+          FSSCBROT(IL,M,L)=FSSCBROX(IL,L,M)
+          WRKAROT (IL,M,L)=WRKAROX (IL,L,M)
+          WRKBROT (IL,M,L)=WRKBROX (IL,L,M)
+        ENDIF
+      ENDDO
+      ENDDO
+      ENDDO
+C
+C     * AREA-WEIGHT TILES TO GRID-AVERAGES.
+C     * SET TILE VALUES TO ZERO IF NOT TILE FRACTION.
+C
+      DO M=1,IM
+        DO IL=IL1,IL2
+          IF(FAREROT(IL,M).EQ.0.) THEN
+            CLBROT (IL,M) =0.
+            CSBROT (IL,M) =0.
+            CSDROT (IL,M) =0.
+            CSFROT (IL,M) =0.
+            FDLROT (IL,M) =0.
+            FDLCROT(IL,M) =0.
+            FLGROT (IL,M) =0.
+            FLAMROX(IL,M) =0.
+            FSAMROX(IL,M) =0.
+            FSDROT (IL,M) =0.
+            FSFROT (IL,M) =0.
+            FSGROT (IL,M) =0.
+            FSIROT (IL,M) =0.
+            FSRROX (IL,M) =0.
+            FSRCROX(IL,M) =0.
+            FSVROT (IL,M) =0.
+            OLRROX (IL,M) =0.
+            OLRCROX(IL,M) =0.
+            PARROT (IL,M) =0.
+          ENDIF
+C
+          CLBROL (IL)   = CLBROL (IL) + 
+     1                    FAREROT(IL,M) * CLBROT (IL,M)
+          CSBROL (IL)   = CSBROL (IL) + 
+     1                    FAREROT(IL,M) * CSBROT (IL,M)
+          CSDROL (IL)   = CSDROL (IL) + 
+     1                    FAREROT(IL,M) * CSDROT (IL,M)
+          CSFROL (IL)   = CSFROL (IL) + 
+     1                    FAREROT(IL,M) * CSFROT (IL,M)
+          FDLROL (IL)   = FDLROL (IL) + 
+     1                    FAREROT(IL,M) * FDLROT (IL,M)
+          FDLCROL(IL)   = FDLCROL(IL) + 
+     1                    FAREROT(IL,M) * FDLCROT(IL,M)
+          FLGROL(IL)    = FLGROL(IL)  + 
+     1                    FAREROT(IL,M) * FLGROT (IL,M)
+          FLAMROL(IL)   = FLAMROL(IL) + 
+     1                    FAREROT(IL,M) * FLAMROX(IL,M)
+          FSAMROL(IL)   = FSAMROL(IL) + 
+     1                    FAREROT(IL,M) * FSAMROX(IL,M)
+          FSDROL (IL)   = FSDROL (IL) + 
+     1                    FAREROT(IL,M) * FSDROT (IL,M)
+          FSFROL (IL)   = FSFROL (IL) + 
+     1                    FAREROT(IL,M) * FSFROT (IL,M)
+          FSGROL (IL)   = FSGROL (IL) + 
+     1                    FAREROT(IL,M) * FSGROT (IL,M)
+          FSIROL (IL)   = FSIROL (IL) + 
+     1                    FAREROT(IL,M) * FSIROT (IL,M)
+          FSRROL (IL)   = FSRROL (IL) + 
+     1                    FAREROT(IL,M) * FSRROX (IL,M)
+          FSRCROL(IL)   = FSRCROL(IL) + 
+     1                    FAREROT(IL,M) * FSRCROX(IL,M)
+          FSVROL (IL)   = FSVROL (IL) + 
+     1                    FAREROT(IL,M) * FSVROT (IL,M)
+          OLRROL (IL)   = OLRROL (IL) + 
+     1                    FAREROT(IL,M) * OLRROX (IL,M)
+          OLRCROL(IL)   = OLRCROL(IL) + 
+     1                    FAREROT(IL,M) * OLRCROX(IL,M)
+          PARROL (IL)   = PARROL (IL) + 
+     1                    FAREROT(IL,M) * PARROT (IL,M)
+        ENDDO
+C
+        DO L=1,NBS
+        DO IL=IL1,IL2
+          IF(FAREROT(IL,M).EQ.0.) THEN
+            FSDBROT (IL,M,L) =0.
+            FSFBROT (IL,M,L) =0.
+            CSDBROT (IL,M,L) =0.
+            CSFBROT (IL,M,L) =0.
+            FSSBROT (IL,M,L) =0.
+            FSSCBROT(IL,M,L) =0.
+            WRKAROT (IL,M,L) =0.
+            WRKBROT (IL,M,L) =0.
+          ENDIF
+C
+          FSDBROL (IL,L)   = FSDBROL (IL,L)   + 
+     1                        FAREROT(IL,M) * FSDBROT (IL,M,L)
+          FSFBROL (IL,L)   = FSFBROL (IL,L)   + 
+     1                        FAREROT(IL,M) * FSFBROT (IL,M,L)
+          CSDBROL (IL,L)   = CSDBROL (IL,L) + 
+     1                        FAREROT(IL,M) * CSDBROT (IL,M,L)
+          CSFBROL (IL,L)   = CSFBROL (IL,L) + 
+     1                        FAREROT(IL,M) * CSFBROT (IL,M,L)
+          FSSBROL (IL,L)   = FSSBROL (IL,L) + 
+     1                        FAREROT(IL,M) * FSSBROT (IL,M,L)
+          FSSCBROL(IL,L)   = FSSCBROL(IL,L) + 
+     1                        FAREROT(IL,M) * FSSCBROT(IL,M,L)
+          WRKAROL (IL,L)   = WRKAROL (IL,L) + 
+     1                        FAREROT(IL,M) * WRKAROT (IL,M,L)
+          WRKBROL (IL,L)   = WRKBROL (IL,L) + 
+     1                        FAREROT(IL,M) * WRKBROT (IL,M,L)
+        ENDDO
+        ENDDO
+C
+        DO L=1,ILEV
+        DO IL=IL1,IL2
+          IF(FAREROT(IL,M).EQ.0.) THEN
+            HRSROX   (IL,L,M)  =0.
+            HRLROX   (IL,L,M)  =0.
+            HRSH2OROX(IL,L,1,M)=0.
+            HRSH2OROX(IL,L,2,M)=0.
+            HRSH2OROX(IL,L,3,M)=0.
+            HRSO2ROX (IL,L,1,M)=0.
+            HRSO2ROX (IL,L,2,M)=0.
+            HRLCO2ROX(IL,L,1,M)=0.
+            HRLCO2ROX(IL,L,2,M)=0.
+            HRSCO2ROX(IL,L,M)  =0.
+            HRSCH4ROX(IL,L,M)  =0.
+            HRLO3ROX (IL,L,M)  =0.
+            HRLCH4ROX(IL,L,M)  =0.
+            HRLN2OROX(IL,L,M)  =0.
+          ENDIF
+C
+          HRSROW   (IL,L)   = HRSROW   (IL,L)   + 
+     1                        FAREROT(IL,M) * HRSROX   (IL,L,M)
+          HRLROW   (IL,L)   = HRLROW   (IL,L)   + 
+     1                        FAREROT(IL,M) * HRLROX   (IL,L,M)
+C
+          HRSH2OROW(IL,L,1) = HRSH2OROW(IL,L,1) + 
+     1                        FAREROT(IL,M) * HRSH2OROX(IL,L,1,M)
+          HRSH2OROW(IL,L,2) = HRSH2OROW(IL,L,2) + 
+     1                        FAREROT(IL,M) * HRSH2OROX(IL,L,2,M)
+          HRSH2OROW(IL,L,3) = HRSH2OROW(IL,L,3) + 
+     1                        FAREROT(IL,M) * HRSH2OROX(IL,L,3,M)
+          HRSO2ROW (IL,L,1) = HRSO2ROW (IL,L,1) + 
+     1                        FAREROT(IL,M) * HRSO2ROX (IL,L,1,M)
+          HRSO2ROW (IL,L,2) = HRSO2ROW (IL,L,2) + 
+     1                        FAREROT(IL,M) * HRSO2ROX (IL,L,2,M)
+          HRLCO2ROW(IL,L,1) = HRLCO2ROW(IL,L,1) + 
+     1                        FAREROT(IL,M) * HRLCO2ROX(IL,L,1,M)
+          HRLCO2ROW(IL,L,2) = HRLCO2ROW(IL,L,2) + 
+     1                        FAREROT(IL,M) * HRLCO2ROX(IL,L,2,M)
+          HRSCO2ROW(IL,L)   = HRSCO2ROW(IL,L) + 
+     1                        FAREROT(IL,M) * HRSCO2ROX(IL,L,M)
+          HRSCH4ROW(IL,L)   = HRSCH4ROW(IL,L) + 
+     1                        FAREROT(IL,M) * HRSCH4ROX(IL,L,M)
+          HRLO3ROW (IL,L)   = HRLO3ROW (IL,L) + 
+     1                        FAREROT(IL,M) * HRLO3ROX (IL,L,M)
+          HRLCH4ROW(IL,L)   = HRLCH4ROW(IL,L) + 
+     1                        FAREROT(IL,M) * HRLCH4ROX(IL,L,M)
+          HRLN2OROW(IL,L)   = HRLN2OROW(IL,L) + 
+     1                        FAREROT(IL,M) * HRLN2OROX(IL,L,M)
+        ENDDO
+        ENDDO
+C
+        DO K=1,9
+        DO L=1,ILEV
+        DO IL=IL1,IL2
+          IF(FAREROT(IL,M).EQ.0.) THEN
+            HRSO3ROX (IL,L,K,M)=0.
+            HRLH2OROX(IL,L,K,M)=0.
+          ENDIF
+C
+          HRSO3ROW  (IL,L,K)= HRSO3ROW (IL,L,K) + 
+     1                        FAREROT(IL,M) * HRSO3ROX (IL,L,K,M)
+          HRLH2OROW (IL,L,K)= HRLH2OROW(IL,L,K) + 
+     1                        FAREROT(IL,M) * HRLH2OROX(IL,L,K,M)
+        ENDDO
+        ENDDO
+        ENDDO
+C
+#if defined (radforce)
+        DO L=1,ILEV+2
+        DO IL=IL1,IL2
+          IF(FAREROT(IL,M).EQ.0.) THEN
+            ASNFROX(IL,L,M)=0.
+            ALNFROX(IL,L,M)=0.
+            CSNFROX(IL,L,M)=0.
+            CLNFROX(IL,L,M)=0.
+          ENDIF
+C
+          ASNFROL(IL,L) = ASNFROL(IL,L)   + 
+     1                    FAREROT(IL,M) * ASNFROX(IL,L,M)
+          ALNFROL(IL,L) = ALNFROL(IL,L)   + 
+     1                    FAREROT(IL,M) * ALNFROX(IL,L,M)
+          CSNFROL(IL,L) = CSNFROL(IL,L)   + 
+     1                    FAREROT(IL,M) * CSNFROX(IL,L,M)
+          CLNFROL(IL,L) = CLNFROL(IL,L)   + 
+     1                    FAREROT(IL,M) * CLNFROX(IL,L,M)
+        ENDDO
+        ENDDO
+#endif
+      ENDDO
+#if defined (aodpth)
+C
+      DO M=1,IM
+        DO IL=IL1,IL2
+          IF(FAREROT(IL,M).EQ.0.) THEN
+            EXB1ROX(IL,M)=0.
+            EXB2ROX(IL,M)=0.
+            EXB3ROX(IL,M)=0.
+            EXB4ROX(IL,M)=0.
+            EXB5ROX(IL,M)=0.
+            EXBTROX(IL,M)=0.
+C
+            ODB1ROX(IL,M)=0.
+            ODB2ROX(IL,M)=0.
+            ODB3ROX(IL,M)=0.
+            ODB4ROX(IL,M)=0.
+            ODB5ROX(IL,M)=0.
+            ODBTROX(IL,M)=0.
+            ODBVROX(IL,M)=0.
+C
+            OFB1ROX(IL,M)=0.
+            OFB2ROX(IL,M)=0.
+            OFB3ROX(IL,M)=0.
+            OFB4ROX(IL,M)=0.
+            OFB5ROX(IL,M)=0.
+            OFBTROX(IL,M)=0.
+C
+            ABB1ROX(IL,M)=0.
+            ABB2ROX(IL,M)=0.
+            ABB3ROX(IL,M)=0.
+            ABB4ROX(IL,M)=0.
+            ABB5ROX(IL,M)=0.
+            ABBTROX(IL,M)=0.
+C
+            EXS1ROX(IL,M)=0.
+            EXS2ROX(IL,M)=0.
+            EXS3ROX(IL,M)=0.
+            EXS4ROX(IL,M)=0.
+            EXS5ROX(IL,M)=0.
+            EXSTROX(IL,M)=0. 
+C
+            ODS1ROX(IL,M)=0.
+            ODS2ROX(IL,M)=0.
+            ODS3ROX(IL,M)=0.
+            ODS4ROX(IL,M)=0.
+            ODS5ROX(IL,M)=0.
+            ODSTROX(IL,M)=0.
+            ODSVROX(IL,M)=0.
+C
+            OFS1ROX(IL,M)=0.
+            OFS2ROX(IL,M)=0.
+            OFS3ROX(IL,M)=0.
+            OFS4ROX(IL,M)=0.
+            OFS5ROX(IL,M)=0.
+            OFSTROX(IL,M)=0.
+C
+            ABS1ROX(IL,M)=0.
+            ABS2ROX(IL,M)=0.
+            ABS3ROX(IL,M)=0.
+            ABS4ROX(IL,M)=0.
+            ABS5ROX(IL,M)=0.
+            ABSTROX(IL,M)=0.
+          ENDIF
+C
+          EXB1ROW(IL)=EXB1ROW(IL)+FAREROT(IL,M)*EXB1ROX(IL,M)
+          EXB2ROW(IL)=EXB2ROW(IL)+FAREROT(IL,M)*EXB2ROX(IL,M)
+          EXB3ROW(IL)=EXB3ROW(IL)+FAREROT(IL,M)*EXB3ROX(IL,M)
+          EXB4ROW(IL)=EXB4ROW(IL)+FAREROT(IL,M)*EXB4ROX(IL,M)
+          EXB5ROW(IL)=EXB5ROW(IL)+FAREROT(IL,M)*EXB5ROX(IL,M)
+          EXBTROW(IL)=EXBTROW(IL)+FAREROT(IL,M)*EXBTROX(IL,M)
+C
+          ODB1ROW(IL)=ODB1ROW(IL)+FAREROT(IL,M)*ODB1ROX(IL,M)
+          ODB2ROW(IL)=ODB2ROW(IL)+FAREROT(IL,M)*ODB2ROX(IL,M)
+          ODB3ROW(IL)=ODB3ROW(IL)+FAREROT(IL,M)*ODB3ROX(IL,M)
+          ODB4ROW(IL)=ODB4ROW(IL)+FAREROT(IL,M)*ODB4ROX(IL,M)
+          ODB5ROW(IL)=ODB5ROW(IL)+FAREROT(IL,M)*ODB5ROX(IL,M)
+          ODBTROW(IL)=ODBTROW(IL)+FAREROT(IL,M)*ODBTROX(IL,M)
+          ODBVROW(IL)=ODBVROW(IL)+FAREROT(IL,M)*ODBVROX(IL,M)
+C
+          OFB1ROW(IL)=OFB1ROW(IL)+FAREROT(IL,M)*OFB1ROX(IL,M)
+          OFB2ROW(IL)=OFB2ROW(IL)+FAREROT(IL,M)*OFB2ROX(IL,M)
+          OFB3ROW(IL)=OFB3ROW(IL)+FAREROT(IL,M)*OFB3ROX(IL,M)
+          OFB4ROW(IL)=OFB4ROW(IL)+FAREROT(IL,M)*OFB4ROX(IL,M)
+          OFB5ROW(IL)=OFB5ROW(IL)+FAREROT(IL,M)*OFB5ROX(IL,M)
+          OFBTROW(IL)=OFBTROW(IL)+FAREROT(IL,M)*OFBTROX(IL,M)
+C
+          ABB1ROW(IL)=ABB1ROW(IL)+FAREROT(IL,M)*ABB1ROX(IL,M)
+          ABB2ROW(IL)=ABB2ROW(IL)+FAREROT(IL,M)*ABB2ROX(IL,M)
+          ABB3ROW(IL)=ABB3ROW(IL)+FAREROT(IL,M)*ABB3ROX(IL,M)
+          ABB4ROW(IL)=ABB4ROW(IL)+FAREROT(IL,M)*ABB4ROX(IL,M)
+          ABB5ROW(IL)=ABB5ROW(IL)+FAREROT(IL,M)*ABB5ROX(IL,M)
+          ABBTROW(IL)=ABBTROW(IL)+FAREROT(IL,M)*ABBTROX(IL,M)
+C
+          EXS1ROW(IL)=EXS1ROW(IL)+FAREROT(IL,M)*EXS1ROX(IL,M)
+          EXS2ROW(IL)=EXS2ROW(IL)+FAREROT(IL,M)*EXS2ROX(IL,M)
+          EXS3ROW(IL)=EXS3ROW(IL)+FAREROT(IL,M)*EXS3ROX(IL,M)
+          EXS4ROW(IL)=EXS4ROW(IL)+FAREROT(IL,M)*EXS4ROX(IL,M)
+          EXS5ROW(IL)=EXS5ROW(IL)+FAREROT(IL,M)*EXS5ROX(IL,M)
+          EXSTROW(IL)=EXSTROW(IL)+FAREROT(IL,M)*EXSTROX(IL,M) 
+C
+          ODS1ROW(IL)=ODS1ROW(IL)+FAREROT(IL,M)*ODS1ROX(IL,M)
+          ODS2ROW(IL)=ODS2ROW(IL)+FAREROT(IL,M)*ODS2ROX(IL,M)
+          ODS3ROW(IL)=ODS3ROW(IL)+FAREROT(IL,M)*ODS3ROX(IL,M)
+          ODS4ROW(IL)=ODS4ROW(IL)+FAREROT(IL,M)*ODS4ROX(IL,M)
+          ODS5ROW(IL)=ODS5ROW(IL)+FAREROT(IL,M)*ODS5ROX(IL,M)
+          ODSTROW(IL)=ODSTROW(IL)+FAREROT(IL,M)*ODSTROX(IL,M)
+          ODSVROW(IL)=ODSVROW(IL)+FAREROT(IL,M)*ODSVROX(IL,M)
+C
+          OFS1ROW(IL)=OFS1ROW(IL)+FAREROT(IL,M)*OFS1ROX(IL,M)
+          OFS2ROW(IL)=OFS2ROW(IL)+FAREROT(IL,M)*OFS2ROX(IL,M)
+          OFS3ROW(IL)=OFS3ROW(IL)+FAREROT(IL,M)*OFS3ROX(IL,M)
+          OFS4ROW(IL)=OFS4ROW(IL)+FAREROT(IL,M)*OFS4ROX(IL,M)
+          OFS5ROW(IL)=OFS5ROW(IL)+FAREROT(IL,M)*OFS5ROX(IL,M)
+          OFSTROW(IL)=OFSTROW(IL)+FAREROT(IL,M)*OFSTROX(IL,M)
+C
+          ABS1ROW(IL)=ABS1ROW(IL)+FAREROT(IL,M)*ABS1ROX(IL,M)
+          ABS2ROW(IL)=ABS2ROW(IL)+FAREROT(IL,M)*ABS2ROX(IL,M)
+          ABS3ROW(IL)=ABS3ROW(IL)+FAREROT(IL,M)*ABS3ROX(IL,M)
+          ABS4ROW(IL)=ABS4ROW(IL)+FAREROT(IL,M)*ABS4ROX(IL,M)
+          ABS5ROW(IL)=ABS5ROW(IL)+FAREROT(IL,M)*ABS5ROX(IL,M)
+          ABSTROW(IL)=ABSTROW(IL)+FAREROT(IL,M)*ABSTROX(IL,M)
+        ENDDO
+      ENDDO
+#endif
+%d physici.2366
+C JNSC Due to the multiple calles to RADDRIV IACTIVE_RT = 0 will not work properly.
+C JNSC Reseeding the RNG should cause the same random number sequence to RADDRIV10.
+C          IACTIVE_RT = 0
+          IACTIVE_RT = 1
+%d physici.2378,2416
+C
+C     * FIRST INITIALIZE THE GRID-AVERAGE PRIOR TO ACCUMULATION.
+C
+          FSGROL_R  (IL1:IL2,NRF)  =0.
+          FLGROL_R  (IL1:IL2,NRF)  =0.
+          CSBROL_R  (IL1:IL2,NRF)  =0.
+          CLBROL_R  (IL1:IL2,NRF)  =0.
+
+          HRSROW_R  (IL1:IL2,1:ILEV,NRF)=0.
+          HRLROW_R  (IL1:IL2,1:ILEV,NRF)=0.
+
+          ALNFROL_R (IL1:IL2,1:ILEV+2,NRF)=0.
+          ASNFROL_R (IL1:IL2,1:ILEV+2,NRF)=0.
+          CLNFROL_R (IL1:IL2,1:ILEV+2,NRF)=0.
+          CSNFROL_R (IL1:IL2,1:ILEV+2,NRF)=0.
+
+          ALNFROX_R (IL1:IL2,1:ILEV+2,NRF,1:IM)=0.
+          ASNFROX_R (IL1:IL2,1:ILEV+2,NRF,1:IM)=0.
+          CLNFROX_R (IL1:IL2,1:ILEV+2,NRF,1:IM)=0.
+          CSNFROX_R (IL1:IL2,1:ILEV+2,NRF,1:IM)=0.
+          
+C
+C Reset the random number generator state to be identical to that before the call to RADDRIV10.
+          CALL RANDOM_SEED(PUT=LISEEDROW(1:N_SEED))
+
+          DO M=1,IM
+C
+C          * CALCULATE TOTAL FRACTION AROUND LATITUDE CIRCLE
+C          * TO AVOID DOING RIADATION FOR ZERO TILE POINTS.
+C
+           FAREM=0.
+           DO IL=IL1,IL2
+            FAREM=FAREM+FAREROT(IL,M)
+           ENDDO
+C
+           IF(FAREM.GT.0.)                                       THEN
+            CALL RADDRIV10(HRSROX_R(1,1,NRF,M),  HRLROX_R(1,1,NRF,M), 
+     1                     HRSH2OROW_R,          HRSO3ROW_R,
+     2                     HRSCO2ROW_R,          HRSO2ROW_R,
+     3                     HRSCH4ROW_R,          HRLH2OROW_R,
+     4                     HRLO3ROW_R,           HRLCO2ROW_R,
+     5                     HRLCH4ROW_R,          HRLN2OROW_R,
+     5                     CSNFROX_R(1,1,NRF,M), ASNFROX_R(1,1,NRF,M),
+     6                     CLNFROX_R(1,1,NRF,M), ALNFROX_R(1,1,NRF,M),
+     7                     FSGROX_R(1,NRF,M),    FSDROL_R,
+     +                     FSFROL_R,             FSVROL_R,
+     +                     FSIROL_R,             FDLROL_R,
+     +                     FLGROX_R(1,NRF,M),    FDLCROL_R,
+     9                     CSBROX_R(1,NRF,M),    CLBROX_R(1,NRF,M),
+     A                     FSRROL_R,             FSRCROL_R, 
+     +                     OLRROL_R,             OLRCROL_R, 
+     B                     PARROL_R,             CSDROL_R,
+     +                     CSFROL_R,             FSLOROL_R, 
+     +                     FSAMROL_R,            FLAMROL_R, 
+     +                     FSOROL_R,             FSDBROL_R,
+     +                     FSFBROL_R,            CSDBROL_R,
+     +                     CSFBROL_R,            FSSBROL_R,
+     +                     FSSCBROL_R, 
+     +                     WRKAROL_R,            WRKBROL_R,
+     F                     SHTJ,TFROW_R, SHJ,DSHJ,DZ,THROW_R(1,2), 
+     G                     OZPHS(1,2), QC, CO2ROX, CH4ROX, N2OROX,
+     H                     F11ROX, F12ROX, F113ROX, F114ROX,
+     I                     CCLD, RHC, ANU, ETA, AERIN, IDIMR, IPAM,
+     H                     EXB1ROL_R,EXB2ROL_R,EXB3ROL_R,
+     +                     EXB4ROL_R,EXB5ROL_R,EXBTROL_R,
+     +                     ODB1ROL_R,ODB2ROL_R,ODB3ROL_R,
+     +                     ODB4ROL_R,ODB5ROL_R,ODBTROL_R,
+     +                     ODBVROL_R,OFB1ROL_R,OFB2ROL_R,
+     +                     OFB3ROL_R,OFB4ROL_R,OFB5ROL_R,
+     +                     OFBTROL_R,ABB1ROL_R,ABB2ROL_R,
+     +                     ABB3ROL_R,ABB4ROL_R,ABB5ROL_R,
+     +                     ABBTROL_R,EXS1ROL_R,EXS2ROL_R,
+     +                     EXS3ROL_R,EXS4ROL_R,EXS5ROL_R,
+     +                     EXSTROL_R,ODS1ROL_R,ODS2ROL_R,
+     +                     ODS3ROL_R,ODS4ROL_R,ODS5ROL_R,
+     +                     ODSTROL_R,ODSVROL_R,OFS1ROL_R,
+     +                     OFS2ROL_R,OFS3ROL_R,OFS4ROL_R,
+     +                     OFS5ROL_R,OFSTROL_R,ABS1ROL_R,
+     +                     ABS2ROL_R,ABS3ROL_R,ABS4ROL_R,
+     +                     ABS5ROL_R,ABSTROL_R,
+     T                     ISVAOD,IMAM,
+     U                     SALBROX(1,1,M), CSALROX(1,1,M), PRESSG, 
+     +                     GTROT(1,M), OZTOP, CSZROW,
+     V                     SOLV, IEXPLVOL, VTAUROW, TROPROW, 
+     W                     EMISROX(1,M), CLDTROL, RADJ,
+     X                     REL_SUB, REI_SUB, CLW_SUB, CIC_SUB, NCLDY, 
+     Y                     WCDW, WCDI, RADEQVW, RADEQVI,
+     Z                     COLNUM_SW, COLNUM_LW, MAX_SAM,
+     +                     LCSW, LCLW, IL1, IL2, ILG, ILEV, LEV, NXLOC,
+     +                     SOLAR_C_T, CLDWATMIN, IVERS, JLAT, KOUNT, 
+     +                     MCICA, IRADFORCE, IACTIVE_RT)
+           ENDIF
+          ENDDO
+C
+C     * AREA-WEIGHT TILES TO GRID-AVERAGES.
+C     * SET TILED VALUES TO ZERO IF NO TILE FRACTION.
+C
+      DO M=1,IM
+        DO IL=IL1,IL2
+          IF(FAREROT(IL,M).EQ.0.) THEN
+            CLBROX_R (IL,NRF,M) =0.
+            CSBROX_R (IL,NRF,M) =0.
+            FLGROX_R (IL,NRF,M) =0.
+            FSGROX_R (IL,NRF,M) =0.
+          ENDIF
+C
+          CLBROL_R(IL,NRF) = CLBROL_R(IL,NRF) + 
+     1                       FAREROT(IL,M) * CLBROX_R(IL,NRF,M)
+          CSBROL_R(IL,NRF) = CSBROL_R(IL,NRF) + 
+     1                       FAREROT(IL,M) * CSBROX_R(IL,NRF,M)
+          FLGROL_R(IL,NRF) = FLGROL_R(IL,NRF) + 
+     1                       FAREROT(IL,M) * FLGROX_R(IL,NRF,M)
+          FSGROL_R(IL,NRF) = FSGROL_R(IL,NRF) + 
+     1                       FAREROT(IL,M) * FSGROX_R(IL,NRF,M)
+        ENDDO
+      ENDDO
+C
+      DO M=1,IM
+        DO L=1,ILEV
+        DO IL=IL1,IL2
+          IF(FAREROT(IL,M).EQ.0.) THEN
+            HRSROX_R   (IL,L,NRF,M)=0.
+            HRLROX_R   (IL,L,NRF,M)=0.
+          ENDIF
+C
+          HRSROW_R(IL,L,NRF)  = HRSROW_R(IL,L,NRF)   + 
+     1                          FAREROT(IL,M) * HRSROX_R(IL,L,NRF,M)
+          HRLROW_R(IL,L,NRF)  = HRLROW_R(IL,L,NRF)   + 
+     1                          FAREROT(IL,M) * HRLROX_R(IL,L,NRF,M)
+        ENDDO
+        ENDDO
+C
+        DO L=1,ILEV+2
+        DO IL=IL1,IL2
+          IF(FAREROT(IL,M).EQ.0.) THEN
+            ASNFROX_R(IL,L,NRF,M)=0.
+            ALNFROX_R(IL,L,NRF,M)=0.
+            CSNFROX_R(IL,L,NRF,M)=0.
+            CLNFROX_R(IL,L,NRF,M)=0.
+          ENDIF
+C
+          ASNFROL_R(IL,L,NRF) = ASNFROL_R(IL,L,NRF)   + 
+     1                          FAREROT(IL,M) * ASNFROX_R(IL,L,NRF,M)
+          ALNFROL_R(IL,L,NRF) = ALNFROL_R(IL,L,NRF)   + 
+     1                          FAREROT(IL,M) * ALNFROX_R(IL,L,NRF,M)
+          CSNFROL_R(IL,L,NRF) = CSNFROL_R(IL,L,NRF)   + 
+     1                          FAREROT(IL,M) * CSNFROX_R(IL,L,NRF,M)
+          CLNFROL_R(IL,L,NRF) = CLNFROL_R(IL,L,NRF)   + 
+     1                          FAREROT(IL,M) * CLNFROX_R(IL,L,NRF,M)
+        ENDDO
+        ENDDO
+      ENDDO
+%d physici.2438,2446
+%i physici.2465
+        FSGIROL(IL)= FSGIROL(IL)+ FSGROT(IL,IOSIC)*SAVEBEG
+        FSGOROL(IL)= FSGOROL(IL)+ FSGROT(IL,IOWAT)*SAVEBEG
+%d physici.2806
+     1                QGROW,    CDH,    CDM, EFROW,
+%d physici.2809,2810
+     4              CSALROL,SALBROL,EMISROW,CSALROT,SALBROT,EMISROT,
+     5                GTROT, SNOROT,  ANROT,RHONROT,
+%d physici.2839,2840
+     Y              TBASROT,  FNROW,PCPNROW, SMLT,
+     +               FSFROL, FDLROL, FSDROL, FSVROL, FSIROL,
+     Z               CSDROL, CSFROL, FSGROL, FLGROL,
+     +               FSFROT, FDLROT, FSDROT, FSVROT, FSIROT,
+     +               CSDROT, CSFROT, FSGROT, FLGROT,
+%d physici.2845,2847
+     +               SNOROW,  TVROW, WVLROW, WVFROW,  TTROW, 
+     +                MVROW,WSNOROW,FAREROT,FSDBROT,FSFBROT,FSSBROT,
+     +              CSDBROT,CSFBROT,WRKAROL,WRKBROL,
+%d sfcproc2.4
+     2               QGROW,  CDHROW, CDMROW,  EFROW,
+%d sfcproc2.7,8
+     5              CSALROL,SALBROL,EMISROW,CSALROT,SALBROT,EMISROT,
+     6                GTROT, SNOROT,  ANROT,RHONROT,
+%d sfcproc2.37,38
+     Y              TBASROT,  FNROW,PCPNROW,SMLTROL,
+     +               FSFROL, FDLROL, FSDROL, FSVROL, FSIROL,
+     Z               CSDROL, CSFROL, FSGROL, FLGROL,
+     +               FSFROT, FDLROT, FSDROT, FSVROT, FSIROT,
+     +               CSDROT, CSFROT, FSGROT, FLGROT,
+%d sfcproc2.43,45
+     +               SNOROW,  TVROW, WVLROW, WVFROW,  TTROW,
+     +                MVROW,WSNOROW,FAREROT,FSDBROT,FSFBROT,FSSBROT,
+     +              CSDBROT,CSFBROT,WRKAROL,WRKBROL,
+%d sfcproc2.482,483
+     1      ZRFMROW, ZRFHROW, ZDMROW,  ZDHROW,  ZBLDROW,
+     2      CSZROW,  FDLROL,  THLROW,  ULROW,   VLROW,
+%d sfcproc2.490,491
+     1      ZRFMGAT, ZRFHGAT, ZDMGAT,  ZDHGAT,  ZBLDGAT,
+     2      CSZGAT,  FDLGAT,  ULGAT,   VLGAT,
+%d sfcproc2.488
+     7      VMODL,   GUSTROL,  CO2ROW
+%d sfcproc2.496
+     7      VMODGAT, GUSTGAT,  CO2GAT
+%d sfcproc2.498,500
+      REAL, DIMENSION(ILG,NBS,IM) ::
+     1      FSFBROT, FSSBROT, FSDBROT, CSDBROT, CSFBROT
+      REAL, DIMENSION(ILG,NBS)    :: WRKAROL, WRKBROL
+%d sfcproc2.515
+     3      QGROW,
+%i sfcproc2.526
+      REAL, DIMENSION(ILG,IM) ::
+     1      FSGROT, FLGROT, FSFROT, FSVROT, FSIROT
+      REAL, DIMENSION(ILG) ::
+     1      FSGROL, FLGROL, FSFROL, FSVROL, FSIROL   
+%d sfcproc2.530
+     3      QGGAT,     ALSWGAT,   ALLWGAT,
+%i sfcproc2.541
+      REAL, DIMENSION(ILGM) ::
+     1      FSGGAT, FLGGAT, FSFGAT, FSVGAT, FSIGAT
+%i sfcproc2.593
+      REAL, DIMENSION(ILG,NBS,IM) :: LFSDBROT,LFSFBROT,LFSSBROT,
+     +                               LCSDBROT,LCSFBROT
+%d sfcproc2.658
+      REAL, DIMENSION(ILG,IM) :: GCROT, FSDROT, CSDROT, CSFROT
+%d sfcproc2.871,909
+      DO IB = 1,NBS
+      DO I = IL1,IL2
+        LFSDBROL(I,IB) = 0.
+        LFSFBROL(I,IB) = 0.
+        LCSDBROL(I,IB) = 0.
+        LCSFBROL(I,IB) = 0.
+        LFSSBROL(I,IB) = 0.
+      ENDDO
+      ENDDO
+C
+      IF (ISNOALB .EQ. 0) THEN
+! PUT THE TOTAL FLUX INTO THE BAND MEAN ARRAYS
+         DO M = 1,IM
+           DO IB = 1,NBS
+             DO I = IL1,IL2
+C
+C              * ENSURE POSITIVE DEFINITE.
+C
+               FSDROT(I,M) = MAX(FSDROT(I,M),0.)
+               FSFROT(I,M) = MAX(FSFROT(I,M),0.)
+               CSDROT(I,M) = MAX(CSDROT(I,M),0.)
+               CSFROT(I,M) = MAX(CSFROT(I,M),0.)
+               FSVROT(I,M) = MAX(FSVROT(I,M),0.)
+               FSIROT(I,M) = MAX(FSIROT(I,M),0.)
+C
+               LFSDBROT(I,IB,M)    = FSDROT(I,M)
+               LFSFBROT(I,IB,M)    = FSFROT(I,M)
+               LCSDBROT(I,IB,M)    = CSDROT(I,M)
+               LCSFBROT(I,IB,M)    = CSFROT(I,M)
+               IF (IB .EQ. 1) THEN
+                  LFSSBROT(I,IB,M) = FSVROT(I,M)
+               ELSE
+                  LFSSBROT(I,IB,M) = FSIROT(I,M)
+               END IF
+             END DO ! I
+           END DO ! IB
+         END DO ! IM
+      ELSE IF (ISNOALB .EQ. 1) THEN
+! USE THE BAND-BY-BAND RESULTS
+         DO M = 1,IM
+           DO IB = 1,NBS
+             DO I = IL1,IL2
+               LFSDBROT(I,IB,M) = FSDBROT(I,IB,M)
+               LFSFBROT(I,IB,M) = FSFBROT(I,IB,M)
+               LCSDBROT(I,IB,M) = CSDBROT(I,IB,M)
+               LCSFBROT(I,IB,M) = CSFBROT(I,IB,M)
+               LFSSBROT(I,IB,M) = FSSBROT(I,IB,M)
+               IF (FSFBROT(I,IB,M) .LT. 0.0 
+     1             .OR. CSFBROT(I,IB,M) .LT. 0.0) THEN
+                  WRITE(6,*) I,IB,FSDBROT(I,IB,M),FSFBROT(I,IB,M),
+     1                            CSDBROT(I,IB,M),CSFBROT(I,IB,M)
+                  CALL XIT('SFCPROC2',-22)
+               END IF
+             END DO ! I
+           END DO ! IB
+         END DO ! IM
+      END IF
+C
+      DO M = 1,IM
+      DO IB = 1,NBS
+      DO I = IL1,IL2
+        LFSDBROL(I,IB) = LFSDBROL(I,IB) + 
+     1                   FAREROT(I,IM)*LFSDBROT(I,IB,M)
+        LFSFBROL(I,IB) = LFSFBROL(I,IB) + 
+     1                   FAREROT(I,IM)*LFSFBROT(I,IB,M)
+        LCSDBROL(I,IB) = LCSDBROL(I,IB) + 
+     1                   FAREROT(I,IM)*LCSDBROT(I,IB,M)
+        LCSFBROL(I,IB) = LCSFBROL(I,IB) + 
+     1                   FAREROT(I,IM)*LCSFBROT(I,IB,M)
+        LFSSBROL(I,IB) = LFSSBROL(I,IB) + 
+     1                   FAREROT(I,IM)*LFSSBROT(I,IB,M)
+      ENDDO
+      ENDDO
+      ENDDO
+%d sfcproc2.1185,1186
+     F                ZRFMGAT,ZRFHGAT,ZDMGAT, ZDHGAT, FSVGAT,
+     +                FSIGAT, FSDBGAT,FSFBGAT,FSSBGAT,CSZGAT,
+%d sfcproc2.1209,1210
+     +                ZRFMROW,ZRFHROW,ZDMROW, ZDHROW, FSVROL,
+     +                FSIROL, LFSDBROL, LFSFBROL, LFSSBROL, CSZROW,
+%d sfcproc2.1244,1245
+            IF( ( FSVGAT(K)+FSIGAT(K) ).GT.0.0) THEN
+               XDIFFUS(K)=FSFGAT(K) / ( FSVGAT(K)+FSIGAT(K) )
+%d sfcproc2.1299
+     N                FSVGAT,RADJGAT,DLONGAT,RHSIGAT,DELZ,   DLZWGAT,
+%d sfcproc2.1336
+     F  VPDGAT, TADPGAT,RHOAGAT,FSVGAT, FSIGAT, FDLGAT, ULGAT,  VLGAT,
+%d sfcproc2.1834
+     F               FSGROT,  FLGROT,  QAROW,   THLROW,
+%d sfcproc2.1837,1838
+     I              LFSDBROT,LFSFBROT,LCSDBROT,LCSFBROT,
+     J               WRKAROL, WRKBROL, CLDTROL)
+%d sfcproc2.2059,2060
+     4             HFSI,    HFLI,    FSGROT(1,IOSIC),  FLGROT(1,IOSIC),
+     5             RESROW,  CBGO,    SICNROW, SMLT,
+%d sfcproc2.2136
+          FACTADDO   = FSGROT(I,IOWAT)+FLGROT(I,IOWAT)-HFSO(I)-HFLO(I)
+
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+lssub updates for radiative transfer tiles.
+- From Jason's debj9_base
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#                                                                                                                                        
+# New radiation tiling related mods                                                                                                                                        
+#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#
+%id rad_tiling
+# for now, these are inactive and have to change call accordingly
+# when activate!
+#%d classg.41,43
+#     +                   ZRFMROW,ZRFHROW,ZDMROW, ZDHROW, FSVROT,
+#     +                   FSIROT,FSDBROT,FSFBROT,FSSBROT,CSZROW,
+#     +                   FSGROT, FLGROT, FDLROT, ULROW,  VLROW,
+#%d classg.174,175
+#     1      CSZROW ( NL)
+#%d classg.183
+#      REAL, DIMENSION(NL,NBS,IM) ::  FSDBROT, FSFBROT, FSSBROT
+#      REAL, DIMENSION(NL,IM)     ::  FSVROT,  FSIROT,  FSGROT,  FLGROT,
+#     1                               FDLROT
+#%d classg.238,243
+#          FSVHGAT(K)=FSVROT(ILMOS(K),JLMOS(K))
+#          FSIHGAT(K)=FSIROT(ILMOS(K),JLMOS(K))
+#          CSZGAT (K)=CSZROW (ILMOS(K))
+#          FSGGAT (K)=FSGROT (ILMOS(K),JLMOS(K))
+#          FLGGAT (K)=FLGROT (ILMOS(K),JLMOS(K))
+#          FDLGAT (K)=FDLROT (ILMOS(K),JLMOS(K))
+#%d classg.320,322
+#            FSDBGAT(K,L) = FSDBROT(ILMOS(K),JLMOS(K),L)
+#            FSFBGAT(K,L) = FSFBROT(ILMOS(K),JLMOS(K),L)
+#            FSSBGAT(K,L) = FSSBROT(ILMOS(K),JLMOS(K),L)
+#%d ctemg.13
+#     B                  CFLUXCSROT,CFLUXCGROT,CO2ROW,FSFROT     )
+#%d ctemg.59
+#      REAL  CO2ROW( NL), FSFROT( NL,NM)
+#%d ctemg.72
+#        FSFGAT    (K)=FSFROL    (ILMOS(K),JLMOS(K))
+%d oceang.17
+     F                   FSGROT,  FLGROT,  QAROW,   THLROW,
+%d oceang.20,21
+     I                   FSDROT,  FSFROT,  CSDROT,  CSFROT,
+     J                   WRKAROL, WRKBROL, CLDTROL)
+%d oceang.60
+     2      REFROT,  BCSNROT, GCROT, FSGROT, FLGROT
+%d oceang.68,69
+      REAL, DIMENSION(NL,NM,NBS) :: FSDROT, FSFROT, CSDROT, CSFROT
+      REAL, DIMENSION(NL,NBS)    :: WRKAROL,WRKBROL
+%d oceang.74
+     3      PRESROW, QAROW,
+%i oceang.100
+          FSGGAT (K)=FSGROT (IWMOS(K),JWMOS(K))
+          FLGGAT (K)=FLGROT (IWMOS(K),JWMOS(K))
+%d oceang.111,112
+%d oceang.125,128
+            FSDGAT (K,IB) = FSDROT (IWMOS(K),JWMOS(K),IB)
+            FSFGAT (K,IB) = FSFROT (IWMOS(K),JWMOS(K),IB)
+            CSDGAT (K,IB) = CSDROT (IWMOS(K),JWMOS(K),IB)
+            CSFGAT (K,IB) = CSFROT (IWMOS(K),JWMOS(K),IB)

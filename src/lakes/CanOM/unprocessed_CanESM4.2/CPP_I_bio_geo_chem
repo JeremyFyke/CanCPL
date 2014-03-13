@@ -1,0 +1,87 @@
+cpp2---------------------------------------------------
+cpp2  begin --- Define biogeochem flags, if required.
+
+#ifdef  biogeochem
+
+#define NOkzph
+#define NOkzein
+
+#define nobio_Pm1
+
+#define NObio_diag_monthly
+
+#define   bioDIC_Nstar
+
+#define   bio_kha
+
+#define NObio_job_20yr
+#define   bio_job_01yr
+#define NObio_job_01mon
+#define NObio_job_05day
+#define NObio_job_02day
+#define NObio_job_01day
+
+#define   bio_diel_dt
+#define   bio_diel_polarday
+
+#define NOholefilling                               
+#define NOholefilling_last
+#define NOholefilling_slab
+#define   holefilling_global
+#define NOholefill_glob_no_parallel
+
+#define NOvf_off
+
+#define NOabiotic                                   
+#define   biotic
+#define   bio_co2_SWS                                    
+#define NObio_co2_noit
+#define   bio_co2_itfull
+#define NObio_co2_itfixed
+#define   bio_phlohi_fixed
+
+#define NObio_phbound_array
+
+#define NObio_phlohi_diag
+
+#define   bio_CaCO3_rainr_temp                      
+
+#define NObio_CaCO3_off
+
+#define NObio_PON_OCMIP_vbot                        
+#define NObio_PON_OCMIP_vtop                        
+#define   bio_PON_sink_vel                          
+
+#define   bio_Tfunc                                 
+#define NObio_Tfunc_all
+#define NObio_Tfunc_zoo
+#define   bio_Tfunc_re
+
+#define   bio_lightatt_chl1
+#define NObio_lightatt_chl2
+#define   bio_Paggr                                 
+#define NObio_N2fix
+#define   bio_N2fixpr
+#define   bio_varChlN
+#define NObio_varChlNnutr
+#define NObio_jchl_v1
+#define   bio_jchl_v2
+#define NObio_jchl_v4
+#define NObio_varChlNdiag
+#define   bio_zoo_mort2
+#define   bio_Fe_mask
+#define NObio_diag_efratio
+#define NObio_diag_rainratio
+#define   bio_diag_limgrowth
+#define   bio_diag_photolight
+#define NObioticOCMIP2         
+#define   run_carbon_equil                          
+#define NOrun_equil                                 
+#define NOpwpmix                                    
+#define NOpwpmixri      
+
+#endif     
+
+cpp6  end   --- CMOC ocean carbon flags
+cpp2---------------------------------------------------
+                       

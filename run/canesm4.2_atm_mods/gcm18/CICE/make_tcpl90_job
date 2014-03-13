@@ -1,0 +1,126 @@
+#!/bin/bash
+
+runid=tcpl90
+
+# Also set ncount below if you want to stop on a given day of the month
+start=2337:4
+stop=2337:4
+
+# restart=mc_cpl_gcm18_init_2320_m12_rs
+restart=mc_tcpl89_2337_m03_rs
+
+nemo_rtdiag_start_year=2337
+
+jobdefs=jobdefs_`date "+%j%H%M%S"$$`
+cat >> $jobdefs << end_jobdefs
+  uxxx=mc
+  runid=$runid
+  months=1
+  shortermdir=on
+  masterdir=off
+  nolist=off
+  noprint=off
+
+  debug=on
+
+#  gcmtime=18000
+  gcmtime=1200
+
+  # This will set or not set the imprecise xlf compiler option for the coupler library only
+  # Be sure to set xlfimp = on for production runs
+  xlfimp=on
+
+  # Identify the restart file
+  # If restart is not defined (ie commented out or define as an empty string)
+  # then cccjob will assume you are starting from initial conditions and you
+  # must also set samerun and initsp appropriately here
+  restart=$restart
+  samerun=off
+  initsp=off
+
+  # cpl_rs_abort_if_missing_field = .false. means that the coupler will not abort
+  # when it encounters a missing field in the coupler restat file.
+  # The default is to abort in this situation.
+  # The only valid values for cpl_rs_abort_if_missing_field are .true. or .false.
+  cpl_rs_abort_if_missing_field=.false.
+
+  # Coupling related parameters
+  coupled=on
+  ocnmod="00002"
+  icemod="00001"
+  ksteps=96
+  float1=off
+
+  # The coupler version to be compiled
+  cancpl_ver=f361c574
+
+  nemo_from_rest=off
+
+  # Concatenate history files annually or not
+  nemo_ann_cat=off
+
+  # Delete, or not delete, the previous nemo restart tar archive from DATAPATH.
+  nemo_del_rs=off
+
+  # The NEMO executable to use
+  nemo_exec=mc_tcpl89_2337_m03_nemo.exe
+
+  # nemo_rtdiag_start_year is used in the nemo run time diagnostic file name
+  nemo_rtdiag_start_year=$nemo_rtdiag_start_year
+
+  # NEMO time step in seconds
+  nemo_rn_rdt=1800
+  cice_dt=1800
+
+  # The number of NEMO time steps for each coupling interval (currently 1 day)
+  nemo_nn_fsbc=48
+  cice_npt=48
+
+  # nemo_nn_ice identifies the ice model (nemo_nn_ice = 4 mean CICE)
+  nemo_nn_ice=4
+
+  # nemo_ln_ctl toggles printing of diagnostic messages from NEMO
+  # nemo_ln_ctl must be either .false. or .true. (ie a fortran logical constant)
+  # since it is read from a fortran namelist
+  nemo_ln_ctl=.true.
+
+  # The value of "runtype" in the CICE namelist (initial or continue)
+  cice_runtype=initial
+
+  # The value of "ice_ic" in the CICE namelist (none, default, ice ic file name)
+  cice_ice_ic=none
+
+  # The value of "restart" in the CICE namelist (.true. or .false.)
+  cice_restart=.false.
+
+  # Change ncount if the job should stop before the end of the month
+  # ncount is the day of the month on which the ocean will stop
+  # ncount="00002"
+
+  # User supplied ocean source directory
+  user_source=/users/tor/acrn/rls/src/coupler/run/canesm4.2_ocn_mods
+
+end_jobdefs
+
+# tcpl_with_updates_base contains coupler specific updates
+JOBDESC="tcpl_base:m"
+
+start_time=(${start//:/ })
+stop_time=(${stop//:/ })
+printf -v date1 "%3.3dm%2.2d" ${start_time[0]:-1} ${start_time[1]:-1}
+printf -v date2 "%3.3dm%2.2d" ${stop_time[0]:-1} ${stop_time[1]:-12}
+if [[ ${#start_time[@]} -gt 2 ]]; then
+  [ -n "${start_time[2]}" ] && printf -v d1 "d%2.2d" ${start_time[2]} && date1+="$d1"
+fi
+if [[ ${#stop_time[@]} -gt 2 ]]; then
+  [ -n  "${stop_time[2]}" ] && printf -v d2 "d%2.2d" ${stop_time[2]}  && date2+="$d2"
+fi
+range="${date1}_${date2}"
+
+fout="${runid}_${range}_job"
+
+# Create the job
+cccjob --out=$fout --job="$JOBDESC" --start=$start --stop=$stop --restart=$restart $jobdefs
+
+rm -f $jobdefs
+

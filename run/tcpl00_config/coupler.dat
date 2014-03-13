@@ -1,0 +1,54 @@
+        900.0  86400  86400000320000200001000010000200000-10000185000000       000000
+40
+15 15 14 19 20 19 11 12 13 14 15 19 98 12 14 19 98 99 98  6  7  5  7  8  8  9  8  9 98 85 86 93 94 97 89 90 92 93 91 92
+39 40 41 42 42 47 48 48 48 48 48 48 48 49 49 49 49 49 50 52 52 53 53 53 54 54 55 56 57 58 58 58 58 58 59 59 59 59 60 60
+
+# River Routing input file
+#
+# GL = Great Lakes point which is handled differently than ordinary
+# targetted lakes
+# LTO = Normal lakes point targetted to ocean cell
+
+# Lakes cells targetted to ocean (P-E only)
+# Red Sea  -> Arabian Sea
+LTO    20  38     1     15  39   
+LTO    11  44     2     15  40     14  41
+# Persian Gulf and Caspian Sea -> Arabian Sea
+LTO    22  41     5     19  42     20  42      19  47     19  48      19  49
+# Black Sea  -> Corner of Mediterranean
+LTO     9  46     7     11  48     12  48      13  48     14  48      15  48       12  49      14  49 
+# Norwegian Sea -> North Sea
+LTO     3  53     9      6  52      7  52       5  53      7  53       8  53        8  54       9  54       8  55       9  56
+# Canadian Archipelago 1 -> Hudson Bay
+LTO   100  57     2     98  57     97  58 
+# Canadian Archipelago 2  -> Arctic Ocean 1
+LTO    84  58     1     85  58
+# Canadian Archipelago 3  -> Arctic Ocean 2
+LTO    84  59     1     86  58
+# Canadian Archipelago 4  -> Arctic Ocean 3
+LTO    89  61     1     89  59
+# Canadian Archipelago 5  -> Arctic Ocean 4
+LTO    90  61     1     90  59
+# Canadian Archipelago 6  -> Arctic Ocean 5
+LTO    91  61     1     91  60  
+# Canadian Archipelago 7  -> Arctic Ocean 6
+LTO    92  61     1     92  60
+# Canadian Archipelago 8  -> Arctic Ocean 7
+LTO    93  61     1     92  59
+# Canadian Archipelago 9  -> Arctic Ocean 8
+LTO    94  61     1     93  59
+# Canadian Archipelago 10 -> Arctic Ocean 9
+LTO    95  62     1     93  58
+# Canadian Archipelago 11 -> Arctic Ocean 10
+LTO    96  62     1     94  58
+     
+# Great Lakes cells targetted to ocean (P-E only)
+GTO   107  50     4     98  48     98  49     99  49     98  50
+
+# Land cells targetted by lakes (outflow)
+LTL   100  49     1     99  49
+
+# Great Lakes cells targetted by land cells for flow
+GL     98  49    30.   1     97  49  
+GL     99  49    30.   1     98  49  
+
