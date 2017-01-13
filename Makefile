@@ -126,7 +126,7 @@ endif
 # It can then be repopulated using the mirror target below
 create_mirror_dor:
 ifeq ($(MACH_NAME), lxlp01)
-	ssh joule rm -fr $(REM_GIT_REPO) \&\& git init --shared=0775 --bare $(REM_GIT_REPO)
+	ssh joule rm -fr $(REM_GIT_REPO) \&\& git init --shared=0755 --bare $(REM_GIT_REPO)
 else
 	$(error The create_mirror_dor target may only excute on lxlp01)
 endif
@@ -135,7 +135,7 @@ endif
 # It can then be repopulated using the mirror target below
 create_mirror_vic:
 ifeq ($(MACH_NAME), lxlp01)
-	ssh lxwrk1 rm -fr $(REM_GIT_REPO) \&\& git init --shared=0775 --bare $(REM_GIT_REPO)
+	ssh lxwrk1 rm -fr $(REM_GIT_REPO) \&\& git init --shared=0755 --bare $(REM_GIT_REPO)
 else
 	$(error The create_mirror_vic target may only excute on lxlp01)
 endif
