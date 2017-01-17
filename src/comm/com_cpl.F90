@@ -1428,6 +1428,30 @@ module com_cpl
           !--- GC_atm will always be in the agcm group
           gid = atm_gid
 
+        case("GT_atm")
+          if ( atm_forcing_from_file ) then
+            !--- Force atm group when reading AGCM bcs from a file
+            gid = atm_gid
+          endif
+
+        case("SIC_atm")
+          if ( atm_forcing_from_file ) then
+            !--- Force atm group when reading AGCM bcs from a file
+            gid = atm_gid
+          endif
+
+        case("SICN_atm")
+          if ( atm_forcing_from_file ) then
+            !--- Force atm group when reading AGCM bcs from a file
+            gid = atm_gid
+          endif
+
+        case("SNO_atm")
+          if ( atm_forcing_from_file ) then
+            !--- Force atm group when reading AGCM bcs from a file
+            gid = atm_gid
+          endif
+
         case("RES_atm")
           !--- RES_atm will always be in the agcm group
           gid = atm_gid

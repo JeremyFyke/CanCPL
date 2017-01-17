@@ -201,6 +201,8 @@ call flush(6)
       gid = filter_group_ID("GC_atm", atm_gid)
       call store_AppendRecord("GC_atm", gid, wrk1, create=.true.)
 
+call store_ListStorage()
+
       !--- Clean up
       deallocate( gt, sic, sicn, res, sno, gc )
       if ( associated(wrk1) ) deallocate(wrk1)
