@@ -178,27 +178,27 @@ call flush(6)
 
       !--- Ground temperature
       wrk1(1:lon*lat) = reshape( gt, (/lon*lat/) )
-      gid = filter_group_ID("GT_atm", ocn_gid)
+      gid = filter_group_ID("GT_atm", atm_gid)
       call store_AppendRecord("GT_atm", gid, wrk1, create=.true.)
 
       !--- Sea ice fraction
       wrk1(1:lon*lat) = reshape( sicn, (/lon*lat/) )
-      gid = filter_group_ID("SICN_atm", ocn_gid)
+      gid = filter_group_ID("SICN_atm", atm_gid)
       call store_AppendRecord("SICN_atm", gid, wrk1, create=.true.)
 
       !--- Sea ice thickness over sea ice (aka sea ice water equivalent)
       wrk1(1:lon*lat) = reshape( sic, (/lon*lat/) )
-      gid = filter_group_ID("SIC_atm", ocn_gid)
+      gid = filter_group_ID("SIC_atm", atm_gid)
       call store_AppendRecord("SIC_atm", gid, wrk1, create=.true.)
 
       !--- Snow thickness over sea ice (aka snow water equivalent)
       wrk1(1:lon*lat) = reshape( sno, (/lon*lat/) )
-      gid = filter_group_ID("SNO_atm", ocn_gid)
+      gid = filter_group_ID("SNO_atm", atm_gid)
       call store_AppendRecord("SNO_atm", gid, wrk1, create=.true.)
 
       !--- Ground cover mask
       wrk1(1:lon*lat) = reshape( gc, (/lon*lat/) )
-      gid = filter_group_ID("GC_atm", ocn_gid)
+      gid = filter_group_ID("GC_atm", atm_gid)
       call store_AppendRecord("GC_atm", gid, wrk1, create=.true.)
 
       !--- Clean up
