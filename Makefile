@@ -86,6 +86,7 @@ else
 	$(error bin is only allowed when originating in Victoria on lxlp01)
 endif
 
+# Copy these scripts to ~acrnopt/package/bin so they are available to all
 .PHONY: cmprs
 cmprs: bin/cmprs
 	scp bin/cmprs acrnopt@joule:'$$HOME/package/bin/cmprs'
@@ -95,6 +96,11 @@ cmprs: bin/cmprs
 gitrip: bin/gitrip
 	scp bin/gitrip acrnopt@joule:'$$HOME/package/bin/gitrip'
 	scp bin/gitrip acrnopt@lxwrk1.cccma.ec.gc.ca:'$$HOME/package/bin/gitrip'
+
+.PHONY: amip-bc-cc2nc
+amip-bc-cc2nc: bin/amip-bc-cc2nc
+	scp bin/amip-bc-cc2nc acrnopt@joule:'$$HOME/package/bin/amip-bc-cc2nc'
+	scp bin/amip-bc-cc2nc acrnopt@lxwrk1.cccma.ec.gc.ca:'$$HOME/package/bin/amip-bc-cc2nc'
 
 # Ensure that there are no uncommitted changes in the local git repo
 check_local_git_repo: $(LOCAL_GIT_REPO)
