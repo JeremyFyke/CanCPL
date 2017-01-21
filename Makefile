@@ -117,8 +117,8 @@ $(LOCAL_GIT_REPO):
 mirror: check_local_git_repo
 ifeq ($(MACH_NAME), lxlp01)
 	cd $(LOCAL_GIT_REPO) && \
-	git push --mirror joule.cmc.ec.gc.ca:$(shell ssh joule echo $(REM_GIT_REPO)) && \
-	git push --mirror lxwrk1.cccma.ec.gc.ca:$(shell ssh lxwrk1 echo $(REM_GIT_REPO))
+	git push --force --mirror joule.cmc.ec.gc.ca:$(shell ssh joule echo $(REM_GIT_REPO)) && \
+	git push --force --mirror lxwrk1.cccma.ec.gc.ca:$(shell ssh lxwrk1 echo $(REM_GIT_REPO))
 	rsync -Cav --delete --chmod=Da+rx,Fa+r coupler_data/ joule:$(REM_DATA)
 	rsync -Cav --delete --chmod=Da+rx,Fa+r coupler_data/ lxwrk1:$(REM_DATA)
 else
