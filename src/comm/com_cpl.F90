@@ -2639,11 +2639,13 @@ module com_cpl
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "End Transfer cpl to NEMO"
 
+#ifdef use_NEMO
       else
 
         write(6,'(a)')'add_events_cpl_to_nemo: nemo_n_recv_var == 0'
         call flush(6)
         call err_exit("add_events_cpl_to_nemo",-1)
+#endif
 
       endif
 
@@ -2770,11 +2772,13 @@ module com_cpl
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "End Transfer NEMO to cpl"
 
+#ifdef use_NEMO
       else
 
         write(6,'(a)')'add_events_nemo_to_cpl: nemo_n_send_var == 0'
         call flush(6)
         call err_exit("add_events_nemo_to_cpl",-1)
+#endif
 
       endif
 
@@ -2905,7 +2909,6 @@ module com_cpl
         !--- Append the event list with variables sent from the AGCM to the coupler
         call add_events_agcm_to_cpl(nrec, tmp_event)
 
-#ifdef use_NEMO
         !--- The coupler sends data to NEMO
         !--- Append the event list with variables sent from the coupler to NEMO
         call add_events_cpl_to_nemo(nrec, tmp_event)
@@ -2913,7 +2916,7 @@ module com_cpl
         !--- The coupler receives data from NEMO
         !--- Append the event list with variables sent from NEMO to the coupler
         call add_events_nemo_to_cpl(nrec, tmp_event)
-#endif
+
       else
         !***************************************************************************
         !--- The coupler communicates with component models in parallel
@@ -2931,21 +2934,18 @@ module com_cpl
             !--- Append the event list with variables sent from the coupler to the AGCM
             call add_events_cpl_to_agcm(nrec, tmp_event)
 
-#ifdef use_NEMO
             !--- The coupler sends data to NEMO
             !--- Append the event list with variables sent from the coupler to NEMO
             call add_events_cpl_to_nemo(nrec, tmp_event)
-#endif
 
             !--- The coupler receives data from the AGCM
             !--- Append the event list with variables sent from the AGCM to the coupler
             call add_events_agcm_to_cpl(nrec, tmp_event)
 
-#ifdef use_NEMO
             !--- The coupler receives data from NEMO
             !--- Append the event list with variables sent from NEMO to the coupler
             call add_events_nemo_to_cpl(nrec, tmp_event)
-#endif
+
           case (2)
             !***************************************************************************
             !---   1) send data to agcm
@@ -2958,7 +2958,6 @@ module com_cpl
             !--- Append the event list with variables sent from the coupler to the AGCM
             call add_events_cpl_to_agcm(nrec, tmp_event)
 
-#ifdef use_NEMO
             !--- The coupler sends data to NEMO
             !--- Append the event list with variables sent from the coupler to NEMO
             call add_events_cpl_to_nemo(nrec, tmp_event)
@@ -2966,7 +2965,6 @@ module com_cpl
             !--- The coupler receives data from NEMO
             !--- Append the event list with variables sent from NEMO to the coupler
             call add_events_nemo_to_cpl(nrec, tmp_event)
-#endif
 
             !--- The coupler receives data from the AGCM
             !--- Append the event list with variables sent from the AGCM to the coupler
@@ -3926,6 +3924,15 @@ module com_cpl
                              "O_dQnsdT                        ", &
                              "O_Runoff                        ", &
                              "O_TauMod                        " /)
+        endif
+        if ( verbose > -1 ) then
+          write(6,*)"cpl_define_global_parameters: atm_forcing_from_file=",atm_forcing_from_file
+          write(6,*)"cpl_define_global_parameters: nemo_n_recv_var=",nemo_n_recv_var
+          if ( associated(nemo_recv_var) ) then
+             write(6,*)"cpl_define_global_parameters: nemo_recv_var:"
+             write(6,'(10(a,2x))')(trim(nemo_recv_var(idx1)),idx1=1,nemo_n_recv_var)
+          endif
+          call flush(6)
         endif
       endif
 #endif
