@@ -92,26 +92,32 @@ if [ $clim -eq 1 ]; then
   variable: time
     char units: days since 1-1-1
   variable: SICN = SICN_atm
-    char long_name: Sea Ice Fraction
+    char long_name: Sea-ice area fraction
     char units: 1
+    char description: Area fraction of grid cell covered by sea ice
   variable:  SIC = SIC_atm
-    char long_name: Sea Ice Thickness (IWE)
+    char long_name: Sea-ice mass per area
     char units: kg m-2
+    char description: Total mass of sea ice divided by grid-cell area
   variable:   GT = GT_atm
-    char long_name: Ground Temperature
+    char long_name: Surface Temperature
     char units: K
+    char description: Temperature of the lower boundary of the atmosphere
 end_meta_data
 else
   cat > $meta_data << end_meta_data
   variable: SICN = SICN_atm
-    char long_name: Sea Ice Fraction
+    char long_name: Sea-ice area fraction
     char units: 1
+    char description: Area fraction of grid cell covered by sea ice
   variable:  SIC = SIC_atm
-    char long_name: Sea Ice Thickness (IWE)
+    char long_name: Sea-ice mass per area
     char units: kg m-2
+    char description: Total mass of sea ice divided by grid-cell area
   variable:   GT = GT_atm
-    char long_name: Ground Temperature
+    char long_name: Surface Temperature
     char units: K
+    char description: Temperature of the lower boundary of the atmosphere
 end_meta_data
 fi
 
