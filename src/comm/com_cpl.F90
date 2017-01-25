@@ -1556,7 +1556,7 @@ module com_cpl
 
       integer :: n_list, idx, n_cpl_var_list
 
-      n_atm_vars = 85
+      n_atm_vars = 86
       if ( associated(atm_var_list) ) nullify(atm_var_list)
       allocate( atm_var_list(n_atm_vars) )
       atm_var_list = &
@@ -1729,6 +1729,8 @@ module com_cpl
          cpl_vinfo_t('CO2flx_atm', 'atm', 179, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XSFX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('RIVO_atm',   'atm', 180, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "RIVO", &
+                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
+         cpl_vinfo_t('BWGI_atm',   'atm', 181, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "BWGI", &
                      regrid_info_t('bilinear', 'fracarea', .false.) )  /)
 
       n_oocn_vars = 20

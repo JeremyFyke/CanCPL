@@ -605,7 +605,7 @@ module field_ops
 
       !--- Local
       integer :: idx1, idx2, ix, iy, nx, ny, nwrds, gid, grid_id, verbose=1
-      real(kind=8) :: total_area, rofo_val
+      real(kind=8) :: avalr8, bvalr8, cvalr8, rofo_val
       real(kind=8), pointer :: wrk1(:), wrk2(:), wrk3(:), wrk4(:), wrk5(:)
       character(64) :: src_fld_name
       integer(kind=8) :: store_time
@@ -894,13 +894,6 @@ module field_ops
             !--- O_QnsIce = BEGI_atm - FSGI_atm
             wrk1 = wrk2 - wrk1
 
-if ( .false. ) then
-  !--- Set a constant value for AGCM grid cells that do not contain sea ice
-  nwrds = store_readRecord("SICN_atm", ocn_gid, wrk3, time=store_time)
-  call  ReadRecord_nemo_err("SICN_atm", -1)
-  where (wrk3 == 0.0) wrk1 = 0.0
-endif
-
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("BEGI_atm", wrk1, "O_QnsIce", wrk2)
 
@@ -984,7 +977,7 @@ endif
 
           case ("OTotEvap")
             !--- Total evaporation (jpr_tevp=21)
-            !--- Interpolated from AGCM variables (RAIN+SNOW-BWGO+HFLI/Lsub)
+            !--- Interpolated from AGCM variables (RAIN+SNOW-BWGO-BWGI)
 
             !--- Get field data from internal storage
             nwrds = store_readRecord("RAIN_atm", atm_gid, wrk1, idx=-1)
@@ -993,31 +986,52 @@ endif
             call  ReadRecord_nemo_err("SNOW_atm", -1)
             nwrds = store_readRecord("BWGO_atm", atm_gid, wrk3, idx=-1)
             call  ReadRecord_nemo_err("BWGO_atm", -1)
-            nwrds = store_readRecord("HFLI_atm", atm_gid, wrk4, idx=-1)
-            call  ReadRecord_nemo_err("HFLI_atm", -1)
+            nwrds = store_readRecord("BWGI_atm", atm_gid, wrk4, idx=-1)
+            call  ReadRecord_nemo_err("BWGI_atm", -1)
 
-            src_fld_name = "RAIN_atm+SNOW_atm-BWGO_atm+HFLI_atm/Lsub"
+            src_fld_name = "RAIN_atm+SNOW_atm-BWGO_atm-BWGI_atm"
 
             !--- Evaluate total evaporation on the agcm grid
-            wrk1 = wrk1 + wrk2 - wrk3 + wrk4/Lsub
+            wrk1 = wrk1 + wrk2 - wrk3 - wrk4
 
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("RAIN_atm", wrk1, "OTotEvap", wrk2)
 
           case ("OIceEvap")
             !--- Evaporation over ice (jpr_ievp=22)
-            !--- Interpolated from AGCM variable HFLI_atm / Lsub
+            !--- Interpolated from AGCM variable (RAIN + SNOW - BWGI_atm)
 
             !--- Get field data from internal storage
-            nwrds = store_readRecord("HFLI_atm", atm_gid, wrk1, idx=-1)
-            call  ReadRecord_nemo_err("HFLI_atm", -1)
+            nwrds = store_readRecord("BWGI_atm", atm_gid, wrk1, idx=-1)
+            call  ReadRecord_nemo_err("BWGI_atm", -1)
+            nwrds = store_readRecord("RAIN_atm", atm_gid, wrk2, idx=-1)
+            call  ReadRecord_nemo_err("RAIN_atm", -1)
+            nwrds = store_readRecord("SNOW_atm", atm_gid, wrk3, idx=-1)
+            call  ReadRecord_nemo_err("SNOW_atm", -1)
 
-            !--- Convert HFLI to sublimation over sea ice by dividing by
-            !--- latent heat of sublimation for fresh ice or snow 
-            wrk1 = wrk1/Lsub
+            !--- RAIN + SNOW - BWGI
+            wrk1 = wrk2 + wrk3 - wrk1
+
+if (.false.) then
+  !--- Previous definition
+  nwrds = store_readRecord("HFLI_atm", atm_gid, wrk4, idx=-1)
+  call  ReadRecord_nemo_err("HFLI_atm", -1)
+  wrk4 = wrk4/Lsub
+  if ( associated(wrk3) ) deallocate(wrk3)
+  allocate(wrk3(size(wrk1)))
+  wrk3 = wrk1 - wrk4
+  avalr8 = minval(wrk3)
+  bvalr8 = maxval(wrk3)
+  where (wrk3 < 0.0_8) wrk3 = -wrk3
+  where (wrk4 < 0.0_8) wrk4 = -wrk4
+  cvalr8 = sum(wrk3)/sum(wrk4)
+  write(6,'(a,3(a,g18.8))')trim(cpl_time_string), &
+      "  OIceEvap: min(diff)=",avalr8,"  max(diff)=",bvalr8,"  relative(diff)=",cvalr8
+  call flush(6)
+endif
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("HFLI_atm", wrk1, "OIceEvap", wrk2)
+            call local_regrid_Field("BWGI_atm", wrk1, "OIceEvap", wrk2)
 
             if ( cice_flux_per_unit_area ) then
               if ( store_GetIndex("OIceFrc", ocn_gid) > 0 ) then
@@ -1032,43 +1046,78 @@ endif
 
           case ("OSubMPre")
             !--- Sublimation - liquid precip - solid precip  (jpr_sbpr=23)
-            !--- Interpolated from AGCM variables (HFLI_atm / Lsub - RAIN_atm - SNOW_atm)
+            !--- Interpolated from AGCM variables (-BWGI_atm)
 
             !--- Get field data from internal storage
-            nwrds = store_readRecord("HFLI_atm", atm_gid, wrk1, idx=-1)
-            call  ReadRecord_nemo_err("HFLI_atm", -1)
-            nwrds = store_readRecord( "RAIN_atm", atm_gid, wrk2, idx=-1)
-            call  ReadRecord_nemo_err("RAIN_atm", -1)
-            nwrds = store_readRecord( "SNOW_atm", atm_gid, wrk3, idx=-1)
-            call  ReadRecord_nemo_err("SNOW_atm", -1)
+            nwrds = store_readRecord("BWGI_atm", atm_gid, wrk1, idx=-1)
+            call  ReadRecord_nemo_err("BWGI_atm", -1)
 
-            src_fld_name = "HFLI_atm/Lsub-RAIN_atm-SNOW_atm"
+            src_fld_name = "-BWGI_atm"
 
             !--- Calculate submimation minus total precip over sea ice on the agcm grid as
-            !--- HFLI_atm/Lsub - RAIN_atm - SNOW_atm
-            wrk1 = wrk1/Lsub - wrk2 - wrk3
+            !--- -BWGI_atm
+            wrk1 = -wrk1
+
+if (.false.) then
+  !--- Previous definition
+  !--- BWGI = RAIN + SNOW - HFLI/Lsub = -OSubMPre
+  nwrds = store_readRecord("HFLI_atm", atm_gid, wrk2, idx=-1)
+  call  ReadRecord_nemo_err("HFLI_atm", -1)
+  nwrds = store_readRecord("RAIN_atm", atm_gid, wrk3, idx=-1)
+  call  ReadRecord_nemo_err("RAIN_atm", -1)
+  nwrds = store_readRecord("SNOW_atm", atm_gid, wrk4, idx=-1)
+  call  ReadRecord_nemo_err("SNOW_atm", -1)
+  wrk4 = wrk2/Lsub - wrk3 - wrk4
+  wrk3 = wrk1 - wrk4
+  avalr8 = minval(wrk3)
+  bvalr8 = maxval(wrk3)
+  where (wrk3 < 0.0_8) wrk3 = -wrk3
+  where (wrk4 < 0.0_8) wrk4 = -wrk4
+  cvalr8 = sum(wrk3)/sum(wrk4)
+  write(6,'(a,3(a,g18.8))')trim(cpl_time_string), &
+      "  OSubMPre: min(diff)=",avalr8,"  max(diff)=",bvalr8,"  relative(diff)=",cvalr8
+  call flush(6)
+endif
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("HFLI_atm", wrk1, "OSubMPre", wrk2)
+            call local_regrid_Field("BWGI_atm", wrk1, "OSubMPre", wrk2)
 
           case ("OISubMSn")
             !--- Ice freshwater budget  (jpr_semp=24)
-            !--- Interpolated from AGCM variables (HFLI_atm / Lsub - SNOW_atm)
+            !--- Interpolated from AGCM variables (RAIN_atm - BWGI_atm)
 
             !--- Get field data from internal storage
-            nwrds = store_readRecord("HFLI_atm", atm_gid, wrk1, idx=-1)
-            call  ReadRecord_nemo_err("HFLI_atm", -1)
-            nwrds = store_readRecord( "SNOW_atm", atm_gid, wrk2, idx=-1)
-            call  ReadRecord_nemo_err("SNOW_atm", -1)
+            nwrds = store_readRecord("BWGI_atm", atm_gid, wrk1, idx=-1)
+            call  ReadRecord_nemo_err("BWGI_atm", -1)
+            nwrds = store_readRecord( "RAIN_atm", atm_gid, wrk2, idx=-1)
+            call  ReadRecord_nemo_err("RAIN_atm", -1)
 
-            src_fld_name = "HFLI_atm/Lsub-SNOW_atm"
+            src_fld_name = "RAIN_atm - BWGI_atm"
 
             !--- Calculate ice freshwater budget on the agcm grid as
-            !--- HFLI_atm/Lsub - SNOW_atm
-            wrk1 = wrk1/Lsub - wrk2
+            !--- RAIN_atm - BWGI_atm
+            wrk1 = wrk2 - wrk1
+
+if (.false.) then
+  !--- Previous definition
+  nwrds = store_readRecord("HFLI_atm", atm_gid, wrk3, idx=-1)
+  call  ReadRecord_nemo_err("HFLI_atm", -1)
+  nwrds = store_readRecord("SNOW_atm", atm_gid, wrk4, idx=-1)
+  call  ReadRecord_nemo_err("SNOW_atm", -1)
+  wrk4 = wrk3/Lsub - wrk4
+  wrk3 = wrk1 - wrk4
+  avalr8 = minval(wrk3)
+  bvalr8 = maxval(wrk3)
+  where (wrk3 < 0.0_8) wrk3 = -wrk3
+  where (wrk4 < 0.0_8) wrk4 = -wrk4
+  cvalr8 = sum(wrk3)/sum(wrk4)
+  write(6,'(a,3(a,g18.8))')trim(cpl_time_string), &
+      "  OISubMSn: min(diff)=",avalr8,"  max(diff)=",bvalr8,"  relative(diff)=",cvalr8
+  call flush(6)
+endif
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("HFLI_atm", wrk1, "OISubMSn", wrk2)
+            call local_regrid_Field("BWGI_atm", wrk1, "OISubMSn", wrk2)
 
             if ( cice_flux_per_unit_area ) then
               if ( store_GetIndex("OIceFrc", ocn_gid) > 0 ) then

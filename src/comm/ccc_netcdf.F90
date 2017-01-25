@@ -1757,9 +1757,33 @@ endif
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
+        case ("BEGI_atm")
+          !--- Total heat flux over sea ice
+          strng = "Total heat flux over sea ice"
+          n_strng = len_trim(strng)
+          ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "W m-2"
+          n_strng = len_trim(strng)
+          ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
         case ("BWGO_atm")
-          !--- Water Budget
+          !--- Water Budget over ocean
           strng = "Ocean Freshwater Budget (P-E)"
+          n_strng = len_trim(strng)
+          ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "kg m-2 s-1"
+          n_strng = len_trim(strng)
+          ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+        case ("BWGI_atm")
+          !--- Water Budget over sea ice
+          strng = "Sea Ice Freshwater Budget (P-E)"
           n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
@@ -1796,18 +1820,6 @@ endif
           strng = "Lsat = 2.834e6 J/kg  is the latent heat of sublimation for fresh ice or snow"
           n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "comment", trim(strng) )
-          call nc_error_handler(fid, ncstat, 60, trim(strng2))
-
-        case ("BEGI_atm")
-          !--- Total heat flux over sea ice
-          strng = "Total heat flux over sea ice"
-          n_strng = len_trim(strng)
-          ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
-          call nc_error_handler(fid, ncstat, 60, trim(strng2))
-
-          strng = "W m-2"
-          n_strng = len_trim(strng)
-          ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("HSEA_atm")
