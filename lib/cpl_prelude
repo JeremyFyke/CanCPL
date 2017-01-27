@@ -325,6 +325,10 @@ if [ -n "$model" -a -n "$start" ]; then
 ###DBG
 [ -e grid_desc_orca1_coordinates_with_caspian.nc ] ||
 access grid_desc_orca1_coordinates_with_caspian.nc grid_desc_orca1_coordinates_with_caspian.nc
+[ -e grid_desc_orca1_nemo_3.4_orca1_coordinates_ukorca1_with_mask.nc ] ||
+access grid_desc_orca1_nemo_3.4_orca1_coordinates_ukorca1_with_mask.nc grid_desc_orca1_nemo_3.4_orca1_coordinates_ukorca1_with_mask.nc
+[ -e grid_desc_t63_o_gcm3.5_landmask_128x64v5.nc ] ||
+access grid_desc_t63_o_gcm3.5_landmask_128x64v5.nc grid_desc_t63_o_gcm3.5_landmask_128x64v5.nc
 
 else
   cpl_bail "model must be defined"

@@ -3,6 +3,7 @@ module ccc_netcdf
   ! Common netcdf related routines
   !***************************************************************
 
+  use com_cpl
   use ncdf
 
   implicit none

@@ -171,6 +171,10 @@ program cpl_main
   !--- Initialize ESMF grid objects
   call init_grids()
 
+  !--- Write runtime grid information to disk (these files are saved with the restart)
+  call create_atm_grid_file("cpl_atm_grid.nc")
+  call create_ocn_grid_file("cpl_ocn_grid.nc")
+
   !--- Allocate and assign the global event array
   !--- This must be done after ESMF is initialized and grids are defined
   call define_events()

@@ -666,21 +666,24 @@ module com_cpl
   real(kind=8), pointer, public :: atm_grid_cell_area(:,:)
 
   !--- The radius of the earth (meters) according to the agcm
-  real(kind=8), public :: atm_earth_radius
+  real(kind=8), public :: atm_earth_radius = -1.0_8
 
   !--- Number of atm longitudes as calculated in the AGCM at runtime
   !--- atm_nlon must be identical to nlon_a defined above
-  integer(kind=8), public :: atm_nlon
+  integer(kind=8), public :: atm_nlon = -1
 
   !--- Number of atm latitudes as calculated in the AGCM at runtime
   !--- atm_nlat must be identical to nlat_a defined above
-  integer(kind=8), public :: atm_nlat
+  integer(kind=8), public :: atm_nlat = -1
 
   !--- atm longitudes (degrees east)
   real(kind=8), pointer, public :: atm_lon(:)
 
   !--- atm latitudes (degrees north)
   real(kind=8), pointer, public :: atm_lat(:)
+
+  !--- atm Gaussian weights
+  real(kind=8), pointer, public :: atm_gwt(:)
 
   !--- atm_kount is the time step index used in the AGCM
   integer(kind=8), public :: atm_kount = -1
@@ -819,7 +822,7 @@ module com_cpl
         specified_bc_year_offset, specified_bc_years_in_loop, cpl_hist_file_name_to_read
 
   !-----------------------------------------------------------------------------
-  !--- Everything below this line is defined for backward compatability with
+  !--- Everything below this line is defined for backward compatibility with
   !--- previous atm/ocn models that did not have a separate coupler.
   !--- These variables are depreciated and should not be used in any new code
   !-----------------------------------------------------------------------------
@@ -4197,6 +4200,8 @@ module com_cpl
           allocate( atm_lon(atm_nlon) )
           if ( associated(atm_lat) ) deallocate(atm_lat)
           allocate( atm_lat(atm_nlat) )
+          if ( associated(atm_gwt) ) deallocate(atm_gwt)
+          allocate( atm_gwt(atm_nlat) )
         endif
         call bcast_inter(atm_lon, atm_master, "cpl")
         if ( verbose > -1 .and. rank == cpl_master ) then
@@ -4215,6 +4220,15 @@ module com_cpl
           write(6,*)"cpl_define_global_parameters: atm_lat  NaNs = ",count(atm_lat /= atm_lat)
           write(6,*)"cpl_define_global_parameters: atm_lat = "
           write(6,'(5g24.16)')atm_lat
+        endif
+        call bcast_inter(atm_gwt, atm_master, "cpl")
+        if ( verbose > -1 .and. rank == cpl_master ) then
+          write(6,*)"cpl_define_global_parameters: atm_gwt shape = ",shape(atm_gwt)
+          write(6,*)"cpl_define_global_parameters: atm_gwt   min = ",minval(atm_gwt)
+          write(6,*)"cpl_define_global_parameters: atm_gwt   max = ",maxval(atm_gwt)
+          write(6,*)"cpl_define_global_parameters: atm_gwt  NaNs = ",count(atm_gwt /= atm_gwt)
+          write(6,*)"cpl_define_global_parameters: atm_gwt = "
+          write(6,'(5g24.16)')atm_gwt
         endif
 
       endif

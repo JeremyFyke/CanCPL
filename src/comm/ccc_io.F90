@@ -13,6 +13,14 @@ module ccc_io
     module procedure dump_farray2d
   end interface
 
+  integer, private :: nc4to8
+
+  !--- A buffer used with CCCma binary read/write operations
+  integer, parameter :: maxx=8392704  !---2049x4096
+  real(kind=8)    :: wrk(maxx)
+  integer(kind=8) :: ibuf(8), idat(2*maxx)
+  common /iocom/ ibuf,idat
+
 contains
 
   character(len=10) function guess_ib2_fmt(ibuf2) result(fmt)
@@ -808,15 +816,39 @@ contains
   !***************************************************************************
   !--- Dump a 1d array to a fortran binary file
   !***************************************************************************
-  subroutine dump_farray1d(name,var,pfx,idx,pos)
+  subroutine dump_farray1d(name,var,pfx,idx,pos,nx,ny,fname)
     character(*) :: name
     real(kind=8) :: var(:)
     character(*), optional :: pfx
     integer, optional :: idx
     integer, optional :: pos
+    integer, optional :: nx, ny
+    character(*), optional :: fname
     integer :: lpos, iu
-    logical :: exists
+    logical :: exists, cccma_bin
     character(256) :: lpfx, strng
+
+    cccma_bin = .true.
+    if ( cccma_bin ) then
+      ibuf(1) = nc4to8("GRID")
+      ibuf(2) = 1
+      ibuf(3) = nc4to8(name(1:4))
+      ibuf(4) = 1
+      if ( present(nx) ) then
+        ibuf(5) = nx
+      else
+        ibuf(5) = size(var)
+      endif
+      if ( present(ny) ) then
+        ibuf(6) = ny
+      else
+        ibuf(6) = 1
+      endif
+      ibuf(7) = 0
+      ibuf(8) = 1
+      wrk(1:size(var)) = var
+    endif
+
     if ( present(pos) ) then
       lpos = pos
     else
@@ -830,10 +862,14 @@ contains
       lpfx = "dump"
     endif
     strng=" "
-    if ( present(idx) ) then
-      write(strng,'(a,"_",a,"_",i8.8)')trim(lpfx),trim(name),idx
+    if ( present(fname) ) then
+      strng = trim(fname)
     else
-      write(strng,'(a,"_",a)')trim(lpfx),trim(name)
+      if ( present(idx) ) then
+        write(strng,'(a,"_",a,"_",i8.8)')trim(lpfx),trim(name),idx
+      else
+        write(strng,'(a,"_",a)')trim(lpfx),trim(name)
+      endif
     endif
     !--- Ensure a valid file name
     strng = valid_nc_name(trim(strng))
@@ -846,19 +882,31 @@ contains
         call flush(6)
       else
         open(iu,file=trim(strng),form="unformatted")
-        write(iu) var
+        if ( cccma_bin ) then
+          call putfld2(iu,wrk,ibuf,maxx)
+        else
+          write(iu) var
+        endif
         close(iu)
       endif
     else if ( lpos == 1 ) then
       !--- Overwrite the file each time a write is requested
       open(iu,file=trim(strng),form="unformatted")
       rewind(iu)
-      write(iu) var
+      if ( cccma_bin ) then
+        call putfld2(iu,wrk,ibuf,maxx)
+      else
+        write(iu) var
+      endif
       close(iu)
     else if ( lpos == 2 ) then
       !--- Append to the file each time a write is requested
       open(iu,file=trim(strng),form="unformatted",position="append")
-      write(iu) var
+      if ( cccma_bin ) then
+        call putfld2(iu,wrk,ibuf,maxx)
+      else
+        write(iu) var
+      endif
       close(iu)
     endif
   end subroutine dump_farray1d
@@ -866,15 +914,39 @@ contains
   !***************************************************************************
   !--- Dump a 1d array to a fortran binary file
   !***************************************************************************
-  subroutine dump_farray2d(name,var,pfx,idx,pos)
+  subroutine dump_farray2d(name,var,pfx,idx,pos,nx,ny,fname)
     character(*) :: name
     real(kind=8) :: var(:,:)
     character(*), optional :: pfx
     integer, optional :: idx
     integer, optional :: pos
+    integer, optional :: nx, ny
+    character(*), optional :: fname
     integer :: lpos, iu
-    logical :: exists
+    logical :: exists, cccma_bin
     character(256) :: lpfx, strng
+
+    cccma_bin = .true.
+    if ( cccma_bin ) then
+      ibuf(1) = nc4to8("GRID")
+      ibuf(2) = 1
+      ibuf(3) = nc4to8(name(1:4))
+      ibuf(4) = 1
+      if ( present(nx) ) then
+        ibuf(5) = nx
+      else
+        ibuf(5) = size(var,dim=1)
+      endif
+      if ( present(ny) ) then
+        ibuf(6) = ny
+      else
+        ibuf(6) = size(var,dim=2)
+      endif
+      ibuf(7) = 0
+      ibuf(8) = 1
+      wrk(1:nx*ny) = reshape(var(1:nx,1:ny), (/nx*ny/) )
+    endif
+
     if ( present(pos) ) then
       lpos = pos
     else
@@ -888,10 +960,14 @@ contains
       lpfx = "dump"
     endif
     strng=" "
-    if ( present(idx) ) then
-      write(strng,'(a,"_",a,"_",i8.8)')trim(lpfx),trim(name),idx
+    if ( present(fname) ) then
+      strng = trim(fname)
     else
-      write(strng,'(a,"_",a)')trim(lpfx),trim(name)
+      if ( present(idx) ) then
+        write(strng,'(a,"_",a,"_",i8.8)')trim(lpfx),trim(name),idx
+      else
+        write(strng,'(a,"_",a)')trim(lpfx),trim(name)
+      endif
     endif
     !--- Ensure a valid file name
     strng = valid_nc_name(trim(strng))
@@ -904,19 +980,31 @@ contains
         call flush(6)
       else
         open(iu,file=trim(strng),form="unformatted")
-        write(iu) var
+        if ( cccma_bin ) then
+          call putfld2(iu,wrk,ibuf,maxx)
+        else
+          write(iu) var
+        endif
         close(iu)
       endif
     else if ( lpos == 1 ) then
       !--- Overwrite the file each time a write is requested
       open(iu,file=trim(strng),form="unformatted")
       rewind(iu)
-      write(iu) var
+      if ( cccma_bin ) then
+        call putfld2(iu,wrk,ibuf,maxx)
+      else
+        write(iu) var
+      endif
       close(iu)
     else if ( lpos == 2 ) then
       !--- Append to the file each time a write is requested
       open(iu,file=trim(strng),form="unformatted",position="append")
-      write(iu) var
+      if ( cccma_bin ) then
+        call putfld2(iu,wrk,ibuf,maxx)
+      else
+        write(iu) var
+      endif
       close(iu)
     endif
   end subroutine dump_farray2d

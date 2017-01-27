@@ -763,6 +763,8 @@ call dump_farray(trim(strng),vals(1:nwrds),idx=cpl_elapsed_time_secs)
       integer :: idx1, nvar_atm, nvar_ocn, grid_file_type
       character(32) :: var_name
 
+      character(64) :: method = "restart_create"
+
       !--- The total number of points in each grid
       integer :: grid_size_atm, grid_size_ocn
 
@@ -894,6 +896,24 @@ call dump_farray(trim(strng),vals(1:nwrds),idx=cpl_elapsed_time_secs)
                                 (/lon_dim_atm_id, lat_dim_atm_id/), lat_atm_id)
           call nc_error_handler(rs_fid, ncstat, 7, "defining lat_atm")
         endif
+
+      else
+        !--- Extract atm lon from the internal atm grid definition
+        call get_atm_lon(mid_lon_atm, overlap=.true.)
+
+        !--- Define the ATM lon coordinate as a 2d array
+        ncstat = nf90_def_var(rs_fid, "lon_atm", NF90_DOUBLE, &
+                              (/lon_dim_atm_id, lat_dim_atm_id/), lon_atm_id)
+        call nc_error_handler(rs_fid, ncstat, 6, "defining lon_atm")
+
+        !--- Extract atm lat from the internal atm grid definition
+        call get_atm_lat(mid_lat_atm)
+
+        !--- Define the ATM lat coordinate as a 2d array
+        ncstat = nf90_def_var(rs_fid, "lat_atm", NF90_DOUBLE, &
+                              (/lon_dim_atm_id, lat_dim_atm_id/), lat_atm_id)
+        call nc_error_handler(rs_fid, ncstat, 7, "defining lat_atm")
+
       endif
 
       !--- Define OCN coordinate variables
@@ -926,6 +946,23 @@ call dump_farray(trim(strng),vals(1:nwrds),idx=cpl_elapsed_time_secs)
                                 (/lon_dim_ocn_id, lat_dim_ocn_id/), lat_ocn_id)
           call nc_error_handler(rs_fid, ncstat, 9, "defining lat_ocn")
         endif
+
+      else
+        !--- Extract ocn lon from the internal ocn grid definition
+        call get_ocn_lon(mid_lon_ocn, overlap=.true.)
+
+        !--- Define the OCN lon coordinate as a 2d array
+        ncstat = nf90_def_var(rs_fid, "lon_ocn", NF90_DOUBLE, &
+                              (/lon_dim_ocn_id, lat_dim_ocn_id/), lon_ocn_id)
+        call nc_error_handler(rs_fid, ncstat, 6, "defining lon_ocn")
+
+        !--- Extract ocn lat from the internal ocn grid definition
+        call get_ocn_lat(mid_lat_ocn)
+
+        !--- Define the OCN lat coordinate as a 2d array
+        ncstat = nf90_def_var(rs_fid, "lat_ocn", NF90_DOUBLE, &
+                              (/lon_dim_ocn_id, lat_dim_ocn_id/), lat_ocn_id)
+        call nc_error_handler(rs_fid, ncstat, 7, "defining lat_ocn")
       endif
 
       if ( nvar_atm > 0 ) then
