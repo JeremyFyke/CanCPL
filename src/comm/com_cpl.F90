@@ -665,11 +665,8 @@ module com_cpl
   !--- Atmosphere grid cell area
   real(kind=8), pointer, public :: atm_grid_cell_area(:,:)
 
-  !--- Gaussian weights (non-dimensional) as calculated in the AGCM at runtime
-  real(kind=8), pointer, public :: atm_wla(:)
-
-  !--- atm latitudes (radians) as calculated in the AGCM at runtime
-  real(kind=8), pointer, public :: atm_radla(:)
+  !--- The radius of the earth (meters) according to the agcm
+  real(kind=8), public :: atm_earth_radius
 
   !--- Number of atm longitudes as calculated in the AGCM at runtime
   !--- atm_nlon must be identical to nlon_a defined above
@@ -4150,6 +4147,12 @@ module com_cpl
            trim(adjustl(lowerc(task_info(rank)%group_name))) .eq. "cpl" ) then
         !--- This is a coupler node or the agcm master
 
+        !--- Coupler receives the AGCM earth radius (meters)
+        call bcast_inter(atm_earth_radius, atm_master, "cpl")
+        if ( verbose > -1 .and. rank == cpl_master ) then
+          write(6,*)"cpl_define_global_parameters: atm_earth_radius = ",atm_earth_radius
+        endif
+
         !--- Coupler receives grid shape from agcm
         call bcast_inter(atm_nlon, atm_master, "cpl")
         call bcast_inter(atm_nlat, atm_master, "cpl")
@@ -4169,30 +4172,23 @@ module com_cpl
           endif
         endif
 
-        !--- Coupler receives gaussian weights from agcm
-        if (  rank == cpl_master ) then
-          if ( associated(atm_wla) ) deallocate(atm_wla)
-          allocate( atm_wla(atm_nlat) )
+        !--- Coupler receives grid cell areas from agcm
+        if ( trim(adjustl(lowerc(task_info(rank)%group_name))) .eq. "cpl" ) then
+          !--- This is any coupler task
+          if ( associated(atm_grid_cell_area) ) deallocate(atm_grid_cell_area)
+          allocate( atm_grid_cell_area(atm_nlon,atm_nlat) )
         endif
-        call bcast_inter(atm_wla, atm_master, "cpl")
-        if ( verbose > 1 .and. rank == cpl_master ) then
-          write(6,*)"cpl_define_global_parameters: atm_wla shape = ",shape(atm_wla)
-          write(6,*)"cpl_define_global_parameters: atm_wla   min = ",minval(atm_wla)
-          write(6,*)"cpl_define_global_parameters: atm_wla   max = ",maxval(atm_wla)
-          write(6,*)"cpl_define_global_parameters: atm_wla  NaNs = ",count(atm_wla /= atm_wla)
-        endif
-
-        !--- Coupler receives gaussian latitudes (in radians) from agcm
-        if (  rank == cpl_master ) then
-          if ( associated(atm_radla) ) deallocate(atm_radla)
-          allocate( atm_radla(atm_nlat) )
-        endif
-        call bcast_inter(atm_radla, atm_master, "cpl")
-        if ( verbose > 1 .and. rank == cpl_master ) then
-          write(6,*)"cpl_define_global_parameters: atm_radla shape = ",shape(atm_radla)
-          write(6,*)"cpl_define_global_parameters: atm_radla   min = ",minval(atm_radla)
-          write(6,*)"cpl_define_global_parameters: atm_radla   max = ",maxval(atm_radla)
-          write(6,*)"cpl_define_global_parameters: atm_radla  NaNs = ",count(atm_radla /= atm_radla)
+        call bcast_inter(atm_grid_cell_area, atm_master, "cpl")
+        if ( verbose > -1 .and. rank == cpl_master ) then
+          write(6,*)"cpl_define_global_parameters: atm_grid_cell_area shape = ",shape(atm_grid_cell_area)
+          write(6,*)"cpl_define_global_parameters: atm_grid_cell_area   min = ",minval(atm_grid_cell_area)
+          write(6,*)"cpl_define_global_parameters: atm_grid_cell_area   max = ",maxval(atm_grid_cell_area)
+          write(6,*)"cpl_define_global_parameters: atm_grid_cell_area  NaNs = ", &
+                    count(atm_grid_cell_area /= atm_grid_cell_area)
+          write(6,*)"cpl_define_global_parameters: atm_grid_cell_area row 1 = "
+          write(6,'(5g24.16)')atm_grid_cell_area(1,:)
+          write(6,*)"cpl_define_global_parameters: atm_grid_cell_area column 1 = "
+          write(6,'(5g24.16)')atm_grid_cell_area(:,1)
         endif
 
         if ( trim(adjustl(lowerc(task_info(rank)%group_name))) .eq. "cpl" ) then
@@ -4201,31 +4197,24 @@ module com_cpl
           allocate( atm_lon(atm_nlon) )
           if ( associated(atm_lat) ) deallocate(atm_lat)
           allocate( atm_lat(atm_nlat) )
-
-          !--- Assign the atm longitude array
-          dx=360.0_8/real(atm_nlon,kind=8)
-          do idx1=1,atm_nlon
-            atm_lon(idx1) = dx*(idx1-1)
-          enddo
-          if ( verbose > 1 ) then
-            write(6,*)"cpl_define_global_parameters: atm_lon shape = ",shape(atm_lon)
-            write(6,*)"cpl_define_global_parameters: atm_lon:",atm_lon
-          endif
-
-          !--- Assign the atm latitude array
-          cfac=180.0_8/3.14159265358979323846_8
-          do idx1=1,atm_nlat/2
-            atm_lat(idx1)=atm_radla(idx1)*cfac
-            atm_lat(atm_nlat-idx1+1)=atm_radla(atm_nlat-idx1+1)*cfac
-          enddo
-          if (mod(atm_nlat,2_8).ne.0) then
-            atm_lat(atm_nlat/2+1) = 0.0_8
-          endif
-          if ( verbose > 1 ) then
-            write(6,*)"cpl_define_global_parameters: atm_lat shape = ",shape(atm_lat)
-            write(6,*)"cpl_define_global_parameters: atm_lat:",atm_lat
-          endif
-
+        endif
+        call bcast_inter(atm_lon, atm_master, "cpl")
+        if ( verbose > -1 .and. rank == cpl_master ) then
+          write(6,*)"cpl_define_global_parameters: atm_lon shape = ",shape(atm_lon)
+          write(6,*)"cpl_define_global_parameters: atm_lon   min = ",minval(atm_lon)
+          write(6,*)"cpl_define_global_parameters: atm_lon   max = ",maxval(atm_lon)
+          write(6,*)"cpl_define_global_parameters: atm_lon  NaNs = ",count(atm_lon /= atm_lon)
+          write(6,*)"cpl_define_global_parameters: atm_lon = "
+          write(6,'(5g24.16)')atm_lon
+        endif
+        call bcast_inter(atm_lat, atm_master, "cpl")
+        if ( verbose > -1 .and. rank == cpl_master ) then
+          write(6,*)"cpl_define_global_parameters: atm_lat shape = ",shape(atm_lat)
+          write(6,*)"cpl_define_global_parameters: atm_lat   min = ",minval(atm_lat)
+          write(6,*)"cpl_define_global_parameters: atm_lat   max = ",maxval(atm_lat)
+          write(6,*)"cpl_define_global_parameters: atm_lat  NaNs = ",count(atm_lat /= atm_lat)
+          write(6,*)"cpl_define_global_parameters: atm_lat = "
+          write(6,'(5g24.16)')atm_lat
         endif
 
       endif

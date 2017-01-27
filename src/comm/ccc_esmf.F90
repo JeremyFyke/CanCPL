@@ -3275,6 +3275,7 @@ deallocate(rtmp2d)
       endif
 
       !--- Read the default atmosphere grid description file if present
+      id_atm_grid = -1
       if ( len_trim(atm_grid_desc) > 0 ) then
         id_atm_grid = 1
         call define_grid_from_file(id_atm_grid, trim(atm_grid_desc))
@@ -3288,16 +3289,13 @@ deallocate(rtmp2d)
           call print_grid_info( grid_list(id_atm_grid) )
         endif
       else
-        id_atm_grid = -1
+        !--- Define the atm grid using coordinate info passed from the AGCM at runtime
+        id_atm_grid = 1
+        call define_grid_from_agcm_coords(id_atm_grid)
       endif
 
-if (.false.) then
-      !--- Define the ocean grid using coordinate info passed from NEMO at runtime
-      id_ocn_grid = 2
-      call define_grid_from_nemo_coords(id_ocn_grid)
-endif
-
       !--- Read the default ocean grid description file if present
+      id_ocn_grid = -1
       if ( len_trim(ocn_grid_desc) > 0 ) then
         id_ocn_grid = 2
         call define_grid_from_file(id_ocn_grid, trim(ocn_grid_desc))
@@ -3311,7 +3309,9 @@ endif
           call print_grid_info( grid_list(id_ocn_grid) )
         endif
       else
-        id_ocn_grid = -1
+        !--- Define the ocean grid using coordinate info passed from NEMO at runtime
+        id_ocn_grid = 2
+        call define_grid_from_nemo_coords(id_ocn_grid)
       endif
 
       if (verbose > 0) then
@@ -3323,6 +3323,7 @@ endif
       endif
 
       !--- Read the default ice grid desciption file if present
+      id_ice_grid = -1
       if ( len_trim(ice_grid_desc) > 0 ) then
         id_ice_grid = 3
         call define_grid_from_file(id_ice_grid, trim(ice_grid_desc))
@@ -3335,11 +3336,10 @@ endif
         if (verbose > 1) then
           call print_grid_info( grid_list(id_ice_grid) )
         endif
-      else
-        id_ice_grid = -1
       endif
 
       !--- Read the default canom grid desciption file if present
+      id_canom4_grid = -1
       if ( len_trim(canom4_grid_desc) > 0 ) then
         id_canom4_grid = 4
         call define_grid_from_file(id_canom4_grid, trim(canom4_grid_desc))
@@ -3352,14 +3352,12 @@ endif
         if (verbose > 1) then
           call print_grid_info( grid_list(id_canom4_grid) )
         endif
-      else
-        id_canom4_grid = -1
       endif
 
     end subroutine init_grids
 
     !***************************************************************************
-    !--- Add a grid object using info from a SCRIP format grid description file
+    !--- Add a grid object using info from a grid description file
     !***************************************************************************
     subroutine add_grid(grid_id, grid_desc_file, imask, overlap, cartesian, &
                         grid_dims, grid_edges, grid_size)
@@ -3482,8 +3480,7 @@ endif
     end subroutine add_grid
 
     !***************************************************************************
-    !--- Define a grid object using data read from a SCRIP format
-    !--- grid description file
+    !--- Define a grid object using data read from a grid description file
     !***************************************************************************
     subroutine define_grid_from_file(grid_id, file_name, imask, use_mask, overlap, &
                                      grid_dims, grid_edges, grid_size, cartesian)
@@ -4056,6 +4053,71 @@ call flush(6)
       if ( associated(corn_lat_1d) ) deallocate(corn_lat_1d)
 
     end subroutine define_grid_from_file
+
+    !***************************************************************************
+    !--- Define a grid object using internal AGCM coordinate and mask data
+    !--- This information is passed to the coupler from the AGCM at run time
+    !***************************************************************************
+    subroutine define_grid_from_agcm_coords(grid_id, grid_dims, grid_size)
+      !--- The index in grid_list and cpl_grid of this grid
+      integer, intent(in) :: grid_id
+
+      integer, intent(out), optional :: grid_dims(2)
+      integer, intent(out), optional :: grid_size
+
+      !--- Local
+      character(64) :: method = "define_grid_from_agcm_coords"
+      integer(ESMF_KIND_I) :: lnum
+      integer(ESMF_KIND_I) :: rc
+      integer(ESMF_KIND_I) :: regDecomp(2)
+      integer(ESMF_KIND_I) :: nx_esmf, ny_esmf
+      integer(ESMF_KIND_I) :: gridEdgeLWidth(2), gridEdgeUWidth(2)
+      type(ESMF_DistGrid) :: distGrid
+      logical :: exists, remove_olap
+      integer :: idx1, idx2, fid, fidmax, xdim(6), ydim(6)
+      integer :: nx, ny, ic, jc
+      integer :: nxc, nyc
+      integer :: offset(2)
+      character(128) :: sfx, strng
+      real(kind=8)   :: gsize
+      integer(kind=4) :: ncfid
+
+      character(128)         :: grid_title
+      integer                :: local_grid_dims(2)
+      integer,      pointer, dimension(:,:) :: imask=>null()
+      real(kind=8), pointer, dimension(:,:) :: mid_lon=>null(), mid_lat=>null()
+      real(kind=8), pointer, dimension(:,:) :: corn_lon=>null(), corn_lat=>null()
+      real(kind=8), pointer :: awrk2d(:,:), bwrk2d(:,:)
+      integer,      pointer :: iwrk2d(:,:)
+
+      !--- Set a grid title for use with cpl_grid(grid_id)
+      grid_title = "AGCM Grid"
+
+      !--- Always remove the overlap longitudes
+      !--- This may need to be made optional at some point but only add this
+      !--- functionality if and when it is required
+      remove_olap = .true.
+
+      !--- Ensure all relevant coordinate information is available
+      if ( .not. associated(nemo_glamt) .or. &
+               .not. associated(nemo_gphit) .or. &
+               .not. associated(nemo_glamf) .or. &
+               .not. associated(nemo_gphif) .or. &
+               .not. associated(nemo_tmask) .or. &
+               .not. associated(nemo_e1t)   .or. &
+               .not. associated(nemo_e2t)  ) then
+            write(6,*)"define_grid_from_nemo_coords: Coord info is not avaialble for ",trim(gtype)," grid"
+            if ( .not. associated(nemo_glamt) ) write(6,*)"    nemo_glamt is missing"
+            if ( .not. associated(nemo_gphit) ) write(6,*)"    nemo_gphit is missing"
+            if ( .not. associated(nemo_glamf) ) write(6,*)"    nemo_glamf is missing"
+            if ( .not. associated(nemo_gphif) ) write(6,*)"    nemo_gphif is missing"
+            if ( .not. associated(nemo_tmask) ) write(6,*)"    nemo_tmask is missing"
+            if ( .not. associated(nemo_e1t)   ) write(6,*)"    nemo_e1t   is missing"
+            if ( .not. associated(nemo_e2t)   ) write(6,*)"    nemo_e2t   is missing"
+            call xit("define_grid_from_agcm_coords",-1)
+      endif
+
+    end subroutine define_grid_from_agcm_coords
 
     !***************************************************************************
     !--- Define a grid object using internal NEMO coordinate and mask data
