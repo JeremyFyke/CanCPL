@@ -4152,7 +4152,7 @@ module com_cpl
 
         !--- Coupler receives the AGCM earth radius (meters)
         call bcast_inter(atm_earth_radius, atm_master, "cpl")
-        if ( verbose > -1 .and. rank == cpl_master ) then
+        if ( verbose > 1 .and. rank == cpl_master ) then
           write(6,*)"cpl_define_global_parameters: atm_earth_radius = ",atm_earth_radius
         endif
 
@@ -4182,7 +4182,7 @@ module com_cpl
           allocate( atm_grid_cell_area(atm_nlon,atm_nlat) )
         endif
         call bcast_inter(atm_grid_cell_area, atm_master, "cpl")
-        if ( verbose > -1 .and. rank == cpl_master ) then
+        if ( verbose > 1 .and. rank == cpl_master ) then
           write(6,*)"cpl_define_global_parameters: atm_grid_cell_area shape = ",shape(atm_grid_cell_area)
           write(6,*)"cpl_define_global_parameters: atm_grid_cell_area   min = ",minval(atm_grid_cell_area)
           write(6,*)"cpl_define_global_parameters: atm_grid_cell_area   max = ",maxval(atm_grid_cell_area)
@@ -4204,7 +4204,7 @@ module com_cpl
           allocate( atm_gwt(atm_nlat) )
         endif
         call bcast_inter(atm_lon, atm_master, "cpl")
-        if ( verbose > -1 .and. rank == cpl_master ) then
+        if ( verbose > 1 .and. rank == cpl_master ) then
           write(6,*)"cpl_define_global_parameters: atm_lon shape = ",shape(atm_lon)
           write(6,*)"cpl_define_global_parameters: atm_lon   min = ",minval(atm_lon)
           write(6,*)"cpl_define_global_parameters: atm_lon   max = ",maxval(atm_lon)
@@ -4213,7 +4213,7 @@ module com_cpl
           write(6,'(5g24.16)')atm_lon
         endif
         call bcast_inter(atm_lat, atm_master, "cpl")
-        if ( verbose > -1 .and. rank == cpl_master ) then
+        if ( verbose > 1 .and. rank == cpl_master ) then
           write(6,*)"cpl_define_global_parameters: atm_lat shape = ",shape(atm_lat)
           write(6,*)"cpl_define_global_parameters: atm_lat   min = ",minval(atm_lat)
           write(6,*)"cpl_define_global_parameters: atm_lat   max = ",maxval(atm_lat)
@@ -4222,7 +4222,7 @@ module com_cpl
           write(6,'(5g24.16)')atm_lat
         endif
         call bcast_inter(atm_gwt, atm_master, "cpl")
-        if ( verbose > -1 .and. rank == cpl_master ) then
+        if ( verbose > 1 .and. rank == cpl_master ) then
           write(6,*)"cpl_define_global_parameters: atm_gwt shape = ",shape(atm_gwt)
           write(6,*)"cpl_define_global_parameters: atm_gwt   min = ",minval(atm_gwt)
           write(6,*)"cpl_define_global_parameters: atm_gwt   max = ",maxval(atm_gwt)

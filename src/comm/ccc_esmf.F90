@@ -9,8 +9,6 @@ module ccc_esmf
   !***************************************************************
 
   use ESMF
-!xxx  use ESMF_RegridWeightGenMod
-!xxx  use ESMF_RegridWeightGenCheckMod
 
   use com_cpl
   use strings, only: lowerc, upperc, split_on_delim
@@ -885,7 +883,7 @@ module ccc_esmf
       else
         call ncdf_add_att(fid, vid(5), "units", "m2")
       endif
-      call ncdf_add_att(fid, vid(5), "earth_radius_in_meters", 1000.0_8*atm_earth_radius)
+      call ncdf_add_att(fid, vid(5), "earth_radius_in_meters", atm_earth_radius)
 
       !--- Data sent from the agcm to the coupler at run time
 
@@ -1973,12 +1971,6 @@ module ccc_esmf
                 allocate( cpl_fland(size(cell_frac)) )
                 cpl_fland = reshape( cell_frac, (/size(cell_frac)/) )
 
-                write(6,*)"find_regrid_id:     atm_fland min value ",minval(atm_fland)
-                write(6,*)"find_regrid_id:     atm_fland max value ",maxval(atm_fland)
-                write(6,*)"find_regrid_id: (1) cpl_fland min value ",minval(cpl_fland)
-                write(6,*)"find_regrid_id: (1) cpl_fland max value ",maxval(cpl_fland)
-                call flush(6)
-
                 !--- src_frac may contain values slightly greater than 1
                 !--- These cells will be entirely ocean so we set them
                 !--- to be exactly 1 for use in fland
@@ -2003,26 +1995,25 @@ module ccc_esmf
                   if ( associated(diff_fland) ) deallocate(diff_fland)
                   allocate( diff_fland(size(atm_fland)) )
                   diff_fland = atm_fland - cpl_fland
-
-                  write(6,*)"find_regrid_id: FLAND sum of diff    ",sum(diff_fland)
-                  write(6,*)"find_regrid_id: FLAND diff min value ",minval(diff_fland)
-                  write(6,*)"find_regrid_id: FLAND diff max value ",maxval(diff_fland)
-                  write(6,*)"find_regrid_id: FLAND size           ",size(diff_fland)
-                  write(6,*)"find_regrid_id: FLAND zeros in diff  ",count(diff_fland == 0.0_8)
-                  !--- Count the number of grid cells the have different fland values
-                  !--- Since the value of fland that is received from the AGCM appears
-                  !--- to be only accurate to 4 bytes, set the maximum diff allowed
-                  !--- to 1e-6
                   where (diff_fland < 0.0_8) diff_fland = -diff_fland  ! abs(diff_fland)
+
+                  !--- Count the number of grid cells the have different fland values between
+                  !--- those passed from the AGCM and those calculated in the coupler
                   ndiff = count(diff_fland > 1e-6)
-                  write(6,*)"find_regrid_id: FLAND diff > 1e-6    ",ndiff
+                  write(6,*)"find_regrid_id: number of abs(FLAND_atm-FLAND_cpl) > 1e-6  = ",ndiff
+                  ndiff = count(diff_fland > 1e-14)
+                  write(6,*)"find_regrid_id: number of abs(FLAND_atm-FLAND_cpl) > 1e-14 = ",ndiff
                   call flush(6)
 
                   if ( ndiff > 0 ) then
                     !--- If any AGCM cells have a different fland value between that which
                     !--- is passed from the AGCM and that which is calculated in the coupler
                     !--- then flag as a fatal error
-                    write(6,*)"find_regrid_id: **EE** ",ndiff," FLAND values are in error"
+                    write(6,*)"find_regrid_id: **EE** ",ndiff," FLAND values are inconsistent with NEMO tmask"
+                    write(6,*)"    FLAND passed from the AGCM is inconsistent with the land mask passed from NEMO"
+                    write(6,*)"    FLAND maximum difference  ",maxval(diff_fland)
+                    write(6,*)"    FLAND size                ",size(diff_fland)
+                    write(6,*)"    FLAND zeros in difference ",count(diff_fland == 0.0_8)
                     !--- Recycle cell_frac as tmp space
                     cell_frac = 0.0_8
                     cell_frac = reshape( diff_fland, (/nxa+1,nya/) )
@@ -2030,18 +2021,18 @@ module ccc_esmf
                       do idx2=1,size(cell_frac,dim=2)
                         if ( abs(cell_frac(idx1,idx2)) > 1e-6 ) then
                           if ( idx1 == nxa+1 ) then
-                            write(6,*)idx1,idx2,"  lon=",atm_lon(1),"  lat=",atm_lat(idx2), &
-                                      "  diff=",cell_frac(idx1,idx2)
+                            write(6,*)idx1,idx2,"  lon,lat=",atm_lon(1),atm_lat(idx2), &
+                                      "  abs(diff)=",cell_frac(idx1,idx2)
                           else
-                            write(6,*)idx1,idx2,"  lon=",atm_lon(idx1),"  lat=",atm_lat(idx2), &
-                                      "  diff=",cell_frac(idx1,idx2)
+                            write(6,*)idx1,idx2,"  lon,lat=",atm_lon(idx1),atm_lat(idx2), &
+                                      "  abs(diff)=",cell_frac(idx1,idx2)
                           endif
                         endif
                       enddo
                     enddo
                     call flush(6)
 
-                    !--- Dump the fland info to a netcdf file
+                    !--- Dump the atm_fland, cpl_fland and their difference to a netcdf file
                     call ncdf_open(ncfid, "cpl_fland_info.nc", "create")
                     call get_atm_lon_1d(alon, overlap=.true.)
                     call get_atm_lat_1d(alat)
@@ -2063,6 +2054,8 @@ module ccc_esmf
                     !--- Dump the fland value that is calculated in the coupler to a
                     !--- CCCma binary file (with values inverted so that 1=ocean, 0=land)
                     cpl_fland = 1.0_8 - cpl_fland
+                    where( cpl_fland > 1.0_8 ) cpl_fland = 1.0_8
+                    where( cpl_fland < 1e-14 ) cpl_fland = 0.0_8
                     call dump_farray("SRCF", cpl_fland, nx=nxa+1, ny=nya, fname="cpl_fland")
                     write(6,*)"find_regrid_id: Created CCCma binary file cpl_fland"
                     write(6,*)"  This file contains the value of fland calculated in the coupler"
@@ -3301,13 +3294,14 @@ endif
 
         endif
 
-!xxx        if ( .false. ) then
+!xxx ESMF_RegridWeightGenCheck requires the following modules
+!xxx use ESMF_RegridWeightGenMod
+!xxx use ESMF_RegridWeightGenCheckMod
 !xxx          !--- Print some info generated from this weights file by interpolating
 !xxx          !--- a known function namely (2 + cos(lat)**2 * cos(2*lon))
 !xxx          call ESMF_RegridWeightGenCheck(wgt_file, rc=rc)
 !xxx          lnum = __LINE__ ; call handle_ESMF_err(rc, &
 !xxx              "Problem checking weights", line=lnum, method=method)
-!xxx        endif
 
         if ( verbose > 0 ) then
           write(6,'(2a)')'define_regrid: Created weights file ',trim(wgt_file)
@@ -5320,28 +5314,6 @@ call flush(6)
       !--- Assign the North pole value to be exactly 90
       latb(atm_nlat+1) = 90.0_8
 
-      garea = 0.0_8
-      idx1=1
-write(6,*)"define_grid_from_agcm_coords: latb ",idx1,latb(idx1)
-      do idx1=2,atm_nlat+1
-        garea = garea + latb(idx1) - latb(idx1-1)
-write(6,*)"define_grid_from_agcm_coords: latb, delta_latb ",idx1,latb(idx1),latb(idx1)-latb(idx1-1)
-      enddo
-write(6,*)"define_grid_from_agcm_coords: sum of delta_latb ",garea
-call flush(6)
-!xxx      DATA PI/3.14159265358979E0/
-!xxx      R2D=180.E0/PI
-!xxx      D2R=PI/180.E0      NLAT1=NLAT+1
-!xxx      DLATH(1)=-90.E0
-!xxx      DLATH(NLAT/2+1)=0.E0
-!xxx      WLT=-1.E0
-!xxx      DO J=2,NLAT/2
-!xxx        WLT=WLT+WL(J-1)
-!xxx        DLATH(J)=ASIN(WLT)*R2D
-!xxx        DLATH(NLAT1-J+1)=-DLATH(J)
-!xxx      ENDDO
-!xxx      DLATH(NLAT+1)=90.E0
-
       if ( adapt_for_ccpl00 ) then
         !--- Use the latitude coordinates defined in this file
         strng="grid_desc_t63_o_gcm3.5_landmask_128x64v5.nc"
@@ -5364,7 +5336,9 @@ call flush(6)
       do idx1=1,atm_nlat
         mid_lon(:,idx1) = lonm(1:atm_nlon)
       enddo
-if ( .true.) then
+
+#undef DBG_agcm_coords
+#ifdef DBG_agcm_coords
   strng="grid_desc_t63_o_gcm3.5_landmask_128x64v5.nc"
   call read_scrip_grid_file(trim(strng), overlap=.false., mid_lon=awrk2d)
   ix = size(awrk2d,dim=1)
@@ -5384,7 +5358,7 @@ if ( .true.) then
   endif
   call flush(6)
   deallocate(awrk2d)
-endif
+#endif
 
       !--- Cell center latitude
       if ( associated(mid_lat) ) deallocate(mid_lat)
@@ -5393,7 +5367,8 @@ endif
       do idx1=1,atm_nlon
         mid_lat(idx1,:) = latm(1:atm_nlat)
       enddo
-if ( .true.) then
+
+#ifdef DBG_agcm_coords
   strng="grid_desc_t63_o_gcm3.5_landmask_128x64v5.nc"
   call read_scrip_grid_file(trim(strng), overlap=.false., mid_lat=awrk2d)
   ix = size(awrk2d,dim=1)
@@ -5422,7 +5397,7 @@ if ( .true.) then
   endif
   call flush(6)
   deallocate(awrk2d)
-endif
+#endif
 
       !--- Cell corner longitude
       if ( associated(corn_lon) ) deallocate(corn_lon)
@@ -5458,7 +5433,7 @@ endif
         enddo
       endif
 
-if ( .true.) then
+#ifdef DBG_agcm_coords
         strng="grid_desc_t63_o_gcm3.5_landmask_128x64v5.nc"
         call read_scrip_grid_file(trim(strng), overlap=.false., corn_lon=awrk2d, corn_lat=bwrk2d)
         ix = size(awrk2d,dim=1)
@@ -5469,23 +5444,23 @@ if ( .true.) then
         if ( nx == ix .and. ny == iy ) then
           awrk2d = corn_lon-awrk2d
           write(6,*)"define_grid_from_agcm_coords: min and max diff in corn_lon=",minval(awrk2d),maxval(awrk2d)
-do idx1=1,ix
-  do idx2=1,iy
-    if ( abs(awrk2d(idx1,idx2)) > 0.01 ) then
-      write(6,*)" diff in corn_lon at ",idx1,idx2," is ",awrk2d(idx1,idx2)
-    endif
-  enddo
-enddo
+          do idx1=1,ix
+            do idx2=1,iy
+              if ( abs(awrk2d(idx1,idx2)) > 0.01 ) then
+                write(6,*)" diff in corn_lon at ",idx1,idx2," is ",awrk2d(idx1,idx2)
+              endif
+            enddo
+          enddo
           where (awrk2d < 0.0_8) awrk2d = -awrk2d
           bwrk2d = corn_lat-bwrk2d
           write(6,*)"define_grid_from_agcm_coords: min and max diff in corn_lat=",minval(bwrk2d),maxval(bwrk2d)
-do idx1=1,ix
-  do idx2=1,iy
-    if ( abs(bwrk2d(idx1,idx2)) > 0.01 ) then
-      write(6,*)" diff in corn_lat at ",idx1,idx2," is ",bwrk2d(idx1,idx2)
-    endif
-  enddo
-enddo
+          do idx1=1,ix
+            do idx2=1,iy
+              if ( abs(bwrk2d(idx1,idx2)) > 0.01 ) then
+                write(6,*)" diff in corn_lat at ",idx1,idx2," is ",bwrk2d(idx1,idx2)
+              endif
+            enddo
+          enddo
           where (bwrk2d < 0.0_8) bwrk2d = -bwrk2d
           gsize = ix*iy
           write(6,*)"define_grid_from_agcm_coords: avg sum(absdiff in corn_lon)=",sum(awrk2d)/gsize
@@ -5497,7 +5472,7 @@ enddo
         endif
         call flush(6)
         deallocate(awrk2d, bwrk2d)
-endif
+#endif
 
       !--- Assign optional output parameters
       if ( present(grid_dims) )  grid_dims  = (/ atm_nlon, atm_nlat /)
@@ -5647,7 +5622,7 @@ endif
       if ( adapt_for_ccpl00 ) then
         use_atm_grid_cell_area = .false.
       else
-        use_atm_grid_cell_area = .false.
+        use_atm_grid_cell_area = .true.
       endif
       if ( use_atm_grid_cell_area ) then
         !--- Use the grid cell area defined in the AGCM and passed to the coupler
@@ -6151,27 +6126,6 @@ write(6,*)"resize_nemo_field_i8: nx=",nx,"  ny=",ny,"  corn=",corn
             call resize_nemo_field(mid_lon)
           endif
 
-if ( .false.) then
-        ! strng="grid_desc_orca1_coordinates_with_caspian.nc"
-        strng="grid_desc_orca1_nemo_3.4_orca1_coordinates_ukorca1_with_mask.nc"
-        call read_scrip_grid_file(trim(strng), overlap=.false., mid_lon=awrk2d)
-        ic = size(awrk2d,dim=1)
-        jc = size(awrk2d,dim=2)
-        if ( nx-2 == ic .and. ny == jc ) then
-          awrk2d = mid_lon-awrk2d
-          write(6,*)"define_grid_from_nemo_coords: min and max diff in mid_lon=",minval(awrk2d),maxval(awrk2d)
-          where (awrk2d < 0.0_8) awrk2d = -awrk2d
-          gsize = ic*jc
-          write(6,*)"define_grid_from_nemo_coords: avg sum(absdiff in mid_lon)=",sum(awrk2d)/gsize
-        else
-          write(6,*)"define_grid_from_nemo_coords: mid_lon and awrk2d shape mismatch"
-          write(6,*)"define_grid_from_nemo_coords: nx,ny=",nx,ny
-          write(6,*)"define_grid_from_nemo_coords: ic,jc=",ic,jc
-        endif
-        call flush(6)
-        deallocate(awrk2d)
-endif
-
           !--- Grid cell center latitude
           if ( associated(mid_lat) ) deallocate(mid_lat)
           allocate( mid_lat(nx,ny) )
@@ -6179,88 +6133,15 @@ endif
           !--- Remove overlap longitudes
           call resize_nemo_field(mid_lat)
 
-if ( .false.) then
-        ! strng="grid_desc_orca1_coordinates_with_caspian.nc"
-        strng="grid_desc_orca1_nemo_3.4_orca1_coordinates_ukorca1_with_mask.nc"
-        call read_scrip_grid_file(trim(strng), overlap=.false., mid_lat=awrk2d)
-        ic = size(awrk2d,dim=1)
-        jc = size(awrk2d,dim=2)
-        if ( nx-2 == ic .and. ny == jc ) then
-          awrk2d = mid_lat-awrk2d
-          write(6,*)"define_grid_from_nemo_coords: min and max diff in mid_lat=",minval(awrk2d),maxval(awrk2d)
-          where (awrk2d < 0.0_8) awrk2d = -awrk2d
-          gsize = ic*jc
-          write(6,*)"define_grid_from_nemo_coords: avg sum(absdiff in mid_lat)=",sum(awrk2d)/gsize
-        else
-          write(6,*)"define_grid_from_nemo_coords: mid_lat and awrk2d shape mismatch"
-          write(6,*)"define_grid_from_nemo_coords: nx,ny=",nx,ny
-          write(6,*)"define_grid_from_nemo_coords: ic,jc=",ic,jc
-        endif
-        call flush(6)
-        deallocate(awrk2d)
-endif
-
           !--- Longitude of north west corner of grid cell centered at (mid_lon,mid_lat)
           if ( associated(clon) ) deallocate(clon)
           allocate( clon(nx,ny) )
           clon = nemo_glamf
 
-if (.false.) then
-  strng="orca1_mesh_mask_bcpl21.nc"
-  !--- Open the mesh_mask file for reading
-  call ncdf_open(ncfid, trim(strng), mode="read")
-  !--- Read grid cell corner longitudes from the file
-  !--- This call will destroy then reallocate awrk2d
-  call ncdf_read_var(ncfid, "glamf", awrk2d, nt=1)
-  ic = size(awrk2d,dim=1)
-  jc = size(awrk2d,dim=2)
-  if ( nx == ic .and. ny == jc ) then
-    awrk2d = clon-awrk2d
-    write(6,*)"define_grid_from_nemo_coords: min and max diff in clon=",minval(awrk2d),maxval(awrk2d)
-    where (awrk2d < 0.0_8) awrk2d = -awrk2d
-    gsize = ic*jc
-    write(6,*)"define_grid_from_nemo_coords: avg sum(absdiff in clon)=",sum(awrk2d)/gsize
-  else
-    write(6,*)"define_grid_from_nemo_coords: clon and awrk2d shape mismatch"
-    write(6,*)"define_grid_from_nemo_coords: nx,ny=",nx,ny
-    write(6,*)"define_grid_from_nemo_coords: ic,jc=",ic,jc
-  endif
-  call flush(6)
-  deallocate(awrk2d)
-  !--- Close the file
-  call ncdf_close(ncfid)
-endif
-
           !--- Latitude of north west corner of grid cell centered at (mid_lon,mid_lat)
           if ( associated(clat) ) deallocate(clat)
           allocate( clat(nx,ny) )
           clat = nemo_gphif
-
-if (.false.) then
-  strng="orca1_mesh_mask_bcpl21.nc"
-  !--- Open the mesh_mask file for reading
-  call ncdf_open(ncfid, trim(strng), mode="read")
-  !--- Read grid cell corner latitudes from the file
-  !--- This call will destroy then reallocate awrk2d
-  call ncdf_read_var(ncfid, "gphif", awrk2d, nt=1)
-  ic = size(awrk2d,dim=1)
-  jc = size(awrk2d,dim=2)
-  if ( nx == ic .and. ny == jc ) then
-    awrk2d = clat-awrk2d
-    write(6,*)"define_grid_from_nemo_coords: min and max diff in clat=",minval(awrk2d),maxval(awrk2d)
-    where (awrk2d < 0.0_8) awrk2d = -awrk2d
-    gsize = ic*jc
-    write(6,*)"define_grid_from_nemo_coords: avg sum(absdiff in clat)=",sum(awrk2d)/gsize
-  else
-    write(6,*)"define_grid_from_nemo_coords: clat and awrk2d shape mismatch"
-    write(6,*)"define_grid_from_nemo_coords: nx,ny=",nx,ny
-    write(6,*)"define_grid_from_nemo_coords: ic,jc=",ic,jc
-  endif
-  call flush(6)
-  deallocate(awrk2d)
-  !--- Close the file
-  call ncdf_close(ncfid)
-endif
 
           !--- Reformat these corner lon/lat values to add missing boundary points
           !--- corn_lon/corn_lat are returned with 1 more row and column than clon/clat
@@ -6277,46 +6158,6 @@ endif
           call resize_nemo_field(corn_lon,corner=.true.)
           call resize_nemo_field(corn_lat,corner=.true.)
 
-if ( .false.) then
-        ! strng="grid_desc_orca1_coordinates_with_caspian.nc"
-        strng="grid_desc_orca1_nemo_3.4_orca1_coordinates_ukorca1_with_mask.nc"
-        call read_scrip_grid_file(trim(strng), overlap=.false., corn_lon=awrk2d, corn_lat=bwrk2d)
-        ic = size(awrk2d,dim=1)
-        jc = size(awrk2d,dim=2)
-        !--- corn_lon and corn_lat contain 1 more row and column than mid_lon and mid_lat
-        if ( nx-1 == ic .and. ny+1 == jc ) then
-          awrk2d = corn_lon-awrk2d
-          write(6,*)"define_grid_from_nemo_coords: min and max diff in corn_lon=",minval(awrk2d),maxval(awrk2d)
-do idx1=1,ic
-  do idx2=1,jc
-    if ( abs(awrk2d(idx1,idx2)) > 0.01 ) then
-      write(6,*)" diff in corn_lon at ",idx1,idx2," is ",awrk2d(idx1,idx2)
-    endif
-  enddo
-enddo
-          where (awrk2d < 0.0_8) awrk2d = -awrk2d
-          bwrk2d = corn_lat-bwrk2d
-          write(6,*)"define_grid_from_nemo_coords: min and max diff in corn_lat=",minval(bwrk2d),maxval(bwrk2d)
-do idx1=1,ic
-  do idx2=1,jc
-    if ( abs(bwrk2d(idx1,idx2)) > 0.01 ) then
-      write(6,*)" diff in corn_lat at ",idx1,idx2," is ",bwrk2d(idx1,idx2)
-    endif
-  enddo
-enddo
-          where (bwrk2d < 0.0_8) bwrk2d = -bwrk2d
-          gsize = ic*jc
-          write(6,*)"define_grid_from_nemo_coords: avg sum(absdiff in corn_lon)=",sum(awrk2d)/gsize
-          write(6,*)"define_grid_from_nemo_coords: avg sum(absdiff in corn_lat)=",sum(bwrk2d)/gsize
-        else
-          write(6,*)"define_grid_from_nemo_coords: corn_lon or corn_lat shape mismatch"
-          write(6,*)"define_grid_from_nemo_coords: nx,ny=",nx,ny
-          write(6,*)"define_grid_from_nemo_coords: ic,jc=",ic,jc
-        endif
-        call flush(6)
-        deallocate(awrk2d, bwrk2d)
-endif
-
           !--- clon and clat are no longer required
           deallocate( clon, clat )
 
@@ -6327,25 +6168,6 @@ endif
           !--- Remove overlap longitudes
           call resize_nemo_field(imask)
 
-if ( .false.) then
-        ! strng="grid_desc_orca1_coordinates_with_caspian.nc"
-        strng="grid_desc_orca1_nemo_3.4_orca1_coordinates_ukorca1_with_mask.nc"
-        call read_scrip_grid_file(trim(strng), overlap=.false., imask=iwrk2d)
-        ic = size(iwrk2d,dim=1)
-        jc = size(iwrk2d,dim=2)
-        if ( nx-2 == ic .and. ny == jc ) then
-          iwrk2d = imask-iwrk2d
-          where (iwrk2d < 0.0_8) iwrk2d = -iwrk2d
-          write(6,*)"define_grid_from_nemo_coords: sum(diff in imask)=",count(iwrk2d>0)
-        else
-          write(6,*)"define_grid_from_nemo_coords: imask and iwrk2d shape mismatch"
-          write(6,*)"define_grid_from_nemo_coords: nx,ny=",nx,ny
-          write(6,*)"define_grid_from_nemo_coords: ic,jc=",ic,jc
-        endif
-        call flush(6)
-        deallocate(iwrk2d)
-endif
-
           !--- Grid cell area
           if ( associated(area) ) deallocate(area)
           allocate( area(nx,ny) )
@@ -6353,10 +6175,10 @@ endif
           !--- Remove overlap longitudes
           call resize_nemo_field(area)
 
-          !--- Since overlap lonitudes were removed we must reset nx for use below
+          !--- Since overlap longitudes were removed we must reset nx for use below
           nx=nx-2
 
-          if ( verbose > -10 ) then
+          if ( verbose > 10 ) then
             write(6,*)"define_grid_from_nemo_coords: Boundary grid cells"
             nxc=size(corn_lon,dim=1)
             do idx1=1,size(mid_lon,dim=2)
@@ -6678,7 +6500,13 @@ endif
       if ( use_ocn_grid_cell_area ) then
         !--- Use the area found in the ocn_grid_cell_area array
         !--- Renormalize the area to the unit sphere for use in regridding
-        rad2 = 6371220.0_8 * 6371220.0_8
+        if ( atm_earth_radius < 0.0 ) then
+          !--- It is an error if this is not defined
+          write(6,*)"define_grid_from_nemo_coords: atm_earth_radius is not defined"
+          call xit("define_grid_from_nemo_coords",-1)
+        endif
+        !--- Use the same scaling for the ocean as for the AGCM
+        rad2 = atm_earth_radius * atm_earth_radius
         area = area/rad2
         garea = sum(area)
         write(6,*)"define_grid_from_nemo_coords: Normalized NEMO total grid area ",garea
