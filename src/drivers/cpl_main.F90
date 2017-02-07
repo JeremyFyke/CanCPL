@@ -816,6 +816,16 @@ contains
     !--- Process and return if this event is a special op
     if ( special_ops(event_id) ) return
 
+    if ( atm_forcing_from_file ) then
+      !--- Do not transfer any fields destined for the ocean
+      !--- These fields will exist but are only meant to be written
+      !--- to the coupler history file
+      if ( trim(adjustl(get_model)) .eq. "cpl" .and. &
+           trim(adjustl(put_model)) .eq. "ocn" ) then
+        return
+      endif
+    endif
+
     !--- Set a timer for this event
     call wall_time(trim(event(event_id)%action), reset=.true.)
 

@@ -3901,6 +3901,35 @@ module com_cpl
         call flush(6)
       endif
 
+#ifndef use_NEMO
+      if ( atm_forcing_from_file ) then
+        !--- Hard code nemo_recv_var when reading AGCM boundary conditions from a file
+        !--- so that these variables will be created in the coupler and are saved to
+        !--- the coupler history file
+        if ( trim(adjustl(lowerc(task_info(rank)%group_name))) .eq. "cpl" ) then
+          nemo_n_recv_var = 16
+          if ( associated(nemo_recv_var) ) deallocate(nemo_recv_var)
+          allocate( nemo_recv_var(nemo_n_recv_var) )
+          nemo_recv_var = (/ "O_OTaux1                        ", &
+                             "O_OTauy1                        ", &
+                             "O_ITaux1                        ", &
+                             "O_ITauy1                        ", &
+                             "O_QsrOce                        ", &
+                             "O_QsrIce                        ", &
+                             "O_QnsOce                        ", &
+                             "O_QnsIce                        ", &
+                             "OIceEvap                        ", &
+                             "OSubMPre                        ", &
+                             "OISubMSn                        ", &
+                             "OOEvaMPr                        ", &
+                             "O_Wind10                        ", &
+                             "O_dQnsdT                        ", &
+                             "O_Runoff                        ", &
+                             "O_TauMod                        " /)
+        endif
+      endif
+#endif
+
 #ifdef use_NEMO
       !--- Variables initially defined on the ocean master task
       call bcastGroup(nemo_nn_ice,           ocn_master, MPI_COMM_WORLD)
