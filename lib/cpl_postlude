@@ -154,7 +154,11 @@ echo "cpl_postlude: first_job_in_run = $first_job_in_run"
       # local_rtd must be a full pathname
       local_rtd=`pwd`/curr_cpl_rtd.nc
       remote_rtd=ftp1.cccma.ec.gc.ca:/misc/pubplots/CanESM_run_plots/rtdfiles_coupler/sc_${runid}_coupler_rtd.nc
-      $ROUTE_SSH scp -p $local_rtd $remote_rtd
+      # If this copy fails then silently ignore the error and continue
+      # In most cases this file will simply get copied on the next month of the run
+      # Even if this is the last job in a longer string, the
+      # rtd file will always be saved to the restart tarball
+      $ROUTE_SSH scp -p $local_rtd $remote_rtd || :
     fi
 
     save_cplhist_tavg=${save_cplhist_tavg:=off}
