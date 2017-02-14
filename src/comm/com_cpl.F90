@@ -3905,7 +3905,7 @@ module com_cpl
         !--- so that these variables will be created in the coupler and are saved to
         !--- the coupler history file
         if ( trim(adjustl(lowerc(task_info(rank)%group_name))) .eq. "cpl" ) then
-          nemo_n_recv_var = 16
+          nemo_n_recv_var = 15
           if ( associated(nemo_recv_var) ) deallocate(nemo_recv_var)
           allocate( nemo_recv_var(nemo_n_recv_var) )
           nemo_recv_var = (/ "O_OTaux1                        ", &
@@ -3922,10 +3922,9 @@ module com_cpl
                              "OOEvaMPr                        ", &
                              "O_Wind10                        ", &
                              "O_dQnsdT                        ", &
-                             "O_Runoff                        ", &
-                             "O_TauMod                        " /)
+                             "O_Runoff                        " /)
         endif
-        if ( verbose > -1 ) then
+        if ( verbose > 1 ) then
           write(6,*)"cpl_define_global_parameters: atm_forcing_from_file=",atm_forcing_from_file
           write(6,*)"cpl_define_global_parameters: nemo_n_recv_var=",nemo_n_recv_var
           if ( associated(nemo_recv_var) ) then
