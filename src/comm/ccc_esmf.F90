@@ -1986,9 +1986,6 @@ module ccc_esmf
                 cpl_fland = 1.0_8 - cpl_fland
                 where( cpl_fland > 1.0_8 ) cpl_fland = 1.0_8
                 where( cpl_fland < 1e-14 ) cpl_fland = 0.0_8
-                write(6,*)"find_regrid_id: (2) cpl_fland min value ",minval(cpl_fland)
-                write(6,*)"find_regrid_id: (2) cpl_fland max value ",maxval(cpl_fland)
-                call flush(6)
 
                 if ( size(cpl_fland) == size(atm_fland) ) then
                   !--- Write fland to a local file
@@ -2000,11 +1997,7 @@ module ccc_esmf
 
                   !--- Count the number of grid cells the have different fland values between
                   !--- those passed from the AGCM and those calculated in the coupler
-                  ndiff = count(diff_fland > 1e-6)
-                  write(6,*)"find_regrid_id: number of abs(FLAND_atm-FLAND_cpl) > 1e-6  = ",ndiff
                   ndiff = count(diff_fland > tol_fland)
-                  write(6,*)"find_regrid_id: number of abs(FLAND_atm-FLAND_cpl) > ",tol_fland," = ",ndiff
-                  call flush(6)
 
                   if ( ndiff > 0 ) then
                     !--- If any AGCM cells have a different fland value between that which
@@ -2022,11 +2015,13 @@ module ccc_esmf
                       do idx2=1,size(cell_frac,dim=2)
                         if ( abs(cell_frac(idx1,idx2)) > tol_fland ) then
                           if ( idx1 == nxa+1 ) then
-                            write(6,*)idx1,idx2,"  lon,lat=",atm_lon(1),atm_lat(idx2), &
-                                      "  abs(diff)=",cell_frac(idx1,idx2)
+                            write(6,'(2i6,a,2f12.6,a,g16.8)')idx1,idx2, &
+                                "  lon,lat=",atm_lon(1),atm_lat(idx2), &
+                                "  abs(diff)=",cell_frac(idx1,idx2)
                           else
-                            write(6,*)idx1,idx2,"  lon,lat=",atm_lon(idx1),atm_lat(idx2), &
-                                      "  abs(diff)=",cell_frac(idx1,idx2)
+                            write(6,'(2i6,a,2f12.6,a,g16.8)')idx1,idx2, &
+                                "  lon,lat=",atm_lon(idx1),atm_lat(idx2), &
+                                "  abs(diff)=",cell_frac(idx1,idx2)
                           endif
                         endif
                       enddo
@@ -2082,7 +2077,6 @@ module ccc_esmf
             if ( associated(cell_frac) )  deallocate(cell_frac)
             if ( associated(cpl_fland) )  deallocate(cpl_fland)
             if ( associated(diff_fland) ) deallocate(diff_fland)
-call xit("DBG-ABORT",-1)
           endif
 
         endif
