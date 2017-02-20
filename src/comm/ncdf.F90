@@ -22,6 +22,10 @@ module ncdf
     module procedure ncdf_write_var_3d_i8
     module procedure ncdf_write_var_3d_r4
     module procedure ncdf_write_var_3d_r8
+    module procedure ncdf_write_var_4d_i4
+    module procedure ncdf_write_var_4d_i8
+    module procedure ncdf_write_var_4d_r4
+    module procedure ncdf_write_var_4d_r8
     module procedure ncdf_write_var_1d_char
   end interface
 
@@ -38,6 +42,10 @@ module ncdf
   private :: ncdf_write_var_3d_i8
   private :: ncdf_write_var_3d_r4
   private :: ncdf_write_var_3d_r8
+  private :: ncdf_write_var_4d_i4
+  private :: ncdf_write_var_4d_i8
+  private :: ncdf_write_var_4d_r4
+  private :: ncdf_write_var_4d_r8
   private :: ncdf_write_var_1d_char
 
   interface ncdf_read_var
@@ -131,12 +139,43 @@ module ncdf
   private :: ncdf_add_coord_r8
   private :: ncdf_add_coord_char
 
-!---TODO---  interface ncdf_add_var
-!---TODO---    module procedure ncdf_add_var_i4
-!---TODO---    module procedure ncdf_add_var_i8
-!---TODO---    module procedure ncdf_add_var_r4
-!---TODO---    module procedure ncdf_add_var_r8
-!---TODO---  end interface
+  interface ncdf_add_var
+    module procedure ncdf_add_var_no_vals
+    module procedure ncdf_add_var_1d_i4
+    module procedure ncdf_add_var_1d_i8
+    module procedure ncdf_add_var_1d_r4
+    module procedure ncdf_add_var_1d_r8
+    module procedure ncdf_add_var_2d_i4
+    module procedure ncdf_add_var_2d_i8
+    module procedure ncdf_add_var_2d_r4
+    module procedure ncdf_add_var_2d_r8
+    module procedure ncdf_add_var_3d_i4
+    module procedure ncdf_add_var_3d_i8
+    module procedure ncdf_add_var_3d_r4
+    module procedure ncdf_add_var_3d_r8
+    module procedure ncdf_add_var_4d_i4
+    module procedure ncdf_add_var_4d_i8
+    module procedure ncdf_add_var_4d_r4
+    module procedure ncdf_add_var_4d_r8
+  end interface
+
+  private :: ncdf_add_var_no_vals
+  private :: ncdf_add_var_1d_i4
+  private :: ncdf_add_var_1d_i8
+  private :: ncdf_add_var_1d_r4
+  private :: ncdf_add_var_1d_r8
+  private :: ncdf_add_var_2d_i4
+  private :: ncdf_add_var_2d_i8
+  private :: ncdf_add_var_2d_r4
+  private :: ncdf_add_var_2d_r8
+  private :: ncdf_add_var_3d_i4
+  private :: ncdf_add_var_3d_i8
+  private :: ncdf_add_var_3d_r4
+  private :: ncdf_add_var_3d_r8
+  private :: ncdf_add_var_4d_i4
+  private :: ncdf_add_var_4d_i8
+  private :: ncdf_add_var_4d_r4
+  private :: ncdf_add_var_4d_r8
 
   interface ncdf_add_att
     module procedure ncdf_add_att_char
@@ -257,18 +296,18 @@ module ncdf
 
       select case(trim(adjustl(local_mode)))
         case ("create", "c")
-          !--- Create a netcdf file, overwriting any existing file by that name
+          !--- Create a netcdf4 file, overwriting any existing file by that name
           !--- The new file is in define mode and ready to write
           imode = 1
-          ncstat = nf90_create(fname, NF90_CLOBBER, fid)
+          ncstat = nf90_create(fname, ior(NF90_NETCDF4,NF90_CLOBBER), fid)
           msg = "ncdf_open: nf90_create("//trim(fname)//",..."
           call nc_error_handler(fid, ncstat, 1, msg=msg)
 
         case ("create_noclobber", "cnc")
-          !--- Create a netcdf file, abort if any file by that name exists
+          !--- Create a netcdf4 file, abort if any file by that name exists
           !--- The new file is in define mode and ready to write
           imode = 2
-          ncstat = nf90_create(fname, NF90_NOCLOBBER, fid)
+          ncstat = nf90_create(fname, ior(NF90_NETCDF4,NF90_NOCLOBBER), fid)
           msg = "ncdf_open: nf90_create("//trim(fname)//",..."
           call nc_error_handler(fid, ncstat, 2, msg=msg)
 
@@ -1327,7 +1366,7 @@ module ncdf
     !***************************************************************************
     !--- Define a non-coordinate variable in an open netcdf file
     !***************************************************************************
-    subroutine ncdf_add_var(fid, varid, vname, dimids, xtype, vals, nt)
+    subroutine ncdf_add_var_no_vals(fid, varid, vname, dimids, xtype, nt)
       !--- The netcdf file ID
       integer(kind=4), intent(in) :: fid
 
@@ -1343,9 +1382,6 @@ module ncdf
 
       !--- External type for this variable
       integer(kind=4), intent(in), optional :: xtype
-
-      !--- The variable values to be written to the file
-      real(kind=8), intent(in), optional :: vals(:,:)
 
       !--- The index in the record dimension at which vals is written
       integer, intent(in), optional :: nt
@@ -1365,32 +1401,1029 @@ module ncdf
       call ncdf_define_mode(fid)
 
       if ( verbose > 0 ) then
-        write(6,*)"ncdf_add_var: dim name=",trim(vname),"  dimids=",dimids
+        write(6,*)"ncdf_add_var_no_vals: dim name=",trim(vname),"  dimids=",dimids
       endif
 
       !--- Define this variable in the netcdf file, returning varid
       ncstat = nf90_def_var(fid, trim(vname), local_xtype, dimids, varid)
-      msg = "ncdf_add_var: nf90_def_var(fid, "//trim(vname)
+      msg = "ncdf_add_var_no_vals: nf90_def_var(fid, "//trim(vname)
       call nc_error_handler(fid, ncstat, 3, msg=msg)
 
       !--- Put the netcdf file back into data mode
       call ncdf_data_mode(fid)
 
-      if ( present(vals) ) then
-        !--- Write coordinate values to the file
-        if ( present(nt) ) then
-          call ncdf_write_var(fid, varid, vals, nt=nt)
-        else
-          !--- Write to the first record index (if applicable) by default
-          !--- since this variable has just been defined
-          call ncdf_write_var(fid, varid, vals, nt=1)
-        endif
-      endif
-
-    end subroutine ncdf_add_var
+    end subroutine ncdf_add_var_no_vals
 
     !***************************************************************************
-    !--- Define a non-coordinate variable in an open netcdf file
+    !--- Define a non-coordinate variable in an open netcdf file (1D integer*4)
+    !***************************************************************************
+    subroutine ncdf_add_var_1d_i4(fid, varid, vname, dimids, vals, xtype, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The name of the variable to be defined
+      character(*), intent(in) :: vname
+
+      !--- Return the netcdf variable ID
+      integer(kind=4), intent(out) :: varid
+
+      !--- The netcdf dimension IDs for the current variable
+      !--- The length of dimids must be the rank of vals
+      integer(kind=4), intent(in) :: dimids(:)
+
+      !--- The variable values to be written to the file
+      integer(kind=4), intent(in) :: vals(:)
+
+      !--- External type for this variable
+      integer(kind=4), intent(in), optional :: xtype
+
+      !--- The index in the record dimension at which vals is written
+      integer, intent(in), optional :: nt
+
+      !--- Local
+      integer(kind=4) :: ncstat, local_xtype, idx, dimlen
+      character(64) :: msg
+      integer :: verbose=0
+
+      if ( present(xtype) ) then
+        local_xtype = xtype
+      else
+        local_xtype = NF90_INT
+      endif
+
+      !--- Put the netcdf file into define mode
+      call ncdf_define_mode(fid)
+
+      if ( verbose > 0 ) then
+        write(6,*)"ncdf_add_var_1d_i4: dim name=",trim(vname),"  dimids=",dimids
+      endif
+
+      !--- Define this variable in the netcdf file, returning varid
+      ncstat = nf90_def_var(fid, trim(vname), local_xtype, dimids, varid)
+      msg = "ncdf_add_var_1d_i4: nf90_def_var(fid, "//trim(vname)
+      call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      !--- Put the netcdf file back into data mode
+      call ncdf_data_mode(fid)
+
+      !--- Write coordinate values to the file
+      if ( present(nt) ) then
+        call ncdf_write_var(fid, varid, vals, nt=nt)
+      else
+        !--- Write to the first record index (if applicable) by default
+        !--- since this variable has just been defined
+        call ncdf_write_var(fid, varid, vals, nt=1)
+      endif
+
+    end subroutine ncdf_add_var_1d_i4
+
+    !***************************************************************************
+    !--- Define a non-coordinate variable in an open netcdf file (1D integer*8)
+    !***************************************************************************
+    subroutine ncdf_add_var_1d_i8(fid, varid, vname, dimids, vals, xtype, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The name of the variable to be defined
+      character(*), intent(in) :: vname
+
+      !--- Return the netcdf variable ID
+      integer(kind=4), intent(out) :: varid
+
+      !--- The netcdf dimension IDs for the current variable
+      !--- The length of dimids must be the rank of vals
+      integer(kind=4), intent(in) :: dimids(:)
+
+      !--- External type for this variable
+      integer(kind=4), intent(in), optional :: xtype
+
+      !--- The variable values to be written to the file
+      integer(kind=8), intent(in) :: vals(:)
+
+      !--- The index in the record dimension at which vals is written
+      integer, intent(in), optional :: nt
+
+      !--- Local
+      integer(kind=4) :: ncstat, local_xtype, idx, dimlen
+      character(64) :: msg
+      integer :: verbose=0
+
+      if ( present(xtype) ) then
+        local_xtype = xtype
+      else
+        local_xtype = NF90_INT64
+      endif
+
+      !--- Put the netcdf file into define mode
+      call ncdf_define_mode(fid)
+
+      if ( verbose > 0 ) then
+        write(6,*)"ncdf_add_var_1d_i8: dim name=",trim(vname),"  dimids=",dimids
+      endif
+
+      !--- Define this variable in the netcdf file, returning varid
+      ncstat = nf90_def_var(fid, trim(vname), local_xtype, dimids, varid)
+      msg = "ncdf_add_var_1d_i8: nf90_def_var(fid, "//trim(vname)
+      call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      !--- Put the netcdf file back into data mode
+      call ncdf_data_mode(fid)
+
+      !--- Write coordinate values to the file
+      if ( present(nt) ) then
+        call ncdf_write_var(fid, varid, vals, nt=nt)
+      else
+        !--- Write to the first record index (if applicable) by default
+        !--- since this variable has just been defined
+        call ncdf_write_var(fid, varid, vals, nt=1)
+      endif
+
+    end subroutine ncdf_add_var_1d_i8
+
+    !***************************************************************************
+    !--- Define a non-coordinate variable in an open netcdf file (1D real*4)
+    !***************************************************************************
+    subroutine ncdf_add_var_1d_r4(fid, varid, vname, dimids, vals, xtype, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The name of the variable to be defined
+      character(*), intent(in) :: vname
+
+      !--- Return the netcdf variable ID
+      integer(kind=4), intent(out) :: varid
+
+      !--- The netcdf dimension IDs for the current variable
+      !--- The length of dimids must be the rank of vals
+      integer(kind=4), intent(in) :: dimids(:)
+
+      !--- External type for this variable
+      integer(kind=4), intent(in), optional :: xtype
+
+      !--- The variable values to be written to the file
+      real(kind=4), intent(in) :: vals(:)
+
+      !--- The index in the record dimension at which vals is written
+      integer, intent(in), optional :: nt
+
+      !--- Local
+      integer(kind=4) :: ncstat, local_xtype, idx, dimlen
+      character(64) :: msg
+      integer :: verbose=0
+
+      if ( present(xtype) ) then
+        local_xtype = xtype
+      else
+        local_xtype = NF90_FLOAT
+      endif
+
+      !--- Put the netcdf file into define mode
+      call ncdf_define_mode(fid)
+
+      if ( verbose > 0 ) then
+        write(6,*)"ncdf_add_var_1d_r4: dim name=",trim(vname),"  dimids=",dimids
+      endif
+
+      !--- Define this variable in the netcdf file, returning varid
+      ncstat = nf90_def_var(fid, trim(vname), local_xtype, dimids, varid)
+      msg = "ncdf_add_var_1d_r4: nf90_def_var(fid, "//trim(vname)
+      call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      !--- Put the netcdf file back into data mode
+      call ncdf_data_mode(fid)
+
+      !--- Write coordinate values to the file
+      if ( present(nt) ) then
+        call ncdf_write_var(fid, varid, vals, nt=nt)
+      else
+        !--- Write to the first record index (if applicable) by default
+        !--- since this variable has just been defined
+        call ncdf_write_var(fid, varid, vals, nt=1)
+      endif
+
+    end subroutine ncdf_add_var_1d_r4
+
+    !***************************************************************************
+    !--- Define a non-coordinate variable in an open netcdf file (1D real*8)
+    !***************************************************************************
+    subroutine ncdf_add_var_1d_r8(fid, varid, vname, dimids, vals, xtype, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The name of the variable to be defined
+      character(*), intent(in) :: vname
+
+      !--- Return the netcdf variable ID
+      integer(kind=4), intent(out) :: varid
+
+      !--- The netcdf dimension IDs for the current variable
+      !--- The length of dimids must be the rank of vals
+      integer(kind=4), intent(in) :: dimids(:)
+
+      !--- External type for this variable
+      integer(kind=4), intent(in), optional :: xtype
+
+      !--- The variable values to be written to the file
+      real(kind=8), intent(in) :: vals(:)
+
+      !--- The index in the record dimension at which vals is written
+      integer, intent(in), optional :: nt
+
+      !--- Local
+      integer(kind=4) :: ncstat, local_xtype, idx, dimlen
+      character(64) :: msg
+      integer :: verbose=0
+
+      if ( present(xtype) ) then
+        local_xtype = xtype
+      else
+        local_xtype = NF90_DOUBLE
+      endif
+
+      !--- Put the netcdf file into define mode
+      call ncdf_define_mode(fid)
+
+      if ( verbose > 0 ) then
+        write(6,*)"ncdf_add_var_1d_r8: dim name=",trim(vname),"  dimids=",dimids
+      endif
+
+      !--- Define this variable in the netcdf file, returning varid
+      ncstat = nf90_def_var(fid, trim(vname), local_xtype, dimids, varid)
+      msg = "ncdf_add_var_1d_r8: nf90_def_var(fid, "//trim(vname)
+      call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      !--- Put the netcdf file back into data mode
+      call ncdf_data_mode(fid)
+
+      !--- Write coordinate values to the file
+      if ( present(nt) ) then
+        call ncdf_write_var(fid, varid, vals, nt=nt)
+      else
+        !--- Write to the first record index (if applicable) by default
+        !--- since this variable has just been defined
+        call ncdf_write_var(fid, varid, vals, nt=1)
+      endif
+
+    end subroutine ncdf_add_var_1d_r8
+
+    !***************************************************************************
+    !--- Define a non-coordinate variable in an open netcdf file (2D integer*4)
+    !***************************************************************************
+    subroutine ncdf_add_var_2d_i4(fid, varid, vname, dimids, vals, xtype, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The name of the variable to be defined
+      character(*), intent(in) :: vname
+
+      !--- Return the netcdf variable ID
+      integer(kind=4), intent(out) :: varid
+
+      !--- The netcdf dimension IDs for the current variable
+      !--- The length of dimids must be the rank of vals
+      integer(kind=4), intent(in) :: dimids(:)
+
+      !--- External type for this variable
+      integer(kind=4), intent(in), optional :: xtype
+
+      !--- The variable values to be written to the file
+      integer(kind=4), intent(in) :: vals(:,:)
+
+      !--- The index in the record dimension at which vals is written
+      integer, intent(in), optional :: nt
+
+      !--- Local
+      integer(kind=4) :: ncstat, local_xtype, idx, dimlen
+      character(64) :: msg
+      integer :: verbose=0
+
+      if ( present(xtype) ) then
+        local_xtype = xtype
+      else
+        local_xtype = NF90_INT
+      endif
+
+      !--- Put the netcdf file into define mode
+      call ncdf_define_mode(fid)
+
+      if ( verbose > 0 ) then
+        write(6,*)"ncdf_add_var_2d_i4: dim name=",trim(vname),"  dimids=",dimids
+      endif
+
+      !--- Define this variable in the netcdf file, returning varid
+      ncstat = nf90_def_var(fid, trim(vname), local_xtype, dimids, varid)
+      msg = "ncdf_add_var_2d_i4: nf90_def_var(fid, "//trim(vname)
+      call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      !--- Put the netcdf file back into data mode
+      call ncdf_data_mode(fid)
+
+      !--- Write coordinate values to the file
+      if ( present(nt) ) then
+        call ncdf_write_var(fid, varid, vals, nt=nt)
+      else
+        !--- Write to the first record index (if applicable) by default
+        !--- since this variable has just been defined
+        call ncdf_write_var(fid, varid, vals, nt=1)
+      endif
+
+    end subroutine ncdf_add_var_2d_i4
+
+    !***************************************************************************
+    !--- Define a non-coordinate variable in an open netcdf file (2D integer*8)
+    !***************************************************************************
+    subroutine ncdf_add_var_2d_i8(fid, varid, vname, dimids, vals, xtype, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The name of the variable to be defined
+      character(*), intent(in) :: vname
+
+      !--- Return the netcdf variable ID
+      integer(kind=4), intent(out) :: varid
+
+      !--- The netcdf dimension IDs for the current variable
+      !--- The length of dimids must be the rank of vals
+      integer(kind=4), intent(in) :: dimids(:)
+
+      !--- External type for this variable
+      integer(kind=4), intent(in), optional :: xtype
+
+      !--- The variable values to be written to the file
+      integer(kind=8), intent(in) :: vals(:,:)
+
+      !--- The index in the record dimension at which vals is written
+      integer, intent(in), optional :: nt
+
+      !--- Local
+      integer(kind=4) :: ncstat, local_xtype, idx, dimlen
+      character(64) :: msg
+      integer :: verbose=0
+
+      if ( present(xtype) ) then
+        local_xtype = xtype
+      else
+        local_xtype = NF90_INT64
+      endif
+
+      !--- Put the netcdf file into define mode
+      call ncdf_define_mode(fid)
+
+      if ( verbose > 0 ) then
+        write(6,*)"ncdf_add_var_2d_i8: dim name=",trim(vname),"  dimids=",dimids
+      endif
+
+      !--- Define this variable in the netcdf file, returning varid
+      ncstat = nf90_def_var(fid, trim(vname), local_xtype, dimids, varid)
+      msg = "ncdf_add_var_2d_i8: nf90_def_var(fid, "//trim(vname)
+      call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      !--- Put the netcdf file back into data mode
+      call ncdf_data_mode(fid)
+
+      !--- Write coordinate values to the file
+      if ( present(nt) ) then
+        call ncdf_write_var(fid, varid, vals, nt=nt)
+      else
+        !--- Write to the first record index (if applicable) by default
+        !--- since this variable has just been defined
+        call ncdf_write_var(fid, varid, vals, nt=1)
+      endif
+
+    end subroutine ncdf_add_var_2d_i8
+
+    !***************************************************************************
+    !--- Define a non-coordinate variable in an open netcdf file (2D real*4)
+    !***************************************************************************
+    subroutine ncdf_add_var_2d_r4(fid, varid, vname, dimids, vals, xtype, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The name of the variable to be defined
+      character(*), intent(in) :: vname
+
+      !--- Return the netcdf variable ID
+      integer(kind=4), intent(out) :: varid
+
+      !--- The netcdf dimension IDs for the current variable
+      !--- The length of dimids must be the rank of vals
+      integer(kind=4), intent(in) :: dimids(:)
+
+      !--- External type for this variable
+      integer(kind=4), intent(in), optional :: xtype
+
+      !--- The variable values to be written to the file
+      real(kind=4), intent(in) :: vals(:,:)
+
+      !--- The index in the record dimension at which vals is written
+      integer, intent(in), optional :: nt
+
+      !--- Local
+      integer(kind=4) :: ncstat, local_xtype, idx, dimlen
+      character(64) :: msg
+      integer :: verbose=0
+
+      if ( present(xtype) ) then
+        local_xtype = xtype
+      else
+        local_xtype = NF90_FLOAT
+      endif
+
+      !--- Put the netcdf file into define mode
+      call ncdf_define_mode(fid)
+
+      if ( verbose > 0 ) then
+        write(6,*)"ncdf_add_var_2d_r4: dim name=",trim(vname),"  dimids=",dimids
+      endif
+
+      !--- Define this variable in the netcdf file, returning varid
+      ncstat = nf90_def_var(fid, trim(vname), local_xtype, dimids, varid)
+      msg = "ncdf_add_var_2d_r4: nf90_def_var(fid, "//trim(vname)
+      call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      !--- Put the netcdf file back into data mode
+      call ncdf_data_mode(fid)
+
+      !--- Write coordinate values to the file
+      if ( present(nt) ) then
+        call ncdf_write_var(fid, varid, vals, nt=nt)
+      else
+        !--- Write to the first record index (if applicable) by default
+        !--- since this variable has just been defined
+        call ncdf_write_var(fid, varid, vals, nt=1)
+      endif
+
+    end subroutine ncdf_add_var_2d_r4
+
+    !***************************************************************************
+    !--- Define a non-coordinate variable in an open netcdf file (2D real*8)
+    !***************************************************************************
+    subroutine ncdf_add_var_2d_r8(fid, varid, vname, dimids, vals, xtype, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The name of the variable to be defined
+      character(*), intent(in) :: vname
+
+      !--- Return the netcdf variable ID
+      integer(kind=4), intent(out) :: varid
+
+      !--- The netcdf dimension IDs for the current variable
+      !--- The length of dimids must be the rank of vals
+      integer(kind=4), intent(in) :: dimids(:)
+
+      !--- External type for this variable
+      integer(kind=4), intent(in), optional :: xtype
+
+      !--- The variable values to be written to the file
+      real(kind=8), intent(in) :: vals(:,:)
+
+      !--- The index in the record dimension at which vals is written
+      integer, intent(in), optional :: nt
+
+      !--- Local
+      integer(kind=4) :: ncstat, local_xtype, idx, dimlen
+      character(64) :: msg
+      integer :: verbose=0
+
+      if ( present(xtype) ) then
+        local_xtype = xtype
+      else
+        local_xtype = NF90_DOUBLE
+      endif
+
+      !--- Put the netcdf file into define mode
+      call ncdf_define_mode(fid)
+
+      if ( verbose > 0 ) then
+        write(6,*)"ncdf_add_var_2d_r8: dim name=",trim(vname),"  dimids=",dimids
+      endif
+
+      !--- Define this variable in the netcdf file, returning varid
+      ncstat = nf90_def_var(fid, trim(vname), local_xtype, dimids, varid)
+      msg = "ncdf_add_var_2d_r8: nf90_def_var(fid, "//trim(vname)
+      call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      !--- Put the netcdf file back into data mode
+      call ncdf_data_mode(fid)
+
+      !--- Write coordinate values to the file
+      if ( present(nt) ) then
+        call ncdf_write_var(fid, varid, vals, nt=nt)
+      else
+        !--- Write to the first record index (if applicable) by default
+        !--- since this variable has just been defined
+        call ncdf_write_var(fid, varid, vals, nt=1)
+      endif
+
+    end subroutine ncdf_add_var_2d_r8
+
+    !***************************************************************************
+    !--- Define a non-coordinate variable in an open netcdf file (3D integer*4)
+    !***************************************************************************
+    subroutine ncdf_add_var_3d_i4(fid, varid, vname, dimids, vals, xtype, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The name of the variable to be defined
+      character(*), intent(in) :: vname
+
+      !--- Return the netcdf variable ID
+      integer(kind=4), intent(out) :: varid
+
+      !--- The netcdf dimension IDs for the current variable
+      !--- The length of dimids must be the rank of vals
+      integer(kind=4), intent(in) :: dimids(:)
+
+      !--- External type for this variable
+      integer(kind=4), intent(in), optional :: xtype
+
+      !--- The variable values to be written to the file
+      integer(kind=4), intent(in) :: vals(:,:,:)
+
+      !--- The index in the record dimension at which vals is written
+      integer, intent(in), optional :: nt
+
+      !--- Local
+      integer(kind=4) :: ncstat, local_xtype, idx, dimlen
+      character(64) :: msg
+      integer :: verbose=0
+
+      if ( present(xtype) ) then
+        local_xtype = xtype
+      else
+        local_xtype = NF90_INT
+      endif
+
+      !--- Put the netcdf file into define mode
+      call ncdf_define_mode(fid)
+
+      if ( verbose > 0 ) then
+        write(6,*)"ncdf_add_var_3d_i4: dim name=",trim(vname),"  dimids=",dimids
+      endif
+
+      !--- Define this variable in the netcdf file, returning varid
+      ncstat = nf90_def_var(fid, trim(vname), local_xtype, dimids, varid)
+      msg = "ncdf_add_var_3d_i4: nf90_def_var(fid, "//trim(vname)
+      call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      !--- Put the netcdf file back into data mode
+      call ncdf_data_mode(fid)
+
+      !--- Write coordinate values to the file
+      if ( present(nt) ) then
+        call ncdf_write_var(fid, varid, vals, nt=nt)
+      else
+        !--- Write to the first record index (if applicable) by default
+        !--- since this variable has just been defined
+        call ncdf_write_var(fid, varid, vals, nt=1)
+      endif
+
+    end subroutine ncdf_add_var_3d_i4
+
+    !***************************************************************************
+    !--- Define a non-coordinate variable in an open netcdf file (3D integer*8)
+    !***************************************************************************
+    subroutine ncdf_add_var_3d_i8(fid, varid, vname, dimids, vals, xtype, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The name of the variable to be defined
+      character(*), intent(in) :: vname
+
+      !--- Return the netcdf variable ID
+      integer(kind=4), intent(out) :: varid
+
+      !--- The netcdf dimension IDs for the current variable
+      !--- The length of dimids must be the rank of vals
+      integer(kind=4), intent(in) :: dimids(:)
+
+      !--- External type for this variable
+      integer(kind=4), intent(in), optional :: xtype
+
+      !--- The variable values to be written to the file
+      integer(kind=8), intent(in) :: vals(:,:,:)
+
+      !--- The index in the record dimension at which vals is written
+      integer, intent(in), optional :: nt
+
+      !--- Local
+      integer(kind=4) :: ncstat, local_xtype, idx, dimlen
+      character(64) :: msg
+      integer :: verbose=0
+
+      if ( present(xtype) ) then
+        local_xtype = xtype
+      else
+        local_xtype = NF90_INT64
+      endif
+
+      !--- Put the netcdf file into define mode
+      call ncdf_define_mode(fid)
+
+      if ( verbose > 0 ) then
+        write(6,*)"ncdf_add_var_3d_i8: dim name=",trim(vname),"  dimids=",dimids
+      endif
+
+      !--- Define this variable in the netcdf file, returning varid
+      ncstat = nf90_def_var(fid, trim(vname), local_xtype, dimids, varid)
+      msg = "ncdf_add_var_3d_i8: nf90_def_var(fid, "//trim(vname)
+      call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      !--- Put the netcdf file back into data mode
+      call ncdf_data_mode(fid)
+
+      !--- Write coordinate values to the file
+      if ( present(nt) ) then
+        call ncdf_write_var(fid, varid, vals, nt=nt)
+      else
+        !--- Write to the first record index (if applicable) by default
+        !--- since this variable has just been defined
+        call ncdf_write_var(fid, varid, vals, nt=1)
+      endif
+
+    end subroutine ncdf_add_var_3d_i8
+
+    !***************************************************************************
+    !--- Define a non-coordinate variable in an open netcdf file (3D real*4)
+    !***************************************************************************
+    subroutine ncdf_add_var_3d_r4(fid, varid, vname, dimids, vals, xtype, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The name of the variable to be defined
+      character(*), intent(in) :: vname
+
+      !--- Return the netcdf variable ID
+      integer(kind=4), intent(out) :: varid
+
+      !--- The netcdf dimension IDs for the current variable
+      !--- The length of dimids must be the rank of vals
+      integer(kind=4), intent(in) :: dimids(:)
+
+      !--- External type for this variable
+      integer(kind=4), intent(in), optional :: xtype
+
+      !--- The variable values to be written to the file
+      real(kind=4), intent(in) :: vals(:,:,:)
+
+      !--- The index in the record dimension at which vals is written
+      integer, intent(in), optional :: nt
+
+      !--- Local
+      integer(kind=4) :: ncstat, local_xtype, idx, dimlen
+      character(64) :: msg
+      integer :: verbose=0
+
+      if ( present(xtype) ) then
+        local_xtype = xtype
+      else
+        local_xtype = NF90_FLOAT
+      endif
+
+      !--- Put the netcdf file into define mode
+      call ncdf_define_mode(fid)
+
+      if ( verbose > 0 ) then
+        write(6,*)"ncdf_add_var_3d_r4: dim name=",trim(vname),"  dimids=",dimids
+      endif
+
+      !--- Define this variable in the netcdf file, returning varid
+      ncstat = nf90_def_var(fid, trim(vname), local_xtype, dimids, varid)
+      msg = "ncdf_add_var_3d_r4: nf90_def_var(fid, "//trim(vname)
+      call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      !--- Put the netcdf file back into data mode
+      call ncdf_data_mode(fid)
+
+      !--- Write coordinate values to the file
+      if ( present(nt) ) then
+        call ncdf_write_var(fid, varid, vals, nt=nt)
+      else
+        !--- Write to the first record index (if applicable) by default
+        !--- since this variable has just been defined
+        call ncdf_write_var(fid, varid, vals, nt=1)
+      endif
+
+    end subroutine ncdf_add_var_3d_r4
+
+    !***************************************************************************
+    !--- Define a non-coordinate variable in an open netcdf file (3D real*8)
+    !***************************************************************************
+    subroutine ncdf_add_var_3d_r8(fid, varid, vname, dimids, vals, xtype, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The name of the variable to be defined
+      character(*), intent(in) :: vname
+
+      !--- Return the netcdf variable ID
+      integer(kind=4), intent(out) :: varid
+
+      !--- The netcdf dimension IDs for the current variable
+      !--- The length of dimids must be the rank of vals
+      integer(kind=4), intent(in) :: dimids(:)
+
+      !--- External type for this variable
+      integer(kind=4), intent(in), optional :: xtype
+
+      !--- The variable values to be written to the file
+      real(kind=8), intent(in) :: vals(:,:,:)
+
+      !--- The index in the record dimension at which vals is written
+      integer, intent(in), optional :: nt
+
+      !--- Local
+      integer(kind=4) :: ncstat, local_xtype, idx, dimlen
+      character(64) :: msg
+      integer :: verbose=0
+
+      if ( present(xtype) ) then
+        local_xtype = xtype
+      else
+        local_xtype = NF90_DOUBLE
+      endif
+
+      !--- Put the netcdf file into define mode
+      call ncdf_define_mode(fid)
+
+      if ( verbose > 0 ) then
+        write(6,*)"ncdf_add_var_3d_r8: dim name=",trim(vname),"  dimids=",dimids
+      endif
+
+      !--- Define this variable in the netcdf file, returning varid
+      ncstat = nf90_def_var(fid, trim(vname), local_xtype, dimids, varid)
+      msg = "ncdf_add_var_3d_r8: nf90_def_var(fid, "//trim(vname)
+      call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      !--- Put the netcdf file back into data mode
+      call ncdf_data_mode(fid)
+
+      !--- Write coordinate values to the file
+      if ( present(nt) ) then
+        call ncdf_write_var(fid, varid, vals, nt=nt)
+      else
+        !--- Write to the first record index (if applicable) by default
+        !--- since this variable has just been defined
+        call ncdf_write_var(fid, varid, vals, nt=1)
+      endif
+
+    end subroutine ncdf_add_var_3d_r8
+
+    !***************************************************************************
+    !--- Define a non-coordinate variable in an open netcdf file (4D integer*4)
+    !***************************************************************************
+    subroutine ncdf_add_var_4d_i4(fid, varid, vname, dimids, vals, xtype, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The name of the variable to be defined
+      character(*), intent(in) :: vname
+
+      !--- Return the netcdf variable ID
+      integer(kind=4), intent(out) :: varid
+
+      !--- The netcdf dimension IDs for the current variable
+      !--- The length of dimids must be the rank of vals
+      integer(kind=4), intent(in) :: dimids(:)
+
+      !--- External type for this variable
+      integer(kind=4), intent(in), optional :: xtype
+
+      !--- The variable values to be written to the file
+      integer(kind=4), intent(in) :: vals(:,:,:,:)
+
+      !--- The index in the record dimension at which vals is written
+      integer, intent(in), optional :: nt
+
+      !--- Local
+      integer(kind=4) :: ncstat, local_xtype, idx, dimlen
+      character(64) :: msg
+      integer :: verbose=0
+
+      if ( present(xtype) ) then
+        local_xtype = xtype
+      else
+        local_xtype = NF90_INT
+      endif
+
+      !--- Put the netcdf file into define mode
+      call ncdf_define_mode(fid)
+
+      if ( verbose > 0 ) then
+        write(6,*)"ncdf_add_var_4d_i4: dim name=",trim(vname),"  dimids=",dimids
+      endif
+
+      !--- Define this variable in the netcdf file, returning varid
+      ncstat = nf90_def_var(fid, trim(vname), local_xtype, dimids, varid)
+      msg = "ncdf_add_var_4d_i4: nf90_def_var(fid, "//trim(vname)
+      call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      !--- Put the netcdf file back into data mode
+      call ncdf_data_mode(fid)
+
+      !--- Write coordinate values to the file
+      if ( present(nt) ) then
+        call ncdf_write_var(fid, varid, vals, nt=nt)
+      else
+        !--- Write to the first record index (if applicable) by default
+        !--- since this variable has just been defined
+        call ncdf_write_var(fid, varid, vals, nt=1)
+      endif
+
+    end subroutine ncdf_add_var_4d_i4
+
+    !***************************************************************************
+    !--- Define a non-coordinate variable in an open netcdf file (4D integer*8)
+    !***************************************************************************
+    subroutine ncdf_add_var_4d_i8(fid, varid, vname, dimids, vals, xtype, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The name of the variable to be defined
+      character(*), intent(in) :: vname
+
+      !--- Return the netcdf variable ID
+      integer(kind=4), intent(out) :: varid
+
+      !--- The netcdf dimension IDs for the current variable
+      !--- The length of dimids must be the rank of vals
+      integer(kind=4), intent(in) :: dimids(:)
+
+      !--- External type for this variable
+      integer(kind=4), intent(in), optional :: xtype
+
+      !--- The variable values to be written to the file
+      integer(kind=8), intent(in) :: vals(:,:,:,:)
+
+      !--- The index in the record dimension at which vals is written
+      integer, intent(in), optional :: nt
+
+      !--- Local
+      integer(kind=4) :: ncstat, local_xtype, idx, dimlen
+      character(64) :: msg
+      integer :: verbose=0
+
+      if ( present(xtype) ) then
+        local_xtype = xtype
+      else
+        local_xtype = NF90_INT64
+      endif
+
+      !--- Put the netcdf file into define mode
+      call ncdf_define_mode(fid)
+
+      if ( verbose > 0 ) then
+        write(6,*)"ncdf_add_var_4d_i8: dim name=",trim(vname),"  dimids=",dimids
+      endif
+
+      !--- Define this variable in the netcdf file, returning varid
+      ncstat = nf90_def_var(fid, trim(vname), local_xtype, dimids, varid)
+      msg = "ncdf_add_var_4d_i8: nf90_def_var(fid, "//trim(vname)
+      call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      !--- Put the netcdf file back into data mode
+      call ncdf_data_mode(fid)
+
+      !--- Write coordinate values to the file
+      if ( present(nt) ) then
+        call ncdf_write_var(fid, varid, vals, nt=nt)
+      else
+        !--- Write to the first record index (if applicable) by default
+        !--- since this variable has just been defined
+        call ncdf_write_var(fid, varid, vals, nt=1)
+      endif
+
+    end subroutine ncdf_add_var_4d_i8
+
+    !***************************************************************************
+    !--- Define a non-coordinate variable in an open netcdf file (4D real*4)
+    !***************************************************************************
+    subroutine ncdf_add_var_4d_r4(fid, varid, vname, dimids, vals, xtype, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The name of the variable to be defined
+      character(*), intent(in) :: vname
+
+      !--- Return the netcdf variable ID
+      integer(kind=4), intent(out) :: varid
+
+      !--- The netcdf dimension IDs for the current variable
+      !--- The length of dimids must be the rank of vals
+      integer(kind=4), intent(in) :: dimids(:)
+
+      !--- External type for this variable
+      integer(kind=4), intent(in), optional :: xtype
+
+      !--- The variable values to be written to the file
+      real(kind=4), intent(in) :: vals(:,:,:,:)
+
+      !--- The index in the record dimension at which vals is written
+      integer, intent(in), optional :: nt
+
+      !--- Local
+      integer(kind=4) :: ncstat, local_xtype, idx, dimlen
+      character(64) :: msg
+      integer :: verbose=0
+
+      if ( present(xtype) ) then
+        local_xtype = xtype
+      else
+        local_xtype = NF90_FLOAT
+      endif
+
+      !--- Put the netcdf file into define mode
+      call ncdf_define_mode(fid)
+
+      if ( verbose > 0 ) then
+        write(6,*)"ncdf_add_var_4d_r4: dim name=",trim(vname),"  dimids=",dimids
+      endif
+
+      !--- Define this variable in the netcdf file, returning varid
+      ncstat = nf90_def_var(fid, trim(vname), local_xtype, dimids, varid)
+      msg = "ncdf_add_var_4d_r4: nf90_def_var(fid, "//trim(vname)
+      call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      !--- Put the netcdf file back into data mode
+      call ncdf_data_mode(fid)
+
+      !--- Write coordinate values to the file
+      if ( present(nt) ) then
+        call ncdf_write_var(fid, varid, vals, nt=nt)
+      else
+        !--- Write to the first record index (if applicable) by default
+        !--- since this variable has just been defined
+        call ncdf_write_var(fid, varid, vals, nt=1)
+      endif
+
+    end subroutine ncdf_add_var_4d_r4
+
+    !***************************************************************************
+    !--- Define a non-coordinate variable in an open netcdf file (4D real*8)
+    !***************************************************************************
+    subroutine ncdf_add_var_4d_r8(fid, varid, vname, dimids, vals, xtype, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The name of the variable to be defined
+      character(*), intent(in) :: vname
+
+      !--- Return the netcdf variable ID
+      integer(kind=4), intent(out) :: varid
+
+      !--- The netcdf dimension IDs for the current variable
+      !--- The length of dimids must be the rank of vals
+      integer(kind=4), intent(in) :: dimids(:)
+
+      !--- External type for this variable
+      integer(kind=4), intent(in), optional :: xtype
+
+      !--- The variable values to be written to the file
+      real(kind=8), intent(in) :: vals(:,:,:,:)
+
+      !--- The index in the record dimension at which vals is written
+      integer, intent(in), optional :: nt
+
+      !--- Local
+      integer(kind=4) :: ncstat, local_xtype, idx, dimlen
+      character(64) :: msg
+      integer :: verbose=0
+
+      if ( present(xtype) ) then
+        local_xtype = xtype
+      else
+        local_xtype = NF90_DOUBLE
+      endif
+
+      !--- Put the netcdf file into define mode
+      call ncdf_define_mode(fid)
+
+      if ( verbose > 0 ) then
+        write(6,*)"ncdf_add_var_4d_r8: dim name=",trim(vname),"  dimids=",dimids
+      endif
+
+      !--- Define this variable in the netcdf file, returning varid
+      ncstat = nf90_def_var(fid, trim(vname), local_xtype, dimids, varid)
+      msg = "ncdf_add_var_4d_r8: nf90_def_var(fid, "//trim(vname)
+      call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      !--- Put the netcdf file back into data mode
+      call ncdf_data_mode(fid)
+
+      !--- Write coordinate values to the file
+      if ( present(nt) ) then
+        call ncdf_write_var(fid, varid, vals, nt=nt)
+      else
+        !--- Write to the first record index (if applicable) by default
+        !--- since this variable has just been defined
+        call ncdf_write_var(fid, varid, vals, nt=1)
+      endif
+
+    end subroutine ncdf_add_var_4d_r8
+
+    !***************************************************************************
+    !--- Set a time variable in an open netcdf file
     !***************************************************************************
     subroutine ncdf_set_time(fid, time_val, nt)
       !--- The netcdf file ID
@@ -1486,10 +2519,10 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
       integer(8),   intent(in), optional :: val_a3i8(:,:,:)
       real(4),      intent(in), optional :: val_a3r4(:,:,:)
       real(8),      intent(in), optional :: val_a3r8(:,:,:)
-      integer(4),   intent(in), optional :: val_a4i4(:,:,:)
-      integer(8),   intent(in), optional :: val_a4i8(:,:,:)
-      real(4),      intent(in), optional :: val_a4r4(:,:,:)
-      real(8),      intent(in), optional :: val_a4r8(:,:,:)
+      integer(4),   intent(in), optional :: val_a4i4(:,:,:,:)
+      integer(8),   intent(in), optional :: val_a4i8(:,:,:,:)
+      real(4),      intent(in), optional :: val_a4r4(:,:,:,:)
+      real(8),      intent(in), optional :: val_a4r8(:,:,:,:)
       character(*), intent(in), optional :: val_a1char(:)
 
       !--- Local
@@ -1590,7 +2623,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
                 rec_count = size(val_a1i8)
               case (3) !--- 1D real*4 input array
                 rec_count = size(val_a1r4)
-              case (4) !--- 1D real*4 input array
+              case (4) !--- 1D real*8 input array
                 rec_count = size(val_a1r8)
             end select
           endif
@@ -1646,7 +2679,8 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
               !--- Write the first data for this variable
               vstart(idx) = 1
             else
-              !--- Write data to the newest (last) record index by default
+              !--- Append data along the record dimension
+              !--- The next unassigned record index is dimlen (0 based indexing)
               vstart(idx) = dimlen
             endif
           endif
@@ -2094,6 +3128,102 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
       endif
 
     end subroutine ncdf_write_var_3d_r8
+
+    !-----------------------------------------------------------------------------
+    !--- Write 4D integer*4 values to a given variable in an open netcdf file
+    !-----------------------------------------------------------------------------
+    subroutine ncdf_write_var_4d_i4(fid, varid, vals, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The netcdf variable ID
+      integer(kind=4), intent(in) :: varid
+
+      !--- The variable values to be written to the file
+      integer(kind=4), intent(in) :: vals(:,:,:,:)
+
+      !--- The index in the record dimension at which the data is written
+      integer, intent(in), optional :: nt
+
+      if ( present(nt) ) then
+        call ncdf_write_var_any(fid, varid, nt=nt, val_a4i4=vals)
+      else
+        call ncdf_write_var_any(fid, varid, val_a4i4=vals)
+      endif
+
+    end subroutine ncdf_write_var_4d_i4
+
+    !-----------------------------------------------------------------------------
+    !--- Write 4D integer*8 values to a given variable in an open netcdf file
+    !-----------------------------------------------------------------------------
+    subroutine ncdf_write_var_4d_i8(fid, varid, vals, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The netcdf variable ID
+      integer(kind=4), intent(in) :: varid
+
+      !--- The variable values to be written to the file
+      integer(kind=8), intent(in) :: vals(:,:,:,:)
+
+      !--- The index in the record dimension at which the data is written
+      integer, intent(in), optional :: nt
+
+      if ( present(nt) ) then
+        call ncdf_write_var_any(fid, varid, nt=nt, val_a4i8=vals)
+      else
+        call ncdf_write_var_any(fid, varid, val_a4i8=vals)
+      endif
+
+    end subroutine ncdf_write_var_4d_i8
+
+    !-----------------------------------------------------------------------------
+    !--- Write 4D real*4 values to a given variable in an open netcdf file
+    !-----------------------------------------------------------------------------
+    subroutine ncdf_write_var_4d_r4(fid, varid, vals, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The netcdf variable ID
+      integer(kind=4), intent(in) :: varid
+
+      !--- The variable values to be written to the file
+      real(kind=4),    intent(in) :: vals(:,:,:,:)
+
+      !--- The index in the record dimension at which the data is written
+      integer, intent(in), optional :: nt
+
+      if ( present(nt) ) then
+        call ncdf_write_var_any(fid, varid, nt=nt, val_a4r4=vals)
+      else
+        call ncdf_write_var_any(fid, varid, val_a4r4=vals)
+      endif
+
+    end subroutine ncdf_write_var_4d_r4
+
+    !-----------------------------------------------------------------------------
+    !--- Write 4D real*8 values to a given variable in an open netcdf file
+    !-----------------------------------------------------------------------------
+    subroutine ncdf_write_var_4d_r8(fid, varid, vals, nt)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The netcdf variable ID
+      integer(kind=4), intent(in) :: varid
+
+      !--- The variable values to be written to the file
+      real(kind=8),    intent(in) :: vals(:,:,:,:)
+
+      !--- The index in the record dimension at which the data is written
+      integer, intent(in), optional :: nt
+
+      if ( present(nt) ) then
+        call ncdf_write_var_any(fid, varid, nt=nt, val_a4r8=vals)
+      else
+        call ncdf_write_var_any(fid, varid, val_a4r8=vals)
+      endif
+
+    end subroutine ncdf_write_var_4d_r8
 
     !=============================================================================
     !  Read variable

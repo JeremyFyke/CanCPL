@@ -2860,6 +2860,7 @@ module com_cpl
       type(event_t), pointer :: tmp_event(:)
       type(event_t) :: this_event
       type(cpl_vinfo_t) :: get_vinfo, put_vinfo
+      integer :: verbose=0
 
       nrec = 0
       allocate( tmp_event(100) )
@@ -2897,6 +2898,7 @@ module com_cpl
         select case (coupler_parallel_type)
           case (1)
             !***************************************************************************
+            !--- The order of operation is as follows
             !---   1) send data to agcm
             !---   2) send data to ocean
             !---   3) receive data from agcm
@@ -2924,6 +2926,7 @@ module com_cpl
 #endif
           case (2)
             !***************************************************************************
+            !--- The order of operation is as follows
             !---   1) send data to agcm
             !---   2) send data to ocean
             !---   3) receive data from ocean
@@ -3038,7 +3041,7 @@ module com_cpl
       allocate( event(nevents) )
       do iev=1,nevents
         call copy_event_t( tmp_event(iev), event(iev) )
-        if ( .true. ) then
+        if ( verbose > 10 ) then
 #ifdef use_mpi
           call mpi_comm_rank ( MPI_COMM_WORLD, rank, ierr )
           if ( rank == cpl_master .or. &

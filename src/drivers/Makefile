@@ -115,9 +115,12 @@ $(info In drivers RAW_FSRC = $(RAW_FSRC))
 $(info In drivers ALL_FSRC = $(ALL_FSRC))
 
 # Get a list of object files from ALL_FSRC
-OBJS := $(patsubst %.f,%.o, $(patsubst %.F,%.o, $(ALL_FSRC)))
+# Remove all .cdk and .h files except xit2.cdk from the list of object files
+INC_SRC := $(filter-out xit2.cdk,$(filter %.cdk %.h,$(ALL_FSRC)))
+OBJS := $(filter-out $(ICN_SRC), $(ALL_FSRC))
+OBJS := $(patsubst %.f,%.o,   $(patsubst %.F,%.o,   $(OBJS)))
 OBJS := $(patsubst %.f90,%.o, $(patsubst %.F90,%.o, $(OBJS)))
-OBJS := $(patsubst %.cdk,%.o, $(patsubst %.dk,%.o,  $(OBJS)))
+OBJS := $(patsubst %.dk,%.o,  $(OBJS)))
 
 # REGRID_LIBS := -L. -lremapper $(LIBS) $(ESMF_F90ESMFLINKLIBS)
 REGRID_LIBS := -L. -lregrid $(LIBS) $(ESMF_F90ESMFLINKLIBS)

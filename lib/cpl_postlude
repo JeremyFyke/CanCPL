@@ -212,8 +212,12 @@ echo "cpl_postlude: first_job_in_run = $first_job_in_run"
     [ -s cplrs_cpl_postlude ] && tarlist="$tarlist cplrs_cpl_postlude"
     cp -f coupler_env cplrs_coupler_env || :
     [ -s cplrs_coupler_env ] && tarlist="$tarlist cplrs_coupler_env"
-    cp -f cpl_access_log cplrs_cpl_access_log || :
-    [ -s cplrs_cpl_access_log ] && tarlist="$tarlist cplrs_cpl_access_log"
+    cp -f cpl_access_log cplrs_access_log || :
+    [ -s cplrs_access_log ] && tarlist="$tarlist cplrs_access_log"
+    cp -f cpl_atm_grid.nc cplrs_atm_grid.nc || :
+    [ -s cplrs_atm_grid.nc ] && tarlist="$tarlist cplrs_atm_grid.nc"
+    cp -f cpl_ocn_grid.nc cplrs_ocn_grid.nc || :
+    [ -s cplrs_ocn_grid.nc ] && tarlist="$tarlist cplrs_ocn_grid.nc"
 
     # It is an error to have found no files to put into the archive
     [ -z "$tarlist" ] && cpl_bail "Unable to find any restart related files"

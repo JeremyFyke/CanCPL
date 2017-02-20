@@ -1,26 +1,28 @@
-module cpl_atm
-        use com_cpl
-        public
+module cpl_agcm
 
-!--- Hard code to not use CanOM4
+  use com_cpl
+
+  public
+
 !--- Keep the option to use CanOM4 viable for the time being
+!--- This should be reviewed at some point
+!--- Hard code to not use CanOM4
 #undef use_CanOM4
-
 !--- Hard code to not use CTEM in CanOM4
 #undef coupler_ctem
 
-#undef agcm_river_routing
-#undef biogeochem
+  !--- Local flags to determine if carbon and/or river runoff fields are
+  !--- passed though the coupler
+  !--- These flags are set by the AGCM through the call to coupler_atm_init
+  logical, private :: cpl_carbon = .false.
+  logical, private :: cpl_river_runoff = .false.
 
-      contains
+  contains
 
       !******************************************************************
       !--- Define the list of variables received by the agcm from the coupler
       !******************************************************************
       subroutine define_atm_recv_var(verbose)
-
-        !--- Things common to all coupled component models
-        use com_cpl
 
         integer :: verbose
 
@@ -123,14 +125,15 @@ module cpl_atm
 
           atm_n_recv_var = atm_n_recv_var + 1
           tmp_var(atm_n_recv_var) = "SLAIC_atm"
+
 #  endif
 #endif
+          if ( cpl_carbon ) then
+            atm_n_recv_var = atm_n_recv_var + 1
+            tmp_var(atm_n_recv_var) = "CO2flx_atm"
+          endif
 
-#if defined biogeochem
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "CO2flx_atm"
-#endif
-        endif !--- if(atm_forcing_from_file)
+        endif
 
         if ( associated(atm_recv_var) ) deallocate(atm_recv_var)
         allocate( atm_recv_var(atm_n_recv_var) )
@@ -151,9 +154,6 @@ module cpl_atm
       !******************************************************************
       subroutine define_atm_send_var(verbose)
 
-        !--- Things common to all coupled component models
-        use com_cpl
-
         integer :: verbose
 
         !--- Local
@@ -163,204 +163,189 @@ module cpl_atm
         tmp_var(:) = " "
         atm_n_send_var =  0
 
-          !--- Atmosphere-Ocean wind stress (X component)
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "UFSO_atm"
+        !--- Atmosphere-Ocean wind stress (X component)
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "UFSO_atm"
 
-          !--- Atmosphere-Ocean wind stress (Y component)
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "VFSO_atm"
+        !--- Atmosphere-Ocean wind stress (Y component)
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "VFSO_atm"
 
-          !--- Atmosphere-Ice wind stress (X component)
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "UFSI_atm"
+        !--- Atmosphere-Ice wind stress (X component)
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "UFSI_atm"
 
-          !--- Atmosphere-Ocean wind stress (Y component)
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "VFSI_atm"
-
-#ifdef use_CanOM4
-          !--- Mixed total heat flux
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "OBEG_atm"
-
-          !--- Mixed P-E
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "OBWG_atm"
-#endif
-
-          !--- Runoff
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "RIVO_atm"
+        !--- Atmosphere-Ocean wind stress (Y component)
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "VFSI_atm"
 
 #ifdef use_CanOM4
-          !--- GC is no longer used but is kept here for
-          !--- backward compability
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "GC_atm"
+        !--- Mixed total heat flux
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "OBEG_atm"
 
-          !--- Ground temperature
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "GT_atm"
-
-          !--- Sea ice thickness (IWE)
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "SIC_atm"
-
-          !--- Sea ice fraction
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "SICN_atm"
-
-          !--- Snow thickness (SWE)
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "SNO_atm"
+        !--- Mixed P-E
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "OBWG_atm"
 #endif
 
-          !--- Solar heat flux over open ocean
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "FSGO_atm"
+        !--- Runoff
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "RIVO_atm"
 
-          !--- Solar heat flux over ice
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "FSGI_atm"
+#ifdef use_CanOM4
+        !--- GC is no longer used but is kept here for
+        !--- backward compability
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "GC_atm"
 
-#if defined biogeochem
+        !--- Ground temperature
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "GT_atm"
+
+        !--- Sea ice thickness (IWE)
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "SIC_atm"
+
+        !--- Sea ice fraction
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "SICN_atm"
+
+        !--- Snow thickness (SWE)
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "SNO_atm"
+#endif
+
+        !--- Solar heat flux over open ocean
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "FSGO_atm"
+
+        !--- Solar heat flux over ice
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "FSGI_atm"
+
+        if ( cpl_carbon ) then
           !--- Mean sea level pressure
           atm_n_send_var = atm_n_send_var + 1
           tmp_var(atm_n_send_var) = "PMSL_atm"
-#endif
+        endif
 
-          !--- 10 meter wind
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "SWMX_atm"
+        !--- 10 meter wind
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "SWMX_atm"
 
-#if defined biogeochem
+        if ( cpl_carbon ) then
           !--- Atmospheric CO2
           atm_n_send_var = atm_n_send_var + 1
           tmp_var(atm_n_send_var) = "CO2_atm"
-#endif
+        endif
 
 #ifndef use_CanOM4
-          !--- The folowing fields are required for NEMO
-          !--- but are not used by the old ocean model (CanOM4)
+        !--- The folowing fields are required for NEMO
+        !--- but are not used by the old ocean model (CanOM4)
 
-          !--- Total heat flux over ocean
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "BEGO_atm"
+        !--- Total heat flux over ocean
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "BEGO_atm"
 
-          !--- P-E over ocean
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "BWGO_atm"
+        !--- P-E over ocean
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "BWGO_atm"
 
-          !--- Total liquid precipitation
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "RAIN_atm"
+        !--- Total liquid precipitation
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "RAIN_atm"
 
-          !--- Total solid precipitation
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "SNOW_atm"
+        !--- Total solid precipitation
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "SNOW_atm"
 
-          !--- Lsat * sublimation over sea ice
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "HFLI_atm"
+        !--- Lsat * sublimation over sea ice
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "HFLI_atm"
 
-          !--- Total heat flux over sea ice
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "BEGI_atm"
+        !--- Total heat flux over sea ice
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "BEGI_atm"
 
-!CICE        !--- Conductive heat flux over sea ice
-!CICE        atm_n_send_var = atm_n_send_var + 1
-!CICE        tmp_var(atm_n_send_var) = "HSEA_atm"
+!CICE      !--- Conductive heat flux over sea ice
+!CICE      atm_n_send_var = atm_n_send_var + 1
+!CICE      tmp_var(atm_n_send_var) = "HSEA_atm"
 
-          !--- Non-solar sensitivity to temperature (dQns/dT)
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "SLIM_atm"
+        !--- Non-solar sensitivity to temperature (dQns/dT)
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "SLIM_atm"
 
-#undef dbg_SLIM
-#ifdef dbg_SLIM
-          !--- Term of Non-solar sensitivity to temperature (dQns/dT)
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "SLIMlw_atm"
-
-          !--- Term of Non-solar sensitivity to temperature (dQns/dT)
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "SLIMsh_atm"
-
-          !--- Term of Non-solar sensitivity to temperature (dQns/dT)
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "SLIMlh_atm"
-#endif
-
-          !--- Surface temperature over sea ice
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "GTICE_atm"
+        !--- Surface temperature over sea ice
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "GTICE_atm"
 #endif
 
 #ifdef use_CanOM4
 #  if defined coupler_ctem
-          !--- CTEM
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "TA_atm"
+        !--- CTEM
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "TA_atm"
 
-          !--- CTEM
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "FSNOW_atm"
+        !--- CTEM
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "FSNOW_atm"
 
-          !--- CTEM
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "TCANO_atm"
+        !--- CTEM
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "TCANO_atm"
 
-          !--- CTEM
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "TCANS_atm"
+        !--- CTEM
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "TCANS_atm"
 
-          !--- CTEM
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "TBAR_atm"
+        !--- CTEM
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "TBAR_atm"
 
-          !--- CTEM
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "TBARC_atm"
+        !--- CTEM
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "TBARC_atm"
 
-          !--- CTEM
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "TBARCS_atm"
+        !--- CTEM
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "TBARCS_atm"
 
-          !--- CTEM
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "TBARG_atm"
+        !--- CTEM
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "TBARG_atm"
 
-          !--- CTEM
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "TBARGS_atm"
+        !--- CTEM
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "TBARGS_atm"
 
-          !--- CTEM
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "THLIQC_atm"
+        !--- CTEM
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "THLIQC_atm"
 
-          !--- CTEM
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "THLIQG_atm"
+        !--- CTEM
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "THLIQG_atm"
 
-          !--- CTEM
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "ANCS_atm"
+        !--- CTEM
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "ANCS_atm"
 
-          !--- CTEM
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "ANCG_atm"
+        !--- CTEM
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "ANCG_atm"
 
-          !--- CTEM
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "RMLCS_atm"
+        !--- CTEM
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "RMLCS_atm"
 
-          !--- CTEM
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "RMLCG_atm"
+        !--- CTEM
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "RMLCG_atm"
 
-          !--- CTEM
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "THICEC_atm"
+        !--- CTEM
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "THICEC_atm"
 #  endif
 #endif
 
@@ -381,8 +366,9 @@ module cpl_atm
       !******************************************************************
       !--- Given the gaussian latitudes and weights from a call to the
       !--- subroutine gauss(), return the gaussian latitude(nlat) ordered
-      !--- South to North, longitude(nlon) ordered West to East as well
-      !--- as the dimensional grid cell areas in an (nlon,nlat) array.
+      !--- South to North, longitude(nlon) ordered West to East and the
+      !--- gaussian weights defined at all latitudes, as well as the
+      !--- dimensional grid cell areas in an (nlon,nlat) array.
       !******************************************************************
       subroutine coupler_atm_coords(lon_coord,lat_coord,gauss_wgt, &
                           cell_area,nlon,nlat,pii,earth_radius)
@@ -394,7 +380,7 @@ module cpl_atm
         real(kind=8), intent(inout) :: cell_area(nlon,nlat)
         integer, intent(in) :: nlon, nlat
         !--- earth_radius must be in meters
-        real, intent(in) :: pii, earth_radius
+        real(kind=8), intent(in) :: pii, earth_radius
 
         !--- Local
         integer :: idx, kdx
@@ -402,30 +388,27 @@ module cpl_atm
 
         !--- Sanity checks on input
         if ( nlat < 1 .or. nlat > 10000 ) then
-          write(6,*) &
-         "coupler_atm_coords: Invalid input value of nlat = ",nlat
+          write(6,*)"coupler_atm_coords: Invalid input value of nlat = ",nlat
           call xit("coupler_atm_coords",-1)
         endif
         if ( nlon < 1 .or. nlon > 10000 ) then
-          write(6,*) &
-         "coupler_atm_coords: Invalid input value of nlon = ",nlon
+          write(6,*)"coupler_atm_coords: Invalid input value of nlon = ",nlon
           call xit("coupler_atm_coords",-2)
         endif
         if ( abs(pii-3.14159) > 0.001 ) then
-          write(6,*) &
-         "coupler_atm_coords: Invalid input value of pi = ",pii
+          write(6,*)"coupler_atm_coords: Invalid input value of pi = ",pii
           call xit("coupler_atm_coords",-3)
         endif
         if ( abs(earth_radius-6.37122e6) > 1e4 ) then
           write(6,*) &
-         "coupler_atm_coords: Invalid input value of earth_radius = ", &
-          earth_radius
+            "coupler_atm_coords: Invalid input value of earth_radius = ", &
+            earth_radius
           call xit("coupler_atm_coords",-4)
         endif
         if ( abs(1.0_8-sum(gauss_wgt)) > 0.1 ) then
           !--- The sum of the input weights should be 1.0
           write(6,*)"coupler_atm_coords: The sum of input weights is", &
-         sum(gauss_wgt),"  ...this sum should be 1"
+            sum(gauss_wgt),"  ...this sum should be 1"
           write(6,*)"coupler_atm_coords: Gaussian weights="
           write(6,'(5g24.16)')gauss_wgt(1:nlat/2)
           call xit("coupler_atm_coords",-5)
@@ -475,7 +458,8 @@ module cpl_atm
         enddo
 
         !--- At T63 the total surface area sum is 510099699070770.125 meters**2
-        !--- Estimates from elsewhere are         510072000 square kilometers
+        !--- Estimates of the actual earth surface area are:
+        !---                                      510072000 square kilometers
         !---                                      510064472 square kilometers
         !---                                      510064472 square kilometers
         !---                                      510100000 square kilometers
@@ -501,20 +485,21 @@ module cpl_atm
       !--- the atm and the coupler
       !******************************************************************
       subroutine coupler_atm_init(nlon,nlat,ilat,ijpak,kstart,ksteps, &
-                  kount,kfinal,delt,pii,earth_radius,maskpak,flndpak, &
-                  lon_coord,lat_coord,gauss_wgt,cell_area)
-
-        !--- Things common to all coupled component models
-        use com_cpl
+                  kount,kfinal,delt,maskpak,flndpak,earth_radius, &
+                  lon_coord,lat_coord,gauss_wgt,cell_area, &
+                  carbon, river_runoff)
 
         integer, intent(in) :: nlon,nlat,ilat,ijpak
         integer, intent(in) :: kstart,ksteps,kount,kfinal
-        real,    intent(in) :: delt,pii,earth_radius
+        real,    intent(in) :: delt
         real :: maskpak(ijpak), flndpak(ijpak)
+        real(kind=8), intent(in) :: earth_radius
         real(kind=8), intent(in) :: lon_coord(:)
         real(kind=8), intent(in) :: lat_coord(:)
         real(kind=8), intent(in) :: gauss_wgt(:)
         real(kind=8), intent(in) :: cell_area(:,:)
+        logical, intent(in) :: carbon
+        logical, intent(in) :: river_runoff
 
         !--- Local
         !--- wrks is required in the calls to MPI_PUTGGB2 but is not used
@@ -523,6 +508,11 @@ module cpl_atm
         !--- and transfer via send_fld done in MPI_PUTGGB2 is depreciated.
         real :: wrks(1)
         real, pointer :: gll(:)
+
+        !--- Define switches that determine if carbon and/or river runoff
+        !--- fields are to be passed through the coupler
+        cpl_carbon = carbon
+        cpl_river_runoff = river_runoff
 
         !--- These variables will be broadcast to all mpi tasks
         !--- in the following call to cpl_initialize_events
@@ -615,29 +605,28 @@ module cpl_atm
       !******************************************************************
       subroutine coupler_in ( &
       gtpal,gcpak,sicpak,sicnpak,snopako,respak,xsfxpak, &
-#ifdef coupler_ctem
-      cfcanpat,zolncpat,ailcpat,cmascpat,calvcpat,calicpat, &
-      fcancpat,ailcgpat,slaipat,rmatcpat,rtctmpat, &
-      paicpat,slaicpat, &
-#endif
       ntrac,ijpak,lon1,ilat,nlat,ntld,kount, &
-      ignd,ican,icanp1,ictem,ico2)
-!
-!     * April 22,2016 - L.Solheim
-!     * Remove all externally defined tag arrays
-!     * Complete rewrite to process atm_recv_var, an externally defined
-!     * list of variables that are to be received by the atm
-!
-!     * July 06,2015 - M.Lazare.
-!     *
+      ignd,ican,icanp1,ictem,ico2 &
+#ifdef coupler_ctem
+      ,cfcanpat,zolncpat,ailcpat,cmascpat,calvcpat,calicpat, &
+      fcancpat,ailcgpat,slaipat,rmatcpat,rtctmpat, &
+      paicpat,slaicpat &
+#endif
+      )
 
-      !--- Coupler related variables and procedures
-      use com_cpl
+      !--- Feb 2017 - L.Solheim
+      !---   Moved from updates to the current location in the coupler repo
+      !---
+      !--- April 22,2016 - L.Solheim
+      !---   Remove all externally defined tag arrays
+      !---   Complete rewrite to process atm_recv_var
+      !---
+      !--- July 06,2015 - M.Lazare.
+      !---   Created
 
       implicit none
-!
-!     * Fields read from coupler (depending on cpp directives):
-!
+
+      !--- Fields sent from the ocean to the AGCM
       real, dimension (ijpak,ntrac):: xsfxpak
       real, dimension (ijpak)      :: gtpal,gcpak,sicpak,sicnpak, &
                                      snopako,respak
@@ -652,24 +641,16 @@ module cpl_atm
                                      zolncpat,ailcpat,cmascpat, &
                                      paicpat,slaicpat
 #endif
-!
-!     * Array sizes:
-!
-      integer :: ntrac,ijpak,lon1,ilat,nlat,ntld,kount, &
-                ignd,ican,icanp1,ictem,ico2
-      real :: wrks(1)
-      real, pointer :: gll(:)
 
-!
-!     * Local integers:
-!
+      !--- Array sizes etc
+      integer :: ntrac,ijpak,lon1,ilat,nlat,ntld,kount
+      integer :: ignd,ican,icanp1,ictem,ico2
+
+      !--- Local
       integer k,l,m,n,nam,idx,nc4to8
-
       type(cpl_vinfo_t) :: curr_vinfo
       integer :: atag(3), mpitag
       !==================================================================
-      !--- Temporary space for the following transfers
-      allocate( gll(lon1*ilat) )
 
       !--- Send a time and date string from the coupler to the agcm
       !--- cpl_time_string is found in the com_cpl module
@@ -842,59 +823,50 @@ module cpl_atm
         call xit("coupler_in",-1)
       endif
 
-      deallocate( gll )
-
       end subroutine coupler_in
 
       !******************************************************************
-      !--- Send fields to the coupler
+      !--- Send fields from the AGCM to the ocean via the coupler
       !******************************************************************
       subroutine coupler_out ( &
       ufspal,vfspal,ufsopal,vfsopal,ufsipal,vfsipal, &
-#ifdef agcm_river_routing
       obegpal,obwgpal,rofopal,rivogrd, &
-#else
-      obegpal,obwgpal,rofopal, &
-#endif
       gtpal,gcpak,sicpak,sicnpak,snopako,ofsgpal,fsgopal,fsgipal, &
       pmslpal,swapal,xsrfpal,slimpal, &
       SLIMPlw,SLIMPsh,SLIMPlh,GTPAX, &
       hseapal,begopal,begipal,rainspal,snowspal,bwgopal,hflipal, &
-#ifdef coupler_ctem
-      taptl,fsnowptl,tcanoptl,tcansptl, &
-      tbarptl,tbarcptl,tbarcsptl,tbargptl,tbargsptl,thicecptl, &
-      thliqcptl,thliqgptl,ancsptl,ancgptl,rmlcsptl,rmlcgptl, &
-#endif
-      gll,wrks, &
       ntrac,ijpak,lon1,ilat,nlat,mynode, &
       luia,khem,npgg,k,ngll, &
-      ntld,ignd,ictem,ico2)
+      ntld,ignd,ictem,ico2 &
+#ifdef coupler_ctem
+      ,taptl,fsnowptl,tcanoptl,tcansptl, &
+      tbarptl,tbarcptl,tbarcsptl,tbargptl,tbargsptl,thicecptl, &
+      thliqcptl,thliqgptl,ancsptl,ancgptl,rmlcsptl,rmlcgptl &
+#endif
+      )
 
-!     * April 22,2016 - L.Solheim
-!     * Remove all externally defined tag arrays
-!     * Complete rewrite to process atm_send_var, an externally defined
-!     * list of variables that are to be sent by the atm
-!
-!     * July 06,2015 - M.Lazare.
-!     *
-
-      !--- Coupler related variables and procedures
-      use com_cpl
+      !--- Feb 2017 - L.Solheim
+      !---   Moved from updates to the current location in the coupler repo
+      !--- April 22,2016 - L.Solheim
+      !---   Remove all externally defined tag arrays
+      !---   Complete rewrite to process atm_send_var
+      !--- July 06,2015 - M.Lazare.
+      !---   Created
 
       implicit none
-!
-!     * Fields read from coupler (depending on cpp directives):
-!
+
+      !--- Fields sent from the AGCM to the ocean
+
       !--- Tiled components of wind stress
       real, dimension (ijpak) :: ufsopal,vfsopal,ufsipal,vfsipal
 
       real, dimension (ijpak,ntrac):: xsrfpal
       real, dimension (ijpak)      :: ufspal,vfspal,obegpal,obwgpal, &
-                                     rofopal,pmslpal,swapal
+                                      rofopal,pmslpal,swapal
       real, dimension (ijpak)      :: gtpal,gcpak,sicpak,sicnpak, &
-                                     snopako,ofsgpal,fsgopal,fsgipal, &
-                                     hseapal,begopal,begipal,slimpal, &
-                                     rainspal,snowspal,bwgopal,hflipal
+                                      snopako,ofsgpal,fsgopal,fsgipal, &
+                                      hseapal,begopal,begipal,slimpal, &
+                                      rainspal,snowspal,bwgopal,hflipal
       real, dimension (ijpak)      :: SLIMPlw,SLIMPsh,SLIMPlh
       real, dimension (ijpak,3)    :: GTPAX
       real, dimension(lon1,nlat) :: RIVOGRD
@@ -908,24 +880,27 @@ module cpl_atm
                                      thliqcptl,thliqgptl, &
                                      ancsptl,ancgptl,rmlcsptl,rmlcgptl
 #endif
-!
-!     * Work array:
-!
-      real wrks(1),gll(ngll)
-!
-!     * Array sizes:
-!
-      integer :: ntrac,ijpak,lon1,ilat,nlat,ntld,ignd,ictem, &
-                luia,khem,npgg,k,ngll,ico2
+
+      !--- Array sizes etc
+      integer   :: ntrac,ijpak,lon1,ilat,nlat,ntld,ignd,ictem
+      integer   :: luia,khem,npgg,k,ngll,ico2
       integer*4 :: mynode
-!
-!     * Local integers:
-!
+
+      !--- Local
+
+      !--- wrks is required in the calls to MPI_PUTGGB2 but is not used
+      !--- by MPI_PUTGGB2
+      real :: wrks(1)
+      real, pointer :: gll(:)
+
       integer :: l, m, n, nam, idx, nc4to8
 
       type(cpl_vinfo_t) :: curr_vinfo
       integer :: atag(3), mpitag
       !==================================================================
+
+      !--- Temporary space for the following transfers
+      allocate( gll(lon1*nlat) )
 
       if ( atm_n_send_var > 0 ) then
 
@@ -998,10 +973,12 @@ module cpl_atm
 
             case ("RIVO_atm")
               !--- River runoff over land
-#ifndef agcm_river_routing
-              RIVOGRD = 0.0
-#endif
+              if ( .not. cpl_river_runoff ) then
+                RIVOGRD = 0.0
+              endif
               if ( mynode == atm_master ) then
+                !--- This field is only defined on the AGCM master task so
+                !--- it does not require a gather prior to transmission
                 call send_data_rec(rivogrd, cpl_master, "RIVO_atm")
                 RIVOGRD = 0.0
               endif
@@ -1306,7 +1283,7 @@ module cpl_atm
         call xit("coupler_out",-1)
       endif
 
-      !--- Always zero every field in the following list before return
+      !--- Always zero every input field in the following list before return
       ufspal = 0.0
       vfspal = 0.0
       ufsopal = 0.0
@@ -1334,9 +1311,6 @@ module cpl_atm
       snowspal = 0.0
       bwgopal = 0.0
       hflipal = 0.0
-
-!??? Should all input arrays be zeroed after each call to coupler_out ???
-!??? As it stands now only those fields that are passed to the coupler are zeroed ???
 
 #ifdef coupler_ctem
           TAPTL = 0.
@@ -1368,6 +1342,9 @@ module cpl_atm
       THICECPAT = 0.
 #endif
 
+        !--- Clean up
+        deallocate( gll )
+
       end subroutine coupler_out
 
-end module cpl_atm
+end module cpl_agcm

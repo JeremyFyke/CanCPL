@@ -102,9 +102,16 @@ $(info In cplcomm RAW_FSRC = $(RAW_FSRC))
 $(info In cplcomm ALL_FSRC = $(ALL_FSRC))
 
 # Get a list of object files from ALL_FSRC
-OBJS := $(patsubst %.f,%.o,   $(patsubst %.F,%.o,   $(ALL_FSRC)))
+# Remove all .cdk files except xit2.cdk from the list of object files
+INC_SRC := $(filter-out xit2.cdk,$(filter %.cdk,$(ALL_FSRC)))
+OBJS := $(filter-out $(INC_SRC), $(ALL_FSRC))
 OBJS := $(patsubst %.f90,%.o, $(patsubst %.F90,%.o, $(OBJS)))
-OBJS := $(patsubst %.cdk,%.o, $(patsubst %.dk,%.o,  $(OBJS)))
+OBJS := $(patsubst %.f,%.o,   $(patsubst %.F,%.o,   $(OBJS)))
+OBJS := $(patsubst %.dk,%.o,  $(OBJS))
+OBJS := $(patsubst %.cdk,%.o, $(OBJS))
+
+$(info make comm: INC_SRC = $(INC_SRC))
+$(info make comm: OBJS = $(OBJS))
 
 # override is required here because the user may supply a value for INCS on the command line
 override INCS := -I../drivers $(INCS)

@@ -72,9 +72,6 @@
 #              and the program will then stop.
 #              When ccrnsrc_action=find then dependent files from CCRNSRC will be
 #              found and the build will continue to completion.        (default undef)
-#   show_dep_ccrnsrc ...when show_dep_ccrnsrc=on then a list of files from CCRNSRC
-#              that are required for the current build will be written to stdout
-#              and the program will then stop                          (default off)
 
 # Define a string to append to file names etc
 STAMP := $(shell date "+%Y_%b_%d_%H%M%S_$$$$")
@@ -822,26 +819,8 @@ xit2.o: xit2.cdk
 	up2cpp $(UP2CPP_OPTS) modver=$(MODVER) --out_file=$*.F $*.dk
 	$(FC) -c $(FIXED) $(FFLAGS) $*.F $(INCS) -o $*.o
 
-%.cdk:
-
-%.o: %.f
-	$(FC) -c $(FIXED) $(FFLAGS) $< $(INCS) -o $*.o
-
-%.o: %.f90
-	$(FC) -c $(FREE) $(FFLAGS) $< $(INCS) -o $*.o
-
-%.o: %.f95
-	$(FC) -c $(FREE) $(FFLAGS) $< $(INCS) -o $*.o
-
-%.o: %.F
-ifdef local_cppdefs
-	@# Prepend each file with a directive to include cppdefs
-	tmpfile=$*_$(STAMP).F; rm -f $$tmpfile; \
-	echo '#include "$(local_cppdefs)"' | cat - $*.F > $$tmpfile && \
-	$(FC) -c $(FIXED) $(FFLAGS) $$tmpfile $(INCS) -o $*.o && rm -f $$tmpfile
-else
-	$(FC) -c $(FIXED) $(FFLAGS) $< $(INCS) -o $*.o
-endif
+%.h: %.cdk
+	up2cpp $(UP2CPP_OPTS) modver=$(MODVER) --out_file=$*.h $*.cdk
 
 %.o: %.F90
 ifdef local_cppdefs
@@ -862,6 +841,25 @@ ifdef local_cppdefs
 else
 	$(FC) -c $(FREE) $(FFLAGS) $< $(INCS) -o $*.o
 endif
+
+%.o: %.F
+ifdef local_cppdefs
+	@# Prepend each file with a directive to include cppdefs
+	tmpfile=$*_$(STAMP).F; rm -f $$tmpfile; \
+	echo '#include "$(local_cppdefs)"' | cat - $*.F > $$tmpfile && \
+	$(FC) -c $(FIXED) $(FFLAGS) $$tmpfile $(INCS) -o $*.o && rm -f $$tmpfile
+else
+	$(FC) -c $(FIXED) $(FFLAGS) $< $(INCS) -o $*.o
+endif
+
+%.o: %.f90
+	$(FC) -c $(FREE) $(FFLAGS) $< $(INCS) -o $*.o
+
+%.o: %.f95
+	$(FC) -c $(FREE) $(FFLAGS) $< $(INCS) -o $*.o
+
+%.o: %.f
+	$(FC) -c $(FIXED) $(FFLAGS) $< $(INCS) -o $*.o
 
 # Cancel the implicit RCS extraction rule to avoid getting out of date files
 # or unwanted source files copied to the build directory
@@ -888,6 +886,22 @@ VPATH := $(CCRNSRC)/source/lssub/comm/io \
          $(CCRNSRC)/source/lssub/comm/ocean \
          $(CCRNSRC)/source/lssub/model/agcm/$(MODVER)/phys \
          $(CCRNSRC)/source/lssub/model/agcm/$(MODVER)/ocean \
+         $(CCRNSRC)/source/lssub/model/agcm/$(MODVER)/io \
+         $(CCRNSRC)/source/lssub/model/agcm/$(MODVER)/conv \
+         $(CCRNSRC)/source/lssub/model/agcm/$(MODVER)/ctem \
+         $(CCRNSRC)/source/lssub/model/agcm/$(MODVER)/mixed_layer_model \
+         $(CCRNSRC)/source/lssub/model/agcm/$(MODVER)/modl \
+         $(CCRNSRC)/source/lssub/model/agcm/$(MODVER)/isccp_simulator \
+         $(CCRNSRC)/source/lssub/model/agcm/$(MODVER)/rad \
+         $(CCRNSRC)/source/lssub/model/agcm/$(MODVER)/radforce \
+         $(CCRNSRC)/source/lssub/model/agcm/$(MODVER)/relax \
+         $(CCRNSRC)/source/lssub/model/agcm/$(MODVER)/river_routing \
+         $(CCRNSRC)/source/lssub/model/agcm/$(MODVER)/species \
+         $(CCRNSRC)/source/lssub/model/agcm/$(MODVER)/trans \
+         $(CCRNSRC)/source/lssub/model/agcm/$(MODVER)/pam \
+         $(CCRNSRC)/source/lssub/model/agcm/$(MODVER)/mam_rad \
+         $(CCRNSRC)/source/lssub/model/agcm/$(MODVER)/mam_nonoro_gwd \
+         $(CCRNSRC)/source/lssub/model/agcm/$(MODVER)/class_v36 \
          $(CCRNSRC)/source/lssub/diag/gen \
          $(CCRNSRC)/source/lssub/diag/trans
 
@@ -904,6 +918,8 @@ else
     VPATH := $(NOTCCC_VPATH) $(VPATH)
   endif
 endif
+
+$(info VPATH = $(VPATH))
 
 # Assign a variable containing common cccmf command line options
 cccmf_opts := modver=$(MODVER)
@@ -946,6 +962,22 @@ endif
 # has been removed from component file names
 RAW_FSRC := $(FSRC)
 
+ifeq ($(MAKECMDGOALS),write_depends)
+  # Create a file that could be included in an external make file (or simply viewed) then stop
+  # This will be suitable for building all user supplied source files
+  DEPFILE := depends_$(STAMP)
+  exit_status_file := tmp_exit_status_$(STAMP)
+  shcmd := cccmf $(cccmf_opts) depends_file=$(DEPFILE) $(RAW_FSRC)
+  shcmdout := $(shell $(shcmd); echo $$? > $(exit_status_file))
+  exit_status := $(shell cat $(exit_status_file); rm -f $(exit_status_file))
+  ifneq ($(strip $(exit_status)),0)
+    $(info $(shcmdout))
+    $(error Problem executing --> $(shcmd) <--)
+  endif
+  $(info $(shcmdout))
+  $(error Created dependency file $(DEPFILE))
+endif
+
 # Define a list of source file names that include all user supplied files as well
 # as any source files that contain dependencies for these user supplied files.
 # This is done using the external program cccmf. In order for cccmf to find all
@@ -961,6 +993,15 @@ ifneq ($(strip $(exit_status)),0)
   $(error Problem executing --> $(shcmd) <--)
 endif
 
+# Extract .cdk files (except xit2.cdk) from ALL_FSRC then prepend the same file names
+# to ALL_SRC with each .cdk extension replaced by a .h extension
+# This will allow the %.h:%.cdk target written above to replace any update directives
+# from theses include files and create the .h files
+# The resulting .h include files are required when .dk files are subsequently
+# processed by the make file via the %.o:%.dk target written above
+HINC_SRC := $(patsubst %.cdk,%.h,$(filter-out xit2.cdk,$(filter %.cdk,$(ALL_FSRC))))
+ALL_FSRC := $(HINC_SRC) $(filter-out $(HINC_SRC),$(ALL_FSRC))
+
 ifeq ($(MAKECMDGOALS),list_depends)
   # Simply list all dependent file to stdout then exit
   $(info $(ALL_FSRC))
@@ -968,22 +1009,6 @@ ifeq ($(MAKECMDGOALS),list_depends)
 endif
 
 # $(info ALL_FSRC = $(ALL_FSRC))
-
-ifeq ($(MAKECMDGOALS),write_depends)
-  # Create a file that could be included in an external make file (or simply viewed)
-  # This will be suitable for building all user supplied source files
-  DEPFILE := depends_$(STAMP)
-  exit_status_file := tmp_exit_status_$(STAMP)
-  shcmd := cccmf $(cccmf_opts) depends_file=$(DEPFILE) $(RAW_FSRC)
-  shcmdout := $(shell $(shcmd); echo $$? > $(exit_status_file))
-  exit_status := $(shell cat $(exit_status_file); rm -f $(exit_status_file))
-  ifneq ($(strip $(exit_status)),0)
-    $(info $(shcmdout))
-    $(error Problem executing --> $(shcmd) <--)
-  endif
-  $(info $(shcmdout))
-  $(error Created dependency file $(DEPFILE))
-endif
 
 ifneq "$(strip $(FSRC))" ""
   # Sort the files according to dependency on modules and included files and return the sorted
@@ -1003,20 +1028,6 @@ ifneq "$(strip $(FSRC))" ""
   ifeq ($(MAKECMDGOALS),debug)
     # Use the "write_rule_dbg" version to also write rules to stdout
     $(foreach rule, $(RULES), $(write_rule_dbg))
-  endif
-endif
-
-# Defining this will cause cccmf to be run below
-# ifndef ccrnsrc_action
-#   # Set a default value for ccrnsrc_action
-#   ccrnsrc_action := find
-# endif
-
-ifdef show_dep_ccrnsrc
-  ifeq ($(strip $(show_dep_ccrnsrc)),on)
-    ccrnsrc_action := show
-  else
-    $(info show_dep_ccrnsrc is defined but not "on".)
   endif
 endif
 

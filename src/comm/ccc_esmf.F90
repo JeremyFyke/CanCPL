@@ -39,7 +39,8 @@ module ccc_esmf
   private :: get_grid_coord_2dr4
   private :: get_grid_coord_2dr8
 
-  !--- Generic interface for the various flavors of resize_nemo_field
+  !--- Generic interface for a routine that will strip overlap longitudes
+  !--- from the input NEMO coordinate data field
   interface resize_nemo_field
     module procedure resize_nemo_field_i4
     module procedure resize_nemo_field_i8
@@ -841,7 +842,6 @@ module ccc_esmf
       !--- Retrieve ATM grid cell area values
       call get_grid_item(cell_area, id_atm_grid, "center", "area")
       avg_area = sum(cell_area)/real(size(cell_area),kind=8)
-      write(6,*)"create_atm_grid_file: avg_area = ",avg_area
 
       nlon = size(mid_lon,dim=1)
       nlat = size(mid_lon,dim=2)
@@ -849,43 +849,41 @@ module ccc_esmf
       nlat_corn = size(corn_lon,dim=2)
 
       !--- Open the file and define dimensions
-      call ncdf_open(fid, "cpl_atm_grid.nc", "create")
+      call ncdf_open(fid, fname, "create")
       call ncdf_add_dim(fid, dimid(1), "nlon", nlon)
       call ncdf_add_dim(fid, dimid(2), "nlat", nlat)
       call ncdf_add_dim(fid, dimid(3), "nlon_corn", nlon_corn)
       call ncdf_add_dim(fid, dimid(4), "nlat_corn", nlat_corn)
+      call ncdf_add_dim(fid, dimid(5), "ccrecl", (nlon+1)*nlat)
+
+      !--- Define the earth radius (according to the AGCM) as a global attribute
+      call ncdf_add_att(fid, NF90_GLOBAL, "AGCM_earth_radius_in_meters", atm_earth_radius)
 
       !--- Define and assign center longitude
-      call ncdf_add_var(fid, vid(1), "atm_mid_lon", dimid(1:2), vals=mid_lon)
+      call ncdf_add_var(fid, vid(1), "mid_lon", dimid(1:2), vals=mid_lon)
       call ncdf_add_att(fid, vid(1), "long_name", "AGCM Cell Center Longitude")
       call ncdf_add_att(fid, vid(1), "units", "degrees_east")
 
       !--- Define and assign center latitude
-      call ncdf_add_var(fid, vid(2), "atm_mid_lat", dimid(1:2), vals=mid_lat)
+      call ncdf_add_var(fid, vid(2), "mid_lat", dimid(1:2), vals=mid_lat)
       call ncdf_add_att(fid, vid(2), "long_name", "AGCM Cell Center Latitude")
       call ncdf_add_att(fid, vid(2), "units", "degrees_north")
 
       !--- Define and assign corner longitude
-      call ncdf_add_var(fid, vid(3), "atm_corn_lon", dimid(3:4), vals=corn_lon)
+      call ncdf_add_var(fid, vid(3), "corn_lon", dimid(3:4), vals=corn_lon)
       call ncdf_add_att(fid, vid(3), "long_name", "AGCM Cell Corner Longitude")
       call ncdf_add_att(fid, vid(3), "units", "degrees_east")
 
       !--- Define and assign corner latitude
-      call ncdf_add_var(fid, vid(4), "atm_corn_lat", dimid(3:4), vals=corn_lat)
+      call ncdf_add_var(fid, vid(4), "corn_lat", dimid(3:4), vals=corn_lat)
       call ncdf_add_att(fid, vid(4), "long_name", "AGCM Cell Corner Latitude")
       call ncdf_add_att(fid, vid(4), "units", "degrees_north")
 
       !--- Define and assign cell area values
-      call ncdf_add_var(fid, vid(5), "atm_area", dimid(1:2), vals=cell_area)
-      call ncdf_add_att(fid, vid(5), "long_name", "AGCM Grid Cell Area")
-      if ( avg_area < 20.0 ) then
-        call ncdf_add_att(fid, vid(5), "units", "1")
-      else
-        call ncdf_add_att(fid, vid(5), "units", "m2")
-      endif
-      call ncdf_add_att(fid, vid(5), "earth_radius_in_meters", atm_earth_radius)
-
-      !--- Data sent from the agcm to the coupler at run time
+      call ncdf_add_var(fid, vid(5), "area_weights", dimid(1:2), vals=cell_area)
+      call ncdf_add_att(fid, vid(5), "long_name", "AGCM Grid Cell Area Weights")
+      call ncdf_add_att(fid, vid(5), "units", "1")
+      call ncdf_add_att(fid, vid(5), "comment", "Cell areas used to calculate conservative interpolation weights")
 
       if ( associated(atm_fland) )then
         !--- Define and assign fractional land mask
@@ -895,6 +893,8 @@ module ccc_esmf
           write(6,*)"      found ",size(atm_fland)
           call xit("create_atm_grid_file",-1)
         endif
+
+        !--- Reformat atm_fland as a 2D array with the overlap longitude removed
         if ( associated(wrk2d) ) deallocate(wrk2d)
         allocate( wrk2d(nlon+1,nlat) )
         wrk2d = reshape(atm_fland, (/nlon+1,nlat/))
@@ -902,10 +902,29 @@ module ccc_esmf
         allocate( fland(nlon,nlat) )
         fland(:,:) = wrk2d(1:nlon,:)
         deallocate(wrk2d)
-        call ncdf_add_var(fid, vid(7), "atm_fland", dimid(1:2), vals=fland)
-        call ncdf_add_att(fid, vid(7), "long_name", "AGCM Fractional Land Mask (1=land)")
+        call ncdf_add_var(fid, vid(7), "atm_fland_2d", dimid(1:2), vals=fland)
+        call ncdf_add_att(fid, vid(7), "long_name", "AGCM Fractional Land Mask (0=ocean, 1=land)")
         call ncdf_add_att(fid, vid(7), "units", "1")
-        call ncdf_add_att(fid, vid(7), "comment", "Sent from the AGCM to the coupler at run time")
+      endif
+
+      !--- Data sent from the agcm to the coupler at run time
+
+      if ( associated(atm_grid_cell_area) )then
+        !--- Define and assign cell area values
+        call ncdf_add_var(fid, vid(7), "atm_grid_cell_area", dimid(1:2), vals=atm_grid_cell_area)
+        call ncdf_add_att(fid, vid(7), "long_name", "AGCM Grid Cell Area")
+        call ncdf_add_att(fid, vid(7), "units", "m2")
+        call ncdf_add_att(fid, vid(7), &
+             "comment", "Dimensional values sent from the AGCM to the coupler at run time")
+      endif
+
+      if ( associated(atm_fland) )then
+        !--- Write the 1D atm_fland array that was received from the AGCM "as is"
+        call ncdf_add_var(fid, vid(7), "atm_fland", (/dimid(5)/), vals=atm_fland)
+        call ncdf_add_att(fid, vid(7), "long_name", "AGCM Fractional Land Mask (0=ocean, 1=land)")
+        call ncdf_add_att(fid, vid(7), "units", "1")
+        call ncdf_add_att(fid, vid(7), &
+             "comment", "Sent from the AGCM to the coupler at run time (contains overlap lon)")
       endif
 
       if ( associated(atm_lon) )then
@@ -934,9 +953,6 @@ module ccc_esmf
 
       !--- Close the file
       call ncdf_close(fid)
-
-      write(6,*)"create_atm_grid_file: Created file ",trim(fname)
-      call flush(6)
 
       if ( associated(mid_lon) )   deallocate(mid_lon)
       if ( associated(mid_lat) )   deallocate(mid_lat)
@@ -984,7 +1000,6 @@ module ccc_esmf
       !--- Retrieve OCN grid cell area values
       call get_grid_item(cell_area, id_ocn_grid, "center", "area")
       avg_area = sum(cell_area)/real(size(cell_area),kind=8)
-      write(6,*)"create_ocn_grid_file: avg_area = ",avg_area
 
       call get_ocn_mask(cell_mask)
 
@@ -994,7 +1009,7 @@ module ccc_esmf
       nlat_corn = size(corn_lon,dim=2)
 
       !--- Open the file and define dimensions
-      call ncdf_open(fid, "cpl_ocn_grid.nc", "create")
+      call ncdf_open(fid, fname, "create")
       call ncdf_add_dim(fid, dimid(1), "nlon", nlon)
       call ncdf_add_dim(fid, dimid(2), "nlat", nlat)
       call ncdf_add_dim(fid, dimid(3), "nlon_corn", nlon_corn)
@@ -1002,24 +1017,27 @@ module ccc_esmf
       call ncdf_add_dim(fid, dimid(5), "jpiglo", nemo_jpiglo)
       call ncdf_add_dim(fid, dimid(6), "jpjglo", nemo_jpjglo)
 
+      !--- Define the earth radius (according to the AGCM) as a global attribute
+      call ncdf_add_att(fid, NF90_GLOBAL, "AGCM_earth_radius_in_meters", atm_earth_radius)
+
       !--- Define and assign center longitude
       call ncdf_add_var(fid, vid(1), "mid_lon", dimid(1:2), vals=mid_lon)
-      call ncdf_add_att(fid, vid(1), "long_name", "NEMO Cell Center Longitude")
+      call ncdf_add_att(fid, vid(1), "long_name", "NEMO T Grid Cell Center Longitude")
       call ncdf_add_att(fid, vid(1), "units", "degrees_east")
 
       !--- Define and assign center latitude
       call ncdf_add_var(fid, vid(2), "mid_lat", dimid(1:2), vals=mid_lat)
-      call ncdf_add_att(fid, vid(2), "long_name", "NEMO Cell Center Latitude")
+      call ncdf_add_att(fid, vid(2), "long_name", "NEMO T Grid Cell Center Latitude")
       call ncdf_add_att(fid, vid(2), "units", "degrees_north")
 
       !--- Define and assign corner longitude
       call ncdf_add_var(fid, vid(3), "corn_lon", dimid(3:4), vals=corn_lon)
-      call ncdf_add_att(fid, vid(3), "long_name", "NEMO Cell Center Longitude")
+      call ncdf_add_att(fid, vid(3), "long_name", "NEMO Grid Cell Corner Longitude")
       call ncdf_add_att(fid, vid(3), "units", "degrees_east")
 
       !--- Define and assign corner latitude
       call ncdf_add_var(fid, vid(4), "corn_lat", dimid(3:4), vals=corn_lat)
-      call ncdf_add_att(fid, vid(4), "long_name", "NEMO Cell Center Latitude")
+      call ncdf_add_att(fid, vid(4), "long_name", "NEMO Grid Cell Corner Latitude")
       call ncdf_add_att(fid, vid(4), "units", "degrees_north")
 
       !--- Define and assign cell mask values (1=ocean, 0=land)
@@ -1027,17 +1045,14 @@ module ccc_esmf
       allocate( wrk2d(nlon,nlat) )
       wrk2d = cell_mask
       call ncdf_add_var(fid, vid(5), "mask", dimid(1:2), vals=wrk2d)
-      call ncdf_add_att(fid, vid(5), "long_name", "NEMO Grid Cell Mask (1=ocean, 0=land)")
+      call ncdf_add_att(fid, vid(5), "long_name", "NEMO T Grid Cell Mask (1=ocean, 0=land)")
       call ncdf_add_att(fid, vid(5), "units", "1")
 
-      !--- Define and assign cell area values
-      call ncdf_add_var(fid, vid(6), "area", dimid(1:2), vals=cell_area)
-      call ncdf_add_att(fid, vid(6), "long_name", "NEMO Grid Cell Area")
-      if ( avg_area < 20.0 ) then
-        call ncdf_add_att(fid, vid(6), "units", "1")
-      else
-        call ncdf_add_att(fid, vid(6), "units", "m2")
-      endif
+      !--- Define and assign cell area weights values
+      call ncdf_add_var(fid, vid(6), "area_weights", dimid(1:2), vals=cell_area)
+      call ncdf_add_att(fid, vid(6), "long_name", "NEMO Grid Cell Area Weights")
+      call ncdf_add_att(fid, vid(6), "units", "1")
+      call ncdf_add_att(fid, vid(6), "comment", "Cell areas used to calculate conservative interpolation weights")
 
       if ( associated(nemo_glamt) ) then
         call ncdf_add_var(fid, vid(7), "glamt", dimid(5:6), vals=nemo_glamt)
@@ -1086,6 +1101,97 @@ module ccc_esmf
       if ( associated(wrk2d) )     deallocate(wrk2d)
 
     end subroutine create_ocn_grid_file
+
+    !***************************************************************************
+    !--- Read coordinate information from a netcd file containing AGCM grid
+    !--- data that was created by create_atm_grid_file
+    !***************************************************************************
+    subroutine read_atm_grid_file(fname)
+      character(*), intent(in) :: fname
+
+      !--- Local
+      integer(kind=4) :: fid, ncstat
+
+      if ( len_trim(fname) < 1 ) then
+        write(6,*)"read_atm_grid_file: No file name was supplied"
+        call xit("read_atm_grid_file",-1)
+      endif
+
+      !--- Open the file for reading
+      call ncdf_open(fid, fname, "read")
+
+      !--- Read selected grid information from the file
+      !--- The following calls to ncdf_read_var will destroy
+      !--- and then recreate each data array
+      call ncdf_read_var(fid, "atm_lon",   atm_lon)
+      call ncdf_read_var(fid, "atm_lat",   atm_lat)
+      call ncdf_read_var(fid, "atm_gwt",   atm_gwt)
+      call ncdf_read_var(fid, "atm_fland", atm_fland)
+      call ncdf_read_var(fid, "atm_grid_cell_area", atm_grid_cell_area)
+
+      ncstat = nf90_get_att(fid,NF90_GLOBAL,'AGCM_earth_radius_in_meters',atm_earth_radius)
+      call nc_error_handler(fid, ncstat, 1, &
+          msg="read_atm_grid_file: Reading global att AGCM_earth_radius_in_meters")
+
+      !--- Close the file
+      call ncdf_close(fid)
+
+      !--- Define AGCM dimension sizes from the shape of the lon and lat arrays
+      atm_nlon = size(atm_lon)
+      atm_nlat = size(atm_lat)
+
+      write(6,*)"read_atm_grid_file: Read AGCM grid information from ",trim(fname), &
+          "  grid shape = ",atm_nlon,atm_nlat
+
+    end subroutine read_atm_grid_file
+
+    !***************************************************************************
+    !--- Read coordinate information from a netcd file containing NEMO grid
+    !--- data that was created by create_ocn_grid_file
+    !***************************************************************************
+    subroutine read_ocn_grid_file(fname)
+      character(*), intent(in) :: fname
+
+      !--- Local
+      integer(kind=4) :: fid, ncstat
+
+      if ( len_trim(fname) < 1 ) then
+        write(6,*)"read_ocn_grid_file: No file name was supplied"
+        call xit("read_ocn_grid_file",-1)
+      endif
+
+      !--- Open the file for reading
+      call ncdf_open(fid, fname, "read")
+
+      !--- Read selected grid information from the file
+      !--- The following calls to ncdf_read_var will destroy
+      !--- and then recreate the nemo_* grid data arrays
+      call ncdf_read_var(fid, "glamt", nemo_glamt)
+      call ncdf_read_var(fid, "gphit", nemo_gphit)
+      call ncdf_read_var(fid, "glamf", nemo_glamf)
+      call ncdf_read_var(fid, "gphif", nemo_gphif)
+      call ncdf_read_var(fid, "e1t",   nemo_e1t)
+      call ncdf_read_var(fid, "e2t",   nemo_e2t)
+      call ncdf_read_var(fid, "tmask", nemo_tmask)
+
+      if ( atm_earth_radius < 0.0 ) then
+        !--- Only read the earth radius if it is not already defined
+        ncstat = nf90_get_att(fid,NF90_GLOBAL,'AGCM_earth_radius_in_meters',atm_earth_radius)
+        call nc_error_handler(fid, ncstat, 1, &
+            msg="read_ocn_grid_file: Reading global att AGCM_earth_radius_in_meters")
+      endif
+
+      !--- Close the file
+      call ncdf_close(fid)
+
+      !--- Define NEMO global dimension sizes from the shape of these arrays
+      nemo_jpiglo = size(nemo_glamt,dim=1)
+      nemo_jpjglo = size(nemo_glamt,dim=2)
+
+      write(6,*)"read_ocn_grid_file: Read NEMO grid information from ",trim(fname), &
+          "  grid shape = ",nemo_jpiglo,nemo_jpjglo
+
+    end subroutine read_ocn_grid_file
 
     !***************************************************************************
     !--- Copy one cpl_grid_t variable to another cpl_grid_t variable
@@ -1951,9 +2057,13 @@ module ccc_esmf
             call flush(6)
           endif
 
+          !--- Check certain features of this remap
+          call check_remap_global_sum(id)
+
           if ( regrid_list(id)%src_grid_id == id_atm_grid .and. &
                regrid_list(id)%dst_grid_id == id_ocn_grid ) then
             !--- This is a remap operation from the AGCM to the OCEAN
+
             !--- Extract the src_frac from this regrid operation to compare with fland
             if ( associated(atm_fland) ) then
               if ( associated(regrid_list(id)%src_frac) ) then
@@ -2004,10 +2114,7 @@ module ccc_esmf
                     !--- is passed from the AGCM and that which is calculated in the coupler
                     !--- then flag as a fatal error
                     write(6,*)"find_regrid_id: **EE** ",ndiff," FLAND values are inconsistent with NEMO tmask"
-                    write(6,*)"    FLAND passed from the AGCM is inconsistent with the land mask passed from NEMO"
                     write(6,*)"    FLAND maximum difference  ",maxval(diff_fland)
-                    write(6,*)"    FLAND size                ",size(diff_fland)
-                    write(6,*)"    FLAND zeros in difference ",count(diff_fland == 0.0_8)
                     !--- Recycle cell_frac as tmp space
                     cell_frac = 0.0_8
                     cell_frac = reshape( diff_fland, (/nxa+1,nya/) )
@@ -2055,7 +2162,7 @@ module ccc_esmf
                     call dump_farray("SRCF", cpl_fland, nx=nxa+1, ny=nya, fname="cpl_fland")
                     write(6,*)"find_regrid_id: Created CCCma binary file cpl_fland"
                     write(6,*)"  This file contains the value of fland calculated in the coupler"
-                    call xit("find_regrid_id",-6)
+!disable abort                    call xit("find_regrid_id",-6)
                   endif
                 else
                   write(6,*)"find_regrid_id: Size mismatch between src_frac and atm_fland"
@@ -2074,6 +2181,7 @@ module ccc_esmf
               write(6,*)"find_regrid_id: ** WW ** Cannot validate AGCM fractional land mask"
               call flush(6)
             endif
+
             if ( associated(cell_frac) )  deallocate(cell_frac)
             if ( associated(cpl_fland) )  deallocate(cpl_fland)
             if ( associated(diff_fland) ) deallocate(diff_fland)
@@ -2092,11 +2200,112 @@ module ccc_esmf
     end subroutine find_regrid_id
 
     !***************************************************************************
+    !--- Evaluate source and destination global areas for this regrid operation
+    !***************************************************************************
+    subroutine check_remap_global_sum(regridID)
+      integer :: regridID
+
+      !--- Local
+      integer :: nxa, nya, src_grid_id, dst_grid_id
+      real(kind=8), pointer :: src_mask(:,:),  dst_mask(:,:)
+      real(kind=8), pointer :: src_area(:,:),  dst_area(:,:)
+      real(kind=8), pointer :: src_frac(:,:),  dst_frac(:,:)
+      real(kind=8), pointer :: src_area_esmf(:,:), dst_area_esmf(:,:)
+      real(kind=8), pointer :: awrk2d(:,:), bwrk2d(:,:)
+      real(kind=8), parameter :: pi4 = 12.56637061435917_8
+
+      if ( regridID < 1 .or. regridID > n_regrid_list ) then
+        write(6,'(a,i3)')"check_remap_global_sum: Regrid ID is out of range. ID=",regridID
+        call xit("check_remap_global_sum",-1)
+      endif
+
+      if ( associated(regrid_list(regridID)%src_frac) .and. &
+           associated(regrid_list(regridID)%src_area) ) then
+        !--- Assign weights for the global integral from the src grid
+        nxa = size(regrid_list(regridID)%src_frac,dim=1)
+        nya = size(regrid_list(regridID)%src_frac,dim=2)
+        allocate( src_frac(nxa,nya), src_area(nxa,nya) )
+        src_frac = regrid_list(regridID)%src_frac
+        src_area = regrid_list(regridID)%src_area
+      else
+        write(6,*)"check_remap_global_sum: src_frac or src_area is missing"
+        call flush(6)
+        return
+      endif
+
+      if ( associated(regrid_list(regridID)%dst_frac) .and. &
+           associated(regrid_list(regridID)%dst_area) ) then
+        !--- Assign weights for the global integral from the dst grid
+        nxa = size(regrid_list(regridID)%dst_frac,dim=1)
+        nya = size(regrid_list(regridID)%dst_frac,dim=2)
+        allocate( dst_frac(nxa,nya), dst_area(nxa,nya) )
+        dst_frac = regrid_list(regridID)%dst_frac
+        dst_area = regrid_list(regridID)%dst_area
+      else
+        write(6,*)"check_remap_global_sum: dst_frac or dst_area is missing"
+        call flush(6)
+        return
+      endif
+
+      !--- Identify the source and destination grids by ID
+      src_grid_id = regrid_list(regridID)%src_grid_id
+      dst_grid_id = regrid_list(regridID)%dst_grid_id
+
+      !--- Retrieve the grid masks associated with src and dst grids
+      call get_grid_item(src_mask, src_grid_id, "center", "mask")
+      call get_grid_item(dst_mask, dst_grid_id, "center", "mask")
+
+      !--- Calculate the grid cell area via a call to ESMF_FieldRegridGetArea
+      call compute_grid_area(src_grid_id, src_area_esmf)
+      call compute_grid_area(dst_grid_id, dst_area_esmf)
+
+      !--- If the data field is identically 1 then the source and destination
+      !--- global integrals are as follows
+      write(6,*)"check_remap_global_sum: global integral of src frac*area  = ",sum(src_frac*src_area)
+      write(6,*)"check_remap_global_sum: global integral of src frac*area2 = ",sum(src_frac*src_area_esmf)
+      write(6,*)"check_remap_global_sum: global integral of dst frac*area  = ",sum(dst_frac*dst_area)
+      write(6,*)"check_remap_global_sum: global integral of dst frac*area2 = ",sum(dst_frac*dst_area_esmf)
+      write(6,*)"check_remap_global_sum: global integral of src mask*area  = ",sum(src_mask*src_area)
+      write(6,*)"check_remap_global_sum: global integral of dst mask*area  = ",sum(dst_mask*dst_area)
+      write(6,*)"check_remap_global_sum:              area of unit sphere  = ",pi4
+
+      if ( associated(awrk2d) ) deallocate(awrk2d)
+      allocate( awrk2d(size(src_mask,dim=1),size(src_mask,dim=2)) )
+      awrk2d = src_mask-src_frac
+      write(6,*)"check_remap_global_sum: min(src_mask-src_frac)  = ",minval(awrk2d)
+      write(6,*)"check_remap_global_sum: max(src_mask-src_frac)  = ",maxval(awrk2d)
+      write(6,*)"check_remap_global_sum: avg(src_mask-src_frac)  = ",sum(awrk2d)/real(size(awrk2d),kind=8)
+
+      if ( associated(awrk2d) ) deallocate(awrk2d)
+      allocate( awrk2d(size(dst_mask,dim=1),size(dst_mask,dim=2)) )
+      awrk2d = dst_mask-dst_frac
+      write(6,*)"check_remap_global_sum: min(dst_mask-dst_frac)  = ",minval(awrk2d)
+      write(6,*)"check_remap_global_sum: max(dst_mask-dst_frac)  = ",maxval(awrk2d)
+      write(6,*)"check_remap_global_sum: avg(dst_mask-dst_frac)  = ",sum(awrk2d)/real(size(awrk2d),kind=8)
+      call flush(6)
+
+      if ( associated(src_mask) )  deallocate(src_mask)
+      if ( associated(dst_mask) )  deallocate(dst_mask)
+      if ( associated(src_area) )  deallocate(src_area)
+      if ( associated(dst_area) )  deallocate(dst_area)
+      if ( associated(src_frac) )  deallocate(src_frac)
+      if ( associated(dst_frac) )  deallocate(dst_frac)
+      if ( associated(awrk2d) )    deallocate(awrk2d)
+      if ( associated(bwrk2d) )    deallocate(bwrk2d)
+
+    end subroutine check_remap_global_sum
+
+    !***************************************************************************
     !--- Create a route handle for a particular regrid operation
     !--- This route handle will be associated with the id_regrid index of the
     !--- global array regrid_rh_list(:)
     !***************************************************************************
     subroutine define_regrid(id_regrid, use_src_mask, use_dst_mask, ignore_unmapped)
+#undef save_regrid_weights
+#ifdef save_regrid_weights
+      use ESMF_RegridWeightGenMod
+      use ESMF_RegridWeightGenCheckMod
+#endif
       integer, intent(in) :: id_regrid
       logical, intent(in), optional :: use_src_mask
       logical, intent(in), optional :: use_dst_mask
@@ -2536,8 +2745,8 @@ module ccc_esmf
           !--- Do not deallocate any data associated with farray_ptr
           nullify(farray_ptr)
 !??? Why clip dst_frac ???
-          where (regrid_list(id_regrid)%dst_frac < -9. ) regrid_list(id_regrid)%dst_frac = 0.0_8
-          where (regrid_list(id_regrid)%dst_frac > 9.0 ) regrid_list(id_regrid)%dst_frac = 0.0_8
+!???          where (regrid_list(id_regrid)%dst_frac < -9. ) regrid_list(id_regrid)%dst_frac = 0.0_8
+!???          where (regrid_list(id_regrid)%dst_frac > 9.0 ) regrid_list(id_regrid)%dst_frac = 0.0_8
         else
           write(*,*)'Failed to get valid dst fraction pointer from ESMF_FieldGet'
           call xit("define_regrid",-1)
@@ -3189,6 +3398,7 @@ endif
 
       endif
 
+#ifdef save_regrid_weights
       !--- Optionally save weights to an external file
       save_weights_to_file = .false.
       if ( save_weights_to_file ) then
@@ -3304,6 +3514,7 @@ endif
         endif
 
       endif
+#endif
 
       !--- Release resources used by this routine
 
@@ -4396,6 +4607,11 @@ deallocate(rtmp2d)
         !--- Define the atm grid using coordinate info passed from the AGCM at runtime
         id_atm_grid = 1
         call define_grid_from_agcm_coords(id_atm_grid)
+
+        if (verbose > 0) then
+          write(6,'(2a)')'init_grids: Initialized atm grid from coord info passed from the AGCM'
+          call flush(6)
+        endif
       endif
 
       !--- Read the default ocean grid description file if present
@@ -4416,13 +4632,15 @@ deallocate(rtmp2d)
         !--- Define the ocean grid using coordinate info passed from NEMO at runtime
         id_ocn_grid = 2
         call define_grid_from_nemo_coords(id_ocn_grid)
+
+        if (verbose > 0) then
+          write(6,'(2a)')'init_grids: Initialized ocean grid from coord info passed from NEMO'
+          call flush(6)
+        endif
       endif
 
-      if (verbose > 0) then
-        write(6,'(2a)')'init_grids: Initialized ocean grid from coord info passed from NEMO'
-        call flush(6)
-      endif
       if (verbose > 1) then
+        call print_grid_info( grid_list(id_atm_grid) )
         call print_grid_info( grid_list(id_ocn_grid) )
       endif
 
@@ -4682,9 +4900,6 @@ deallocate(rtmp2d)
 
       !--- Identify the type of grid_description file that is to be read
       grid_file_type = grid_desc_file_type(file_name)
-
-write(6,*)'define_grid_from_file: grid_file_type = ',grid_file_type
-call flush(6)
 
       !--- Read the grid description file
       if ( present(use_mask) .and. present(overlap) ) then
@@ -5159,15 +5374,131 @@ call flush(6)
     end subroutine define_grid_from_file
 
     !***************************************************************************
+    !--- Compute grid cell area using ESMF_FieldRegridGetArea
+    !--- Given a grid ID (ie index into the global grid_list array) compute
+    !--- grid cell area for the grid defined at that index
+    !***************************************************************************
+    subroutine compute_grid_area(gridID, area)
+      !--- The index in grid_list of the grid for which the area is requested
+      integer, intent(in) :: gridID
+
+      real(kind=8), pointer :: area(:,:)
+
+      !--- Local
+      character(64) :: method = "compute_grid_area"
+      integer(ESMF_KIND_I) :: lnum
+      integer(ESMF_KIND_I) :: rc
+      type(ESMF_Field) :: area_field
+      real(ESMF_KIND_R8), pointer :: area_data(:,:)
+
+      !--- Calculate the grid cell area internally
+      !--- Define a real kind=8 field using the current grid
+      area_field = ESMF_FieldCreate(grid_list(gridID), ESMF_TYPEKIND_R8, rc=rc)
+      lnum = __LINE__ ; call handle_ESMF_err(rc, &
+          "Cannot create area field", line=lnum, method=method)
+
+      !--- Compute src grid cell areas and store them in the area_field object
+      call ESMF_FieldRegridGetArea(area_field, rc=rc)
+      lnum = __LINE__ ; call handle_ESMF_err(rc, &
+          "Cannot compute area field", line=lnum, method=method)
+
+      !--- Get a pointer to the 2D area array now in area_field
+      if ( associated(area_data) ) nullify( area_data )
+      call ESMF_FieldGet( area_field, farrayPtr=area_data, rc=rc )
+      lnum = __LINE__ ; call handle_ESMF_err(rc, &
+          "Cannot extract area field", line=lnum, method=method)
+
+      if ( associated(area) ) deallocate(area)
+      allocate( area(size(area_data,dim=1),size(area_data,dim=2)) )
+      area = area_data
+
+      call ESMF_FieldDestroy(area_field, rc=rc)
+      lnum = __LINE__ ; call handle_ESMF_err(rc, &
+          "Problem destroying area_field", line=lnum, method=method)
+
+    end subroutine compute_grid_area
+
+    !***************************************************************************
+    !--- Determine if all relevant AGCM grid information is available in memory.
+    !--- If the AGCM is coupled, this infomation is passed from the AGCM to
+    !--- the coupler at runtime. If it is not then this information is read from
+    !--- a file named cplrs_atm_grid.nc which is saved in the coupler restart.
+    !--- The following required variables are found in the module cpl_com
+    !---    atm_lon, atm_lat, atm_gwt, atm_grid_cell_area, atm_nlon, atm_nlat
+    !---    atm_earth_radius
+    !***************************************************************************
+    function agcm_coords_available() result(valid)
+      logical :: valid
+
+      valid = .true.
+
+      !--- If any variables are undefined then reset valid as false
+      if ( .not. associated(atm_lon) .or. &
+           .not. associated(atm_lat) .or. &
+           .not. associated(atm_gwt) .or. &
+           .not. associated(atm_grid_cell_area)  ) then
+        write(6,*)"agcm_coords_available: Incomplete AGCM grid info:"
+        if ( .not. associated(atm_lon) ) write(6,*)" atm_lon is missing"
+        if ( .not. associated(atm_lat) ) write(6,*)" atm_lat is missing"
+        if ( .not. associated(atm_gwt) ) write(6,*)" atm_gwt is missing"
+        if ( .not. associated(atm_grid_cell_area) ) write(6,*)" atm_grid_cell_area is missing"
+        valid = .false.
+        return
+      endif
+
+      if ( atm_nlon < 0 ) then
+        write(6,*)"agcm_coords_available: atm_nlon is not defined"
+        valid = .false.
+      endif
+
+      if ( atm_nlat < 0 ) then
+        write(6,*)"agcm_coords_available: atm_nlat is not defined"
+        valid = .false.
+      endif
+
+      if ( atm_earth_radius < 0.0 ) then
+        write(6,*)"agcm_coords_available: atm_earth_radius is not defined"
+        valid = .false.
+      endif
+
+      if ( size(atm_lon,dim=1) /= atm_nlon ) then
+        write(6,*)"agcm_coords_available: Size mismatch for AGCM lon coord"
+        write(6,*)"   expected: ",atm_nlon
+        write(6,*)"      found: ",shape(atm_lon)
+        valid = .false.
+      endif
+
+      if ( size(atm_lat,dim=1) /= atm_nlat ) then
+        write(6,*)"agcm_coords_available: Size mismatch for AGCM lat coord"
+        write(6,*)"   expected: ",atm_nlat
+        write(6,*)"      found: ",shape(atm_lat)
+        valid = .false.
+      endif
+
+      if ( size(atm_gwt,dim=1) /= atm_nlat ) then
+        write(6,*)"agcm_coords_available: Size mismatch for AGCM Gaussian weight"
+        write(6,*)"   expected: ",atm_nlat
+        write(6,*)"      found: ",shape(atm_gwt)
+        valid = .false.
+      endif
+
+      if ( size(atm_grid_cell_area,dim=1) /= atm_nlon .or. &
+           size(atm_grid_cell_area,dim=2) /= atm_nlat ) then
+        write(6,*)"agcm_coords_available: Shape mismatch for AGCM grid cell area"
+        write(6,*)"   expected: ",atm_nlon,atm_nlat
+        write(6,*)"      found: ",shape(atm_grid_cell_area)
+        valid = .false.
+      endif
+
+    end function agcm_coords_available
+
+    !***************************************************************************
     !--- Define a grid object using internal AGCM coordinate and mask data
     !--- This information is passed to the coupler from the AGCM at run time
     !***************************************************************************
-    subroutine define_grid_from_agcm_coords(grid_id, grid_dims, grid_size)
+    subroutine define_grid_from_agcm_coords(grid_id)
       !--- The index in grid_list and cpl_grid of this grid
       integer, intent(in) :: grid_id
-
-      integer, intent(out), optional :: grid_dims(2)
-      integer, intent(out), optional :: grid_size
 
       !--- Local
       character(64) :: method = "define_grid_from_agcm_coords"
@@ -5177,7 +5508,7 @@ call flush(6)
       integer(ESMF_KIND_I) :: nx_esmf, ny_esmf
       integer(ESMF_KIND_I) :: gridEdgeLWidth(2), gridEdgeUWidth(2)
       type(ESMF_DistGrid) :: distGrid
-      logical :: exists, remove_olap, use_atm_grid_cell_area
+      logical :: exists, use_atm_grid_cell_area
       integer :: idx1, idx2, fid, fidmax, xdim(6), ydim(6)
       integer :: nx, ny, ix, iy
       integer :: nxc, nyc
@@ -5187,14 +5518,9 @@ call flush(6)
       integer(kind=4) :: ncfid
 
       character(128)         :: grid_title
-      integer                :: local_grid_dims(2)
-      integer(ESMF_KIND_I4), pointer, dimension(:,:) :: imask=>null()
       real(ESMF_KIND_R8), pointer, dimension(:,:) :: mid_lon=>null(), mid_lat=>null()
       real(ESMF_KIND_R8), pointer, dimension(:,:) :: corn_lon=>null(), corn_lat=>null()
       real(ESMF_KIND_R8), pointer, dimension(:,:) :: cell_area=>null()
-      real(ESMF_KIND_R8),    pointer :: awrk2d(:,:), bwrk2d(:,:)
-      integer(ESMF_KIND_I4), pointer :: iwrk2d(:,:)
-      real(ESMF_KIND_R8),    pointer :: awrk1d(:)
       real(ESMF_KIND_R8),    pointer :: lonm(:),lonb(:),latm(:),latb(:)
       real(ESMF_KIND_R8) :: delta
 
@@ -5210,72 +5536,19 @@ call flush(6)
       real(ESMF_KIND_R8), pointer :: mask_data(:,:)
       real(ESMF_KIND_R8) :: garea, rad2, sum_gwt
 
-      logical :: adapt_for_ccpl00 = .true.
+      if ( .not. agcm_coords_available() ) then
+        !--- AGCM coords are not defined, likely because the AGCM is not coupled
+        !--- In this case populate AGCM grid infomation arrays with data read from a file
+        !--- This file is part of the coupler restart and so should be available at run time
+        call read_atm_grid_file("cplrs_atm_grid.nc")
+        if ( .not. agcm_coords_available() ) then
+          write(6,*)"define_grid_from_agcm_coords: AGCM coordinate information is not available"
+          call xit("define_grid_from_agcm_coords",-1)
+        endif
+      endif
 
       !--- Set a grid title for use with cpl_grid(grid_id)
       grid_title = "AGCM Grid"
-
-      !--- Always remove the overlap longitudes
-      !--- This may need to be made optional at some point but only add this
-      !--- functionality if and when it is required
-      remove_olap = .true.
-
-      !--- Ensure all relevant grid information is available
-      if ( .not. associated(atm_lon) .or. &
-           .not. associated(atm_lat) .or. &
-           .not. associated(atm_gwt) .or. &
-           .not. associated(atm_grid_cell_area)  ) then
-        write(6,*)"define_grid_from_agcm_coords: Incomplete AGCM grid info:"
-        if ( .not. associated(atm_lon) ) write(6,*)" atm_lon is missing"
-        if ( .not. associated(atm_lat) ) write(6,*)" atm_lat is missing"
-        if ( .not. associated(atm_gwt) ) write(6,*)" atm_gwt is missing"
-        if ( .not. associated(atm_grid_cell_area) ) write(6,*)" atm_grid_cell_area is missing"
-        call xit("define_grid_from_agcm_coords",-1)
-      endif
-
-      if ( atm_nlon < 0 ) then
-        write(6,*)"define_grid_from_agcm_coords: atm_nlon is not defined"
-        call xit("define_grid_from_agcm_coords",-2)
-      endif
-
-      if ( atm_nlat < 0 ) then
-        write(6,*)"define_grid_from_agcm_coords: atm_nlat is not defined"
-        call xit("define_grid_from_agcm_coords",-3)
-      endif
-
-      if ( atm_earth_radius < 0.0 ) then
-        write(6,*)"define_grid_from_agcm_coords: atm_earth_radius is not defined"
-        call xit("define_grid_from_agcm_coords",-4)
-      endif
-
-      if ( size(atm_lon,dim=1) /= atm_nlon ) then
-        write(6,*)"define_grid_from_agcm_coords: Size mismatch for AGCM lon coord"
-        write(6,*)"   expected: ",atm_nlon
-        write(6,*)"      found: ",shape(atm_lon)
-        call xit("define_grid_from_agcm_coords",-5)
-      endif
-
-      if ( size(atm_lat,dim=1) /= atm_nlat ) then
-        write(6,*)"define_grid_from_agcm_coords: Size mismatch for AGCM lat coord"
-        write(6,*)"   expected: ",atm_nlat
-        write(6,*)"      found: ",shape(atm_lat)
-        call xit("define_grid_from_agcm_coords",-6)
-      endif
-
-      if ( size(atm_gwt,dim=1) /= atm_nlat ) then
-        write(6,*)"define_grid_from_agcm_coords: Size mismatch for AGCM Gaussian weight"
-        write(6,*)"   expected: ",atm_nlat
-        write(6,*)"      found: ",shape(atm_gwt)
-        call xit("define_grid_from_agcm_coords",-6)
-      endif
-
-      if ( size(atm_grid_cell_area,dim=1) /= atm_nlon .or. &
-           size(atm_grid_cell_area,dim=2) /= atm_nlat ) then
-        write(6,*)"define_grid_from_agcm_coords: Shape mismatch for AGCM grid cell area"
-        write(6,*)"   expected: ",atm_nlon,atm_nlat
-        write(6,*)"      found: ",shape(atm_grid_cell_area)
-        call xit("define_grid_from_agcm_coords",-7)
-      endif
 
       !--- Define 1D versions of lon/lat cell centers and boundaries
       allocate( lonm(atm_nlon), lonb(atm_nlon+1) )
@@ -5309,21 +5582,6 @@ call flush(6)
       !--- Assign the North pole value to be exactly 90
       latb(atm_nlat+1) = 90.0_8
 
-      if ( adapt_for_ccpl00 ) then
-        !--- Use the latitude coordinates defined in this file
-        strng="grid_desc_t63_o_gcm3.5_landmask_128x64v5.nc"
-        call read_scrip_grid_file(trim(strng), overlap=.false., mid_lat=awrk2d)
-        ix = size(awrk2d,dim=1)
-        iy = size(awrk2d,dim=2)
-        if ( ix /= atm_nlon .or. iy /= atm_nlat ) then
-          write(6,*)"define_grid_from_agcm_coords: Shape mismatch reading lat in adapt_for_ccpl00"
-          write(6,*)"   expected: ",atm_nlon,atm_nlat
-          write(6,*)"      found: ",shape(awrk2d)
-          call xit("define_grid_from_agcm_coords",-7)
-        endif
-        latm = awrk2d(1,:)
-      endif
-
       !--- Cell center longitude
       if ( associated(mid_lon) ) deallocate(mid_lon)
       allocate( mid_lon(atm_nlon,atm_nlat) )
@@ -5332,29 +5590,6 @@ call flush(6)
         mid_lon(:,idx1) = lonm(1:atm_nlon)
       enddo
 
-#undef DBG_agcm_coords
-#ifdef DBG_agcm_coords
-  strng="grid_desc_t63_o_gcm3.5_landmask_128x64v5.nc"
-  call read_scrip_grid_file(trim(strng), overlap=.false., mid_lon=awrk2d)
-  ix = size(awrk2d,dim=1)
-  iy = size(awrk2d,dim=2)
-  nx = size(mid_lon,dim=1)
-  ny = size(mid_lon,dim=2)
-  if ( nx == ix .and. ny == iy ) then
-    awrk2d = mid_lon-awrk2d
-    write(6,*)"define_grid_from_agcm_coords: min and max diff in mid_lon=",minval(awrk2d),maxval(awrk2d)
-    where (awrk2d < 0.0_8) awrk2d = -awrk2d
-    gsize = ix*iy
-    write(6,*)"define_grid_from_agcm_coords: avg sum(absdiff in mid_lon)=",sum(awrk2d)/gsize
-  else
-    write(6,*)"define_grid_from_agcm_coords: mid_lon and awrk2d shape mismatch"
-    write(6,*)"define_grid_from_agcm_coords: nx,ny=",nx,ny
-    write(6,*)"define_grid_from_agcm_coords: ic,jc=",ix,iy
-  endif
-  call flush(6)
-  deallocate(awrk2d)
-#endif
-
       !--- Cell center latitude
       if ( associated(mid_lat) ) deallocate(mid_lat)
       allocate( mid_lat(atm_nlon,atm_nlat) )
@@ -5362,37 +5597,6 @@ call flush(6)
       do idx1=1,atm_nlon
         mid_lat(idx1,:) = latm(1:atm_nlat)
       enddo
-
-#ifdef DBG_agcm_coords
-  strng="grid_desc_t63_o_gcm3.5_landmask_128x64v5.nc"
-  call read_scrip_grid_file(trim(strng), overlap=.false., mid_lat=awrk2d)
-  ix = size(awrk2d,dim=1)
-  iy = size(awrk2d,dim=2)
-  nx = size(mid_lat,dim=1)
-  ny = size(mid_lat,dim=2)
-  if ( nx == ix .and. ny == iy ) then
-    if ( associated(awrk1d) ) deallocate(awrk1d)
-    allocate( awrk1d(iy) )
-    awrk1d = mid_lat(1,:) - awrk2d(1,:)
-    write(6,*)"define_grid_from_agcm_coords: LAT internal"
-    write(6,'(10g24.16)') mid_lat(1,1:10)
-    write(6,*)"define_grid_from_agcm_coords: LAT from file"
-    write(6,'(10g24.16)') awrk2d(1,1:10)
-    write(6,*)"define_grid_from_agcm_coords: diff"
-    write(6,'(10g24.16)') awrk1d(1:10)
-    awrk2d = mid_lat-awrk2d
-    write(6,*)"define_grid_from_agcm_coords: min and max diff in mid_lat=",minval(awrk2d),maxval(awrk2d)
-    where (awrk2d < 0.0_8) awrk2d = -awrk2d
-    gsize = ix*iy
-    write(6,*)"define_grid_from_agcm_coords: avg sum(absdiff in mid_lat)=",sum(awrk2d)/gsize
-  else
-    write(6,*)"define_grid_from_agcm_coords: mid_lat and awrk2d shape mismatch"
-    write(6,*)"define_grid_from_agcm_coords: nx,ny=",nx,ny
-    write(6,*)"define_grid_from_agcm_coords: ic,jc=",ix,iy
-  endif
-  call flush(6)
-  deallocate(awrk2d)
-#endif
 
       !--- Cell corner longitude
       if ( associated(corn_lon) ) deallocate(corn_lon)
@@ -5403,75 +5607,12 @@ call flush(6)
       enddo
 
       !--- Cell corner latitude
-      if ( adapt_for_ccpl00 ) then
-        !--- Use the latitude corner coordinates defined in this file
-        strng="grid_desc_t63_o_gcm3.5_landmask_128x64v5.nc"
-        call read_scrip_grid_file(trim(strng), overlap=.false., corn_lon=awrk2d, corn_lat=bwrk2d)
-        ix = size(bwrk2d,dim=1)
-        iy = size(bwrk2d,dim=2)
-        if ( ix /= atm_nlon+1 .or. iy /= atm_nlat+1 ) then
-          write(6,*)"define_grid_from_agcm_coords: Shape mismatch reading corn_lat in adapt_for_ccpl00"
-          write(6,*)"   expected: ",atm_nlon,atm_nlat
-          write(6,*)"      found: ",shape(bwrk2d)
-          call xit("define_grid_from_agcm_coords",-7)
-        endif
-        if ( associated(corn_lat) ) deallocate(corn_lat)
-        allocate( corn_lat(atm_nlon+1,atm_nlat+1) )
-        corn_lat = bwrk2d
-      else
-        !--- Calculate corn_lat internally
-        if ( associated(corn_lat) ) deallocate(corn_lat)
-        allocate( corn_lat(atm_nlon+1,atm_nlat+1) )
-        !--- Broadcast the 1D array latb accross the 2D corn_lat array
-        do idx1=1,atm_nlon+1
-          corn_lat(idx1,:) = latb(1:atm_nlat+1)
-        enddo
-      endif
-
-#ifdef DBG_agcm_coords
-        strng="grid_desc_t63_o_gcm3.5_landmask_128x64v5.nc"
-        call read_scrip_grid_file(trim(strng), overlap=.false., corn_lon=awrk2d, corn_lat=bwrk2d)
-        ix = size(awrk2d,dim=1)
-        iy = size(awrk2d,dim=2)
-        nx = size(corn_lon,dim=1)
-        ny = size(corn_lon,dim=2)
-        !--- corn_lon and corn_lat contain 1 more row and column than mid_lon and mid_lat
-        if ( nx == ix .and. ny == iy ) then
-          awrk2d = corn_lon-awrk2d
-          write(6,*)"define_grid_from_agcm_coords: min and max diff in corn_lon=",minval(awrk2d),maxval(awrk2d)
-          do idx1=1,ix
-            do idx2=1,iy
-              if ( abs(awrk2d(idx1,idx2)) > 0.01 ) then
-                write(6,*)" diff in corn_lon at ",idx1,idx2," is ",awrk2d(idx1,idx2)
-              endif
-            enddo
-          enddo
-          where (awrk2d < 0.0_8) awrk2d = -awrk2d
-          bwrk2d = corn_lat-bwrk2d
-          write(6,*)"define_grid_from_agcm_coords: min and max diff in corn_lat=",minval(bwrk2d),maxval(bwrk2d)
-          do idx1=1,ix
-            do idx2=1,iy
-              if ( abs(bwrk2d(idx1,idx2)) > 0.01 ) then
-                write(6,*)" diff in corn_lat at ",idx1,idx2," is ",bwrk2d(idx1,idx2)
-              endif
-            enddo
-          enddo
-          where (bwrk2d < 0.0_8) bwrk2d = -bwrk2d
-          gsize = ix*iy
-          write(6,*)"define_grid_from_agcm_coords: avg sum(absdiff in corn_lon)=",sum(awrk2d)/gsize
-          write(6,*)"define_grid_from_agcm_coords: avg sum(absdiff in corn_lat)=",sum(bwrk2d)/gsize
-        else
-          write(6,*)"define_grid_from_agcm_coords: corn_lon or corn_lat shape mismatch"
-          write(6,*)"define_grid_from_agcm_coords: nx,ny=",nx,ny
-          write(6,*)"define_grid_from_agcm_coords: ix,iy=",ix,iy
-        endif
-        call flush(6)
-        deallocate(awrk2d, bwrk2d)
-#endif
-
-      !--- Assign optional output parameters
-      if ( present(grid_dims) )  grid_dims  = (/ atm_nlon, atm_nlat /)
-      if ( present(grid_size) )  grid_size  = atm_nlon*atm_nlat
+      if ( associated(corn_lat) ) deallocate(corn_lat)
+      allocate( corn_lat(atm_nlon+1,atm_nlat+1) )
+      !--- Broadcast the 1D array latb accross the 2D corn_lat array
+      do idx1=1,atm_nlon+1
+        corn_lat(idx1,:) = latb(1:atm_nlat+1)
+      enddo
 
       !--- Define regular decomposition counts for each dimension
       regDecomp(1) = cpl_PetCount
@@ -5546,17 +5687,14 @@ call flush(6)
 
       nxc = size(grid_mask,dim=1)
       nyc = size(grid_mask,dim=2)
-!<<< Do we need this ???
-      if ( associated(imask) ) deallocate(imask)
-      allocate( imask(nxc,nyc) )
-      imask = 1
-!>>> Do we need this ???
-      grid_mask = imask(1:nxc,1:nyc)
+      !--- The AGCM integer mask is always 1 everywhere
+      grid_mask = 1
 
       !--- Allocate and assign space for this mask in cpl_grid
       if ( associated(cpl_grid(grid_id)%mask) ) deallocate(cpl_grid(grid_id)%mask)
       allocate( cpl_grid(grid_id)%mask(nxc,nyc) )
-      cpl_grid(grid_id)%mask = imask(1:nxc,1:nyc)
+      !--- The AGCM integer mask is always 1 everywhere
+      cpl_grid(grid_id)%mask = 1
 
       !--- This is a spherical grid containing 1 periodic dimension (lon)
       !--- 1st coord (lon) is 2D and depends on both Grid dimensions
@@ -5612,11 +5750,7 @@ call flush(6)
 
       !--- Grid cell area
       write(6,*)"define_grid_from_agcm_coords: Dimensional AGCM total grid area ",sum(atm_grid_cell_area)
-      if ( adapt_for_ccpl00 ) then
-        use_atm_grid_cell_area = .false.
-      else
-        use_atm_grid_cell_area = .true.
-      endif
+      use_atm_grid_cell_area = .true.
       if ( use_atm_grid_cell_area ) then
         !--- Use the grid cell area defined in the AGCM and passed to the coupler
         if ( associated(cell_area) ) deallocate(cell_area)
@@ -5626,25 +5760,12 @@ call flush(6)
         !--- Renormalize the area to the unit sphere for use in regridding
         rad2 = atm_earth_radius * atm_earth_radius
         cell_area = cell_area/rad2
-        write(6,*)"define_grid_from_agcm_coords: Normalized AGCM total grid area ",sum(cell_area)
+        write(6,*)"define_grid_from_agcm_coords:  Normalized AGCM total grid area ",sum(cell_area)
 
       else
         !--- Calculate grid cell area internally
         !--- Define a real kind=8 field using the current grid
-        area_field = ESMF_FieldCreate(grid_list(grid_id), ESMF_TYPEKIND_R8, rc=rc)
-        lnum = __LINE__ ; call handle_ESMF_err(rc, &
-            "Cannot create area field", line=lnum, method=method)
-
-        !--- Compute the grid cell area and store it in the area_field object
-        call ESMF_FieldRegridGetArea(area_field, rc=rc)
-        lnum = __LINE__ ; call handle_ESMF_err(rc, &
-            "Cannot compute area field", line=lnum, method=method)
-
-        !--- Get a pointer to the 2D area array now in area_field
-        nullify( area_data )
-        call ESMF_FieldGet( area_field, farrayPtr=area_data, rc=rc )
-        lnum = __LINE__ ; call handle_ESMF_err(rc, &
-            "Cannot extract area field", line=lnum, method=method)
+        call compute_grid_area(grid_id, area_data)
 
         if ( atm_nlon /= size(area_data,dim=1) .or. &
              atm_nlat /= size(area_data,dim=2) ) then
@@ -5658,11 +5779,6 @@ call flush(6)
         if ( associated(cell_area) ) deallocate(cell_area)
         allocate( cell_area(atm_nlon,atm_nlat) )
         cell_area = area_data
-
-        !--- Clean up
-        call ESMF_FieldDestroy(area_field, rc=rc)
-        lnum = __LINE__ ; call handle_ESMF_err(rc, &
-            "Problem destroying area_field", line=lnum, method=method)
       endif
 
       !--- Allocate space for the area grid item in this grid
@@ -5693,7 +5809,7 @@ call flush(6)
       area_data = cell_area
 
       if (verbose > -10) then
-        write(6,'(a,g24.16)')"define_grid_from_agcm_coords: Internal AGCM total grid area ",sum(area_data)
+        write(6,*)"define_grid_from_agcm_coords:    Internal AGCM total grid area ",sum(area_data)
         call flush(6)
       endif
 
@@ -5706,12 +5822,11 @@ call flush(6)
       if ( associated(mid_lat) )  deallocate(mid_lat)
       if ( associated(corn_lon) ) deallocate(corn_lon)
       if ( associated(corn_lat) ) deallocate(corn_lat)
-      if ( associated(imask) )    deallocate(imask)
       if ( associated(cell_area)) deallocate(cell_area)
-      if ( associated(awrk2d) )   deallocate(awrk2d)
-      if ( associated(bwrk2d) )   deallocate(bwrk2d)
-      if ( associated(iwrk2d) )   deallocate(iwrk2d)
-      if ( associated(awrk1d) )   deallocate(awrk1d)
+      if ( associated(lonm)) deallocate(lonm)
+      if ( associated(lonb)) deallocate(lonb)
+      if ( associated(latm)) deallocate(latm)
+      if ( associated(latb)) deallocate(latb)
 
     end subroutine define_grid_from_agcm_coords
 
@@ -5827,8 +5942,6 @@ call flush(6)
       !--- Remove the first and last column (ie lon) from this array
       nx = size(afld,dim=1) - 2
       ny = size(afld,dim=2)
-
-write(6,*)"resize_nemo_field_r8: nx=",nx,"  ny=",ny,"  corn=",corn
 
       allocate( wrk2d(nx,ny) )
       wrk2d(1:nx,1:ny) = afld(2:nx-1,1:ny)
@@ -5954,8 +6067,6 @@ write(6,*)"resize_nemo_field_r8: nx=",nx,"  ny=",ny,"  corn=",corn
       nx = size(afld,dim=1) - 2
       ny = size(afld,dim=2)
 
-write(6,*)"resize_nemo_field_i8: nx=",nx,"  ny=",ny,"  corn=",corn
-
       allocate( wrk2d(nx,ny) )
       wrk2d(1:nx,1:ny) = afld(2:nx-1,1:ny)
 
@@ -5968,15 +6079,80 @@ write(6,*)"resize_nemo_field_i8: nx=",nx,"  ny=",ny,"  corn=",corn
     end subroutine resize_nemo_field_i8
 
     !***************************************************************************
+    !--- Determine if all relevant NEMO grid information is available in memory.
+    !--- If NEMO is coupled, this infomation is passed from NEMO to the coupler
+    !--- at runtime. If it is not then this information is read from a file
+    !--- named cplrs_ocn_grid.nc which is saved in the coupler restart.
+    !--- The following required variables are found in the module cpl_com
+    !---    nemo_glamt, nemo_gphit, nemo_glamf, nemo_gphif, nemo_tmask, 
+    !---    nemo_e1t, nemo_e2t
+    !***************************************************************************
+    function nemo_coords_available() result(valid)
+      logical :: valid
+
+      !--- Local
+      integer :: idx1, nx, ny, xdim(6), ydim(6)
+
+      valid = .true.
+
+      !--- If any required grid information is missing then set valid false
+      if ( .not. associated(nemo_glamt) .or. &
+           .not. associated(nemo_gphit) .or. &
+           .not. associated(nemo_glamf) .or. &
+           .not. associated(nemo_gphif) .or. &
+           .not. associated(nemo_tmask) .or. &
+           .not. associated(nemo_e1t)   .or. &
+           .not. associated(nemo_e2t)  ) then
+        write(6,*)"nemo_coords_available: NEMO coordinate info is not avaialble"
+        if ( .not. associated(nemo_glamt) ) write(6,*)"    nemo_glamt is missing"
+        if ( .not. associated(nemo_gphit) ) write(6,*)"    nemo_gphit is missing"
+        if ( .not. associated(nemo_glamf) ) write(6,*)"    nemo_glamf is missing"
+        if ( .not. associated(nemo_gphif) ) write(6,*)"    nemo_gphif is missing"
+        if ( .not. associated(nemo_tmask) ) write(6,*)"    nemo_tmask is missing"
+        if ( .not. associated(nemo_e1t)   ) write(6,*)"    nemo_e1t   is missing"
+        if ( .not. associated(nemo_e2t)   ) write(6,*)"    nemo_e2t   is missing"
+        valid = .false.
+        return
+      endif
+
+      !--- Verify all variables have identical shape
+      nx = size(nemo_glamt,dim=1)
+      ny = size(nemo_glamt,dim=2)
+      xdim(1) = size(nemo_gphit,dim=1)
+      ydim(1) = size(nemo_gphit,dim=2)
+      xdim(2) = size(nemo_glamf,dim=1)
+      ydim(2) = size(nemo_glamf,dim=2)
+      xdim(3) = size(nemo_gphif,dim=1)
+      ydim(3) = size(nemo_gphif,dim=2)
+      xdim(4) = size(nemo_tmask,dim=1)
+      ydim(4) = size(nemo_tmask,dim=2)
+      xdim(5) = size(nemo_e1t,dim=1)
+      ydim(5) = size(nemo_e1t,dim=2)
+      xdim(6) = size(nemo_e2t,dim=1)
+      ydim(6) = size(nemo_e2t,dim=2)
+      if ( xdim(1) /= nx .or. ydim(1) /= ny .or. &
+           xdim(2) /= nx .or. ydim(2) /= ny .or. &
+           xdim(3) /= nx .or. ydim(3) /= ny .or. &
+           xdim(4) /= nx .or. ydim(4) /= ny .or. &
+           xdim(5) /= nx .or. ydim(5) /= ny .or. &
+           xdim(6) /= nx .or. ydim(6) /= ny) then
+        write(6,*)"nemo_coords_available: Size mismatch for NEMO coordinates"
+        write(6,*)"   expected shape: ",nx,ny
+        do idx1=1,6
+          write(6,*)idx1," found shape: ",xdim(idx1),ydim(idx1)
+        enddo
+        valid = .false.
+      endif
+
+    end function nemo_coords_available
+
+    !***************************************************************************
     !--- Define a grid object using internal NEMO coordinate and mask data
     !--- This information is passed to the coupler from NEMO at run time
     !***************************************************************************
-    subroutine define_grid_from_nemo_coords(grid_id, grid_dims, grid_size)
+    subroutine define_grid_from_nemo_coords(grid_id)
       !--- The index in grid_list and cpl_grid of this grid
       integer, intent(in) :: grid_id
-
-      integer, intent(out), optional :: grid_dims(2)
-      integer, intent(out), optional :: grid_size
 
       !--- Local
       character(64) :: method = "define_grid_from_nemo_coords"
@@ -5986,8 +6162,8 @@ write(6,*)"resize_nemo_field_i8: nx=",nx,"  ny=",ny,"  corn=",corn
       integer(ESMF_KIND_I) :: nx_esmf, ny_esmf
       integer(ESMF_KIND_I) :: gridEdgeLWidth(2), gridEdgeUWidth(2)
       type(ESMF_DistGrid) :: distGrid
-      logical :: exists, remove_olap, use_ocn_grid_cell_area
-      integer :: idx1, idx2, fid, fidmax, xdim(6), ydim(6)
+      logical :: exists, use_ocn_grid_cell_area
+      integer :: idx1, idx2, fid, fidmax
       integer :: nx, ny, ic, jc
       integer :: nxc, nyc
       integer :: offset(2)
@@ -5998,7 +6174,6 @@ write(6,*)"resize_nemo_field_i8: nx=",nx,"  ny=",ny,"  corn=",corn
       !--- Info to be read from the grid description file
       character(1)           :: gtype
       character(128)         :: grid_title
-      integer                :: local_grid_dims(2)
       integer,      pointer, dimension(:,:) :: imask=>null()
       real(kind=8), pointer, dimension(:,:) :: mid_lon=>null(), mid_lat=>null()
       real(kind=8), pointer, dimension(:,:) :: corn_lon=>null(), corn_lat=>null()
@@ -6020,14 +6195,18 @@ write(6,*)"resize_nemo_field_i8: nx=",nx,"  ny=",ny,"  corn=",corn
       real(ESMF_KIND_R8), pointer :: mask_data(:,:)
       real(ESMF_KIND_R8) :: garea, rad2
 
-      logical :: adapt_for_ccpl00 = .false.
+      if ( .not. nemo_coords_available() ) then
+        !--- NEMO coords are not defined, likely because NEMO is not coupled for this run
+        !--- In this case populate NEMO grid infomation arrays with data read from a file
+        !--- This file is part of the coupler restart and so should be available at run time
+        call read_ocn_grid_file("cplrs_ocn_grid.nc")
+        if ( .not. nemo_coords_available() ) then
+          write(6,*)"define_grid_from_nemo_coords: NEMO coordinate information is not available"
+          call xit("define_grid_from_nemo_coords",-1)
+        endif
+      endif
 
       gtype = "T"
-
-      !--- Always remove the overlap longitudes
-      !--- This may need to be made optional at some point but only add this
-      !--- functionality if and when it is required
-      remove_olap = .true.
 
       !--- Define variables that correspond to grid cell centers, corners and scale factors
       !--- offset is what needs to be added to (i,j) to get to the correct elements
@@ -6048,77 +6227,15 @@ write(6,*)"resize_nemo_field_i8: nx=",nx,"  ny=",ny,"  corn=",corn
           !--- Set a grid title for use with cpl_grid(grid_id)
           grid_title = "ORCA1 T Grid"
 
-          !--- Ensure all relevant coordinate information is available
-          if ( .not. associated(nemo_glamt) .or. &
-               .not. associated(nemo_gphit) .or. &
-               .not. associated(nemo_glamf) .or. &
-               .not. associated(nemo_gphif) .or. &
-               .not. associated(nemo_tmask) .or. &
-               .not. associated(nemo_e1t)   .or. &
-               .not. associated(nemo_e2t)  ) then
-            write(6,*)"define_grid_from_nemo_coords: Coord info is not avaialble for ",trim(gtype)," grid"
-            if ( .not. associated(nemo_glamt) ) write(6,*)"    nemo_glamt is missing"
-            if ( .not. associated(nemo_gphit) ) write(6,*)"    nemo_gphit is missing"
-            if ( .not. associated(nemo_glamf) ) write(6,*)"    nemo_glamf is missing"
-            if ( .not. associated(nemo_gphif) ) write(6,*)"    nemo_gphif is missing"
-            if ( .not. associated(nemo_tmask) ) write(6,*)"    nemo_tmask is missing"
-            if ( .not. associated(nemo_e1t)   ) write(6,*)"    nemo_e1t   is missing"
-            if ( .not. associated(nemo_e2t)   ) write(6,*)"    nemo_e2t   is missing"
-            call xit("define_grid_from_nemo_coords",-1)
-          endif
-
-          !--- Verify all variables have identical shape
           nx = size(nemo_glamt,dim=1)
           ny = size(nemo_glamt,dim=2)
-          xdim(1) = size(nemo_gphit,dim=1)
-          ydim(1) = size(nemo_gphit,dim=2)
-          xdim(2) = size(nemo_glamf,dim=1)
-          ydim(2) = size(nemo_glamf,dim=2)
-          xdim(3) = size(nemo_gphif,dim=1)
-          ydim(3) = size(nemo_gphif,dim=2)
-          xdim(4) = size(nemo_tmask,dim=1)
-          ydim(4) = size(nemo_tmask,dim=2)
-          xdim(5) = size(nemo_e1t,dim=1)
-          ydim(5) = size(nemo_e1t,dim=2)
-          xdim(6) = size(nemo_e2t,dim=1)
-          ydim(6) = size(nemo_e2t,dim=2)
-          if ( xdim(1) /= nx .or. ydim(1) /= ny .or. &
-               xdim(2) /= nx .or. ydim(2) /= ny .or. &
-               xdim(3) /= nx .or. ydim(3) /= ny .or. &
-               xdim(4) /= nx .or. ydim(4) /= ny .or. &
-               xdim(5) /= nx .or. ydim(5) /= ny .or. &
-               xdim(6) /= nx .or. ydim(6) /= ny) then
-            write(6,*)"define_grid_from_nemo_coords: Size mismatch for ",trim(gtype)," grid coord"
-            write(6,*)"   expected shape: ",nx,ny
-            do idx1=1,6
-              write(6,*)idx1," found shape: ",xdim(idx1),ydim(idx1)
-            enddo
-            call xit("define_grid_from_nemo_coords",-2)
-          endif
 
           if ( associated(mid_lon) ) deallocate(mid_lon)
           allocate( mid_lon(nx,ny) )
-          if ( adapt_for_ccpl00 ) then
-            !--- Use the longitude coordinates defined in this file
-            strng="grid_desc_orca1_nemo_3.4_orca1_coordinates_ukorca1_with_mask.nc"
-            call read_scrip_grid_file(trim(strng), overlap=.false., mid_lon=awrk2d)
-            ic = size(awrk2d,dim=1)
-            jc = size(awrk2d,dim=2)
-            write(6,*)"define_grid_from_nemo_coords: Overwriting mid_lon with coordinate values from ",trim(strng)
-            call flush(6)
-            if ( ic /= nx-2 .or. jc /= ny ) then
-              write(6,*)"define_grid_from_nemo_coords: Shape mismatch reading lon in adapt_for_ccpl00"
-              write(6,*)"   expected: ",nx-2,ny
-              write(6,*)"      found: ",shape(awrk2d)
-              call xit("define_grid_from_nemo_coords",-7)
-            endif
-            mid_lon = awrk2d
-          else
-            !--- Grid cell center longitude
-            mid_lon = nemo_glamt
-            !--- Remove overlap longitudes
-            call resize_nemo_field(mid_lon)
-          endif
+          !--- Grid cell center longitude
+          mid_lon = nemo_glamt
+          !--- Remove overlap longitudes
+          call resize_nemo_field(mid_lon)
 
           !--- Grid cell center latitude
           if ( associated(mid_lat) ) deallocate(mid_lat)
@@ -6308,9 +6425,6 @@ write(6,*)"resize_nemo_field_i8: nx=",nx,"  ny=",ny,"  corn=",corn
         call xit("define_grid_from_nemo_coords",-25)
       endif
 
-      if ( present(grid_dims) ) grid_dims  = (/ nx, ny /)
-      if ( present(grid_size) ) grid_size  = nx*ny
-
       !--- Define regular decomposition counts for each dimension
       regDecomp(1) = cpl_PetCount
       regDecomp(2) = 1
@@ -6490,7 +6604,7 @@ write(6,*)"resize_nemo_field_i8: nx=",nx,"  ny=",ny,"  corn=",corn
       garea = sum(area)
       write(6,*)"define_grid_from_nemo_coords: Dimensional NEMO total grid area ",garea
 
-      use_ocn_grid_cell_area = .true.
+      use_ocn_grid_cell_area = .false.
       if ( use_ocn_grid_cell_area ) then
         !--- Use the area found in the ocn_grid_cell_area array
         !--- Renormalize the area to the unit sphere for use in regridding
@@ -6503,27 +6617,11 @@ write(6,*)"resize_nemo_field_i8: nx=",nx,"  ny=",ny,"  corn=",corn
         rad2 = atm_earth_radius * atm_earth_radius
         area = area/rad2
         garea = sum(area)
-        write(6,*)"define_grid_from_nemo_coords: Normalized NEMO total grid area ",garea
-        write(6,*)"define_grid_from_nemo_coords: NEMO mask shape ",shape(imask), &
-                  "  minval=",minval(imask),"  maxval=",maxval(imask), &
-                  "  num==0 ",count(imask == 0),"  num==1 ",count(imask == 1)
+        write(6,*)"define_grid_from_nemo_coords:  Normalized NEMO total grid area ",garea
       else
         !--- Calculate the grid cell area internally
         !--- Define a real kind=8 field using the current grid
-        area_field = ESMF_FieldCreate(grid_list(grid_id), ESMF_TYPEKIND_R8, rc=rc)
-        lnum = __LINE__ ; call handle_ESMF_err(rc, &
-            "Cannot create area field", line=lnum, method=method)
-
-        !--- Compute src grid cell areas and store them in the area_field object
-        call ESMF_FieldRegridGetArea(area_field, rc=rc)
-        lnum = __LINE__ ; call handle_ESMF_err(rc, &
-            "Cannot compute area field", line=lnum, method=method)
-
-        !--- Get a pointer to the 2D area array now in area_field
-        if ( associated(area_data1) ) nullify( area_data1 )
-        call ESMF_FieldGet( area_field, farrayPtr=area_data1, rc=rc )
-        lnum = __LINE__ ; call handle_ESMF_err(rc, &
-            "Cannot extract area field", line=lnum, method=method)
+        call compute_grid_area(grid_id, area_data1)
 
         if ( size(area,dim=1) /= size(area_data1,dim=1) .or. &
              size(area,dim=2) /= size(area_data1,dim=2) ) then
@@ -6534,10 +6632,6 @@ write(6,*)"resize_nemo_field_i8: nx=",nx,"  ny=",ny,"  corn=",corn
         endif
 
         area = area_data1
-
-        call ESMF_FieldDestroy(area_field, rc=rc)
-        lnum = __LINE__ ; call handle_ESMF_err(rc, &
-            "Problem destroying area_field", line=lnum, method=method)
       endif
 
       !--- Allocate space for the area grid item in this grid
@@ -6567,7 +6661,7 @@ write(6,*)"resize_nemo_field_i8: nx=",nx,"  ny=",ny,"  corn=",corn
       area_data2 = area
 
       if (verbose > -10) then
-        write(6,'(a,g24.16)')"define_grid_from_nemo_coords: Internal NEMO grid total area is ",sum(area_data2)
+        write(6,*)"define_grid_from_nemo_coords:    Internal NEMO grid total area is ",sum(area_data2)
         call flush(6)
       endif
 

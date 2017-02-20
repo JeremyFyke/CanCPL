@@ -146,7 +146,7 @@ program cpl_main
   !--- Determine rank and processor count in cpl_comm
   call mpi_comm_rank( cpl_comm, rank, ierr )
   call mpi_comm_size( cpl_comm, nproc, ierr )
-  if (verbose > -2) then
+  if (verbose > 2) then
     write(6,'(a,4i8)')'=== cpl_main: cpl_comm, rank, size, cpl_master ', &
                        cpl_comm,rank,nproc,cpl_master
     call flush(6)
