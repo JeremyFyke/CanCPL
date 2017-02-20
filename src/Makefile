@@ -22,7 +22,7 @@ endef
 $(foreach var,$(export_list),$(eval $(call export_template,$(var))))
 
 SUBDIRS = comm drivers
-.PHONY: all $(SUBDIRS) lakes
+.PHONY: all $(SUBDIRS)
 
 all: $(SUBDIRS)
 
@@ -40,9 +40,6 @@ install:
 
 regrid:
 	@$(MAKE) -C drivers regrid install
-
-lakes:
-	@$(MAKE) -C lakes install
 
 .PHONY: clean veryclean
 clean:

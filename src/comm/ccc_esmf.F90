@@ -1726,6 +1726,7 @@ module ccc_esmf
       type(regrid_t), pointer :: new_regrid => null()
       real(kind=8), pointer :: cell_frac(:,:), cpl_fland(:), diff_fland(:)
       real(kind=8), pointer :: alat(:), alon(:)
+      real(kind=8) :: tol_fland=1e-14
       integer :: nxa, nya, ndiff
       integer(kind=4) :: ncfid, ncvid1, ncvid2, ncvid3
       integer(kind=4) :: ncxid, ncx_dim_id, ncyid, ncy_dim_id
@@ -2001,8 +2002,8 @@ module ccc_esmf
                   !--- those passed from the AGCM and those calculated in the coupler
                   ndiff = count(diff_fland > 1e-6)
                   write(6,*)"find_regrid_id: number of abs(FLAND_atm-FLAND_cpl) > 1e-6  = ",ndiff
-                  ndiff = count(diff_fland > 1e-14)
-                  write(6,*)"find_regrid_id: number of abs(FLAND_atm-FLAND_cpl) > 1e-14 = ",ndiff
+                  ndiff = count(diff_fland > tol_fland)
+                  write(6,*)"find_regrid_id: number of abs(FLAND_atm-FLAND_cpl) > ",tol_fland," = ",ndiff
                   call flush(6)
 
                   if ( ndiff > 0 ) then
@@ -2019,7 +2020,7 @@ module ccc_esmf
                     cell_frac = reshape( diff_fland, (/nxa+1,nya/) )
                     do idx1=1,size(cell_frac,dim=1)
                       do idx2=1,size(cell_frac,dim=2)
-                        if ( abs(cell_frac(idx1,idx2)) > 1e-6 ) then
+                        if ( abs(cell_frac(idx1,idx2)) > tol_fland ) then
                           if ( idx1 == nxa+1 ) then
                             write(6,*)idx1,idx2,"  lon,lat=",atm_lon(1),atm_lat(idx2), &
                                       "  abs(diff)=",cell_frac(idx1,idx2)
@@ -5555,9 +5556,6 @@ call flush(6)
       if ( associated(imask) ) deallocate(imask)
       allocate( imask(nxc,nyc) )
       imask = 1
-      write(6,*)"define_grid_from_agcm_coords: AGCM mask shape ",shape(imask), &
-                "  minval=",minval(imask),"  maxval=",maxval(imask), &
-                "  num==0 ",count(imask == 0),"  num==1 ",count(imask == 1)
 !>>> Do we need this ???
       grid_mask = imask(1:nxc,1:nyc)
 
@@ -5619,6 +5617,7 @@ call flush(6)
       grid_corn_lat = corn_lat(1:nxc,1:nyc)
 
       !--- Grid cell area
+      write(6,*)"define_grid_from_agcm_coords: Dimensional AGCM total grid area ",sum(atm_grid_cell_area)
       if ( adapt_for_ccpl00 ) then
         use_atm_grid_cell_area = .false.
       else
@@ -5633,6 +5632,7 @@ call flush(6)
         !--- Renormalize the area to the unit sphere for use in regridding
         rad2 = atm_earth_radius * atm_earth_radius
         cell_area = cell_area/rad2
+        write(6,*)"define_grid_from_agcm_coords: Normalized AGCM total grid area ",sum(cell_area)
 
       else
         !--- Calculate grid cell area internally
@@ -5699,7 +5699,7 @@ call flush(6)
       area_data = cell_area
 
       if (verbose > -10) then
-        write(6,'(a,g24.16)')"define_grid_from_agcm_coords: AGCM total grid area ",sum(area_data)
+        write(6,'(a,g24.16)')"define_grid_from_agcm_coords: Internal AGCM total grid area ",sum(area_data)
         call flush(6)
       endif
 
@@ -6573,7 +6573,7 @@ write(6,*)"resize_nemo_field_i8: nx=",nx,"  ny=",ny,"  corn=",corn
       area_data2 = area
 
       if (verbose > -10) then
-        write(6,'(a,g24.16)')"define_grid_from_nemo_coords: grid total area is ",sum(area_data2)
+        write(6,'(a,g24.16)')"define_grid_from_nemo_coords: Internal NEMO grid total area is ",sum(area_data2)
         call flush(6)
       endif
 
