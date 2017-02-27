@@ -3,6 +3,8 @@ module atm_f_data
   use com_cpl
   use ccc_io
   use store
+  use ncdf
+  use strings
 
   implicit none
 
@@ -10,11 +12,100 @@ module atm_f_data
 
   public :: read_atm_forcing_data
 
+  !--- Day of the year corresponding to the start of each month
+  integer, parameter, dimension(12) :: som = &
+    (/ 1, 32, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335 /)
+
+  !--- Day of the year corresponding to the end of each month
+  integer, parameter, dimension(12) :: eom = &
+    (/31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365 /)
+
+  !--- These are ibuf2 values read from monthly climatology files
+  !--- corresponding to mid month days
+  integer, parameter, dimension(12) :: mmd = &
+    (/16,46,75,106,136,167,197,228,259,289,320,350/)
+
   !--- Keep track of the first year/day for which boundary conditions are read
   integer, save :: specified_bc_start_year = -1
   integer, save :: specified_bc_start_day = -1
 
+  !--- The names of netcdf file containing AGCM boundary condition data (GT,SIC,SICN)
+  character(len=256), save :: gt_file_name, sic_file_name, sicn_file_name
+  character(len=256), save :: clim_file_name
+
+  !--- Used in calls to netcdf access routines
+  integer(kind=4), save :: fid_gt, fid_sic, fid_sicn, fid_clim, ncvid, ncstat
+  integer(kind=4), save :: vid_gt, vid_sic, vid_sicn, vid_clim
+  real(kind=8), save, pointer :: vals_2dr8(:,:)
+  real(kind=8), save :: gsize
+
+  !--- Store the values of the time coordinate (record dimension) found in the
+  !--- AGCM boundary condition netcdf data files
+  real(kind=8), save, pointer :: time_vals(:)
+  integer, save :: ntime = 0
+  character(len=64), save :: time_units
+  integer, save :: time_origin_ymd_hms(6)
+  integer, save :: time_idx
+
+  !--- These 2 logical variables control whether or not the AGCM boundary
+  !--- condition data is in CCCma binary format or netcdf.
+  !--- They can both be true in which case the values read in at run time are
+  !--- compared to find the min, max and relative difference but the netcdf data
+  !--- are the values that are actually used.
+  !--- It is anticipated that netcdf will be the format that is used exclusively.
+  !--- The ability to read CCCma binary data was only used to verify that both
+  !--- formats are bit identical when the netcdf file is converted from the
+  !--- CCCma binary data prior to execution.
+  logical, save :: atm_bc_from_netcdf = .true.
+  logical, save :: atm_bc_from_cccma = .false.
+
   contains
+
+    !***************************************************************************
+    !--- Given the year and month return the index in the time_vals array that
+    !--- represents that year and mid month day
+    !***************************************************************************
+    function time_slice(year, month) result(indx)
+      integer :: indx
+      integer, intent(in) :: year, month
+
+      !--- Local
+      real(kind=8) :: days
+      integer :: idx
+
+      indx = -1
+
+      !--- Determine the number of days since time origin that represents the
+      !--- current year and month
+      if ( specified_bc == 1 .or. specified_bc == 2 ) then
+        !--- This is climatological data
+        !--- This data has been converted from a CCCma AGCM "AN" file which
+        !--- used an ibuf2 format which was mid month day of the year
+        !--- Therefore use mid month day of year
+        days = mmd(month)
+      else
+        !--- Otherwise assume multi year data
+        !--- This data has been converted from CCCma binary files that used an
+        !--- ibuf2 format of YYYYMMDDHH in which DDHH was always 0100
+        !--- Because of this, the day associated with any month is always the
+        !--- first day of that month
+        days = (year - time_origin_ymd_hms(1))*365 + som(month) - 1
+      endif
+
+      do idx=1,size(time_vals)
+        if ( abs(time_vals(idx)-days) < 0.01 ) then
+          indx = idx
+          exit
+        endif
+      enddo
+
+      if ( indx < 0 ) then
+        write(6,*)"time_slice: Unable to determine time index for year, mon = ", &
+                  year,month
+        call xit("time_slice",-1)
+      endif
+
+    end function time_slice
 
     !***************************************************************************
     !--- Read atm forcing data from a file
@@ -41,6 +132,8 @@ module atm_f_data
       !--- Toggle to determine if we abort when fields are not found in storage
       logical :: abort_if_missing=.false.
 
+      logical :: exists, found
+
       !--- Validate the integer flag indicating the type of boundary data
       if ( specified_bc < 1 .or. specified_bc > 4 ) then
         write(6,*)"read_atm_forcing_data: specified_bc=",specified_bc," is out of range."
@@ -53,12 +146,92 @@ module atm_f_data
         call xit("read_atm_forcing_data",-2)
       endif
 
-      if (trim(adjustl(specified_bc_file)) .eq. "AN") then
+      if ( trim(adjustl(specified_bc_file)) .eq. "AN" .or. &
+           trim(adjustl(specified_bc_file)) .eq. "AN.nc" ) then
         !--- The "AN" file only contains monthly averaged climatologies
         if (specified_bc .ne. 1) then
           write(6,*)"read_atm_forcing_data: Attempting to read AN file with specified_bc=", &
               specified_bc
           call xit ("read_atm_forcing_data",-3)
+        endif
+      endif
+
+      !--- Define netcdf file names based on the prefix specified_bc_file
+      gt_file_name   = trim(specified_bc_file)//"_gt.nc"
+      sic_file_name  = trim(specified_bc_file)//"_sic.nc"
+      sicn_file_name = trim(specified_bc_file)//"_sicn.nc"
+      clim_file_name = trim(specified_bc_file)//".nc"
+
+      if ( atm_bc_from_netcdf ) then
+        if ( specified_bc == 1 .or. specified_bc == 2 ) then
+          !--- Climatological data
+
+          !--- Ensure that the netcdf bc data files exist in the current working dir
+          if ( .not. locate_file(clim_file_name) ) then
+            write(6,*)"read_atm_forcing_data: ",trim(clim_file_name)," is missing."
+            call xit("read_atm_forcing_data",-4)
+          endif
+
+          !--- Determine the variable ID for GT_atm, SIC_atm, SICN_atm in this file
+          vid_gt   = ncdf_get_varid(clim_file_name, "GT_atm")
+          vid_sic  = ncdf_get_varid(clim_file_name, "SIC_atm")
+          vid_sicn = ncdf_get_varid(clim_file_name, "SICN_atm")
+
+          !--- Define an array containing time values found in the netcdf data file
+          if ( .not. associated(time_vals) ) then
+            call ncdf_get_time(clim_file_name, time_vals, ntime=ntime, units=time_units)
+            if ( ntime == 0 ) then
+              write(6,*)"read_spec_bc: No time slices are present in ",trim(clim_file_name)
+              call xit("read_atm_forcing_data",-32)
+            endif
+            write(6,*)"read_atm_forcing_data: Time units found in ",trim(clim_file_name)," are ",trim(time_units)
+            !--- Break these units down into year, month, day, hour, minute, second and store
+            !--- these values in the global array time_origin_ymd_hms
+            call parse_time_units(time_units)
+          endif
+        endif
+
+        if ( specified_bc == 3 .or. specified_bc == 4 ) then
+          !--- Multi year data
+
+          !--- Ensure that the netcdf bc data files exist in the current working dir
+          if ( .not. locate_file(gt_file_name) ) then
+            write(6,*)"read_atm_forcing_data: ",trim(gt_file_name)," is missing."
+            call xit("read_atm_forcing_data",-5)
+          endif
+
+          !--- Determine the variable ID for GT_atm in this file
+          vid_gt = ncdf_get_varid(gt_file_name, "GT_atm")
+
+          if ( .not. locate_file(sic_file_name) ) then
+            write(6,*)"read_atm_forcing_data: ",trim(sic_file_name)," is missing."
+            call xit("read_atm_forcing_data",-6)
+          endif
+
+          !--- Determine the variable ID for SIC_atm in this file
+          vid_sic = ncdf_get_varid(sic_file_name, "SIC_atm")
+
+          if ( .not. locate_file(sicn_file_name) ) then
+            write(6,*)"read_atm_forcing_data: ",trim(sicn_file_name)," is missing."
+            call xit("read_atm_forcing_data",-7)
+          endif
+
+          !--- Determine the variable ID for SICN_atm in this file
+          vid_sicn = ncdf_get_varid(sicn_file_name, "SICN_atm")
+
+          !--- Define an array containing time values found in the netcdf data files
+          !--- Assume all three files contain the same time slices
+          if ( .not. associated(time_vals) ) then
+            call ncdf_get_time(gt_file_name, time_vals, ntime=ntime, units=time_units)
+            if ( ntime == 0 ) then
+              write(6,*)"read_spec_bc: No time slices are present in ",trim(gt_file_name)
+              call xit("read_atm_forcing_data",-33)
+            endif
+            write(6,*)"read_atm_forcing_data: Time units found in ",trim(gt_file_name)," are ",trim(time_units)
+            !--- Break these units down into year, month, day, hour, minute, second and store
+            !--- these values in the global array time_origin_ymd_hms
+            call parse_time_units(time_units)
+          endif
         endif
       endif
 
@@ -75,9 +248,6 @@ module atm_f_data
 
       if ( specified_bc_start_year < 0 ) specified_bc_start_year = year
       if ( specified_bc_start_day < 0 )  specified_bc_start_day  = day
-
-write(6,*)"read_atm_forcing_data: coupler year=",year,"  day=",day
-call flush(6)
 
       !--- Allocate arrays passed to read_spec_bc
       allocate( gt(lon,lat), sic(lon,lat), sicn(lon,lat), &
@@ -178,28 +348,33 @@ call flush(6)
 
       !--- Ground temperature
       wrk1(1:lon*lat) = reshape( gt, (/lon*lat/) )
-      gid = filter_group_ID("GT_atm", ocn_gid)
+      gid = filter_group_ID("GT_atm", atm_gid)
       call store_AppendRecord("GT_atm", gid, wrk1, create=.true.)
 
       !--- Sea ice fraction
       wrk1(1:lon*lat) = reshape( sicn, (/lon*lat/) )
-      gid = filter_group_ID("SICN_atm", ocn_gid)
+      gid = filter_group_ID("SICN_atm", atm_gid)
       call store_AppendRecord("SICN_atm", gid, wrk1, create=.true.)
 
       !--- Sea ice thickness over sea ice (aka sea ice water equivalent)
       wrk1(1:lon*lat) = reshape( sic, (/lon*lat/) )
-      gid = filter_group_ID("SIC_atm", ocn_gid)
+      gid = filter_group_ID("SIC_atm", atm_gid)
       call store_AppendRecord("SIC_atm", gid, wrk1, create=.true.)
 
       !--- Snow thickness over sea ice (aka snow water equivalent)
       wrk1(1:lon*lat) = reshape( sno, (/lon*lat/) )
-      gid = filter_group_ID("SNO_atm", ocn_gid)
+      gid = filter_group_ID("SNO_atm", atm_gid)
       call store_AppendRecord("SNO_atm", gid, wrk1, create=.true.)
 
       !--- Ground cover mask
       wrk1(1:lon*lat) = reshape( gc, (/lon*lat/) )
-      gid = filter_group_ID("GC_atm", ocn_gid)
+      gid = filter_group_ID("GC_atm", atm_gid)
       call store_AppendRecord("GC_atm", gid, wrk1, create=.true.)
+
+      if (verbose.gt.10) then
+        write(6,*)"read_atm_forcing_data: Fields to be saved on internal storage"
+        call store_ListStorage()
+      endif
 
       !--- Clean up
       deallocate( gt, sic, sicn, res, sno, gc )
@@ -248,31 +423,15 @@ call flush(6)
       character(len=512) :: strng
       character(len=512) :: caller_file_name = __FILE__
       integer :: caller_line
-      integer :: mon1, mon2
+      integer :: year1, year2, mon1, mon2
       integer :: i, j, k, month, dom, year_offset
+      integer :: nx1, ny1, nx2, ny2
       integer :: nf21=21, nf22=22, nf23=23
       integer :: useyear, usemonth, timestmp
       real :: clim_time(3,1:14), tmp_time(3), gavg, sicmax
       real :: w1, w2, den, dd
       integer :: nc4to8
       external   nc4to8
-
-      !--- Day of the year corresponding to the start of each month
-      integer, parameter, dimension(12) :: som = &
-        (/ 1, 32, 60, 91, 121, 152, 182, 213, 244, 274, 305, 335 /)
-
-      !--- Day of the year corresponding to the end of each month
-      integer, parameter, dimension(12) :: eom = &
-        (/31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365 /)
-
-      !--- These are the ibuf2 values read from monthly climatology files
-      !--- First and last elements are repeats of Dec and Jan respectively
-      integer, parameter, dimension(14) :: mom = &
-        (/350,16,46,75,106,136,167,197,228,259,289,320,350,16/)
-
-      !--- These are ibuf2 values read from monthly climatology files
-      integer, parameter, dimension(12) :: mmd = &
-        (/16,46,75,106,136,167,197,228,259,289,320,350/)
 
       integer, parameter :: maxx=131328  !--- 256x513
       integer :: ibuf(8),idat(maxx)
@@ -301,10 +460,6 @@ call flush(6)
       real ::         csno, cpack, gtfsw, rkhi, sbc, snomax
       common /param3/ csno, cpack, gtfsw, rkhi, sbc, snomax
 
-      real, allocatable, dimension(:,:,:) :: &
-          wrk3d_gt, wrk3d_sic, wrk3d_sicn
-      real, allocatable, dimension(:,:) :: wrk2d
-
       !.......Check on input values
       if (year.lt.1) then
         write(6,*)'READ_SPEC_BC: year=',year,' is out of range.'
@@ -319,12 +474,6 @@ call flush(6)
           ,' is out of range.'
          call xit("READ_SPEC_BC",-3)
       endif
-
-      !.......Allocate local space
-      allocate( WRK3D_GT(LON,LAT,14) )
-      allocate( WRK3D_SIC(LON,LAT,14) )
-      allocate( WRK3D_SICN(LON,LAT,14) )
-      allocate( wrk2d(lon,lat) )
 
       !--- Initialize common blocks used by PHSIL6
       call spwcon11 (fvort,pii)
@@ -355,8 +504,15 @@ call flush(6)
           call dbg_out(strng, caller_file_name, caller_line)
         endif
 
-        !--- open the file containing monthly averaged GT,SIC,SICN
-        call cc_open(nf21,specified_bc_file,remote,verbose)
+        if ( atm_bc_from_netcdf ) then
+          !--- open the netcdf file containing monthly climatologies
+          call ncdf_open(fid_clim, clim_file_name, mode="read")
+        endif
+
+        if ( atm_bc_from_cccma ) then
+          !--- open the file containing monthly averaged GT,SIC,SICN
+          call cc_open(nf21,specified_bc_file,remote,verbose)
+        endif
 
         !--- The current day of the year is iday
         iday=day
@@ -451,87 +607,225 @@ call flush(6)
         !--- gtrol, sicrol, sicnrol will contain next mid month data (ie for mday)
 
         !--- gtrom --- previous mid month value
-        rewind(nf21)
-        call getfld2(nf21,gtrom,-1,mmd(mon1), &
-                     nc4to8("  GT"),1,ibuf,maxx,ok)
-        if (.not. ok) call xit('READ_SPEC_BC',-12)
-        if (verbose.gt.1) then
-          gavg = sum(gtrom)/size(gtrom)
-          strng=' '
-          write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
-            ibuf(1:8),'  avg=',gavg
-          caller_line      = __LINE__
-          call dbg_out(strng, caller_file_name, caller_line)
+        if ( atm_bc_from_cccma ) then
+          rewind(nf21)
+          call getfld2(nf21,gtrom,-1,mmd(mon1), &
+                       nc4to8("  GT"),1,ibuf,maxx,ok)
+          if (.not. ok) call xit('READ_SPEC_BC',-12)
+          if (verbose.gt.1) then
+            gavg = sum(gtrom)/size(gtrom)
+            strng=' '
+            write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
+              ibuf(1:8),'  avg=',gavg
+            caller_line      = __LINE__
+            call dbg_out(strng, caller_file_name, caller_line)
+          endif
+        endif
+
+        if ( atm_bc_from_netcdf ) then
+          time_idx = time_slice(1, mon1)
+          call ncdf_read_var(fid_clim, vid_gt, vals_2dr8, nt=time_idx)
+          if ( atm_bc_from_cccma ) then
+            call compare_2d_r8(vals_2dr8, gtrom, "gtrom")
+          endif
+          nx1 = size(gtrom,dim=1)
+          ny1 = size(gtrom,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            gtrom = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in gtrom"
+            write(6,*)"    shape(gtrom)=",nx1,ny1
+            write(6,*)"    shape(data) =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
         endif
 
         !--- gtrol --- next mid month value
-        rewind(nf21)
-        call getfld2(nf21,gtrol,-1,mmd(mon2), &
-                     nc4to8("  GT"),1,ibuf,maxx,ok)
-        if (.not. ok) call xit('READ_SPEC_BC',-13)
-        if (verbose.gt.1) then
-          gavg = sum(gtrol)/size(gtrol)
-          strng=' '
-          write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
-            ibuf(1:8),'  avg=',gavg
-          caller_line      = __LINE__
-          call dbg_out(strng, caller_file_name, caller_line)
+        if ( atm_bc_from_cccma ) then
+          rewind(nf21)
+          call getfld2(nf21,gtrol,-1,mmd(mon2), &
+                       nc4to8("  GT"),1,ibuf,maxx,ok)
+          if (.not. ok) call xit('READ_SPEC_BC',-13)
+          if (verbose.gt.1) then
+            gavg = sum(gtrol)/size(gtrol)
+            strng=' '
+            write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
+              ibuf(1:8),'  avg=',gavg
+            caller_line      = __LINE__
+            call dbg_out(strng, caller_file_name, caller_line)
+          endif
+        endif
+
+        if ( atm_bc_from_netcdf ) then
+          time_idx = time_slice(1, mon2)
+          call ncdf_read_var(fid_clim, vid_gt, vals_2dr8, nt=time_idx)
+          if ( atm_bc_from_cccma ) then
+            call compare_2d_r8(vals_2dr8, gtrol, "gtrol")
+          endif
+          nx1 = size(gtrol,dim=1)
+          ny1 = size(gtrol,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            gtrol = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in gtrol"
+            write(6,*)"    shape(gtrol)=",nx1,ny1
+            write(6,*)"    shape(data) =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
         endif
 
         !--- sicrom --- previous mid month value
-        rewind(nf21)
-        call getfld2(nf21,sicrom,-1,mmd(mon1), &
-                     nc4to8(" SIC"),1,ibuf,maxx,ok)
-        if (.not. ok) call xit('READ_SPEC_BC',-14)
-        if (verbose.gt.1) then
-          gavg = sum(sicrom)/size(sicrom)
-          strng=' '
-          write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
-            ibuf(1:8),'  avg=',gavg
-          caller_line      = __LINE__
-          call dbg_out(strng, caller_file_name, caller_line)
+        if ( atm_bc_from_cccma ) then
+          rewind(nf21)
+          call getfld2(nf21,sicrom,-1,mmd(mon1), &
+                       nc4to8(" SIC"),1,ibuf,maxx,ok)
+          if (.not. ok) call xit('READ_SPEC_BC',-14)
+          if (verbose.gt.1) then
+            gavg = sum(sicrom)/size(sicrom)
+            strng=' '
+            write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
+              ibuf(1:8),'  avg=',gavg
+            caller_line      = __LINE__
+            call dbg_out(strng, caller_file_name, caller_line)
+          endif
+        endif
+
+        if ( atm_bc_from_netcdf ) then
+          time_idx = time_slice(1, mon1)
+          call ncdf_read_var(fid_clim, vid_sic, vals_2dr8, nt=time_idx)
+          if ( atm_bc_from_cccma ) then
+            call compare_2d_r8(vals_2dr8, sicrom, "sicrom")
+          endif
+          nx1 = size(sicrom,dim=1)
+          ny1 = size(sicrom,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            sicrom = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in sicrom"
+            write(6,*)"    shape(sicrom)=",nx1,ny1
+            write(6,*)"    shape(data)  =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
         endif
 
         !--- sicrol --- next mid month value
-        rewind(nf21)
-        call getfld2(nf21,sicrol,-1,mmd(mon2), &
-                     nc4to8(" SIC"),1,ibuf,maxx,ok)
-        if (.not. ok) call xit('READ_SPEC_BC',-15)
-        if (verbose.gt.1) then
-          gavg = sum(sicrol)/size(sicrol)
-          strng=' '
-          write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
-            ibuf(1:8),'  avg=',gavg
-          caller_line      = __LINE__
-          call dbg_out(strng, caller_file_name, caller_line)
+        if ( atm_bc_from_cccma ) then
+          rewind(nf21)
+          call getfld2(nf21,sicrol,-1,mmd(mon2), &
+                       nc4to8(" SIC"),1,ibuf,maxx,ok)
+          if (.not. ok) call xit('READ_SPEC_BC',-15)
+          if (verbose.gt.1) then
+            gavg = sum(sicrol)/size(sicrol)
+            strng=' '
+            write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
+              ibuf(1:8),'  avg=',gavg
+            caller_line      = __LINE__
+            call dbg_out(strng, caller_file_name, caller_line)
+          endif
+        endif
+
+        if ( atm_bc_from_netcdf ) then
+          time_idx = time_slice(1, mon2)
+          call ncdf_read_var(fid_clim, vid_sic, vals_2dr8, nt=time_idx)
+          if ( atm_bc_from_cccma ) then
+            call compare_2d_r8(vals_2dr8, sicrol, "sicrol")
+          endif
+          nx1 = size(sicrol,dim=1)
+          ny1 = size(sicrol,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            sicrol = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in sicrol"
+            write(6,*)"    shape(sicrol)=",nx1,ny1
+            write(6,*)"    shape(data)  =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
         endif
 
         !--- sicnrom --- previous mid month value
-        rewind(nf21)
-        call getfld2(nf21,sicnrom,-1,mmd(mon1), &
-                     nc4to8("SICN"),1,ibuf,maxx,ok)
-        if (.not. ok) call xit('READ_SPEC_BC',-16)
-        if (verbose.gt.1) then
-          gavg = sum(sicnrom)/size(sicnrom)
-          strng=' '
-          write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
-            ibuf(1:8),'  avg=',gavg
-          caller_line      = __LINE__
-          call dbg_out(strng, caller_file_name, caller_line)
+        if ( atm_bc_from_cccma ) then
+          rewind(nf21)
+          call getfld2(nf21,sicnrom,-1,mmd(mon1), &
+                       nc4to8("SICN"),1,ibuf,maxx,ok)
+          if (.not. ok) call xit('READ_SPEC_BC',-16)
+          if (verbose.gt.1) then
+            gavg = sum(sicnrom)/size(sicnrom)
+            strng=' '
+            write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
+              ibuf(1:8),'  avg=',gavg
+            caller_line      = __LINE__
+            call dbg_out(strng, caller_file_name, caller_line)
+          endif
+        endif
+
+        if ( atm_bc_from_netcdf ) then
+          time_idx = time_slice(1, mon1)
+          call ncdf_read_var(fid_clim, vid_sicn, vals_2dr8, nt=time_idx)
+          if ( atm_bc_from_cccma ) then
+            call compare_2d_r8(vals_2dr8, sicnrom, "sicnrom")
+          endif
+          nx1 = size(sicnrom,dim=1)
+          ny1 = size(sicnrom,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            sicnrom = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in sicnrom"
+            write(6,*)"    shape(sicnrom)=",nx1,ny1
+            write(6,*)"    shape(data)   =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
         endif
 
         !--- sicnrol --- next mid month value
-        rewind(nf21)
-        call getfld2(nf21,sicnrol,-1,mmd(mon2), &
-                     nc4to8("SICN"),1,ibuf,maxx,ok)
-        if (.not. ok) call xit('READ_SPEC_BC',-17)
-        if (verbose.gt.1) then
-          gavg = sum(sicnrol)/size(sicnrol)
-          strng=' '
-          write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
-            ibuf(1:8),'  avg=',gavg
-          caller_line      = __LINE__
-          call dbg_out(strng, caller_file_name, caller_line)
+        if ( atm_bc_from_cccma ) then
+          rewind(nf21)
+          call getfld2(nf21,sicnrol,-1,mmd(mon2), &
+                       nc4to8("SICN"),1,ibuf,maxx,ok)
+          if (.not. ok) call xit('READ_SPEC_BC',-17)
+          if (verbose.gt.1) then
+            gavg = sum(sicnrol)/size(sicnrol)
+            strng=' '
+            write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
+              ibuf(1:8),'  avg=',gavg
+            caller_line      = __LINE__
+            call dbg_out(strng, caller_file_name, caller_line)
+          endif
+        endif
+
+        if ( atm_bc_from_netcdf ) then
+          time_idx = time_slice(1, mon2)
+          call ncdf_read_var(fid_clim, vid_sicn, vals_2dr8, nt=time_idx)
+          if ( atm_bc_from_cccma ) then
+            call compare_2d_r8(vals_2dr8, sicnrol, "sicnrol")
+          endif
+          nx1 = size(sicnrol,dim=1)
+          ny1 = size(sicnrol,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            sicnrol = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in sicnrol"
+            write(6,*)"    shape(sicnrol)=",nx1,ny1
+            write(6,*)"    shape(data)   =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
         endif
 
         !--- Interpolate GT to the current day so that input
@@ -646,13 +940,19 @@ call flush(6)
                        year=year, mon=curr_mon)
         endif
 
+        if ( atm_bc_from_netcdf ) then
+          call ncdf_close(fid_clim)
+        endif
+
         if (trim(adjustl(specified_bc_file)) .ne. "AN") then
           !--- Do not close the "AN" file but close all others
           !--- Close the file containing specified boundary conditions
           !--- If this file was "access"ed by cc_open above then the link
           !--- (or copy) will remain in the cwd and it will not need to be
           !--- "access"ed again (as long as the cwd exists).
-          close(nf21)
+          if ( atm_bc_from_cccma ) then
+            close(nf21)
+          endif
         endif
 
       endif  !--- Monthly Climatologies
@@ -773,20 +1073,33 @@ call flush(6)
           call xit("READ_SPEC_BC",-31)
         endif
 
-        !--- open the file containing monthly averaged multi-year SST
-        strng=trim(adjustl(specified_bc_file))//"_gt"
-        call cc_open(nf21,strng,remote,verbose)
-        rewind nf21
+        if ( atm_bc_from_netcdf ) then
+          !--- open the file containing monthly averaged multi-year SST
+          call ncdf_open(fid_gt, gt_file_name, mode="read")
 
-        !--- open the file containing monthly averaged multi-year SIC
-        strng=trim(adjustl(specified_bc_file))//"_sic"
-        call cc_open(nf22,strng,remote,verbose)
-        rewind nf22
+          !--- open the file containing monthly averaged multi-year SIC
+          call ncdf_open(fid_sic, sic_file_name, mode="read")
 
-        !--- open the file containing monthly averaged multi-year SICN
-        strng=trim(adjustl(specified_bc_file))//"_sicn"
-        call cc_open(nf23,strng,remote,verbose)
-        rewind nf23
+          !--- open the file containing monthly averaged multi-year SICN
+          call ncdf_open(fid_sicn, sicn_file_name, mode="read")
+        endif
+
+        if ( atm_bc_from_cccma ) then
+          !--- open the file containing monthly averaged multi-year SST
+          strng=trim(adjustl(specified_bc_file))//"_gt"
+          call cc_open(nf21,strng,remote,verbose)
+          rewind nf21
+
+          !--- open the file containing monthly averaged multi-year SIC
+          strng=trim(adjustl(specified_bc_file))//"_sic"
+          call cc_open(nf22,strng,remote,verbose)
+          rewind nf22
+
+          !--- open the file containing monthly averaged multi-year SICN
+          strng=trim(adjustl(specified_bc_file))//"_sicn"
+          call cc_open(nf23,strng,remote,verbose)
+          rewind nf23
+        endif
 
         !--- The current day of the year is iday
         iday=day
@@ -864,12 +1177,15 @@ call flush(6)
         if (mon1.eq.12) then
           !--- The first month is Dec of the previous year
           ib2rom = (iyear-1)*1000000 + mon1*10000 + 100
+          year1 = iyear-1
         else
           !--- The first month is mon1 of the current year
           ib2rom = iyear*1000000 + mon1*10000 + 100
+          year1 = iyear
         endif
         !--- The second month is always mon2 of the current year
         ib2rol = iyear*1000000 + mon2*10000 + 100
+        year2 = iyear
 
         if (verbose.gt.10) then
           strng=' '
@@ -899,96 +1215,242 @@ call flush(6)
         !--- gtrol, sicrol, sicnrol will contain next mid month data (ie for mday)
 
         !--- gtrom --- previous mid month data
-        rewind(nf21)
-        call getfld2(nf21,gtrom,-1,ib2rom, &
-                     nc4to8("  GT"),1,ibuf,maxx,ok)
-        if (.not. ok) call xit('READ_SPEC_BC',-33)
-        if (verbose.gt.1) then
-          gavg = sum(gtrom)/size(gtrom)
-          strng=' '
-          write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
-            ibuf(1:8),'  avg=',gavg
-          caller_line      = __LINE__
-          call dbg_out(strng, caller_file_name, caller_line)
+        if ( atm_bc_from_cccma ) then
+          rewind(nf21)
+          call getfld2(nf21,gtrom,-1,ib2rom, &
+                       nc4to8("  GT"),1,ibuf,maxx,ok)
+          if (.not. ok) call xit('READ_SPEC_BC',-33)
+          if (verbose.gt.1) then
+            gavg = sum(gtrom)/size(gtrom)
+            strng=' '
+            write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
+              ibuf(1:8),'  avg=',gavg
+            caller_line      = __LINE__
+            call dbg_out(strng, caller_file_name, caller_line)
+          endif
+        endif
+
+        if ( atm_bc_from_netcdf ) then
+          time_idx = time_slice(year1, mon1)
+          call ncdf_read_var(fid_gt, vid_gt, vals_2dr8, nt=time_idx)
+          if ( atm_bc_from_cccma ) then
+            call compare_2d_r8(vals_2dr8, gtrom, "gtrom")
+          endif
+          nx1 = size(gtrom,dim=1)
+          ny1 = size(gtrom,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            gtrom = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in gtrom"
+            write(6,*)"    shape(gtrom)=",nx1,ny1
+            write(6,*)"    shape(data) =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
         endif
 
         !--- gtrol --- next mid month data
-        rewind(nf21)
-        call getfld2(nf21,gtrol,-1,ib2rol, &
-                     nc4to8("  GT"),1,ibuf,maxx,ok)
-        if (.not. ok) call xit('READ_SPEC_BC',-34)
-        if (verbose.gt.1) then
-          gavg = sum(gtrol)/size(gtrol)
-          strng=' '
-          write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
-            ibuf(1:8),'  avg=',gavg
-          caller_line      = __LINE__
-          call dbg_out(strng, caller_file_name, caller_line)
+        if ( atm_bc_from_cccma ) then
+          rewind(nf21)
+          call getfld2(nf21,gtrol,-1,ib2rol, &
+                       nc4to8("  GT"),1,ibuf,maxx,ok)
+          if (.not. ok) call xit('READ_SPEC_BC',-34)
+          if (verbose.gt.1) then
+            gavg = sum(gtrol)/size(gtrol)
+            strng=' '
+            write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
+              ibuf(1:8),'  avg=',gavg
+            caller_line      = __LINE__
+            call dbg_out(strng, caller_file_name, caller_line)
+          endif
+        endif
+
+        if ( atm_bc_from_netcdf ) then
+          time_idx = time_slice(year2, mon2)
+          call ncdf_read_var(fid_gt, vid_gt, vals_2dr8, nt=time_idx)
+          if ( atm_bc_from_cccma ) then
+            call compare_2d_r8(vals_2dr8, gtrol, "gtrol")
+          endif
+          nx1 = size(gtrol,dim=1)
+          ny1 = size(gtrol,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            gtrol = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in gtrol"
+            write(6,*)"    shape(gtrol)=",nx1,ny1
+            write(6,*)"    shape(data) =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
         endif
 
         !--- sicrom --- previous mid month data
-        rewind(nf22)
-        call getfld2(nf22,sicrom,-1,ib2rom, &
-                     nc4to8(" SIC"),1,ibuf,maxx,ok)
-        if (.not. ok) call xit('READ_SPEC_BC',-35)
-        if (verbose.gt.1) then
-          gavg = sum(sicrom)/size(sicrom)
-          strng=' '
-          write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
-            ibuf(1:8),'  avg=',gavg
-          caller_line      = __LINE__
-          call dbg_out(strng, caller_file_name, caller_line)
+        if ( atm_bc_from_cccma ) then
+          rewind(nf22)
+          call getfld2(nf22,sicrom,-1,ib2rom, &
+                       nc4to8(" SIC"),1,ibuf,maxx,ok)
+          if (.not. ok) call xit('READ_SPEC_BC',-35)
+          if (verbose.gt.1) then
+            gavg = sum(sicrom)/size(sicrom)
+            strng=' '
+            write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
+              ibuf(1:8),'  avg=',gavg
+            caller_line      = __LINE__
+            call dbg_out(strng, caller_file_name, caller_line)
+          endif
+        endif
+
+        if ( atm_bc_from_netcdf ) then
+          time_idx = time_slice(year1, mon1)
+          call ncdf_read_var(fid_sic, vid_sic, vals_2dr8, nt=time_idx)
+          if ( atm_bc_from_cccma ) then
+            call compare_2d_r8(vals_2dr8, sicrom, "sicrom")
+          endif
+          nx1 = size(sicrom,dim=1)
+          ny1 = size(sicrom,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            sicrom = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in sicrom"
+            write(6,*)"    shape(sicrom)=",nx1,ny1
+            write(6,*)"    shape(data)  =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
         endif
 
         !--- sicrol --- next mid month data
-        rewind(nf22)
-        call getfld2(nf22,sicrol,-1,ib2rol, &
-                     nc4to8(" SIC"),1,ibuf,maxx,ok)
-        if (.not. ok) call xit('READ_SPEC_BC',-36)
-        if (verbose.gt.1) then
-          gavg = sum(sicrol)/size(sicrol)
-          strng=' '
-          write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
-            ibuf(1:8),'  avg=',gavg
-          caller_line      = __LINE__
-          call dbg_out(strng, caller_file_name, caller_line)
+        if ( atm_bc_from_cccma ) then
+          rewind(nf22)
+          call getfld2(nf22,sicrol,-1,ib2rol, &
+                       nc4to8(" SIC"),1,ibuf,maxx,ok)
+          if (.not. ok) call xit('READ_SPEC_BC',-36)
+          if (verbose.gt.1) then
+            gavg = sum(sicrol)/size(sicrol)
+            strng=' '
+            write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
+              ibuf(1:8),'  avg=',gavg
+            caller_line      = __LINE__
+            call dbg_out(strng, caller_file_name, caller_line)
+          endif
+        endif
+
+        if ( atm_bc_from_netcdf ) then
+          time_idx = time_slice(year2, mon2)
+          call ncdf_read_var(fid_sic, vid_sic, vals_2dr8, nt=time_idx)
+          if ( atm_bc_from_cccma ) then
+            call compare_2d_r8(vals_2dr8, sicrol, "sicrol")
+          endif
+          nx1 = size(sicrol,dim=1)
+          ny1 = size(sicrol,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            sicrol = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in sicrol"
+            write(6,*)"    shape(sicrol)=",nx1,ny1
+            write(6,*)"    shape(data)  =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
         endif
 
         !--- sicnrom --- previous mid month data
-        rewind(nf23)
-        call getfld2(nf23,sicnrom,-1,ib2rom, &
-                     nc4to8("SICN"),1,ibuf,maxx,ok)
-        if (.not. ok) call xit('READ_SPEC_BC',-37)
-        if (verbose.gt.1) then
-          gavg = sum(sicnrom)/size(sicnrom)
-          strng=' '
-          write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
-            ibuf(1:8),'  avg=',gavg
-          caller_line      = __LINE__
-          call dbg_out(strng, caller_file_name, caller_line)
+        if ( atm_bc_from_cccma ) then
+          rewind(nf23)
+          call getfld2(nf23,sicnrom,-1,ib2rom, &
+                       nc4to8("SICN"),1,ibuf,maxx,ok)
+          if (.not. ok) call xit('READ_SPEC_BC',-37)
+          if (verbose.gt.1) then
+            gavg = sum(sicnrom)/size(sicnrom)
+            strng=' '
+            write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
+              ibuf(1:8),'  avg=',gavg
+            caller_line      = __LINE__
+            call dbg_out(strng, caller_file_name, caller_line)
+          endif
+        endif
+
+        if ( atm_bc_from_netcdf ) then
+          time_idx = time_slice(year1, mon1)
+          call ncdf_read_var(fid_sicn, vid_sicn, vals_2dr8, nt=time_idx)
+          if ( atm_bc_from_netcdf .and. atm_bc_from_cccma ) then
+            call compare_2d_r8(vals_2dr8, sicnrom, "sicnrom")
+          endif
+          nx1 = size(sicnrom,dim=1)
+          ny1 = size(sicnrom,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            sicnrom = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in sicnrom"
+            write(6,*)"    shape(sicnrom)=",nx1,ny1
+            write(6,*)"    shape(data)   =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
         endif
 
         !--- sicnrol --- next mid month data
-        rewind(nf23)
-        call getfld2(nf23,sicnrol,-1,ib2rol, &
-                     nc4to8("SICN"),1,ibuf,maxx,ok)
-        if (.not. ok) call xit('READ_SPEC_BC',-38)
-        if (verbose.gt.1) then
-          gavg = sum(sicnrol)/size(sicnrol)
-          strng=' '
-          write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
-            ibuf(1:8),'  avg=',gavg
-          caller_line      = __LINE__
-          call dbg_out(strng, caller_file_name, caller_line)
+        if ( atm_bc_from_cccma ) then
+          rewind(nf23)
+          call getfld2(nf23,sicnrol,-1,ib2rol, &
+                       nc4to8("SICN"),1,ibuf,maxx,ok)
+          if (.not. ok) call xit('READ_SPEC_BC',-38)
+          if (verbose.gt.1) then
+            gavg = sum(sicnrol)/size(sicnrol)
+            strng=' '
+            write(strng,'(2x,a4,1x,i10,1x,a4,1x,5i8,a,g16.8)') &
+              ibuf(1:8),'  avg=',gavg
+            caller_line      = __LINE__
+            call dbg_out(strng, caller_file_name, caller_line)
+          endif
+        endif
+
+        if ( atm_bc_from_netcdf ) then
+          time_idx = time_slice(year2, mon2)
+          call ncdf_read_var(fid_sicn, vid_sicn, vals_2dr8, nt=time_idx)
+          if ( atm_bc_from_cccma ) then
+            call compare_2d_r8(vals_2dr8, sicnrol, "sicnrol")
+          endif
+          nx1 = size(sicnrol,dim=1)
+          ny1 = size(sicnrol,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            sicnrol = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in sicnrol"
+            write(6,*)"    shape(sicnrol)=",nx1,ny1
+            write(6,*)"    shape(data)   =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
         endif
 
         !--- Close the files containing specified boundary conditions
         !--- If these files were "access"ed by cc_open above then the link
         !--- (or copy) will remain in the cwd and they will not need to be
         !--- "access"ed again (as long as the cwd exists).
-        close(nf21)
-        close(nf22)
-        close(nf23)
+        if ( atm_bc_from_netcdf ) then
+          call ncdf_close(fid_gt)
+          call ncdf_close(fid_sic)
+          call ncdf_close(fid_sicn)
+        endif
+
+        if ( atm_bc_from_cccma ) then
+          close(nf21)
+          close(nf22)
+          close(nf23)
+        endif
 
         !--- Interpolate GT to the current day so that input
         !--- points are defined with reasonable values
@@ -1258,12 +1720,6 @@ call flush(6)
       !--- Zero out the RES field
       res(:,:)=0.0
 
-      !--- Clean up
-      deallocate( wrk3d_gt )
-      deallocate( wrk3d_sic )
-      deallocate( wrk3d_sicn )
-      deallocate( wrk2d )
-
     end subroutine read_spec_bc
 
     !***********************************************************************
@@ -1338,5 +1794,234 @@ call flush(6)
       close(NFDBG)
 
     end subroutine dbg_out
+
+    !***********************************************************************
+    !--- Extract info about time units and time origin from the input string
+    !***********************************************************************
+    subroutine parse_time_units(time_units_in)
+
+      implicit none
+
+      character(*) :: time_units_in
+
+      !--- local
+      character(len=64) :: units, strng, word(10), numb(10)
+      integer :: idx1, idx2, idx3, verbose=1
+      logical :: ok
+      integer :: year, mon, day, hour, min, sec, nword, nnumb
+
+      !--- The input time_units_in must be a string of the form
+      !---    U since Y-M-D H:M:S
+      !--- where U is one of "days", "hours", "minutes" or "seconds"
+      !--- certain abbreviations of these units are allowed
+
+      if (len_trim(time_units_in).le.0) then
+        write(6,*)"parse_time_units: Empty input string"
+        call xit("PARSE_TIME_UNITS",-1)
+      endif
+
+      !--- Initialize variables that may be set below
+      units=" "
+      year=0
+      mon=1
+      day=1
+      hour=0
+      min=0
+      sec=0
+
+      !--- Make everything lower case to simplify the comparisons done below
+      strng = " "
+      call tolower(time_units_in,strng)
+
+      !--- Remove any leading white space in time_units_in
+      strng = adjustl(strng)
+
+      !--- Separate the time_units_in string on white space into an array of words
+      !--- call str2list(time_units_in,64," ",word,nword,4)
+      call split_on_delim(word,nword,strng," ")
+
+      if (nword.lt.3) then
+        !--- The "U since Y-M-D" portion of the attribute string is mandatory
+        !--- The "H:M:S" field is optional
+        write(6,'(3a)')"parse_time_units: Invalid time_units string --> ",trim(time_units_in)," <--"
+        call xit("PARSE_TIME_UNITS",-2)
+      endif
+
+      !--- Process each word to extract time units and origin
+      do idx1=1,nword
+        select case (idx1)
+          case (1)
+            !--- This should be the units string
+            time_units = " "
+            time_units = trim(word(idx1))
+            !--- Set time_units explicitly in the following case statement so
+            !--- that regardless of the abbreviation, time_units will always
+            !--- contain a know string which may be compared later on
+            select case (trim(adjustl(time_units)))
+              case ("y", "year", "years")
+                time_units = "years"
+              case ("d", "day", "days")
+                time_units = "days"
+              case ("h", "hr", "hrs", "hour", "hours")
+                time_units = "hours"
+              case ("m", "min", "mins", "minute", "minutes")
+                time_units = "minutes"
+              case ("s", "sec", "secs", "second", "seconds")
+                time_units = "seconds"
+              case default
+                !--- Invalid time units
+                write(6,'(3a)')"parse_time_units: Invalid time units --> ", &
+                  trim(time_units_in)," <--"
+                write(6,'(a)')" The first word must be one of days, hours, minutes, seconds."
+                call xit("PARSE_TIME_UNITS",-3)
+            end select
+          case (2)
+            !--- This should be the string "since"
+            if (trim(adjustl(word(idx1))) .ne. "since" ) then
+              !--- Abort if this is not "since"
+              write(6,'(3a)')"parse_time_units: Invalid time units --> ", &
+                trim(time_units_in)," <--"
+              write(6,'(a)')' The second word must be "since".'
+              call xit("PARSE_TIME_UNITS",-4)
+            endif
+          case (3)
+            !--- This should be the date string in the form Y-M-D
+            !--- call str2list(word(idx1),64,"-",numb,nnumb,3)
+            call split_on_delim(numb,nnumb,word(idx1),"-")
+            if (nnumb.ne.3) then
+              write(6,'(3a)')"parse_time_units: Invalid time units --> ", &
+                trim(time_units_in)," <--"
+              write(6,'(3a)')" Invalid date field --> ", &
+                trim(word(idx1))," <-- This field must be of the form Y-M-D."
+              call xit("PARSE_TIME_UNITS",-5)
+            endif
+            do idx2=1,nnumb
+              strng=" "
+              strng=trim(adjustl(numb(idx2)))
+              select case (idx2)
+                case (1)
+                  read(strng,*)year
+                  if (year.lt.0) then
+                    write(6,*)"parse_time_units: year is out of range. year=",year
+                    call xit("PARSE_TIME_UNITS",-6)
+                  endif
+                case (2)
+                  read(strng,*)mon
+                  if (mon.lt.1 .or. mon.gt.12) then
+                    write(6,*)"parse_time_units: month is out of range. mon=",mon
+                    call xit("PARSE_TIME_UNITS",-7)
+                  endif
+                case (3)
+                  read(strng,*)day
+                  if (day.lt.1 .or. day.gt.31) then
+                    write(6,*)"parse_time_units: day is out of range. day=",day
+                    call xit("PARSE_TIME_UNITS",-8)
+                  endif
+                case default
+                  !--- Too many fields
+                  write(6,*)"parse_time_units: Too many fields found in date string."
+                  write(6,*)"   ",trim(word(idx1))
+                  call xit("PARSE_TIME_UNITS",-9)
+              end select
+            enddo
+          case (4)
+            !--- This should be the time of day string in the form H:M:S
+            !--- call str2list(word(idx1),64,":",numb,nnumb,3)
+            call split_on_delim(numb,nnumb,word(idx1),":")
+            if (nnumb.ne.3) then
+              write(6,'(3a)')"parse_time_units: Invalid time units --> ", &
+                trim(time_units_in)," <--"
+              write(6,'(3a)')" Invalid time of day field --> ", &
+                trim(word(idx1))," <-- This field must be of the form H:M:S."
+              call xit("PARSE_TIME_UNITS",-10)
+            endif
+            do idx2=1,nnumb
+              strng=" "
+              strng=trim(adjustl(numb(idx2)))
+              select case (idx2)
+                case (1)
+                  read(strng,*)hour
+                  if (hour.lt.0 .or. hour.gt.24) then
+                    write(6,*)"parse_time_units: hour is out of range. hour=",hour
+                    call xit("PARSE_TIME_UNITS",-11)
+                  endif
+                case (2)
+                  read(strng,*)min
+                  if (min.lt.0 .or. min.gt.60) then
+                    write(6,*)"parse_time_units: minute is out of range. min=",min
+                    call xit("PARSE_TIME_UNITS",-12)
+                  endif
+                case (3)
+                  read(strng,*)sec
+                  if (sec.lt.0 .or. sec.gt.60) then
+                    write(6,*)"parse_time_units: second is out of range. sec=",sec
+                    call xit("PARSE_TIME_UNITS",-13)
+                  endif
+                case default
+                  !--- Too many fields
+                  write(6,*)"parse_time_units: Too many fields found in time of day string."
+                  write(6,*)"   ",trim(word(idx1))
+                  call xit("PARSE_TIME_UNITS",-14)
+              end select
+            enddo
+          case default
+            !--- Too many words
+            write(6,*)"parse_time_units: Too many words found in time_units string."
+            write(6,*)"   ",trim(time_units_in)
+            call xit("PARSE_TIME_UNITS",-15)
+        end select
+      enddo
+
+      !--- By this point the parameters year, mon, day, hour, min, sec should have been
+      !--- set appropriately. Now assign them to the global reference date/time array
+      time_origin_ymd_hms(1) = year
+      time_origin_ymd_hms(2) = mon
+      time_origin_ymd_hms(3) = day
+      time_origin_ymd_hms(4) = hour
+      time_origin_ymd_hms(5) = min
+      time_origin_ymd_hms(6) = sec
+
+      if ( verbose > 0 ) then
+        write(6,*)"parse_time_units: Y M D H M S ",time_origin_ymd_hms
+      endif
+
+    end subroutine parse_time_units
+
+    !***********************************************************************
+    !--- Find min, max and relative differences between the input arrays
+    !***********************************************************************
+    subroutine compare_2d_r8(var1, var2, msg)
+      real(kind=8), intent(in) :: var1(:,:), var2(:,:)
+      character(*), intent(in) :: msg
+
+      !--- Local
+      real(kind=8), pointer :: wrk(:,:), wrk2(:,:)
+      real(kind=8) :: gsize
+      integer :: nx, ny
+
+      if ( size(var1,dim=1) == size(var2,dim=1) .and. &
+           size(var1,dim=2) == size(var2,dim=2) ) then
+        nx = size(var1,dim=1)
+        ny = size(var1,dim=2)
+        allocate( wrk(nx,ny), wrk2(nx,ny) )
+        wrk = var1 - var2
+        write(6,*)trim(msg),": min and max diff ",minval(wrk),maxval(wrk)
+        where (wrk < 0.0_8) wrk = -wrk
+        wrk2 = var1
+        where (wrk2 < 0.0_8) wrk2 = -wrk2
+        gsize = sum(wrk2)
+        if ( gsize == 0.0_8 ) then
+          gsize = nx*ny
+          write(6,*)trim(msg),": avg sum of abs diff ",sum(wrk)/gsize
+        else
+          write(6,*)trim(msg),": relative abs diff ",sum(wrk)/gsize
+        endif
+        deallocate( wrk, wrk2 )
+      else
+        write(6,*)trim(msg),": shape mismatch"
+        write(6,*)trim(msg),": shape(var1)=",shape(var1)
+        write(6,*)trim(msg),": shape(var2)=",shape(var2)
+      endif
+    end subroutine compare_2d_r8
 
 end module atm_f_data

@@ -430,12 +430,14 @@ module field_ops
             !--- Start timing the transfer from coupler to OCN
             call wall_time("transfer CPL to OCN", reset=.true.)
 
-            !--- Send a time and date string from the coupler to the ocean
-            !--- cpl_time_string is found in the com_cpl module
-            call bcast_inter(cpl_time_string, cpl_master, "ocn")
-            !--- Send elasped coupler time in seconds from the coupler to the ocean
-            !--- cpl_elapsed_time_secs is found in the com_cpl module
-            call bcast_inter(cpl_elapsed_time_secs, cpl_master, "ocn")
+            if ( .not. atm_forcing_from_file ) then
+              !--- Send a time and date string from the coupler to the ocean
+              !--- cpl_time_string is found in the com_cpl module
+              call bcast_inter(cpl_time_string, cpl_master, "ocn")
+              !--- Send elasped coupler time in seconds from the coupler to the ocean
+              !--- cpl_elapsed_time_secs is found in the com_cpl module
+              call bcast_inter(cpl_elapsed_time_secs, cpl_master, "ocn")
+            endif
 
 !DBG_bfb #ifdef DBG_bfb
 !DBG_bfb strnga = " "
@@ -1239,7 +1241,7 @@ endif
 
           case ("O_TauMod")
             !--- Wind stress amplitude (jpr_taum=30)
-            !--- Interpolated from AGCM variables sqrt(OUFS_atm^2 + OVFS_atm^2)
+            !--- Interpolated from AGCM variables sqrt(UFSO_atm^2 + VFSO_atm^2)
 
             !--- Get field data from internal storage
             if ( store_GetIndex("UFSO_atm", atm_gid) > 0 ) then
@@ -1248,6 +1250,10 @@ endif
               call  ReadRecord_nemo_err("UFSO_atm", -1)
               nwrds = store_readRecord("VFSO_atm", atm_gid, wrk2, idx=-1)
               call  ReadRecord_nemo_err("VFSO_atm", -1)
+
+              !--- Calculate wind stress amplitude on the agcm grid
+#undef taumod_with_ice
+#ifdef taumod_with_ice
               if ( store_GetIndex("UFSI_atm", atm_gid) > 0 ) then
                 !--- UFSI_atm exists in storage, assume VFSI_atm does as well
                 nwrds = store_readRecord("UFSI_atm", atm_gid, wrk3, idx=-1, pfx=" ")
@@ -1264,8 +1270,15 @@ endif
                 wrk1 = sqrt(wrk1**2 + wrk2**2)
                 src_fld_name = "sqrt(UFSO_atm^2+VFSO_atm^2)"
               endif
+#else
+              wrk1 = sqrt(wrk1**2 + wrk2**2)
+              src_fld_name = "sqrt(UFSO_atm^2+VFSO_atm^2)"
+#endif
 
             else if ( store_GetIndex("OUFS_atm", atm_gid) > 0 ) then
+              !--- OUFS_atm and OVFS_atm are non-tiled fields which were use before
+              !--- UFSO_atm and VFSO_atm (tiled fields) were avaialable
+
               !--- OUFS_atm exists in storage, assume OVFS_atm does as well
               nwrds = store_readRecord("OUFS_atm", atm_gid, wrk1, idx=-1)
               call  ReadRecord_nemo_err("OUFS_atm", -1)
@@ -1284,7 +1297,7 @@ endif
             endif
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("OUFS_atm", wrk1, "O_TauMod", wrk2)
+            call local_regrid_Field("UFSO_atm", wrk1, "O_TauMod", wrk2)
 
           case ("O_AtmCO2")
             !--- CO2 concentration sent from the atm to NEMO (jpr_co2=31)

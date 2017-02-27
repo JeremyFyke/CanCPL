@@ -402,28 +402,31 @@ program cpl_main
     call xit("cpl_main",-2)
   endif
 
-  !--- Ensure that the coupler restart file exists
-  inquire( file=trim(cpl_rs_file_name_in), exist=exists )
-  if ( .not. exists .and. &
-       env_run_start_year == start_year .and. env_run_start_month == start_month ) then
-    !--- If a coupler restart file does not exist then attempt to create one
-    !--- Do this only at the start of a run
-    if ( len_trim(canesm4_cpl_restart) > 0 ) then
-      !--- If the user has suppled a CanESM4 restart file name via namelist then use it
-      !--- to create a bootstrapped restart file for this run
-      call bootstrap_from_canom4_restart(cpl_rs_file_name_in, canesm4_cpl_restart, time_string)
-    else if ( cpl_use_initial_conditions ) then
-      !--- If there is no restart file then create one filled with initial conditions
-      write(6,'(3a)')"=== cpl_main: Restart file ",trim(cpl_rs_file_name_in), &
-          " does not exist. Creating a new coupler restart file."
-      call restart_write(trim(cpl_rs_file_name_in), time_string, initial=.true.)
-    else
-      write(6,'(3a)')"=== cpl_main: Coupler restart file ",trim(cpl_rs_file_name_in)," is missing."
-      call xit("cpl_main",-3)
+  if ( atm_forcing_from_file ) then
+    !--- Do not read or create a restart when agcm bcs are read from a file
+    write(6,'(a,l1)')  '=== cpl_main: Reading AGCM boundary forcing data from a file.'
+    call flush(6)
+  else
+    !--- Ensure that the coupler restart file exists then read it
+    inquire( file=trim(cpl_rs_file_name_in), exist=exists )
+    if ( .not. exists .and. &
+         env_run_start_year == start_year .and. env_run_start_month == start_month ) then
+      !--- If a coupler restart file does not exist then attempt to create one
+      !--- Do this only at the start of a run
+      if ( len_trim(canesm4_cpl_restart) > 0 ) then
+        !--- If the user has suppled a CanESM4 restart file name via namelist then use it
+        !--- to create a bootstrapped restart file for this run
+        call bootstrap_from_canom4_restart(cpl_rs_file_name_in, canesm4_cpl_restart, time_string)
+      else if ( cpl_use_initial_conditions ) then
+        !--- If there is no restart file then create one filled with initial conditions
+        write(6,'(3a)')"=== cpl_main: Restart file ",trim(cpl_rs_file_name_in), &
+            " does not exist. Creating a new coupler restart file."
+        call restart_write(trim(cpl_rs_file_name_in), time_string, initial=.true.)
+      else
+        write(6,'(3a)')"=== cpl_main: Coupler restart file ",trim(cpl_rs_file_name_in)," is missing."
+        call xit("cpl_main",-3)
+      endif
     endif
-  endif
-
-  if ( .not. atm_forcing_from_file ) then
     call restart_read(cpl_rs_file_name_in, time_string)
   endif
 
@@ -812,6 +815,16 @@ contains
 
     !--- Process and return if this event is a special op
     if ( special_ops(event_id) ) return
+
+    if ( atm_forcing_from_file ) then
+      !--- Do not transfer any fields destined for the ocean
+      !--- These fields will exist but are only meant to be written
+      !--- to the coupler history file
+      if ( trim(adjustl(get_model)) .eq. "cpl" .and. &
+           trim(adjustl(put_model)) .eq. "ocn" ) then
+        return
+      endif
+    endif
 
     !--- Set a timer for this event
     call wall_time(trim(event(event_id)%action), reset=.true.)
