@@ -6604,7 +6604,7 @@ deallocate(rtmp2d)
       garea = sum(area)
       write(6,*)"define_grid_from_nemo_coords: Dimensional NEMO total grid area ",garea
 
-      use_ocn_grid_cell_area = .false.
+      use_ocn_grid_cell_area = .true.
       if ( use_ocn_grid_cell_area ) then
         !--- Use the area found in the ocn_grid_cell_area array
         !--- Renormalize the area to the unit sphere for use in regridding
