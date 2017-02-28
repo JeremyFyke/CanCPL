@@ -1832,7 +1832,7 @@ module ccc_esmf
       type(regrid_t), pointer :: new_regrid => null()
       real(kind=8), pointer :: cell_frac(:,:), cpl_fland(:), diff_fland(:)
       real(kind=8), pointer :: alat(:), alon(:)
-      real(kind=8) :: tol_fland=1e-14
+      real(kind=8) :: tol_fland=1e-6
       integer :: nxa, nya, ndiff
       integer(kind=4) :: ncfid, ncvid1, ncvid2, ncvid3
       integer(kind=4) :: ncxid, ncx_dim_id, ncyid, ncy_dim_id
@@ -2082,20 +2082,20 @@ module ccc_esmf
                 allocate( cpl_fland(size(cell_frac)) )
                 cpl_fland = reshape( cell_frac, (/size(cell_frac)/) )
 
-                !--- src_frac may contain values slightly greater than 1
+                !--- src_frac may contain valuesvery close to 1
                 !--- These cells will be entirely ocean so we set them
                 !--- to be exactly 1 for use in fland
-                where( cpl_fland > 1.0_8 ) cpl_fland = 1.0_8
+                where( cpl_fland > 1.0_8-tol_fland ) cpl_fland = 1.0_8
 
-                !--- src_frac may contain values around 1e-15
+                !--- src_frac may contain values very close to 0
                 !--- These cells will be entirely land so we set them
                 !--- to be exactly 0 for use in fland
-                where( cpl_fland < 1e-14 ) cpl_fland = 0.0_8
+                where( cpl_fland < tol_fland ) cpl_fland = 0.0_8
 
                 !--- Invert land/ocean values so that 1=land and 0=ocean
                 cpl_fland = 1.0_8 - cpl_fland
-                where( cpl_fland > 1.0_8 ) cpl_fland = 1.0_8
-                where( cpl_fland < 1e-14 ) cpl_fland = 0.0_8
+                where( cpl_fland > 1.0_8-tol_fland ) cpl_fland = 1.0_8
+                where( cpl_fland < tol_fland )       cpl_fland = 0.0_8
 
                 if ( size(cpl_fland) == size(atm_fland) ) then
                   !--- Write fland to a local file
@@ -2162,7 +2162,7 @@ module ccc_esmf
                     call dump_farray("SRCF", cpl_fland, nx=nxa+1, ny=nya, fname="cpl_fland")
                     write(6,*)"find_regrid_id: Created CCCma binary file cpl_fland"
                     write(6,*)"  This file contains the value of fland calculated in the coupler"
-!disable abort                    call xit("find_regrid_id",-6)
+                    call xit("find_regrid_id",-6)
                   endif
                 else
                   write(6,*)"find_regrid_id: Size mismatch between src_frac and atm_fland"
