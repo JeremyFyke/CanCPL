@@ -207,6 +207,14 @@ module ncdf
   private :: ncdf_inquire_vars_by_file_name
   private :: ncdf_inquire_vars_by_ID
 
+  interface ncdf_get_time
+    module procedure ncdf_get_time_by_file_name
+    module procedure ncdf_get_time_by_ID
+  end interface
+
+  private :: ncdf_get_time_by_file_name
+  private :: ncdf_get_time_by_ID
+
   type ncdf_file_name_t
     character(128) :: name = " "
     integer        :: fid  = -1
@@ -618,6 +626,41 @@ module ncdf
       enddo
 
     end subroutine ncdf_inquire_vars_by_ID
+
+    !***************************************************************************
+    !--- Given the name of a netcdf file and the name of a variable in that
+    !--- file, return the variable ID associated with that variable
+    !***************************************************************************
+    function ncdf_get_varid(fname, vname) result(vid)
+      integer(kind=4) :: vid
+
+      !--- The name of a netcdf file
+      character(*), intent(in) :: fname
+
+      !--- The name of a variable in this netcdf file
+      character(*), intent(in) :: vname
+
+      !--- Local
+      integer :: idx
+      character(64),   pointer :: var_names(:)
+      integer(kind=4), pointer :: var_ids(:)
+
+      vid = -1
+      call ncdf_inquire_vars_by_file_name(fname, var_names=var_names, var_ids=var_ids)
+      do idx=1,size(var_names)
+        if ( trim(adjustl(var_names(idx))) .eq. trim(adjustl(vname)) ) then
+          vid = var_ids(idx)
+          exit
+        endif
+      enddo
+
+      if ( vid < 0 ) then
+        write(6,*)"ncdf_get_varid: Unable to determine variable ID for ", &
+                  trim(vname)," in file ",trim(fname)
+        call xit("ncdf_get_varid",-1)
+      endif
+
+    end function ncdf_get_varid
 
     !***************************************************************************
     !--- Add a global or variable character attribute
@@ -2421,6 +2464,107 @@ module ncdf
       endif
 
     end subroutine ncdf_add_var_4d_r8
+
+    !***************************************************************************
+    !--- Read the entire record dimension coordinate variable (normally time)
+    !***************************************************************************
+    subroutine ncdf_get_time_by_ID(fid, time_vals, ntime, units)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The time coordinate values
+      real(kind=8), pointer, intent(out) :: time_vals(:)
+
+      !--- The number of time values found in the file
+      integer, intent(out), optional :: ntime
+
+      !--- The units associated with the time coordinate
+      character(*), intent(out), optional :: units
+
+      !--- Local
+      integer(kind=4) :: ncstat, rec_dimid, time_varid, dimlen
+      character(64)   :: msg, rec_name
+
+      !--- Determine the record dimension ID
+      ncstat = nf90_Inquire(fid, unlimitedDimId=rec_dimid)
+      msg = "ncdf_get_time_by_ID: nf90_Inquire(fid, "
+      call nc_error_handler(fid, ncstat, 1, msg=msg)
+
+      !--- Get the name and length of the record dimension
+      ncstat = nf90_Inquire_Dimension(fid, rec_dimid, name=rec_name, len=dimlen)
+      msg = "ncdf_get_time_by_ID: nf90_Inquire_Dimension(fid,"
+      call nc_error_handler(fid, ncstat, 2, msg=msg)
+
+      !--- Get the variable ID of the time coordinate from its name
+      !--- This is the same name as the record (aka unlimited) dimension
+      ncstat = nf90_inq_varid(fid, rec_name, time_varid)
+      msg = "ncdf_get_time_by_ID: nf90_inq_varid(fid, "
+      call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      if ( present(units) ) then
+        !--- Read the units attribute from the time coordinate
+        ncstat = nf90_get_att(fid, time_varid, "units", units)
+        if ( ncstat /= NF90_NOERR ) then
+          write(6,*)"ncdf_get_time_by_ID: The record dimension coordinate ",trim(rec_name), &
+                    " does not contain a units attribute."
+          units = " "
+        endif
+      endif
+
+      !--- If there are no time slices written to the file then simply
+      !--- return without comment
+      !--- The caller is responsible for checking the value of ntime
+      ntime = dimlen
+      if ( ntime < 1 ) return
+
+      if ( associated(time_vals) ) deallocate(time_vals)
+      allocate( time_vals(dimlen) )
+
+      write(6,*)"ncdf_get_time_by_ID: Found ",ntime," time records"
+
+      !--- Read this value to the time_vals array
+      ncstat = nf90_get_var(fid, time_varid, time_vals)
+      msg = "ncdf_get_time_by_ID: nf90_get_var(fid, "
+      call nc_error_handler(fid, ncstat, 4, msg=msg)
+
+    end subroutine ncdf_get_time_by_ID
+
+    !***************************************************************************
+    !--- Return info about variables found in a file. The file is opened here.
+    !***************************************************************************
+    subroutine ncdf_get_time_by_file_name(fname, time_vals, ntime, units)
+      !--- The netcdf file name
+      character(*), intent(in) :: fname
+
+      !--- The time coordinate values
+      real(kind=8), pointer, intent(inout) :: time_vals(:)
+
+      !--- The number of time values found in the file
+      integer, intent(inout), optional :: ntime
+
+      !--- The units associated with the time coordinate
+      character(*), intent(inout), optional :: units
+
+      !--- Local
+      integer(kind=4) :: fid
+
+      !--- Open the netcdf file for reading
+      call ncdf_open(fid, trim(fname), mode="read")
+
+      if ( present(ntime) .and. present(units) ) then
+        call ncdf_get_time_by_ID(fid, time_vals, ntime=ntime, units=units)
+      else if ( present(ntime) ) then
+        call ncdf_get_time_by_ID(fid, time_vals, ntime=ntime)
+      else if ( present(units) ) then
+        call ncdf_get_time_by_ID(fid, time_vals, units=units)
+      else
+        call ncdf_get_time_by_ID(fid, time_vals)
+      endif
+
+      !--- Close the file
+      call ncdf_close(fid)
+
+    end subroutine ncdf_get_time_by_file_name
 
     !***************************************************************************
     !--- Set a time variable in an open netcdf file
