@@ -6615,6 +6615,8 @@ deallocate(rtmp2d)
         endif
         !--- Use the same scaling for the ocean as for the AGCM
         rad2 = atm_earth_radius * atm_earth_radius
+!DBG NEMO uses earth radius of 6371229 meters
+rad2 = 6371229.0_8 * 6371229.0_8
         area = area/rad2
         garea = sum(area)
         write(6,*)"define_grid_from_nemo_coords:  Normalized NEMO total grid area ",garea
