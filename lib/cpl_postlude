@@ -112,7 +112,10 @@ if [ -n "$model" ]; then
       [ -s agcm_fmask ]      || access agcm_fmask t63_to_orca1_fland.nc
 
       # Time average the coupler history file
-      cdo monmean cpl_history.nc cplhist
+      # cdo monmean cpl_history.nc cplhist
+
+      # Make a copy of the coupler history file for use with coupler_rtd_exe
+      cp cpl_history.nc cplhist
 
       # Generate the coupler run time diagnostics
       # coupler_rtd_exe expects year and month as cmd line args
