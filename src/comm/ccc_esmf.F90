@@ -5760,7 +5760,7 @@ deallocate(rtmp2d)
         !--- Renormalize the area to the unit sphere for use in regridding
         rad2 = atm_earth_radius * atm_earth_radius
         cell_area = cell_area/rad2
-        write(6,*)"define_grid_from_agcm_coords:  Normalized AGCM total grid area ",sum(cell_area)
+        write(6,*)"define_grid_from_agcm_coords: Normalized total ocean area on AGCM grid ",sum(cell_area)
 
       else
         !--- Calculate grid cell area internally
@@ -6615,11 +6615,19 @@ deallocate(rtmp2d)
         endif
         !--- Use the same scaling for the ocean as for the AGCM
         rad2 = atm_earth_radius * atm_earth_radius
-!DBG NEMO uses earth radius of 6371229 meters
-rad2 = 6371229.0_8 * 6371229.0_8
+        !INFO: using NEMO earth radius of 6371229 meters rather than AGCM earth radius 6371220
+        !INFO: rad2 = 6371229.0_8 * 6371229.0_8
+        !INFO: This change results in a slight difference in the normalized sum of the total ocean area
+        !INFO: from 8.94972230908983235 when earth radius is 6371229
+        !INFO: to   8.94969702434640624 when earth radius is 6371220
+        !INFO: For comparison, the normalized sum of the total ocean area on the AGCM grid
+        !INFO: is   8.94950863406954689 when earth radius is 6371220
+        !INFO: Allowing ESMF to calculate grid cell areas results in the sum of the total ocean areas
+        !INFO:    8.93259740050093498 for the AGCM grid
+        !INFO:    8.93259740050178053 for the NEMO grid
         area = area/rad2
         garea = sum(area)
-        write(6,*)"define_grid_from_nemo_coords:  Normalized NEMO total grid area ",garea
+        write(6,*)"define_grid_from_nemo_coords:  Normalized total ocean area on NEMO grid ",garea
       else
         !--- Calculate the grid cell area internally
         !--- Define a real kind=8 field using the current grid

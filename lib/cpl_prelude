@@ -323,10 +323,10 @@ if [ -n "$model" -a -n "$start" ]; then
   set > coupler_env
 
 ###DBG
-[ -e cplrs_ocn_grid.nc ] ||
-access cplrs_ocn_grid.nc cplrs_cpl_ocn_grid-testing.nc
-[ -e cplrs_atm_grid.nc ] ||
-access cplrs_atm_grid.nc cplrs_cpl_atm_grid-testing.nc
+## [ -e cplrs_ocn_grid.nc ] ||
+## access cplrs_ocn_grid.nc cplrs_cpl_ocn_grid-testing.nc
+## [ -e cplrs_atm_grid.nc ] ||
+## access cplrs_atm_grid.nc cplrs_cpl_atm_grid-testing.nc
 ## [ -e grid_desc_orca1_coordinates_with_caspian.nc ] ||
 ## access grid_desc_orca1_coordinates_with_caspian.nc grid_desc_orca1_coordinates_with_caspian.nc
 ## [ -e grid_desc_orca1_nemo_3.4_orca1_coordinates_ukorca1_with_mask.nc ] ||
