@@ -105,7 +105,7 @@ if [ -n "$model" ]; then
 
     if [ $cpl_rtd -eq 1 ]; then
       # Collect files required to create the coupler run time diagnostics
-      cpl_rtd_exec=${cpl_rtd_exec:=uncs_coupler_rtd_exe_v02}
+      cpl_rtd_exec=${cpl_rtd_exec:=uncs_coupler_rtd_exe_v02b}
       [ -s coupler_rtd_exe ] || access coupler_rtd_exe $cpl_rtd_exec nocp=off
       [ -s orca_mesh_mask ]  || access orca_mesh_mask nemo_3.4_orca1_mesh_mask.nc
       [ -s areacella ]       || access areacella areacella_fx_canesm2_historical_r0i0p0.nc

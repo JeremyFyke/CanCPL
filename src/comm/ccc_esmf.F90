@@ -2082,7 +2082,7 @@ module ccc_esmf
                 allocate( cpl_fland(size(cell_frac)) )
                 cpl_fland = reshape( cell_frac, (/size(cell_frac)/) )
 
-                !--- src_frac may contain valuesvery close to 1
+                !--- src_frac may contain values very close to 1
                 !--- These cells will be entirely ocean so we set them
                 !--- to be exactly 1 for use in fland
                 where( cpl_fland > 1.0_8-tol_fland ) cpl_fland = 1.0_8
@@ -2108,6 +2108,7 @@ module ccc_esmf
                   !--- Count the number of grid cells the have different fland values between
                   !--- those passed from the AGCM and those calculated in the coupler
                   ndiff = count(diff_fland > tol_fland)
+                  write(6,*)"find_regrid_id: Max of abs(atm_fland-cpl_fland) is ",maxval(diff_fland)
 
                   if ( ndiff > 0 ) then
                     !--- If any AGCM cells have a different fland value between that which
@@ -2218,6 +2219,10 @@ module ccc_esmf
         write(6,'(a,i3)')"check_remap_global_sum: Regrid ID is out of range. ID=",regridID
         call xit("check_remap_global_sum",-1)
       endif
+
+      write(6,*)"check_remap_global_sum: Remap from ", &
+          regrid_list(regridID)%src_grid_name," grid to ", &
+          regrid_list(regridID)%dst_grid_name," grid"
 
       if ( associated(regrid_list(regridID)%src_frac) .and. &
            associated(regrid_list(regridID)%src_area) ) then
@@ -2744,9 +2749,6 @@ module ccc_esmf
           regrid_list(id_regrid)%dst_frac = farray_ptr
           !--- Do not deallocate any data associated with farray_ptr
           nullify(farray_ptr)
-!??? Why clip dst_frac ???
-!???          where (regrid_list(id_regrid)%dst_frac < -9. ) regrid_list(id_regrid)%dst_frac = 0.0_8
-!???          where (regrid_list(id_regrid)%dst_frac > 9.0 ) regrid_list(id_regrid)%dst_frac = 0.0_8
         else
           write(*,*)'Failed to get valid dst fraction pointer from ESMF_FieldGet'
           call xit("define_regrid",-1)
@@ -3189,9 +3191,6 @@ module ccc_esmf
             call flush(6)
           endif
 
-write(6,*)"define_regrid: src total grid area: ",sum(farray_ptr)
-call flush(6)
-
           allocate( srcArea_out(nx*ny) )
           srcArea_out = reshape( farray_ptr, (/nx*ny/) )
           nullify( farray_ptr )
@@ -3228,14 +3227,6 @@ call flush(6)
           call xit("define_regrid",-1)
         endif
 
-if ( .false. ) then
-        do idx1=1,nx*ny
-          if (abs(srcArea_out(idx1)) > 1e3 ) then
-            write(6,*)"define_regrid: Invalid src area ",idx1,srcArea_out(idx1)
-          endif
-        enddo
-endif
-
         !--- Compute dst grid cell areas and store them in the dst_field object
         call ESMF_FieldRegridGetArea(dst_field, rc=rc)
         lnum = __LINE__ ; call handle_ESMF_err(rc, &
@@ -3253,9 +3244,6 @@ endif
             write(6,'(a,2i8)')'define_regrid: conserve dst_field area nx,ny = ',nx,ny
             call flush(6)
           endif
-
-write(6,*)"define_regrid: dst total grid area: ",sum(farray_ptr)
-call flush(6)
 
           allocate( dstArea_out(nx*ny) )
           dstArea_out = reshape( farray_ptr, (/nx*ny/) )
@@ -3292,14 +3280,6 @@ call flush(6)
           write(*,*)'Failed to get valid cell area pointer from ESMF_FieldGet'
           call xit("define_regrid",-1)
         endif
-
-if ( .false. ) then
-        do idx1=1,nx*ny
-          if (abs(dstArea_out(idx1)) > 1e3 ) then
-            write(6,*)"define_regrid: Invalid dst area ",idx1,dstArea_out(idx1)
-          endif
-        enddo
-endif
 
         !--- Copy the 2D src_fracfield array to the 1D srcFrac_out array
         if ( associated(farray_ptr) ) nullify( farray_ptr )
@@ -3400,7 +3380,7 @@ endif
 
 #ifdef save_regrid_weights
       !--- Optionally save weights to an external file
-      save_weights_to_file = .false.
+      save_weights_to_file = .true.
       if ( save_weights_to_file ) then
 
         !--- Save these weights to an external file
