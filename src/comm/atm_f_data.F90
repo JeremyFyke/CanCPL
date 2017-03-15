@@ -1486,6 +1486,7 @@ call flush(6)
         !--- Zero out dsicrow (not used) prior to the call to PHSIL6
         dsicrow(:,:) = 0.0
 
+        !--- Note: GC is also modified inside phsil6
         call phsil6 (  gt,   gtrol,   gtrom, &
                       sic,  sicrol,  sicrom, &
                      sicn, sicnrol, sicnrom, &
