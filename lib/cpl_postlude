@@ -102,6 +102,8 @@ if [ -n "$model" ]; then
     # to existing coupler rtd files
     cpl_new_rtd=${cpl_new_rtd:=off}
     ToF cpl_new_rtd
+    # Always append after the first month in the job
+    [ $first_month_in_curr_job -eq 0 ] && eval cpl_new_rtd\=0
 
     if [ $cpl_rtd -eq 1 ]; then
       # Collect files required to create the coupler run time diagnostics
