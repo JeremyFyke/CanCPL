@@ -250,7 +250,7 @@ module ccc_esmf
           allocate( atm_lon(nlon_a+olap_a,size(mid_lon,dim=2)) )
           atm_lon(1:nlon_a,:) = mid_lon
           if ( olap_a == 1 ) then
-            atm_lon(nlon_a+1) = mid_lon(1,1) + 360.0_8
+            atm_lon(nlon_a+1,:) = mid_lon(1,:) + 360.0_8
           else
             atm_lon(nlon_a+1:nlon_a+olap_a,:) = mid_lon(1:olap_a,:) + 360.0_8
           endif
