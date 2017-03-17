@@ -175,7 +175,11 @@ module ccc_esmf
           !--- Add the overlap longitude
           allocate( atm_lon(nlon_a+olap_a) )
           atm_lon(1:nlon_a) = mid_lon(:,1)
-          atm_lon(nlon_a+1:nlon_a+olap_a) = mid_lon(1:olap_a,1)
+          if ( olap_a == 1 ) then
+            atm_lon(nlon_a+1) = mid_lon(1,1) + 360.0_8
+          else
+            atm_lon(nlon_a+1:nlon_a+olap_a) = mid_lon(1:olap_a,1) + 360.0_8
+          endif
         else
           write(6,*)"get_atm_lon_1d: Shape mismatch assigning atm_lon with overlap lon"
           write(6,*)"    expected shape = ",nlon_a
@@ -245,7 +249,11 @@ module ccc_esmf
           !--- Add the overlap longitude
           allocate( atm_lon(nlon_a+olap_a,size(mid_lon,dim=2)) )
           atm_lon(1:nlon_a,:) = mid_lon
-          atm_lon(nlon_a+1:nlon_a+olap_a,:) = mid_lon(1:olap_a,:)
+          if ( olap_a == 1 ) then
+            atm_lon(nlon_a+1) = mid_lon(1,1) + 360.0_8
+          else
+            atm_lon(nlon_a+1:nlon_a+olap_a,:) = mid_lon(1:olap_a,:) + 360.0_8
+          endif
         else
           write(6,*)"get_atm_lon: Shape mismatch assigning atm_lon with overlap lon"
           write(6,*)"    expected shape = ",nlon_a,nlat_a
