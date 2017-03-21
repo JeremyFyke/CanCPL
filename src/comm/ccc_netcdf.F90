@@ -4,6 +4,7 @@ module ccc_netcdf
   !***************************************************************
 
   use com_cpl
+  use grid_comm
   use ncdf
 
   implicit none
@@ -819,26 +820,9 @@ module ccc_netcdf
           !--- Remove 2 overlap longitudes
           nx = size(mid_lon,dim=1) - 2
           ny = size(mid_lon,dim=2)
-          call resize_a2d(mid_lon,nx,ny)
+!          call resize_a2d(mid_lon,nx,ny)
+          call resize_nemo_field(mid_lon)
         endif
-
-if ( .true.) then
-        strng="grid_desc_orca1_coordinates_with_caspian.nc"
-        call read_scrip_grid_file(trim(strng), overlap=.not.resize, mid_lon=awrk2d)
-        ic = size(awrk2d,dim=1)
-        jc = size(awrk2d,dim=2)
-        if ( nx == ic .and. ny == jc ) then
-          awrk2d = mid_lon-awrk2d
-          where (awrk2d < 0.0_8) awrk2d = -awrk2d
-          gsize = nx*ny
-          write(6,*)"read_NEMO_mesh_mask_file: avg sum(absdiff in mid_lon)=",sum(awrk2d)/gsize
-        else
-          write(6,*)"read_NEMO_mesh_mask_file: mid_lon and awrk2d shape mismatch"
-          write(6,*)"read_NEMO_mesh_mask_file: nx,ny=",nx,ny
-          write(6,*)"read_NEMO_mesh_mask_file: ic,jc=",ic,jc
-        endif
-        deallocate(awrk2d)
-endif
       endif
 
       if ( present(mid_lat) ) then
@@ -855,26 +839,9 @@ endif
           !--- Remove 2 overlap longitudes
           nx = size(mid_lat,dim=1) - 2
           ny = size(mid_lat,dim=2)
-          call resize_a2d(mid_lat,nx,ny)
+!          call resize_a2d(mid_lat,nx,ny)
+          call resize_nemo_field(mid_lat)
         endif
-
-if ( .true.) then
-        strng="grid_desc_orca1_coordinates_with_caspian.nc"
-        call read_scrip_grid_file(trim(strng), overlap=.not.resize, mid_lat=awrk2d)
-        ic = size(awrk2d,dim=1)
-        jc = size(awrk2d,dim=2)
-        if ( nx == ic .and. ny == jc ) then
-          awrk2d = mid_lat-awrk2d
-          where (awrk2d < 0.0_8) awrk2d = -awrk2d
-          gsize = nx*ny
-          write(6,*)"read_NEMO_mesh_mask_file: avg sum(absdiff in mid_lat)=",sum(awrk2d)/gsize
-        else
-          write(6,*)"read_NEMO_mesh_mask_file: mid_lat and awrk2d shape mismatch"
-          write(6,*)"read_NEMO_mesh_mask_file: nx,ny=",nx,ny
-          write(6,*)"read_NEMO_mesh_mask_file: ic,jc=",ic,jc
-        endif
-        deallocate(awrk2d)
-endif
       endif
 
       if ( present(corn_lon) ) then
@@ -895,26 +862,9 @@ endif
           !--- Remove 2 overlap longitudes
           nx = size(corn_lon,dim=1) - 2
           ny = size(corn_lon,dim=2)
-          call resize_a2d(corn_lon,nx,ny)
+!          call resize_a2d(corn_lon,nx,ny)
+          call resize_nemo_field(corn_lon,corner=.true.)
         endif
-
-if ( .true.) then
-        strng="grid_desc_orca1_coordinates_with_caspian.nc"
-        call read_scrip_grid_file(trim(strng), overlap=.not.resize, corn_lon=awrk2d, corn_lat=bwrk2d)
-        ic = size(awrk2d,dim=1)
-        jc = size(awrk2d,dim=2)
-        if ( nx == ic .and. ny == jc ) then
-          awrk2d = corn_lon-awrk2d
-          where (awrk2d < 0.0_8) awrk2d = -awrk2d
-          gsize = nx*ny
-          write(6,*)"read_NEMO_mesh_mask_file: avg sum(absdiff in corn_lon)=",sum(awrk2d)/gsize
-        else
-          write(6,*)"read_NEMO_mesh_mask_file: corn_lon and awrk2d shape mismatch"
-          write(6,*)"read_NEMO_mesh_mask_file: nx,ny=",nx,ny
-          write(6,*)"read_NEMO_mesh_mask_file: ic,jc=",ic,jc
-        endif
-        deallocate(awrk2d)
-endif
       endif
 
       if ( present(corn_lat) ) then
@@ -935,29 +885,15 @@ endif
           !--- Remove 2 overlap longitudes
           nx = size(corn_lat,dim=1) - 2
           ny = size(corn_lat,dim=2)
-          call resize_a2d(corn_lat,nx,ny)
+!          call resize_a2d(corn_lat,nx,ny)
+          call resize_nemo_field(corn_lat,corner=.true.)
         endif
-
-if ( .true.) then
-        strng="grid_desc_orca1_coordinates_with_caspian.nc"
-        call read_scrip_grid_file(trim(strng), overlap=.not.resize, corn_lon=bwrk2d, corn_lat=awrk2d)
-        ic = size(awrk2d,dim=1)
-        jc = size(awrk2d,dim=2)
-        if ( nx == ic .and. ny == jc ) then
-          awrk2d = corn_lat-awrk2d
-          where (awrk2d < 0.0_8) awrk2d = -awrk2d
-          gsize = nx*ny
-          write(6,*)"read_NEMO_mesh_mask_file: avg sum(absdiff in corn_lat)=",sum(awrk2d)/gsize
-        else
-          write(6,*)"read_NEMO_mesh_mask_file: corn_lat and awrk2d shape mismatch"
-          write(6,*)"read_NEMO_mesh_mask_file: nx,ny=",nx,ny
-          write(6,*)"read_NEMO_mesh_mask_file: ic,jc=",ic,jc
-        endif
-        deallocate(awrk2d)
-endif
       endif
 
       if ( present(mask) ) then
+!--- TODO --- This should return tmask_i
+write(6,*)"read_NEMO_mesh_mask_file: Optional mask argument not yet supported"
+call xit("read_NEMO_mesh_mask_file",-98)
         !--- The file should contain
         !---     byte tmask(t, z, y, x)
         !---     byte umask(t, z, y, x)
@@ -977,11 +913,15 @@ endif
           !--- Remove 2 overlap longitudes
           nx = size(mask,dim=1) - 2
           ny = size(mask,dim=2)
-          call resize_a2d(mask,nx,ny)
+!          call resize_a2d(mask,nx,ny)
+          call resize_nemo_field(mask)
         endif
       endif
 
       if ( present(imask) ) then
+!--- TODO --- This should return tmask_i
+write(6,*)"read_NEMO_mesh_mask_file: Optional imask argument not yet supported"
+call xit("read_NEMO_mesh_mask_file",-99)
         !--- The file should contain
         !---     byte tmask(t, z, y, x)
         !---     byte umask(t, z, y, x)
@@ -1001,25 +941,9 @@ endif
           !--- Remove 2 overlap longitudes
           nx = size(imask,dim=1) - 2
           ny = size(imask,dim=2)
-          call resize_a2d(imask,nx,ny)
+!          call resize_a2d(imask,nx,ny)
+          call resize_nemo_field(imask)
         endif
-
-if ( .true.) then
-        strng="grid_desc_orca1_coordinates_with_caspian.nc"
-        call read_scrip_grid_file(trim(strng), overlap=.not.resize, imask=iwrk2d)
-        ic = size(iwrk2d,dim=1)
-        jc = size(iwrk2d,dim=2)
-        if ( nx == ic .and. ny == jc ) then
-          iwrk2d = imask-iwrk2d
-          where (iwrk2d < 0.0_8) iwrk2d = -iwrk2d
-          write(6,*)"read_NEMO_mesh_mask_file: sum(diff in imask)=",count(iwrk2d>0)
-        else
-          write(6,*)"read_NEMO_mesh_mask_file: imask and iwrk2d shape mismatch"
-          write(6,*)"read_NEMO_mesh_mask_file: nx,ny=",nx,ny
-          write(6,*)"read_NEMO_mesh_mask_file: ic,jc=",ic,jc
-        endif
-        deallocate(iwrk2d)
-endif
       endif
 
       if ( present(area) ) then
@@ -1048,7 +972,8 @@ endif
           !--- Remove 2 overlap longitudes
           nx = size(area,dim=1) - 2
           ny = size(area,dim=2)
-          call resize_a2d(area,nx,ny)
+!          call resize_a2d(area,nx,ny)
+          call resize_nemo_field(area)
         endif
 
       endif

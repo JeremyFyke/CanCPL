@@ -11,6 +11,7 @@ module ccc_esmf
   use ESMF
 
   use com_cpl
+  use grid_comm
   use strings, only: lowerc, upperc, split_on_delim
   use ccc_netcdf
   use ccc_io
@@ -38,19 +39,6 @@ module ccc_esmf
   private :: get_grid_coord_2di8
   private :: get_grid_coord_2dr4
   private :: get_grid_coord_2dr8
-
-  !--- Generic interface for a routine that will strip overlap longitudes
-  !--- from the input NEMO coordinate data field
-  interface resize_nemo_field
-    module procedure resize_nemo_field_i4
-    module procedure resize_nemo_field_i8
-    module procedure resize_nemo_field_r4
-    module procedure resize_nemo_field_r8
-  end interface
-  private :: resize_nemo_field_i4
-  private :: resize_nemo_field_i8
-  private :: resize_nemo_field_r4
-  private :: resize_nemo_field_r8
 
   !--- regrid_field_cv is a wrapper for a conservative fracarea remap
   public :: regrid_field_cv
@@ -343,9 +331,12 @@ module ccc_esmf
       if (add_overlap) then
         if ( nlon_o == size(mid_lon,dim=1) ) then
           !--- Add the overlap longitude
-          allocate( ocn_lon(nlon_o+olap_o,size(mid_lon,dim=2)) )
-          ocn_lon(1:nlon_o,:) = mid_lon
-          ocn_lon(nlon_o+1:nlon_o+olap_o,:) = mid_lon(1:olap_o,:)
+          allocate( ocn_lon(nlon_o+2,size(mid_lon,dim=2)) )
+          !--- First assign the interior points (excluding overlap lons)
+          ocn_lon(2:nlon_o+1,:) = mid_lon
+          !--- Then assign the extra longitudes
+          ocn_lon(1,:) = mid_lon(nlon_o,:)
+          ocn_lon(nlon_o+2,:) = mid_lon(1,:)
         else
           write(6,*)"get_ocn_lon: Shape mismatch assigning ocn_lon with overlap lon"
           write(6,*)"    expected shape = ",nlon_o,nlat_o
@@ -389,9 +380,12 @@ module ccc_esmf
       if (add_overlap) then
         if ( nlon_o == size(mid_lat,dim=1) ) then
           !--- Add the overlap longitude
-          allocate( ocn_lat(nlon_o+olap_o,size(mid_lat,dim=2)) )
-          ocn_lat(1:nlon_o,:) = mid_lat
-          ocn_lat(nlon_o+1:nlon_o+olap_o,:) = mid_lat(1:olap_o,:)
+          allocate( ocn_lat(nlon_o+2,size(mid_lat,dim=2)) )
+          !--- First assign the interior points (excluding overlap lons)
+          ocn_lat(2:nlon_o+1,:) = mid_lat
+          !--- Then assign the extra longitudes
+          ocn_lat(1,:) = mid_lat(nlon_o,:)
+          ocn_lat(nlon_o+2,:) = mid_lat(1,:)
         else
           write(6,*)"get_ocn_lat: Shape mismatch assigning ocn_lat with overlap lon"
           write(6,*)"    expected shape = ",nlon_o,nlat_o
@@ -435,9 +429,12 @@ module ccc_esmf
       if (add_overlap) then
         if ( nlon_o == size(tmp_mask,dim=1) ) then
           !--- Add the overlap longitude
-          allocate( ocn_mask(nlon_o+olap_o,size(tmp_mask,dim=2)) )
-          ocn_mask(1:nlon_o,:) = tmp_mask
-          ocn_mask(nlon_o+1:nlon_o+olap_o,:) = tmp_mask(1:olap_o,:)
+          allocate( ocn_mask(nlon_o+2,size(tmp_mask,dim=2)) )
+          !--- First assign the interior points (excluding overlap lons)
+          ocn_mask(2:nlon_o+1,:) = tmp_mask
+          !--- Then assign the extra longitudes
+          ocn_mask(1,:) = tmp_mask(nlon_o,:)
+          ocn_mask(nlon_o+2,:) = tmp_mask(1,:)
         else
           write(6,*)"get_ocn_mask: Shape mismatch assigning ocn_mask with overlap lon"
           write(6,*)"    expected shape = ",nlon_o,nlat_o
@@ -481,9 +478,12 @@ module ccc_esmf
       if (add_overlap) then
         if ( nlon_o == size(tmp_area,dim=1) ) then
           !--- Add the overlap longitude
-          allocate( ocn_area(nlon_o+olap_o,size(tmp_area,dim=2)) )
-          ocn_area(1:nlon_o,:) = tmp_area
-          ocn_area(nlon_o+1:nlon_o+olap_o,:) = tmp_area(1:olap_o,:)
+          allocate( ocn_area(nlon_o+2,size(tmp_area,dim=2)) )
+          !--- First assign the interior points (excluding overlap lons)
+          ocn_area(2:nlon_o+1,:) = tmp_area
+          !--- Then assign the extra longitudes
+          ocn_area(1,:) = tmp_area(nlon_o,:)
+          ocn_area(nlon_o+2,:) = tmp_area(1,:)
         else
           write(6,*)"get_ocn_area: Shape mismatch assigning ocn_area with overlap lon"
           write(6,*)"    expected shape = ",nlon_o,nlat_o
@@ -3956,7 +3956,7 @@ call dump_farray(trim(strng1),dst_data(1:dst_vinfo%size),idx=cpl_elapsed_time_se
       !--- Pointer used to access data in field objects
       real(ESMF_KIND_R8), pointer, dimension(:,:) :: a2d_ptr => null()
 
-      real(ESMF_KIND_R8), allocatable :: rtmp2d(:,:)
+      real(ESMF_KIND_R8), pointer :: rtmp2d(:,:)
       real(ESMF_KIND_R8) :: local_missing_value
 
       integer(ESMF_KIND_I) :: rc, lnum
@@ -4051,11 +4051,28 @@ call dump_farray(trim(strng),wrk(1:sz_in),idx=cpl_elapsed_time_secs)
           case (0) !--- no overlap logitudes
             a2d_ptr = reshape( wrk(1:nx*ny), (/nx,ny/) )
 
-          case (1,2) !--- 1 or 2 overlap logitudes
-            !--- Remove overlap longitudes
+          case (1) !--- 1 overlap longitude
+            !--- Remove overlap longitude
+            if ( associated(rtmp2d) ) deallocate(rtmp2d)
             allocate( rtmp2d(nx+src_olap,ny) )
             rtmp2d = reshape( wrk(1:(nx+src_olap)*ny), (/nx+src_olap,ny/) )
             a2d_ptr(1:nx,1:ny) = rtmp2d(1:nx,1:ny)
+            deallocate( rtmp2d )
+
+          case (2) !--- 2 overlap logitudes
+            !--- Remove overlap longitudes
+            if ( associated(rtmp2d) ) deallocate(rtmp2d)
+            allocate( rtmp2d(nx+src_olap,ny) )
+            rtmp2d = reshape( wrk(1:(nx+src_olap)*ny), (/nx+src_olap,ny/) )
+            !--- resize_nemo_field will remove overlap lons
+            !--- and return rtmp2d dimensioned accordingly
+            call resize_nemo_field(rtmp2d)
+            if ( size(rtmp2d,dim=1) == nx .and. size(rtmp2d,dim=2) == ny ) then
+              a2d_ptr(1:nx,1:ny) = rtmp2d(1:nx,1:ny)
+            else
+              write(6,*)"regrid_FieldById: Problem removing overlap from NEMO field"
+              call xit("regrid_FieldById",-3)
+            endif
             deallocate( rtmp2d )
 
           case default  !--- Anything else is invalid
@@ -4142,7 +4159,7 @@ if ( present(dst_fld_name) ) then
 else
   write(strng,'(2a)')"dstField","_after_ESMF_FieldRegrid"
 endif
-if (allocated(rtmp2d)) deallocate(rtmp2d)
+if (associated(rtmp2d)) deallocate(rtmp2d)
 allocate( rtmp2d(nx,ny) )
 rtmp2d(1:nx,1:ny) = a2d_ptr(1:nx,1:ny)
 call dump_farray(trim(strng),rtmp2d,idx=cpl_elapsed_time_secs)
@@ -4199,13 +4216,24 @@ deallocate(rtmp2d)
           case (0) !--- no overlap logitudes
             wrk(1:sz_out) = reshape( a2d_ptr, (/sz_out/) )
 
-          case (1,2) !--- 1 or 2 overlap logitudes
+          case (1) !--- 1 overlap logitude
             !--- Add overlap longitudes to the outgoing data
+            if ( associated(rtmp2d) ) deallocate(rtmp2d)
             allocate( rtmp2d(nx+dst_olap, ny) )
             rtmp2d(1:nx,1:ny) = a2d_ptr(1:nx,1:ny)
-            do idx1=1,dst_olap
-              rtmp2d(nx+idx1,1:ny) = rtmp2d(idx1,1:ny)
-            enddo
+            rtmp2d(nx+1,1:ny) = rtmp2d(1,1:ny)
+            wrk(1:sz_out) = reshape( rtmp2d, (/sz_out/) )
+            deallocate( rtmp2d )
+
+          case (2) !--- 2 overlap logitudes
+            !--- Add overlap longitudes
+            if ( associated(rtmp2d) ) deallocate(rtmp2d)
+            allocate( rtmp2d(nx+dst_olap,ny) )
+            !--- Assign the interior points (without extra longitudes)
+            rtmp2d(2:nx+1,1:ny) = a2d_ptr(1:nx,1:ny)
+            !--- Then assign the extra longitudes
+            rtmp2d(1,1:ny)    = a2d_ptr(nx,1:ny)
+            rtmp2d(nx+2,1:ny) = a2d_ptr(1,1:ny)
             wrk(1:sz_out) = reshape( rtmp2d, (/sz_out/) )
             deallocate( rtmp2d )
 
@@ -5817,254 +5845,6 @@ deallocate(rtmp2d)
       if ( associated(latb)) deallocate(latb)
 
     end subroutine define_grid_from_agcm_coords
-
-    !***************************************************************************
-    !--- Remove first and last overlap longitudes from a real*4 NEMO field
-    !***************************************************************************
-    subroutine resize_nemo_field_r4(afld, corner)
-      real(kind=4), pointer, intent(inout) :: afld(:,:)
-      logical, intent(in), optional :: corner
-
-      !--- Local
-      real(kind=4), pointer, dimension(:,:) :: wrk2d=>null()
-      integer :: nx, ny
-      logical :: corn
-
-      if ( present(corner) ) then
-        corn = corner
-      else
-        corn = .false.
-      endif
-
-      if ( .not. associated(afld) ) then
-        write(6,*)"resize_nemo_field_r4: Input array is not allocated."
-        call xit("resize_nemo_field_r4",-1)
-      endif
-
-      if ( nemo_jpiglo > 0 .and. nemo_jpjglo > 0 ) then
-        !--- Verify that the array dimensions are consistent with
-        !--- the shape of the global NEMO domain
-        !--- nemo_jpiglo and nemo_jpjglo are passed to the coupler at runtime
-        if ( corn ) then
-          !--- The corner arrays will have 1 extra row and column
-          if ( size(afld,dim=1) /= nemo_jpiglo+1 .or. &
-               size(afld,dim=2) /= nemo_jpjglo+1 ) then
-            write(6,*)"resize_nemo_field_r4: Invalid input array shape."
-            write(6,*)"    expected ",nemo_jpiglo+1,nemo_jpjglo+1
-            write(6,*)"       found ",shape(afld)
-            call xit("resize_nemo_field_r4",-1)
-          endif
-        else
-          if ( size(afld,dim=1) /= nemo_jpiglo .or. &
-               size(afld,dim=2) /= nemo_jpjglo ) then
-            write(6,*)"resize_nemo_field_r4: Invalid input array shape."
-            write(6,*)"    expected ",nemo_jpiglo,nemo_jpjglo
-            write(6,*)"       found ",shape(afld)
-            call xit("resize_nemo_field_r4",-2)
-          endif
-        endif
-      endif
-
-      !--- Remove the first and last column (ie lon) from this array
-      nx = size(afld,dim=1) - 2
-      ny = size(afld,dim=2)
-
-      allocate( wrk2d(nx,ny) )
-      wrk2d(1:nx,1:ny) = afld(2:nx-1,1:ny)
-
-      deallocate( afld )
-      allocate( afld(nx,ny) )
-      afld = wrk2d
-
-      deallocate( wrk2d )
-
-    end subroutine resize_nemo_field_r4
-
-    !***************************************************************************
-    !--- Remove first and last overlap longitudes from a real*8 NEMO field
-    !***************************************************************************
-    subroutine resize_nemo_field_r8(afld, corner)
-      real(kind=8), pointer, intent(inout) :: afld(:,:)
-      logical, intent(in), optional :: corner
-
-      !--- Local
-      real(kind=8), pointer, dimension(:,:) :: wrk2d=>null()
-      integer :: nx, ny
-      logical :: corn
-
-      if ( present(corner) ) then
-        corn = corner
-      else
-        corn = .false.
-      endif
-
-      if ( .not. associated(afld) ) then
-        write(6,*)"resize_nemo_field_r8: Input array is not allocated."
-        call xit("resize_nemo_field_r8",-1)
-      endif
-
-      if ( nemo_jpiglo > 0 .and. nemo_jpjglo > 0 ) then
-        !--- Verify that the array dimensions are consistent with
-        !--- the shape of the global NEMO domain
-        !--- nemo_jpiglo and nemo_jpjglo are passed to the coupler at runtime
-        if ( corn ) then
-          !--- The corner arrays will have 1 extra row and column
-          if ( size(afld,dim=1) /= nemo_jpiglo+1 .or. &
-               size(afld,dim=2) /= nemo_jpjglo+1 ) then
-            write(6,*)"resize_nemo_field_r8: Invalid input array shape."
-            write(6,*)"    expected ",nemo_jpiglo+1,nemo_jpjglo+1
-            write(6,*)"       found ",shape(afld)
-            call xit("resize_nemo_field_r8",-1)
-          endif
-        else
-          if ( size(afld,dim=1) /= nemo_jpiglo .or. &
-               size(afld,dim=2) /= nemo_jpjglo ) then
-            write(6,*)"resize_nemo_field_r8: Invalid input array shape."
-            write(6,*)"    expected ",nemo_jpiglo,nemo_jpjglo
-            write(6,*)"       found ",shape(afld)
-            call xit("resize_nemo_field_r8",-2)
-          endif
-        endif
-      endif
-
-      !--- Remove the first and last column (ie lon) from this array
-      nx = size(afld,dim=1) - 2
-      ny = size(afld,dim=2)
-
-      allocate( wrk2d(nx,ny) )
-      wrk2d(1:nx,1:ny) = afld(2:nx-1,1:ny)
-
-      deallocate( afld )
-      allocate( afld(nx,ny) )
-      afld = wrk2d
-
-      deallocate( wrk2d )
-
-    end subroutine resize_nemo_field_r8
-
-    !***************************************************************************
-    !--- Remove first and last overlap longitudes from a integer*4 NEMO field
-    !***************************************************************************
-    subroutine resize_nemo_field_i4(afld, corner)
-      integer(kind=4), pointer, intent(inout) :: afld(:,:)
-      logical, intent(in), optional :: corner
-
-      !--- Local
-      integer(kind=4), pointer, dimension(:,:) :: wrk2d=>null()
-      integer :: nx, ny
-      logical :: corn
-
-      if ( present(corner) ) then
-        corn = corner
-      else
-        corn = .false.
-      endif
-
-      if ( .not. associated(afld) ) then
-        write(6,*)"resize_nemo_field_i4: Input array is not allocated."
-        call xit("resize_nemo_field_i4",-1)
-      endif
-
-      if ( nemo_jpiglo > 0 .and. nemo_jpjglo > 0 ) then
-        !--- Verify that the array dimensions are consistent with
-        !--- the shape of the global NEMO domain
-        !--- nemo_jpiglo and nemo_jpjglo are passed to the coupler at runtime
-        if ( corn ) then
-          !--- The corner arrays will have 1 extra row and column
-          if ( size(afld,dim=1) /= nemo_jpiglo+1 .or. &
-               size(afld,dim=2) /= nemo_jpjglo+1 ) then
-            write(6,*)"resize_nemo_field_i4: Invalid input array shape."
-            write(6,*)"    expected ",nemo_jpiglo+1,nemo_jpjglo+1
-            write(6,*)"       found ",shape(afld)
-            call xit("resize_nemo_field_i4",-1)
-          endif
-        else
-          if ( size(afld,dim=1) /= nemo_jpiglo .or. &
-               size(afld,dim=2) /= nemo_jpjglo ) then
-            write(6,*)"resize_nemo_field_i4: Invalid input array shape."
-            write(6,*)"    expected ",nemo_jpiglo,nemo_jpjglo
-            write(6,*)"       found ",shape(afld)
-            call xit("resize_nemo_field_i4",-2)
-          endif
-        endif
-      endif
-
-      !--- Remove the first and last column (ie lon) from this array
-      nx = size(afld,dim=1) - 2
-      ny = size(afld,dim=2)
-
-      allocate( wrk2d(nx,ny) )
-      wrk2d(1:nx,1:ny) = afld(2:nx-1,1:ny)
-
-      deallocate( afld )
-      allocate( afld(nx,ny) )
-      afld = wrk2d
-
-      deallocate( wrk2d )
-
-    end subroutine resize_nemo_field_i4
-
-    !***************************************************************************
-    !--- Remove first and last overlap longitudes from a integer*8 NEMO field
-    !***************************************************************************
-    subroutine resize_nemo_field_i8(afld, corner)
-      integer(kind=8), pointer, intent(inout) :: afld(:,:)
-      logical, intent(in), optional :: corner
-
-      !--- Local
-      integer(kind=8), pointer, dimension(:,:) :: wrk2d=>null()
-      integer :: nx, ny
-      logical :: corn
-
-      if ( present(corner) ) then
-        corn = corner
-      else
-        corn = .false.
-      endif
-
-      if ( .not. associated(afld) ) then
-        write(6,*)"resize_nemo_field_i8: Input array is not allocated."
-        call xit("resize_nemo_field_i8",-1)
-      endif
-
-      if ( nemo_jpiglo > 0 .and. nemo_jpjglo > 0 ) then
-        !--- Verify that the array dimensions are consistent with
-        !--- the shape of the global NEMO domain
-        !--- nemo_jpiglo and nemo_jpjglo are passed to the coupler at runtime
-        if ( corn ) then
-          !--- The corner arrays will have 1 extra row and column
-          if ( size(afld,dim=1) /= nemo_jpiglo+1 .or. &
-               size(afld,dim=2) /= nemo_jpjglo+1 ) then
-            write(6,*)"resize_nemo_field_i8: Invalid input array shape."
-            write(6,*)"    expected ",nemo_jpiglo+1,nemo_jpjglo+1
-            write(6,*)"       found ",shape(afld)
-            call xit("resize_nemo_field_i8",-1)
-          endif
-        else
-          if ( size(afld,dim=1) /= nemo_jpiglo .or. &
-               size(afld,dim=2) /= nemo_jpjglo ) then
-            write(6,*)"resize_nemo_field_i8: Invalid input array shape."
-            write(6,*)"    expected ",nemo_jpiglo,nemo_jpjglo
-            write(6,*)"       found ",shape(afld)
-            call xit("resize_nemo_field_i8",-2)
-          endif
-        endif
-      endif
-
-      !--- Remove the first and last column (ie lon) from this array
-      nx = size(afld,dim=1) - 2
-      ny = size(afld,dim=2)
-
-      allocate( wrk2d(nx,ny) )
-      wrk2d(1:nx,1:ny) = afld(2:nx-1,1:ny)
-
-      deallocate( afld )
-      allocate( afld(nx,ny) )
-      afld = wrk2d
-
-      deallocate( wrk2d )
-
-    end subroutine resize_nemo_field_i8
 
     !***************************************************************************
     !--- Determine if all relevant NEMO grid information is available in memory.
