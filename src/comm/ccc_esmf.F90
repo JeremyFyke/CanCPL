@@ -2212,7 +2212,7 @@ module ccc_esmf
     !--- Evaluate source and destination global areas for this regrid operation
     !***************************************************************************
     subroutine check_remap_global_sum(regridID)
-      integer :: regridID
+      integer, intent(in) :: regridID
 
       !--- Local
       integer :: nxa, nya, src_grid_id, dst_grid_id
@@ -2222,15 +2222,30 @@ module ccc_esmf
       real(kind=8), pointer :: src_area_esmf(:,:), dst_area_esmf(:,:)
       real(kind=8), pointer :: awrk2d(:,:), bwrk2d(:,:)
       real(kind=8), parameter :: pi4 = 12.56637061435917_8
+      character(32) :: src_grid_name, dst_grid_name
 
       if ( regridID < 1 .or. regridID > n_regrid_list ) then
         write(6,'(a,i3)')"check_remap_global_sum: Regrid ID is out of range. ID=",regridID
         call xit("check_remap_global_sum",-1)
       endif
 
-      write(6,*)"check_remap_global_sum: Remap from ", &
-          regrid_list(regridID)%src_grid_name," grid to ", &
-          regrid_list(regridID)%dst_grid_name," grid"
+      if ( regrid_list(regridID)%src_grid_id == id_atm_grid .and. &
+           regrid_list(regridID)%dst_grid_id == id_ocn_grid ) then
+        write(6,*)"check_remap_global_sum: Remap from AGCM grid to NEMO grid"
+        src_grid_name = "AGCM"
+        dst_grid_name = "NEMO"
+      else if ( regrid_list(regridID)%src_grid_id == id_ocn_grid .and. &
+                regrid_list(regridID)%dst_grid_id == id_atm_grid ) then
+        write(6,*)"check_remap_global_sum: Remap from NEMO grid to AGCM grid"
+        src_grid_name = "NEMO"
+        dst_grid_name = "AGCM"
+      else
+        write(6,*)"check_remap_global_sum: Remap from ", &
+            trim(regrid_list(regridID)%src_grid_name)," grid to ", &
+            trim(regrid_list(regridID)%dst_grid_name)," grid"
+        src_grid_name = trim(regrid_list(regridID)%src_grid_name)
+        dst_grid_name = trim(regrid_list(regridID)%dst_grid_name)
+      endif
 
       if ( associated(regrid_list(regridID)%src_frac) .and. &
            associated(regrid_list(regridID)%src_area) ) then
@@ -2274,10 +2289,13 @@ module ccc_esmf
 
       !--- If the data field is identically 1 then the source and destination
       !--- global integrals are as follows
-      write(6,*)"check_remap_global_sum: global integral of src frac*area  = ",sum(src_frac*src_area)
-      write(6,*)"check_remap_global_sum: global integral of src frac*area2 = ",sum(src_frac*src_area_esmf)
-      write(6,*)"check_remap_global_sum: global integral of dst frac*area  = ",sum(dst_frac*dst_area)
-      write(6,*)"check_remap_global_sum: global integral of dst frac*area2 = ",sum(dst_frac*dst_area_esmf)
+      write(6,*)"check_remap_global_sum: Global integral of unit function on ",trim(src_grid_name)," grid (frac*area)"
+      write(6,*)"check_remap_global_sum:     with areas that are used in remap                = ",sum(src_frac*src_area)
+      write(6,*)"check_remap_global_sum:     with areas calculated by ESMF_FieldRegridGetArea = ",sum(src_frac*src_area_esmf)
+      write(6,*)"check_remap_global_sum: Global integral of unit function on ",trim(dst_grid_name)," grid (frac*area)"
+      write(6,*)"check_remap_global_sum:     with areas that are used in remap                = ",sum(dst_frac*dst_area)
+      write(6,*)"check_remap_global_sum:     with areas calculated by ESMF_FieldRegridGetArea = ",sum(dst_frac*dst_area_esmf)
+
       write(6,*)"check_remap_global_sum: global integral of src mask*area  = ",sum(src_mask*src_area)
       write(6,*)"check_remap_global_sum: global integral of dst mask*area  = ",sum(dst_mask*dst_area)
       write(6,*)"check_remap_global_sum:              area of unit sphere  = ",pi4
