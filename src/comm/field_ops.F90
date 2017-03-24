@@ -430,12 +430,14 @@ module field_ops
             !--- Start timing the transfer from coupler to OCN
             call wall_time("transfer CPL to OCN", reset=.true.)
 
-            !--- Send a time and date string from the coupler to the ocean
-            !--- cpl_time_string is found in the com_cpl module
-            call bcast_inter(cpl_time_string, cpl_master, "ocn")
-            !--- Send elasped coupler time in seconds from the coupler to the ocean
-            !--- cpl_elapsed_time_secs is found in the com_cpl module
-            call bcast_inter(cpl_elapsed_time_secs, cpl_master, "ocn")
+            if ( .not. atm_forcing_from_file ) then
+              !--- Send a time and date string from the coupler to the ocean
+              !--- cpl_time_string is found in the com_cpl module
+              call bcast_inter(cpl_time_string, cpl_master, "ocn")
+              !--- Send elasped coupler time in seconds from the coupler to the ocean
+              !--- cpl_elapsed_time_secs is found in the com_cpl module
+              call bcast_inter(cpl_elapsed_time_secs, cpl_master, "ocn")
+            endif
 
 !DBG_bfb #ifdef DBG_bfb
 !DBG_bfb strnga = " "
@@ -1155,34 +1157,6 @@ endif
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("SWMX_atm", wrk1, "O_Wind10", wrk2)
 
-if ( .false. ) then
-!--- Test for interpolation respecting the fractional land mask
-
-!--- atm_cv_lmask is a "conservative" land mask that is 0 over cells that are
-!--- all or partial water and 2 over cells that are land only, determined
-!--- using the fractional land mask found in atm_fland
-!--- atm_cv_lmask is defined in the call to cpl_define_global_parameters and
-!--- is available via the com_cpl module
-if ( associated(wrk3) ) deallocate(wrk3)
-allocate(wrk3(size(wrk1)))
-wrk3 = wrk1
-wrk3 = atm_cv_lmask * wrk3
-src_fld_name = "test_interpolate"
-call local_regrid_Field("SWMX_atm", wrk3, "O_Wind10", wrk4)
-idx2  = count(wrk3 /= 0.0)
-nwrds = count(wrk4 /= 0.0)
-write(6,*)"test_interpolate:  non_zero_in=",idx2,"  non_zero_out=",nwrds
-if (nwrds > 0) then
-  do idx2=1,size(wrk4)
-    if (wrk4(idx2) /= 0.0) then
-      call idx2d_from_1d(ix, iy, idx2, nlon_o+olap_o)
-      write(6,*)"idx=",idx2,"  ix,iy=",ix,iy,"   O_Wind10=",wrk4(idx2)
-    endif
-  enddo
-endif
-call flush(6)
-endif
-
           case ("O_dQnsdT")
             !--- non-Solar sensitivity over ice (jpr_dqnsdt=27)
             !--- Interpolated from AGCM variable SLIM_atm
@@ -1194,7 +1168,7 @@ endif
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("SLIM_atm", wrk1, "O_dQnsdT", wrk2)
 
-            if ( .true. ) then
+            if ( store_GetIndex("SLIMlw_atm", anygid) > 0 ) then
               !--- Also interpolate component terms of O_dQnsdT that are passed from the atm
               nwrds = store_readRecord("SLIMlw_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
@@ -1202,21 +1176,27 @@ endif
                 gid = filter_group_ID("O_dQlwdT", atm_gid)
                 call store_AppendRecord("O_dQlwdT", gid, wrk3, create=.true.)
               endif
+            endif
 
+            if ( store_GetIndex("SLIMsh_atm", anygid) > 0 ) then
               nwrds = store_readRecord("SLIMsh_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
                 call local_regrid_Field("SLIMsh_atm", wrk1, "O_dQshdT", wrk3)
                 gid = filter_group_ID("O_dQshdT", atm_gid)
                 call store_AppendRecord("O_dQshdT", gid, wrk3, create=.true.)
               endif
+            endif
 
+            if ( store_GetIndex("SLIMlh_atm", anygid) > 0 ) then
               nwrds = store_readRecord("SLIMlh_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
                 call local_regrid_Field("SLIMlh_atm", wrk1, "O_dQlhdT", wrk3)
                 gid = filter_group_ID("O_dQlhdT", atm_gid)
                 call store_AppendRecord("O_dQlhdT", gid, wrk3, create=.true.)
               endif
+            endif
 
+            if ( store_GetIndex("GTICE_atm", anygid) > 0 ) then
               nwrds = store_readRecord("GTICE_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
                 if ( .not. cpl_var_name_exists("GTICE_ocn") ) then
@@ -1288,7 +1268,7 @@ endif
 
           case ("O_TauMod")
             !--- Wind stress amplitude (jpr_taum=30)
-            !--- Interpolated from AGCM variables sqrt(OUFS_atm^2 + OVFS_atm^2)
+            !--- Interpolated from AGCM variables sqrt(UFSO_atm^2 + VFSO_atm^2)
 
             !--- Get field data from internal storage
             if ( store_GetIndex("UFSO_atm", atm_gid) > 0 ) then
@@ -1297,6 +1277,10 @@ endif
               call  ReadRecord_nemo_err("UFSO_atm", -1)
               nwrds = store_readRecord("VFSO_atm", atm_gid, wrk2, idx=-1)
               call  ReadRecord_nemo_err("VFSO_atm", -1)
+
+              !--- Calculate wind stress amplitude on the agcm grid
+#undef taumod_with_ice
+#ifdef taumod_with_ice
               if ( store_GetIndex("UFSI_atm", atm_gid) > 0 ) then
                 !--- UFSI_atm exists in storage, assume VFSI_atm does as well
                 nwrds = store_readRecord("UFSI_atm", atm_gid, wrk3, idx=-1, pfx=" ")
@@ -1313,8 +1297,15 @@ endif
                 wrk1 = sqrt(wrk1**2 + wrk2**2)
                 src_fld_name = "sqrt(UFSO_atm^2+VFSO_atm^2)"
               endif
+#else
+              wrk1 = sqrt(wrk1**2 + wrk2**2)
+              src_fld_name = "sqrt(UFSO_atm^2+VFSO_atm^2)"
+#endif
 
             else if ( store_GetIndex("OUFS_atm", atm_gid) > 0 ) then
+              !--- OUFS_atm and OVFS_atm are non-tiled fields which were use before
+              !--- UFSO_atm and VFSO_atm (tiled fields) were avaialable
+
               !--- OUFS_atm exists in storage, assume OVFS_atm does as well
               nwrds = store_readRecord("OUFS_atm", atm_gid, wrk1, idx=-1)
               call  ReadRecord_nemo_err("OUFS_atm", -1)
@@ -1333,7 +1324,7 @@ endif
             endif
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("OUFS_atm", wrk1, "O_TauMod", wrk2)
+            call local_regrid_Field("UFSO_atm", wrk1, "O_TauMod", wrk2)
 
           case ("O_AtmCO2")
             !--- CO2 concentration sent from the atm to NEMO (jpr_co2=31)
