@@ -93,35 +93,46 @@ if [ -n "$model" ]; then
     #xxx ncwa -O -h -I -x -v mask_atm,mask_ocn -a lat_a,lon_a,nlat_o,nlon_o cpl_history.nc curr_cpl_rtd.nc
 
     # If cpl_rtd is true then execute the cpl run time diagnostics
-    # If cpl_rtd is true then history files need to be rebuilt
     cpl_rtd=${cpl_rtd:=on}
     ToF cpl_rtd
 
+    # If cpl_new_rtd is true (on) then do not append the coupler run time diagnostics
+    # to any existing file from the previous coupler restart archive
+    # By default this is false (off), so by default coupler rtd files will be appended
+    # to existing coupler rtd files
+    cpl_new_rtd=${cpl_new_rtd:=off}
+    ToF cpl_new_rtd
+    # Always append after the first month in the job
+    [ $first_month_in_curr_job -eq 0 ] && eval cpl_new_rtd\=0
+
     if [ $cpl_rtd -eq 1 ]; then
       # Collect files required to create the coupler run time diagnostics
-      [ -s coupler_rtd_exe ] || access coupler_rtd_exe uncs_coupler_rtd_exe_v01
+      cpl_rtd_exec=${cpl_rtd_exec:=uncs_coupler_rtd_exe_v02}
+      [ -s coupler_rtd_exe ] || access coupler_rtd_exe $cpl_rtd_exec nocp=off
       [ -s orca_mesh_mask ]  || access orca_mesh_mask nemo_3.4_orca1_mesh_mask.nc
       [ -s areacella ]       || access areacella areacella_fx_canesm2_historical_r0i0p0.nc
-      [ -s agcm_fmask ]      || access agcm_fmask t63_to_orca1_grid_cell_fraction_129x64.nc
+      [ -s agcm_fmask ]      || access agcm_fmask t63_to_orca1_fland.nc
 
       # Time average the coupler history file
-      cdo monmean cpl_history.nc cplhist
+      # cdo monmean cpl_history.nc cplhist
+
+      # Make a copy of the coupler history file for use with coupler_rtd_exe
+      cp cpl_history.nc cplhist
 
       # Generate the coupler run time diagnostics
       # coupler_rtd_exe expects year and month as cmd line args
       # coupler_rtd_exe uses files orca_mesh_mask, agcm_fmask, areacella, cplhist
       # coupler_rtd_exe will create coupler_rtd.nc
-      [ -s cplrs_cpl_rtd.nc ] && mv cplrs_cpl_rtd.nc coupler_rtd.nc
+      # If coupler_rtd.nc exists then it will be appended to
+      if [ $cpl_new_rtd -ne 1 ]; then
+        # Copy coupler_rtd.nc from the coupler restart archive
+        # This means that the new rtd will be appended to the previous rtd file
+        [ -s cplrs_cpl_rtd.nc ] && mv cplrs_cpl_rtd.nc coupler_rtd.nc
+      fi
       coupler_rtd_exe $cpl_model_year $cpl_model_mon
       rm -f cplhist
       mv coupler_rtd.nc curr_cpl_rtd.nc
     fi
-
-    cpl_new_rtd=${cpl_new_rtd:=off}
-    ToF cpl_new_rtd
-#TODO# need to define first_job_in_run as 1 if this is the first job in a long run and 0 otherwise
-echo "cpl_postlude: first_job_in_run = $first_job_in_run"
-    [ ${first_job_in_run:-0} -eq 0 ] && cpl_new_rtd=0
 
 #    if [ -s cplrs_cpl_rtd.nc -a -s curr_cpl_rtd.nc -a $cpl_new_rtd -eq 0 ]; then
 #      # A coupler rtd file was extracted from the restart used at the beginning of this
@@ -212,8 +223,12 @@ echo "cpl_postlude: first_job_in_run = $first_job_in_run"
     [ -s cplrs_cpl_postlude ] && tarlist="$tarlist cplrs_cpl_postlude"
     cp -f coupler_env cplrs_coupler_env || :
     [ -s cplrs_coupler_env ] && tarlist="$tarlist cplrs_coupler_env"
-    cp -f cpl_access_log cplrs_cpl_access_log || :
-    [ -s cplrs_cpl_access_log ] && tarlist="$tarlist cplrs_cpl_access_log"
+    cp -f cpl_access_log cplrs_access_log || :
+    [ -s cplrs_access_log ] && tarlist="$tarlist cplrs_access_log"
+    cp -f cpl_atm_grid.nc cplrs_atm_grid.nc || :
+    [ -s cplrs_atm_grid.nc ] && tarlist="$tarlist cplrs_atm_grid.nc"
+    cp -f cpl_ocn_grid.nc cplrs_ocn_grid.nc || :
+    [ -s cplrs_ocn_grid.nc ] && tarlist="$tarlist cplrs_ocn_grid.nc"
 
     # It is an error to have found no files to put into the archive
     [ -z "$tarlist" ] && cpl_bail "Unable to find any restart related files"
