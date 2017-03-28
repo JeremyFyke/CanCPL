@@ -296,61 +296,6 @@ program cpl_main
   enddo
   call bcastGroup(cpl_time_string, cpl_master, MPI_COMM_WORLD)
 
-!xxx  !--- test bcast_inter
-!xxx  val_scalar = "val_scalar cpl"
-!xxx!  val_scalar = .true.
-!xxx!  val_scalar = 999
-!xxx  do ix=1,size(val_a1d)
-!xxx    write(val_a1d(ix),'(a,i2.2)') "c val_a1d-",ix
-!xxx!    val_a1d(ix) = .true.
-!xxx!    val_a1d(ix) = ix
-!xxx  enddo
-!xxx  do ix=1,size(val_a2d,1)
-!xxx    do iy=1,size(val_a2d,2)
-!xxx      write(val_a2d(ix,iy),'(a,i2.2,i2.2)') "c val_a2d-",ix,iy
-!xxx!      val_a2d(ix,iy) = .true.
-!xxx!      val_a2d(ix,iy) = ix*100 + iy
-!xxx    enddo
-!xxx  enddo
-!xxx  do ix=1,size(val_a3d,1)
-!xxx    do iy=1,size(val_a3d,2)
-!xxx      do iz=1,size(val_a3d,3)
-!xxx        write(val_a3d(ix,iy,iz),'(a,i2.2,i2.2,i2.2)') "c val_a3d-",ix,iy,iz
-!xxx!        val_a3d(ix,iy,iz) = .true.
-!xxx!        val_a3d(ix,iy,iz) = ix*10000 + 100*iy + iz
-!xxx      enddo
-!xxx    enddo
-!xxx  enddo
-!xxx!  val_a3d(2,1,2) = .false.
-!xxx
-!xxx  call bcast_inter(val_scalar, cpl_master, "atm")
-!xxx  write(6,*)"cpl_main: val_scalar = ",val_scalar
-!xxx  call flush(6)
-!xxx
-!xxx  call bcast_inter(val_a1d, cpl_master, "atm")
-!xxx  do idx=1,size(val_a1d)
-!xxx    write(6,*)"cpl_main: ",idx,"  val_a1d = ",val_a1d(idx)
-!xxx    call flush(6)
-!xxx  enddo
-!xxx
-!xxx  call bcast_inter(val_a2d, cpl_master, "atm")
-!xxx  do ix=1,size(val_a2d,1)
-!xxx    do iy=1,size(val_a2d,2)
-!xxx      write(6,*)"cpl_main: ",ix,iy,"  val_a2d = ",val_a2d(ix,iy)
-!xxx      call flush(6)
-!xxx    enddo
-!xxx  enddo
-!xxx
-!xxx  call bcast_inter(val_a3d, cpl_master, "atm")
-!xxx  do ix=1,size(val_a3d,1)
-!xxx    do iy=1,size(val_a3d,2)
-!xxx      do iz=1,size(val_a3d,3)
-!xxx        write(6,*)"cpl_main: ",ix,iy,iz,"  val_a3d = ",val_a3d(ix,iy,iz)
-!xxx        call flush(6)
-!xxx      enddo
-!xxx    enddo
-!xxx  enddo
-
   !--- Assign the coupler start time in seconds
   !--- cpl_start_time_secs is found in com_cpl
   call ESMF_TimeGet(cpl_start_time, s_i8=cpl_start_time_secs)
@@ -406,7 +351,7 @@ program cpl_main
     call xit("cpl_main",-2)
   endif
 
-  !--- Ensure that the coupler restart file exists
+  !--- Ensure that the coupler restart file exists then read it
   inquire( file=trim(cpl_rs_file_name_in), exist=exists )
   if ( .not. exists .and. &
        env_run_start_year == start_year .and. env_run_start_month == start_month ) then
@@ -416,7 +361,7 @@ program cpl_main
       !--- If the user has suppled a CanESM4 restart file name via namelist then use it
       !--- to create a bootstrapped restart file for this run
       call bootstrap_from_canom4_restart(cpl_rs_file_name_in, canesm4_cpl_restart, time_string)
-    else if ( cpl_use_initial_conditions ) then
+    else if ( cpl_use_initial_conditions .or. atm_forcing_from_file ) then
       !--- If there is no restart file then create one filled with initial conditions
       write(6,'(3a)')"=== cpl_main: Restart file ",trim(cpl_rs_file_name_in), &
           " does not exist. Creating a new coupler restart file."
@@ -426,10 +371,7 @@ program cpl_main
       call xit("cpl_main",-3)
     endif
   endif
-
-  if ( .not. atm_forcing_from_file ) then
-    call restart_read(cpl_rs_file_name_in, time_string)
-  endif
+  call restart_read(cpl_rs_file_name_in, time_string)
 
 #undef DBGbfb
 #ifdef DBGbfb
@@ -816,6 +758,16 @@ contains
 
     !--- Process and return if this event is a special op
     if ( special_ops(event_id) ) return
+
+    if ( atm_forcing_from_file ) then
+      !--- Do not transfer any fields destined for the ocean
+      !--- These fields will exist but are only meant to be written
+      !--- to the coupler history file
+      if ( trim(adjustl(get_model)) .eq. "cpl" .and. &
+           trim(adjustl(put_model)) .eq. "ocn" ) then
+        return
+      endif
+    endif
 
     !--- Set a timer for this event
     call wall_time(trim(event(event_id)%action), reset=.true.)

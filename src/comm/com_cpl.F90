@@ -1428,6 +1428,30 @@ module com_cpl
           !--- GC_atm will always be in the agcm group
           gid = atm_gid
 
+        case("GT_atm")
+          if ( atm_forcing_from_file ) then
+            !--- Force atm group when reading AGCM bcs from a file
+            gid = atm_gid
+          endif
+
+        case("SIC_atm")
+          if ( atm_forcing_from_file ) then
+            !--- Force atm group when reading AGCM bcs from a file
+            gid = atm_gid
+          endif
+
+        case("SICN_atm")
+          if ( atm_forcing_from_file ) then
+            !--- Force atm group when reading AGCM bcs from a file
+            gid = atm_gid
+          endif
+
+        case("SNO_atm")
+          if ( atm_forcing_from_file ) then
+            !--- Force atm group when reading AGCM bcs from a file
+            gid = atm_gid
+          endif
+
         case("RES_atm")
           !--- RES_atm will always be in the agcm group
           gid = atm_gid
@@ -1556,7 +1580,7 @@ module com_cpl
 
       integer :: n_list, idx, n_cpl_var_list
 
-      n_atm_vars = 85
+      n_atm_vars = 86
       if ( associated(atm_var_list) ) nullify(atm_var_list)
       allocate( atm_var_list(n_atm_vars) )
       atm_var_list = &
@@ -1729,6 +1753,8 @@ module com_cpl
          cpl_vinfo_t('CO2flx_atm', 'atm', 179, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XSFX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('RIVO_atm',   'atm', 180, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "RIVO", &
+                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
+         cpl_vinfo_t('BWGI_atm',   'atm', 181, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "BWGI", &
                      regrid_info_t('bilinear', 'fracarea', .false.) )  /)
 
       n_oocn_vars = 20
@@ -2615,11 +2641,13 @@ module com_cpl
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "End Transfer cpl to NEMO"
 
+#ifdef use_NEMO
       else
 
         write(6,'(a)')'add_events_cpl_to_nemo: nemo_n_recv_var == 0'
         call flush(6)
         call err_exit("add_events_cpl_to_nemo",-1)
+#endif
 
       endif
 
@@ -2746,11 +2774,13 @@ module com_cpl
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "End Transfer NEMO to cpl"
 
+#ifdef use_NEMO
       else
 
         write(6,'(a)')'add_events_nemo_to_cpl: nemo_n_send_var == 0'
         call flush(6)
         call err_exit("add_events_nemo_to_cpl",-1)
+#endif
 
       endif
 
@@ -2882,7 +2912,6 @@ module com_cpl
         !--- Append the event list with variables sent from the AGCM to the coupler
         call add_events_agcm_to_cpl(nrec, tmp_event)
 
-#ifdef use_NEMO
         !--- The coupler sends data to NEMO
         !--- Append the event list with variables sent from the coupler to NEMO
         call add_events_cpl_to_nemo(nrec, tmp_event)
@@ -2890,7 +2919,7 @@ module com_cpl
         !--- The coupler receives data from NEMO
         !--- Append the event list with variables sent from NEMO to the coupler
         call add_events_nemo_to_cpl(nrec, tmp_event)
-#endif
+
       else
         !***************************************************************************
         !--- The coupler communicates with component models in parallel
@@ -2909,21 +2938,18 @@ module com_cpl
             !--- Append the event list with variables sent from the coupler to the AGCM
             call add_events_cpl_to_agcm(nrec, tmp_event)
 
-#ifdef use_NEMO
             !--- The coupler sends data to NEMO
             !--- Append the event list with variables sent from the coupler to NEMO
             call add_events_cpl_to_nemo(nrec, tmp_event)
-#endif
 
             !--- The coupler receives data from the AGCM
             !--- Append the event list with variables sent from the AGCM to the coupler
             call add_events_agcm_to_cpl(nrec, tmp_event)
 
-#ifdef use_NEMO
             !--- The coupler receives data from NEMO
             !--- Append the event list with variables sent from NEMO to the coupler
             call add_events_nemo_to_cpl(nrec, tmp_event)
-#endif
+
           case (2)
             !***************************************************************************
             !--- The order of operation is as follows
@@ -2937,7 +2963,6 @@ module com_cpl
             !--- Append the event list with variables sent from the coupler to the AGCM
             call add_events_cpl_to_agcm(nrec, tmp_event)
 
-#ifdef use_NEMO
             !--- The coupler sends data to NEMO
             !--- Append the event list with variables sent from the coupler to NEMO
             call add_events_cpl_to_nemo(nrec, tmp_event)
@@ -2945,7 +2970,6 @@ module com_cpl
             !--- The coupler receives data from NEMO
             !--- Append the event list with variables sent from NEMO to the coupler
             call add_events_nemo_to_cpl(nrec, tmp_event)
-#endif
 
             !--- The coupler receives data from the AGCM
             !--- Append the event list with variables sent from the AGCM to the coupler
@@ -3879,6 +3903,43 @@ module com_cpl
         "  After broadcasting env variables"
         call flush(6)
       endif
+
+#ifndef use_NEMO
+      if ( atm_forcing_from_file ) then
+        !--- Hard code nemo_recv_var when reading AGCM boundary conditions from a file
+        !--- so that these variables will be created in the coupler and are saved to
+        !--- the coupler history file
+        if ( trim(adjustl(lowerc(task_info(rank)%group_name))) .eq. "cpl" ) then
+          nemo_n_recv_var = 15
+          if ( associated(nemo_recv_var) ) deallocate(nemo_recv_var)
+          allocate( nemo_recv_var(nemo_n_recv_var) )
+          nemo_recv_var = (/ "O_OTaux1                        ", &
+                             "O_OTauy1                        ", &
+                             "O_ITaux1                        ", &
+                             "O_ITauy1                        ", &
+                             "O_QsrOce                        ", &
+                             "O_QsrIce                        ", &
+                             "O_QnsOce                        ", &
+                             "O_QnsIce                        ", &
+                             "OIceEvap                        ", &
+                             "OSubMPre                        ", &
+                             "OISubMSn                        ", &
+                             "OOEvaMPr                        ", &
+                             "O_Wind10                        ", &
+                             "O_dQnsdT                        ", &
+                             "O_Runoff                        " /)
+        endif
+        if ( verbose > 1 ) then
+          write(6,*)"cpl_define_global_parameters: atm_forcing_from_file=",atm_forcing_from_file
+          write(6,*)"cpl_define_global_parameters: nemo_n_recv_var=",nemo_n_recv_var
+          if ( associated(nemo_recv_var) ) then
+             write(6,*)"cpl_define_global_parameters: nemo_recv_var:"
+             write(6,'(10(a,2x))')(trim(nemo_recv_var(idx1)),idx1=1,nemo_n_recv_var)
+          endif
+          call flush(6)
+        endif
+      endif
+#endif
 
 #ifdef use_NEMO
       !--- Variables initially defined on the ocean master task

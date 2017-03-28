@@ -1458,7 +1458,108 @@ module ncdf
     end subroutine ncdf_add_var_no_vals
 
     !***************************************************************************
-    !--- Define a non-coordinate variable in an open netcdf file (1D integer*4)
+    !--- Read the entire record dimension coordinate variable (normally time)
+    !***************************************************************************
+    subroutine ncdf_get_time_by_ID(fid, time_vals, ntime, units)
+      !--- The netcdf file ID
+      integer(kind=4), intent(in) :: fid
+
+      !--- The time coordinate values
+      real(kind=8), pointer, intent(out) :: time_vals(:)
+
+      !--- The number of time values found in the file
+      integer, intent(out), optional :: ntime
+
+      !--- The units associated with the time coordinate
+      character(*), intent(out), optional :: units
+
+      !--- Local
+      integer(kind=4) :: ncstat, rec_dimid, time_varid, dimlen
+      character(64)   :: msg, rec_name
+
+      !--- Determine the record dimension ID
+      ncstat = nf90_Inquire(fid, unlimitedDimId=rec_dimid)
+      msg = "ncdf_get_time_by_ID: nf90_Inquire(fid, "
+      call nc_error_handler(fid, ncstat, 1, msg=msg)
+
+      !--- Get the name and length of the record dimension
+      ncstat = nf90_Inquire_Dimension(fid, rec_dimid, name=rec_name, len=dimlen)
+      msg = "ncdf_get_time_by_ID: nf90_Inquire_Dimension(fid,"
+      call nc_error_handler(fid, ncstat, 2, msg=msg)
+
+      !--- Get the variable ID of the time coordinate from its name
+      !--- This is the same name as the record (aka unlimited) dimension
+      ncstat = nf90_inq_varid(fid, rec_name, time_varid)
+      msg = "ncdf_get_time_by_ID: nf90_inq_varid(fid, "
+      call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      if ( present(units) ) then
+        !--- Read the units attribute from the time coordinate
+        ncstat = nf90_get_att(fid, time_varid, "units", units)
+        if ( ncstat /= NF90_NOERR ) then
+          write(6,*)"ncdf_get_time_by_ID: The record dimension coordinate ",trim(rec_name), &
+                    " does not contain a units attribute."
+          units = " "
+        endif
+      endif
+
+      !--- If there are no time slices written to the file then simply
+      !--- return without comment
+      !--- The caller is responsible for checking the value of ntime
+      ntime = dimlen
+      if ( ntime < 1 ) return
+
+      if ( associated(time_vals) ) deallocate(time_vals)
+      allocate( time_vals(dimlen) )
+
+      write(6,*)"ncdf_get_time_by_ID: Found ",ntime," time records"
+
+      !--- Read this value to the time_vals array
+      ncstat = nf90_get_var(fid, time_varid, time_vals)
+      msg = "ncdf_get_time_by_ID: nf90_get_var(fid, "
+      call nc_error_handler(fid, ncstat, 4, msg=msg)
+
+    end subroutine ncdf_get_time_by_ID
+
+    !***************************************************************************
+    !--- Return info about variables found in a file. The file is opened here.
+    !***************************************************************************
+    subroutine ncdf_get_time_by_file_name(fname, time_vals, ntime, units)
+      !--- The netcdf file name
+      character(*), intent(in) :: fname
+
+      !--- The time coordinate values
+      real(kind=8), pointer, intent(inout) :: time_vals(:)
+
+      !--- The number of time values found in the file
+      integer, intent(inout), optional :: ntime
+
+      !--- The units associated with the time coordinate
+      character(*), intent(inout), optional :: units
+
+      !--- Local
+      integer(kind=4) :: fid
+
+      !--- Open the netcdf file for reading
+      call ncdf_open(fid, trim(fname), mode="read")
+
+      if ( present(ntime) .and. present(units) ) then
+        call ncdf_get_time_by_ID(fid, time_vals, ntime=ntime, units=units)
+      else if ( present(ntime) ) then
+        call ncdf_get_time_by_ID(fid, time_vals, ntime=ntime)
+      else if ( present(units) ) then
+        call ncdf_get_time_by_ID(fid, time_vals, units=units)
+      else
+        call ncdf_get_time_by_ID(fid, time_vals)
+      endif
+
+      !--- Close the file
+      call ncdf_close(fid)
+
+    end subroutine ncdf_get_time_by_file_name
+
+    !***************************************************************************
+    !--- Set the value of a single time coordinate
     !***************************************************************************
     subroutine ncdf_add_var_1d_i4(fid, varid, vname, dimids, vals, xtype, nt)
       !--- The netcdf file ID
@@ -3370,9 +3471,8 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
     end subroutine ncdf_write_var_4d_r8
 
     !=============================================================================
-    !  Read variable
+    ! Read a variable from an open netcdf file
     !=============================================================================
-
     subroutine ncdf_read_var_any(fid, varid, nt, &
                                   val_a1i4, val_a1i8, val_a1r4, val_a1r8, &
                                   val_a2i4, val_a2i8, val_a2r4, val_a2r8, &
@@ -3388,7 +3488,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
       !--- The index in the record dimension at which the data is written
       integer, intent(in), optional :: nt
 
-      !--- The variable values to be written to the file
+      !--- The variable values to be read from the file
       integer(4),   pointer, intent(inout), optional :: val_a1i4(:)
       integer(8),   pointer, intent(inout), optional :: val_a1i8(:)
       real(4),      pointer, intent(inout), optional :: val_a1r4(:)
@@ -3413,7 +3513,9 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
       integer(kind=4) :: ndims, dimids(7), read_ndims
       integer(kind=4), pointer :: vshape(:), vstart(:), vcount(:)
       real(8) :: time_val
-      character(64) :: msg, vname, dim_name
+      character(256) :: msg = " "
+      character(64)  :: vname, dim_name, dname_strng
+      character(64)  :: vshape_strng, vstart_strng, vcount_strng, vtype_strng
       logical :: use_var(17), has_rec_dim, problem
 
       !--- Identify the incomming variable type
@@ -3480,11 +3582,17 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
       endif
 
       !--- Allocate and assign the shape and slice arrays
+      dname_strng = "dims="
       allocate( vshape(ndims), vstart(ndims), vcount(ndims) )
       do idx=1,ndims
-        ncstat = nf90_Inquire_Dimension(fid, dimids(idx), len=vshape(idx))
+        ncstat = nf90_Inquire_Dimension(fid, dimids(idx), name=dim_name, len=vshape(idx))
         msg = "ncdf_read_var_any: nf90_Inquire_Dimension(fid, "//trim(vname)
         call nc_error_handler(fid, ncstat, 1, msg=msg)
+        if ( len_trim(dname_strng) < 1 ) then
+          dname_strng = trim(dim_name)
+        else
+          dname_strng = trim(dname_strng)//" "//trim(dim_name)
+        endif
       enddo
       vstart = 1
       vcount = vshape
@@ -3499,7 +3607,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
             call xit("ncdf_read_var_any",-4)
           endif
           vstart(ndims) = nt
-          vcount(ndims) = nt
+          vcount(ndims) = 1
           if ( ndims > 1 ) then
             !--- The variable returned to the caller will not contain the record dimension
             read_ndims = ndims - 1
@@ -3512,16 +3620,26 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
           else
             !--- Read the last time step
             vstart(ndims) = vshape(ndims)
-            vcount(ndims) = vshape(ndims)
+            vcount(ndims) = 1
             !--- The variable returned to the caller will not contain the record dimension
             read_ndims = ndims - 1
           endif
         endif
       endif
 
+      !--- Assign char variables containing info to be used for output below
+      vtype_strng = " "
+      vshape_strng = " "
+      vstart_strng = " "
+      vcount_strng = " "
+      write(vshape_strng,'("shape=",7i5)')vshape
+      write(vstart_strng,'("start=",7i5)')vstart
+      write(vcount_strng,'("count=",7i5)')vcount
+
       !--- Read the variable
       select case(vtype)
         case ( 1)  !--- 1D array integer*4
+          vtype_strng = "type=1D_i4"
           if ( read_ndims /= 1 ) then
             write(6,*)"ncdf_read_var_any: Dimension size mismatch."
             write(6,*)"    1D input variable but found ",read_ndims," dims in file"
@@ -3531,6 +3649,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
           allocate( val_a1i4( vshape(1) ) )
           ncstat = nf90_get_var(fid, varid, val_a1i4, start=vstart, count=vcount)
         case ( 2)  !--- 1D array integer*8
+          vtype_strng = "type=1D_i8"
           if ( read_ndims /= 1 ) then
             write(6,*)"ncdf_read_var_any: Dimension size mismatch."
             write(6,*)"    1D input variable but found ",read_ndims," dims in file"
@@ -3540,6 +3659,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
           allocate( val_a1i8( vshape(1) ) )
           ncstat = nf90_get_var(fid, varid, val_a1i8, start=vstart, count=vcount)
         case ( 3)  !--- 1D array real*4
+          vtype_strng = "type=1D_r4"
           if ( read_ndims /= 1 ) then
             write(6,*)"ncdf_read_var_any: Dimension size mismatch."
             write(6,*)"    1D input variable but found ",read_ndims," dims in file"
@@ -3549,6 +3669,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
           allocate( val_a1r4( vshape(1) ) )
           ncstat = nf90_get_var(fid, varid, val_a1r4, start=vstart, count=vcount)
         case ( 4)  !--- 1D array real*8
+          vtype_strng = "type=1D_r8"
           if ( read_ndims /= 1 ) then
             write(6,*)"ncdf_read_var_any: Dimension size mismatch."
             write(6,*)"    1D input variable but found ",read_ndims," dims in file"
@@ -3558,6 +3679,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
           allocate( val_a1r8( vshape(1) ) )
           ncstat = nf90_get_var(fid, varid, val_a1r8, start=vstart, count=vcount)
         case ( 5)  !--- 2D array integer*4
+          vtype_strng = "type=2D_i4"
           if ( read_ndims /= 2 ) then
             write(6,*)"ncdf_read_var_any: Dimension size mismatch."
             write(6,*)"    2D input variable but found ",read_ndims," dims in file"
@@ -3567,6 +3689,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
           allocate( val_a2i4( vshape(1), vshape(2) ) )
           ncstat = nf90_get_var(fid, varid, val_a2i4, start=vstart, count=vcount)
         case ( 6)  !--- 2D array integer*8
+          vtype_strng = "type=2D_i8"
           if ( read_ndims /= 2 ) then
             write(6,*)"ncdf_read_var_any: Dimension size mismatch."
             write(6,*)"    2D input variable but found ",read_ndims," dims in file"
@@ -3576,6 +3699,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
           allocate( val_a2i8( vshape(1), vshape(2) ) )
           ncstat = nf90_get_var(fid, varid, val_a2i8, start=vstart, count=vcount)
         case ( 7)  !--- 2D array real*4
+          vtype_strng = "type=2D_r4"
           if ( read_ndims /= 2 ) then
             write(6,*)"ncdf_read_var_any: Dimension size mismatch."
             write(6,*)"    2D input variable but found ",read_ndims," dims in file"
@@ -3585,6 +3709,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
           allocate( val_a2r4( vshape(1), vshape(2) ) )
           ncstat = nf90_get_var(fid, varid, val_a2r4, start=vstart, count=vcount)
         case ( 8)  !--- 2D array real*8
+          vtype_strng = "type=2D_r8"
           if ( read_ndims /= 2 ) then
             write(6,*)"ncdf_read_var_any: Dimension size mismatch."
             write(6,*)"    2D input variable but found ",read_ndims," dims in file"
@@ -3594,6 +3719,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
           allocate( val_a2r8( vshape(1), vshape(2) ) )
           ncstat = nf90_get_var(fid, varid, val_a2r8, start=vstart, count=vcount)
         case ( 9)  !--- 3D array integer*4
+          vtype_strng = "type=3D_i4"
           if ( read_ndims /= 3 ) then
             write(6,*)"ncdf_read_var_any: Dimension size mismatch."
             write(6,*)"    3D input variable but found ",read_ndims," dims in file"
@@ -3603,6 +3729,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
           allocate( val_a3i4( vshape(1), vshape(2), vshape(3) ) )
           ncstat = nf90_get_var(fid, varid, val_a3i4, start=vstart, count=vcount)
         case (10)  !--- 3D array integer*8
+          vtype_strng = "type=3D_i8"
           if ( read_ndims /= 3 ) then
             write(6,*)"ncdf_read_var_any: Dimension size mismatch."
             write(6,*)"    3D input variable but found ",read_ndims," dims in file"
@@ -3612,6 +3739,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
           allocate( val_a3i8( vshape(1), vshape(2), vshape(3) ) )
           ncstat = nf90_get_var(fid, varid, val_a3i8, start=vstart, count=vcount)
         case (11)  !--- 3D array real*4
+          vtype_strng = "type=3D_r4"
           if ( read_ndims /= 3 ) then
             write(6,*)"ncdf_read_var_any: Dimension size mismatch."
             write(6,*)"    3D input variable but found ",read_ndims," dims in file"
@@ -3621,6 +3749,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
           allocate( val_a3r4( vshape(1), vshape(2), vshape(3) ) )
           ncstat = nf90_get_var(fid, varid, val_a3r4, start=vstart, count=vcount)
         case (12)  !--- 3D array real*8
+          vtype_strng = "type=3D_r8"
           if ( read_ndims /= 3 ) then
             write(6,*)"ncdf_read_var_any: Dimension size mismatch."
             write(6,*)"    3D input variable but found ",read_ndims," dims in file"
@@ -3630,6 +3759,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
           allocate( val_a3r8( vshape(1), vshape(2), vshape(3) ) )
           ncstat = nf90_get_var(fid, varid, val_a3r8, start=vstart, count=vcount)
         case (13)  !--- 4D array integer*4
+          vtype_strng = "type=4D_i4"
           if ( read_ndims /= 4 ) then
             write(6,*)"ncdf_read_var_any: Dimension size mismatch."
             write(6,*)"    4D input variable but found ",read_ndims," dims in file"
@@ -3639,6 +3769,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
           allocate( val_a4i4( vshape(1), vshape(2), vshape(3), vshape(4) ) )
           ncstat = nf90_get_var(fid, varid, val_a4i4, start=vstart, count=vcount)
         case (14)  !--- 4D array integer*8
+          vtype_strng = "type=4D_i8"
           if ( read_ndims /= 4 ) then
             write(6,*)"ncdf_read_var_any: Dimension size mismatch."
             write(6,*)"    4D input variable but found ",read_ndims," dims in file"
@@ -3648,6 +3779,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
           allocate( val_a4i8( vshape(1), vshape(2), vshape(3), vshape(4) ) )
           ncstat = nf90_get_var(fid, varid, val_a4i8, start=vstart, count=vcount)
         case (15)  !--- 4D array real*4
+          vtype_strng = "type=4D_r4"
           if ( read_ndims /= 4 ) then
             write(6,*)"ncdf_read_var_any: Dimension size mismatch."
             write(6,*)"    4D input variable but found ",read_ndims," dims in file"
@@ -3657,6 +3789,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
           allocate( val_a4r4( vshape(1), vshape(2), vshape(3), vshape(4) ) )
           ncstat = nf90_get_var(fid, varid, val_a4r4, start=vstart, count=vcount)
         case (16)  !--- 4D array real*8
+          vtype_strng = "type=4D_r8"
           if ( read_ndims /= 4 ) then
             write(6,*)"ncdf_read_var_any: Dimension size mismatch."
             write(6,*)"    4D input variable but found ",read_ndims," dims in file"
@@ -3666,12 +3799,17 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
           allocate( val_a4r8( vshape(1), vshape(2), vshape(3), vshape(4) ) )
           ncstat = nf90_get_var(fid, varid, val_a4r8, start=vstart, count=vcount)
         case (17)  !--- 1D array character
+          vtype_strng = "type=1D_ch"
           write(6,*)"ncdf_read_var_any: Reading a 1D character array is not yet supported."
           call xit("ncdf_read_var_any",-90)
           ncstat = nf90_get_var(fid, varid, val_a1char, start=vstart, count=vcount)
       end select
-      msg = "ncdf_read_var_any: nf90_get_var(...)  var="//trim(vname)
+      msg = "ncdf_read_var_any: nf90_get_var(...)  var="//trim(vname)//" "//trim(vtype_strng) &
+            //" "//trim(vshape_strng)//" "//trim(vstart_strng)//" "//trim(vcount_strng) &
+            //" "//trim(dname_strng)
       call nc_error_handler(fid, ncstat, 3, msg=msg)
+
+      if ( verbose > 1 ) write(6,'(a)')trim(msg)
 
       !--- Clean up
       deallocate( vshape, vstart, vcount )
