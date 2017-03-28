@@ -2449,7 +2449,7 @@ C
      2 gtpal,gcpak,sicpak,sicnpak,snopako,ofsgpal,fsgopal,fsgipal,
      3 pmslpal,swapal,xsrfpal,slimpal,
      X SLIMPlw,SLIMPsh,SLIMPlh,GTPAX,
-     4 hseapal,begopal,begipal,rainspal,snowspal,bwgopal,hflipal,
+     4 hseapal,begopal,begipal,rainspal,snowspal,bwgopal,bwgipal,
 #ifdef coupler_ctem
      5 taptl,fsnowptl,tcanoptl,tcansptl,
      6 tbarptl,tbarcptl,tbarcsptl,tbargptl,tbargsptl,thicecptl,
@@ -2484,7 +2484,7 @@ C
      1                                snopako,ofsgpal,fsgopal,fsgipal,
      2                                hseapal,begopal,begipal,slimpal,
      3                                rainspal,snowspal,bwgopal,
-     4                                bwgipal,hflipal
+     4                                bwgipal
       real, dimension (ijpak)      :: SLIMPlw,SLIMPsh,SLIMPlh
       real, dimension (ijpak,3)    :: GTPAX
       real, dimension(lon1,nlat) :: RIVOGRD
@@ -2515,11 +2515,7 @@ C
 
       type(cpl_vinfo_t) :: curr_vinfo
       integer :: atag(3), mpitag
-      real(kind=8), parameter :: Lsub = 2.834e6
       !==================================================================
-
-      bwgipal(1:ijpak) = rainspal(1:ijpak) + snowspal(1:ijpak)
-     &                   - hflipal(1:ijpak)/Lsub
 
       if ( atm_n_send_var > 0 ) then
 
@@ -2678,12 +2674,6 @@ C
               CALL MPI_PUTGGB2(SNOWSPAL,LON1,ILAT,KHEM,NPGG,K,LUIA,
      1                         NC4TO8("SNOW"),1,GLL,WRKS,atag)
               SNOWSPAL = 0.0
-
-            case ("HFLI_atm")
-              !--- Lsat * (sublimation over sea ice)
-              CALL MPI_PUTGGB2(HFLIPAL,LON1,ILAT,KHEM,NPGG,K,LUIA,
-     1                         NC4TO8("HFLI"),1,GLL,WRKS,atag)
-              HFLIPAL = 0.0
 
             case ("BWGI_atm")
               !--- P-E over sea ice
@@ -2934,7 +2924,6 @@ C
       rainspal = 0.0
       snowspal = 0.0
       bwgopal = 0.0
-      hflipal = 0.0
 
 #ifdef coupler_ctem
           TAPTL = 0.
@@ -3040,7 +3029,7 @@ C
      2 GTPAL,GCPAK,SICPAK,SICNPAK,SNOPAKO,OFSGPAL,FSGOPAL,FSGIPAL,
      3 PMSLPAL,SWAPAL,XSRFPAL,SLIMPAL,
      X SLIMPlw,SLIMPsh,SLIMPlh,GTPAX,
-     4 HSEAPAL,BEGOPAL,BEGIPAL,RAINSPAL,SNOWSPAL,BWGOPAL,HFLIPAL,
+     4 HSEAPAL,BEGOPAL,BEGIPAL,RAINSPAL,SNOWSPAL,BWGOPAL,BWGIPAL,
 #ifdef coupler_ctem
      5 TAPTL,FSNOWPTL,TCANOPTL,TCANSPTL,
      6 TBARPTL,TBARCPTL,TBARCSPTL,TBARGPTL,TBARGSPTL,THICECPTL,
@@ -3167,15 +3156,6 @@ C
      1                 (GTROT(I,IOSIC)**3)*SAVEBEG
         ENDIF
       ENDDO
-%d physici.2818
-     D              BEGIROL,BEGOROL,OBEGROL, BEGROW,HFLIROL,SLIMROL,
-     D              SLIMRsh,SLIMRlh,
-%d sfcproc2.16
-     E              BEGIROL,BEGOROL,OBEGROL, BEGROW,HFLIROL,SLIMROL,
-     E              SLIMRsh,SLIMRlh,
-%d sfcproc2.415
-     1     BEGIROL,BEGOROL,OBEGROL, BEGROW,HFLIROL,SLIMROL,
-     1              SLIMRsh,SLIMRlh,
 %i sfcproc2.684
       REAL, DIMENSION(ILG)  :: SLIM,SLIMsh,SLIMlh
       REAL, DIMENSION(ILGM) :: SLIMGAT
@@ -3243,6 +3223,41 @@ C
 %i gcm18.4071
       CALL PUTGGB3(ROFPAL, LON1,ILAT,KHEM,NPGG,K,NUPR,
      1             NC4TO8(" RFL"),1,GLL,WRKS)
+%id add_bwgi
+%i compak12.238
+      COMMON /PAK/ BWGIPAL(IP0J)
+%d compak12.318
+%i comrow12.234
+      COMMON /ROW/ BWGIROL (ILG)
+%d comrow12.313
+%i unpack10.252
+        BWGIROL(I) = BWGIPAL(IOFF+I)
+%d unpack10.321
+%i pack10.260
+        BWGIPAL(IOFF+I) = BWGIROL(I)
+%d pack10.329
+%i init12.353
+      CALL PKZEROS2(BWGIPAL,IJPAK,   1)
+%d init12.360
+%i saveacc6.2180
+          CALL PUTGGB3(BWGIPAL,LON1,ILAT,KHEM,NPGG,K,NUPR,NC4TO8("BWGI")
+     1                        ,1,GLL,WRKS)
+%d saveacc6.2193,2194
+%i saveacc6.2218
+          CALL PKZEROS2(BWGIPAL,IJPAK,   1)
+%d saveacc6.2225
+%i gcm18.2417
+      CALL PKZEROS2(BWGIPAL, IJPAK,   1)
+%d gcm18.2424
+%i gcm18.4067
+      CALL PUTGGB3(BWGIPAL,LON1,ILAT,KHEM,NPGG,K,NUPR,
+     1             NC4TO8("BWGI"),1,GLL,WRKS)
+%d gcm18.4080,4081
+%d sfcproc2.415,416
+     1     BEGIROL,BEGOROL,OBEGROL, BEGROW,
+     2     BWGIROL,BWGOROL,OBWGROL, BWGROW,
+     3     SLIMROL,SLIMRsh,SLIMRlh
+
 %id bugfixes_new
 %d physici.1009,1010
 %d physici.1014,1022
@@ -3407,9 +3422,11 @@ C
 %d physici.2805
       CALL SFCPROC2( HFSROL, HFLROL, QFSROL,TFXROW,  QFXROW,
      +               HFSROT, CDMROT, QGROT, QFSROT,
-%d physici.2819
-     F                       BWGOROL,OBWGROL,BWGROW,
-     +               ROFROL, ROFROW, ROFOROL,ROFOROW,
+%d physici.2818,2819
+     D              BEGIROL,BEGOROL,OBEGROL,BEGROW,
+     E              BWGIROL,BWGOROL,OBWGROL,BWGROW,
+     +              ROFROL, ROFROW, ROFOROL,ROFOROW,
+     +              SLIMROL,SLIMRsh,SLIMRlh,
 %d physici.3069,3082
       CALL VRTDF22(THROW(1,2), QROW(1,2), UROW,     VROW,     XROW,
      1             UTG,        VTG,       
@@ -3437,9 +3454,11 @@ C
 %d sfcproc2.3
      1               HFSROL, HFLROL, QFSROL, TFXROW, QFXROW,
      +               HFSROT, CDMROT, QGROT,  QFSROT,
-%d sfcproc2.17
-     F                       BWGOROL,OBWGROL,BWGROW,
-     +               ROFROL, ROFROW, ROFOROL,ROFOROW,
+%d sfcproc2.16,17
+     E              BEGIROL,BEGOROL,OBEGROL,BEGROW,
+     F              BWGIROL,BWGOROL,OBWGROL,BWGROW,
+     +              ROFROL, ROFROW, ROFOROL,ROFOROW,
+     +              SLIMROL,SLIMRsh,SLIMRlh,            
 %d sfcproc2.381
      3      REFROT,  BCSNROT, EMISROT,
      4      CDMROT,  QGROT,   HFSROT,  QFSROT
@@ -3548,13 +3567,14 @@ C
            FACTADD  = FSGGAT(K)+FLGGAT(K)-HFSGAT(K)-HFLGAT(K)
 C
            BEGROW (IWMOS(K))=BEGROW (IWMOS(K))+FACTADD   *FAREA*SAVERAD
-           IF(GCGAT(K).EQ.1.)                                      THEN
-           BEGIROL(IWMOS(K))=BEGIROL(IWMOS(K))+FACTADD         *SAVEBEG
-           HFLIROL(IWMOS(K))=HFLIROL(IWMOS(K))+HFLGAT(K)       *SAVEBEG
-           OBEGROL(IWMOS(K))=OBEGROL(IWMOS(K))+BEGOGAT(K)*FAREA*SAVEBEG
-           OBWGROL(IWMOS(K))=OBWGROL(IWMOS(K))+BWGOGAT(K)*FAREA*SAVEBEG
-           BWGROW (IWMOS(K))=BWGROW (IWMOS(K))+BWGOGAT(K)*FAREA*SAVERAD
-           RESROW (IWMOS(K))=RESROW (IWMOS(K))-BEGOGAT(K)*FAREA*SAVEBEG
+           BWGROW (IWMOS(K))=BWGROW (IWMOS(K))+PME       *FAREA*SAVERAD
+           IF(GCGAT(K).EQ.1.)                                       THEN
+            BEGIROL(IWMOS(K))=BEGIROL(IWMOS(K))+FACTADD         *SAVEBEG
+            BWGIROL(IWMOS(K))=BWGIROL(IWMOS(K))+PME             *SAVEBEG
+            OBEGROL(IWMOS(K))=OBEGROL(IWMOS(K))+BEGOGAT(K)*FAREA*SAVEBEG
+            OBWGROL(IWMOS(K))=OBWGROL(IWMOS(K))+BWGOGAT(K)*FAREA*SAVEBEG
+            RESROW (IWMOS(K))=RESROW (IWMOS(K))-BEGOGAT(K)*FAREA*SAVEBEG
+
 C
 C          * Lim2 sensitivity field (seaice only!).
 C
