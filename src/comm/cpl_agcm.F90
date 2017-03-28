@@ -260,9 +260,9 @@ module cpl_agcm
         atm_n_send_var = atm_n_send_var + 1
         tmp_var(atm_n_send_var) = "SNOW_atm"
 
-        !--- Lsat * sublimation over sea ice
+        !--- P-E over ice
         atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "HFLI_atm"
+        tmp_var(atm_n_send_var) = "BWGI_atm"
 
         !--- Total heat flux over sea ice
         atm_n_send_var = atm_n_send_var + 1
@@ -834,7 +834,7 @@ module cpl_agcm
       gtpal,gcpak,sicpak,sicnpak,snopako,ofsgpal,fsgopal,fsgipal, &
       pmslpal,swapal,xsrfpal,slimpal, &
       SLIMPlw,SLIMPsh,SLIMPlh,GTPAX, &
-      hseapal,begopal,begipal,rainspal,snowspal,bwgopal,hflipal, &
+      hseapal,begopal,begipal,rainspal,snowspal,bwgopal,bwgipal, &
       ntrac,ijpak,lon1,ilat,nlat,mynode, &
       luia,khem,npgg,k,ngll, &
       ntld,ignd,ictem,ico2 &
@@ -866,7 +866,7 @@ module cpl_agcm
       real, dimension (ijpak)      :: gtpal,gcpak,sicpak,sicnpak, &
                                       snopako,ofsgpal,fsgopal,fsgipal, &
                                       hseapal,begopal,begipal,slimpal, &
-                                      rainspal,snowspal,bwgopal,hflipal
+                                      rainspal,snowspal,bwgopal,bwgipal
       real, dimension (ijpak)      :: SLIMPlw,SLIMPsh,SLIMPlh
       real, dimension (ijpak,3)    :: GTPAX
       real, dimension(lon1,nlat) :: RIVOGRD
@@ -1061,11 +1061,11 @@ module cpl_agcm
                               NC4TO8("SNOW"),1,GLL,WRKS,atag)
               SNOWSPAL = 0.0
 
-            case ("HFLI_atm")
-              !--- Lsat * (sublimation over sea ice)
-              CALL MPI_PUTGGB2(HFLIPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("HFLI"),1,GLL,WRKS,atag)
-              HFLIPAL = 0.0
+            case ("BWGI_atm")
+              !--- P-E over sea ice
+              CALL MPI_PUTGGB2(BWGIPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
+                              NC4TO8("BWGI"),1,GLL,WRKS,atag)
+              BWGIPAL = 0.0
 
             case ("BEGI_atm")
               !--- Total heat flux over sea ice
@@ -1310,7 +1310,7 @@ module cpl_agcm
       rainspal = 0.0
       snowspal = 0.0
       bwgopal = 0.0
-      hflipal = 0.0
+      bwgipal = 0.0
 
 #ifdef coupler_ctem
           TAPTL = 0.
