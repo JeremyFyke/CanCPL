@@ -52,10 +52,6 @@ module cpl_agcm
           atm_n_recv_var = atm_n_recv_var + 1
           tmp_var(atm_n_recv_var) = "SICN_atm"
 
-          !--- Snow thickness
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SNO_atm"
-
         else
 
           !--- Ground temperature
