@@ -437,7 +437,7 @@ module atm_f_data
       integer :: ibuf(8),idat(maxx)
       common /icom/ ibuf,idat
 
-      !--- Extra variables required for calls to PHSIL6
+      !--- Extra variables required for calls to PHSIL7
       real :: gtrol(lon,lat), sicrol(lon,lat), sicnrol(lon,lat)
       real :: gtrom(lon,lat), sicrom(lon,lat), sicnrom(lon,lat)
       real :: maskrow(lon,lat), dsicrow(lon,lat)
@@ -475,7 +475,7 @@ module atm_f_data
          call xit("READ_SPEC_BC",-3)
       endif
 
-      !--- Initialize common blocks used by PHSIL6
+      !--- Initialize common blocks used by PHSIL7
       call spwcon11 (fvort,pii)
 
       if (verbose.gt.10) then
@@ -517,12 +517,12 @@ module atm_f_data
         !--- The current day of the year is iday
         iday=day
 
-        !--- Set delt and gmt such that phsil6 will interpolate to
+        !--- Set delt and gmt such that phsil7 will interpolate to
         !--- the middle of the current day
         delt=0.0
         gmt=43200.0  !--- seconds in the current day
 
-        !--- Define dimension sizes and array limits for PHSIL6
+        !--- Define dimension sizes and array limits for PHSIL7
         ilg=lon*lat
         il1=1
         il2=ilg
@@ -830,11 +830,11 @@ module atm_f_data
 
         !--- Interpolate GT to the current day so that input
         !--- points are defined with reasonable values
-        !--- Ocean points are overwritten in PHSIL6
+        !--- Ocean points are overwritten in PHSIL7
         gt(:,:) = w1*gtrom(:,:) + w2*gtrol(:,:)
 
         !--- Zero out SIC and SICN so that they will be zero over land
-        !--- Ocean point are overwritten in PHSIL6
+        !--- Ocean point are overwritten in PHSIL7
         sic(:,:)  = 0.0
         sicn(:,:) = 0.0
 
@@ -859,16 +859,16 @@ module atm_f_data
           call dbg_out(strng, caller_file_name, caller_line)
         endif
 
-        !--- Zero out dsicrow (not used) prior to the call to PHSIL6
+        !--- Zero out dsicrow (not used) prior to the call to PHSIL7
         dsicrow(:,:) = 0.0
 
-        call phsil6 (  gt,   gtrol,   gtrom, &
+        call phsil7 (  gt,   gtrol,   gtrom, &
                       sic,  sicrol,  sicrom, &
                      sicn, sicnrol, sicnrom, &
                      maskrow, gc, dsicrow, &
                      ilg,il1,il2,delt,gmt,iday,mday,sicn_crt)
 
-        !--- phsil6 does not set gt over ocean ice points and so if the input
+        !--- phsil7 does not set gt over ocean ice points and so if the input
         !--- gt is below the freezing point of ocean water it will remain there
         !--- This is a problem because the value of gt returned to the atm should
         !--- be SST (ie not ground temp over the ice but sst below the ice)
@@ -1117,12 +1117,12 @@ call xit("READ_SPEC_BC",-90)
         endif
         iyear = year + year_offset - 1
 
-        !--- Set delt and gmt such that phsil6 will interpolate to
+        !--- Set delt and gmt such that phsil7 will interpolate to
         !--- the middle of the current day
         delt=0.0
         gmt=43200.0  !--- seconds in the current day
 
-        !--- Define dimension sizes and array limits for PHSIL6
+        !--- Define dimension sizes and array limits for PHSIL7
         ilg=lon*lat
         il1=1
         il2=ilg
@@ -1454,11 +1454,11 @@ call flush(6)
 
         !--- Interpolate GT to the current day so that input
         !--- points are defined with reasonable values
-        !--- Ocean points are overwritten in PHSIL6
+        !--- Ocean points are overwritten in PHSIL7
         gt(:,:) = w1*gtrom(:,:) + w2*gtrol(:,:)
 
         !--- Zero out SIC and SICN so that they will be zero over land
-        !--- Ocean point are overwritten in PHSIL6
+        !--- Ocean point are overwritten in PHSIL7
         sic(:,:)  = 0.0
         sicn(:,:) = 0.0
 
@@ -1483,17 +1483,17 @@ call flush(6)
           call dbg_out(strng, caller_file_name, caller_line)
         endif
 
-        !--- Zero out dsicrow (not used) prior to the call to PHSIL6
+        !--- Zero out dsicrow (not used) prior to the call to PHSIL7
         dsicrow(:,:) = 0.0
 
-        !--- Note: GC is also modified inside phsil6
-        call phsil6 (  gt,   gtrol,   gtrom, &
+        !--- Note: GC is also modified inside phsil7
+        call phsil7 (  gt,   gtrol,   gtrom, &
                       sic,  sicrol,  sicrom, &
                      sicn, sicnrol, sicnrom, &
                      maskrow, gc, dsicrow, &
                      ilg,il1,il2,delt,gmt,iday,mday,sicn_crt)
 
-        !--- phsil6 does not set gt over ocean ice points and so if the input
+        !--- phsil7 does not set gt over ocean ice points and so if the input
         !--- gt is below the freezing point of ocean water it will remain there
         !--- This is a problem because the value of gt returned to the atm should
         !--- be SST (ie not ground temp over the ice but sst below the ice)
@@ -2024,5 +2024,148 @@ call flush(6)
         write(6,*)trim(msg),": shape(var2)=",shape(var2)
       endif
     end subroutine compare_2d_r8
+
+      SUBROUTINE PHSIL7 (  GTROW,  GTROL,  GTROM, &
+                          SICROW, SICROL, SICROM, &
+                         SICNROW,SICNROL,SICNROM, &
+                         MASKROW,  GCROW,DSICROW, &
+                         ILG,IL1,IL2,DELT,GMT,IDAY,MDAY,SICN_CRT)
+!
+!     * MAR 03/17 - S.KHARIN. NEW VERSION FOR GCM19 ONWARD:
+!     *                       - SIMPLIFIED TO REMOVE PREVIOUS TRACKING
+!     *                         OF SICN INTERSECTING SICN_CRT TO
+!     *                         ENSURE CONSISTENCIES IN FIELDS WHEN
+!     *                         GROUND COVER CHANGES (NO SUCH
+!     *                         CRITERIA IN NEW MODEL VERSION).
+!     *                       - RESTRICT SIC FROM ABOVE WHEN SICN<=0.15.
+!     * APR 23/10 - M.LAZARE. PREVIOUS VERSION PHSIL7 FOR GCM15I->GCM18:
+!     *                       - SET GTROW=GTROL WHEN END INTERPOLATION
+!     *                         TARGET DATE IS REACHED, FOR TRANSITION
+!     *                         FROM SEAICE TO WATER, TO AVOID ROUNDOFF
+!     *                         ERROR.
+!     * APR 02/08 - M.LAZARE. REVISED (COSMETIC) VERSION PHSIL5
+!     *                       FOR GCM15F/G/H:
+!     *                       - INITIALIZE DSICROW TO ZERO!
+!     * JUN 15/06 - M.LAZARE. PREVIOUS VERSION PHSIL5 FOR GCM15F:
+!     *                       - "ZERO","ONE" DATA CONSTANTS ADDED AND
+!     *                         USED IN CALLS TO INTRINSICS.
+!     * NOV 01/04 - M.LAZARE. PEVIOUS VERSION PHSIL4 UP TO AND INCL GCM15E.
+!     *                       -  COSMETIC CHANGE: FORCE SICN=0. OVER LAND.
+!     * JUN 10/03 - MLAZARE.  CHANGE 1,LON TO IL1,IL2 (PASSED IN).
+!     * MAR 17/99 - M.LAZARE. PREVIOUS VERSION PHSIL3.
+!
+!     * GTROW  = GROUND TEMPERATURE    FOR PREVIOUS TIMESTEP.
+!     * GTROL  = GROUND TEMPERATURE    AT NEXT PHYSICS TIME.
+!     * GTROM  = GROUND TEMPERATURE    AT PREVIOUS PHYSICS TIME.
+!     * SICROW = SEA-ICE MASS          FOR PREVIOUS TIMESTEP.
+!     * SICROL = SEA-ICE MASS          AT NEXT PHYSICS TIME.
+!     * SICROM = SEA-ICE MASS          AT PREVIOUS PHYSICS TIME.
+!     * SICNROW= SEA-ICE CONCENTRATION FOR PREVIOUS TIMESTEP.
+!     * SICNROL= SEA-ICE CONCENTRATION AT NEXT PHYSICS TIME.
+!     * SICNROM= SEA-ICE CONCENTRATION AT PREVIOUS PHYSICS TIME.
+!     * MASKROW= LAND MASK (INVARIANT; -1=LAND, 0 OTHERWISE).
+!     * GCROW  = GROUND COVER (-1.,0,+1.).
+!     * DSICROW= CHANGE IN SEA-ICE MASS OVER TIMESTEP, TO BE
+!     *          USED IN CALCULATION OF ENERGY BALANCE AT
+!     *          BOTTOM OF SEA-ICE IN ROUTINE OIFPST3.
+!
+!     * ILG    = SIZE OF LONGITUDE SLICE.
+!     * IL1    = START OF LONGITUDE SLICE.
+!     * IL2    = END OF LONGITUDE SLICE.
+!     * DELT   = MODEL TIMESTEP IN SECONDS.
+!     * GMT    = NUMBER OF SECONDS IN CURRENT DAY.
+!     * IDAY   = CURRENT JULIAN DAY.
+!     * DAY    = CURRENT TIME (IDAY PLUS TIME OF DAY).
+!     * MDAY   = DATE OF NEXT      MID-MONTH PHYSICS.
+!     * MDAYM  = DATE OF PREVIOUS  MID-MONTH PHYSICS.
+!     * SICN_CRT=THRESHOLD OF SEA-ICE FRACTION ABOVE WHICH POINT IS
+!     *          CONSIDERED TO BE ICE-COVERED.
+!
+      IMPLICIT REAL(A-H,O-Z), INTEGER(I-N)
+       
+      REAL     GTROW(ILG),  GTROL(ILG),  GTROM(ILG)
+      REAL    SICROW(ILG), SICROL(ILG), SICROM(ILG)
+      REAL   SICNROW(ILG),SICNROL(ILG),SICNROM(ILG)
+      REAL   MASKROW(ILG),  GCROW(ILG),DSICROW(ILG)
+!      
+      INTEGER MMD(12)
+!
+      COMMON /PARAM3/ CSNO,   CPACK, GTFSW,  RKHI, SBC,  SNOMAX
+      COMMON /PARAM5/ CONI,   DENI,  SIC_MIN,DFSIC,CONF
+!      
+      DATA  MMD/ 16, 46, 75,106,136,167,197,228,259,289,320,350/
+      DATA ZERO,ONE / 0., 1. /
+!--------------------------------------------------------------------
+      M=0
+      DO N=1,12
+       IF(MDAY.EQ.MMD(N))M=N
+      enddo
+      IF(M.EQ.0)CALL XIT('PHSIL7',-1)
+      MM1=M-1
+      IF(MM1.EQ.0)MM1=12
+      MDAYM=MMD(MM1)
+!      
+!     * COMPUTE THE TIME DIFFERENCES.
+!
+      DAY=REAL(IDAY)+(GMT+DELT)/86400.0
+      DT1=DAY-REAL(MDAYM)
+      DT2=REAL(MDAY)-DAY
+      DT3=REAL(MDAY-MDAYM)
+      IF(DT1.LT.0.0)DT1=DT1+365.0
+      IF(DT2.LT.0.0)DT2=DT2+365.0
+      IF(DT3.LT.0.0)DT3=DT3+365.0
+!      
+      DO I=IL1,IL2
+!
+!     * CASE 1: OVER LAND (NOTE: FORCE SEA-ICE CONCENTRATIONS TO ZERO)
+!
+       IF(MASKROW(I).LT.-0.5)THEN
+        GCROW(I)=-1.0
+        SICNROW(I)=0.
+        DSICROW(I)=0.
+       ELSE
+        IF(SICNROW(I).GT.SICN_CRT)THEN
+         GCROW(I)=1.0
+        ELSE
+         GCROW(I)=0.0
+        ENDIF
+!
+!       * INTERPOLATED SST
+!
+        GTROW(I)=GTROM(I)+(GTROL(I)-GTROM(I))*DT1/DT3
+!
+!       * CLIP AT FREEZING POINT
+!
+        GTROW(I)=MAX(GTROW(I),GTFSW)
+!
+!       * INTERPOLATED SICN
+!
+        SICNROW(I)=SICNROM(I)+(SICNROL(I)-SICNROM(I))*DT1/DT3
+!
+!       * CLIP AT (0...1)
+!
+        SICNROW(I)=MAX(ZERO,MIN(SICNROW(I),ONE))
+!
+!       * INTERPOLATED SIC
+!
+        SICOLD=SICROW(I)
+        SICROW(I)=SICROM(I)+(SICROL(I)-SICROM(I))*DT1/DT3
+        IF(SICNROW(I).GT.0.15)THEN
+!
+!       * RESTRICT FROM BELOW WHEN SICN>0.15
+!
+         SICROW(I)=MAX(SICROW(I),SIC_MIN)
+        ELSE
+!
+!       * RESTRICT FROM ABOVE WHEN SICN<=0.15
+!
+         SICROW(I)=(SIC_MIN/0.15)*SICNROW(I)
+        ENDIF
+        DSICROW(I)=SICROW(I)-SICOLD
+       ENDIF
+      enddo
+!
+      RETURN
+      END SUBROUTINE PHSIL7
 
 end module atm_f_data

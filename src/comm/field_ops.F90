@@ -1717,7 +1717,12 @@ call dump_farray("SIC_atm_after_regrid",wrk2,idx=cpl_elapsed_time_secs)
 
               case ("weighted iwe and swe")
                 !--- OSnwTck is the snow water equivalent over sea ice (rhosn*fr_i*hs_i in NEMO)
-                !--- This is what SNO_atm should be. No processing is required.
+                !--- The AGCM wants snow mass per unit area over sea ice fraction (ie not cell average)
+                !--- So we need to divide by OIceFrc where it is non-zero
+                nwrds = store_readRecord("OIceFrc", ocn_gid, wrk2, idx=-1)
+                call  ReadRecord_agcm_err("OIceFrc", -1)
+                where (wrk2 > 0.0_8)  wrk1 = wrk1/wrk2
+                where (wrk2 == 0.0_8) wrk1 = 0.0_8
 
               case default
                 write(6,*)"prepare_agcm_fields: Invalid description for OSnwTck --> ", &

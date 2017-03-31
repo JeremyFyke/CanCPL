@@ -600,7 +600,7 @@ module cpl_agcm
       !--- Receive fields from the coupler
       !******************************************************************
       subroutine coupler_in ( &
-      gtpal,gcpak,sicpak,sicnpak,snopako,respak,xsfxpak, &
+      gtpal,gcpak,sicpak,sicnpak,snopat_iosic,respak,xsfxpak, &
       ntrac,ijpak,lon1,ilat,nlat,ntld,kount, &
       ignd,ican,icanp1,ictem,ico2 &
 #ifdef coupler_ctem
@@ -625,7 +625,7 @@ module cpl_agcm
       !--- Fields sent from the ocean to the AGCM
       real, dimension (ijpak,ntrac):: xsfxpak
       real, dimension (ijpak)      :: gtpal,gcpak,sicpak,sicnpak, &
-                                     snopako,respak
+                                     snopat_iosic,respak
 #ifdef coupler_ctem
       real, dimension (ijpak,ntld,icanp1) :: &
                                      cfcanpat,calvcpat,calicpat
@@ -683,8 +683,8 @@ module cpl_agcm
               CALL MPI_GETCPL2(SICNPAK, LON1, NLAT, 1, atag)
 
             case ("SNO_atm")
-              !--- Snow thickness (SWE)
-              CALL MPI_GETCPL2(SNOPAKO, LON1, NLAT, 1, atag)
+              !--- Snow mass per unit area over the sea ice fraction of the grid cell
+              CALL MPI_GETCPL2(snopat_iosic, LON1, NLAT, 1, atag)
 
             case ("RES_atm")
               !--- Residual over lakes
