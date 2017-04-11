@@ -668,13 +668,21 @@ call dump_farray(trim(strng),vals(1:nwrds),idx=cpl_elapsed_time_secs)
           !--- Runoff
           vals(:,:) = 0.0
 
+        case ("PMSL_atm")
+          !--- mean sea level pressure (hPa)
+          vals(:,:) = 1000.0
+
+        case ("O_MSLP")
+          !--- mean sea level pressure (atm)
+          vals(:,:) = 1.0
+
         case ("CO2_atm")
           !--- CO2 concentration
-          vals(:,:) = 300.0
+          vals(:,:) = 288.0
 
         case ("O_AtmCO2")
           !--- CO2 concentration
-          vals(:,:) = 300.0
+          vals(:,:) = 288.0
 
         case ("CO2flx_atm")
           !--- CO2 flux

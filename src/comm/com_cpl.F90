@@ -1809,7 +1809,7 @@ module com_cpl
       (/ cpl_vinfo_t('DATA_ice',   'ice', 300, nwds_i, nlon_i, nlat_i, olap_i, 1, -1, "DATA", &
                      regrid_info_t('bilinear', 'fracarea', .false.) )  /)
 
-      n_nemo_vars = 53
+      n_nemo_vars = 54
       if ( associated(nemo_var_list) ) nullify(nemo_var_list)
       allocate( nemo_var_list(n_nemo_vars) )
       nemo_var_list = &
@@ -1916,6 +1916,8 @@ module com_cpl
          cpl_vinfo_t('OTopMlt',   'ocn', 447, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
          cpl_vinfo_t('OBotMlt',   'ocn', 448, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+                     regrid_info_t('conservative', 'fracarea', .false.) ), &
+         cpl_vinfo_t('O_MSLP',   'ocn', 449, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) )  /)
 
       n_msg_vars = 5

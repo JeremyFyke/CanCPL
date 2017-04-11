@@ -1337,7 +1337,24 @@ endif
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("CO2_atm", wrk1, "O_AtmCO2", wrk2)
 
+write(6,*)"O_AtmCO2: min=",minval(wrk2),"  max=",maxval(wrk2)
+
 wrk2=288.0
+
+          case ("O_MSLP")
+            !--- Mean sea level pressure sent from the atm to NEMO (jpr_mslp=34)
+
+            !--- Get field data from internal storage
+            nwrds = store_readRecord("PMSL_atm", atm_gid, wrk1, idx=-1)
+            call  ReadRecord_nemo_err("PMSL_atm", -1)
+
+            !--- Convert from hPa to atmospheres
+            wrk1 = wrk1/1013.25_8
+
+            !--- Interpolate this onto the OCN grid
+            call local_regrid_Field("PMSL_atm", wrk1, "O_MSLP", wrk2)
+
+write(6,*)"O_MSLP: min=",minval(wrk2),"  max=",maxval(wrk2)
 
           case ("OTopMlt")
             !--- top melt (jpr_topm=32)

@@ -1455,6 +1455,30 @@ call xit("read_NEMO_mesh_mask_file",-99)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
+        case ("PMSL_atm")
+          !--- Mean sea level pressure sent from the atm
+          strng = "Mean Sea Level Pressure"
+          n_strng = len_trim(strng)
+          ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "hPa"
+          n_strng = len_trim(strng)
+          ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+        case ("O_MSLP")
+          !--- Mean sea level pressure received by NEMO
+          strng = "Mean Sea Level Pressure"
+          n_strng = len_trim(strng)
+          ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "atm"
+          n_strng = len_trim(strng)
+          ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
         case ("CO2_atm")
           !--- CO2 concentration sent from the atm
           strng = "CO2 Concentration"
