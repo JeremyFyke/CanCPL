@@ -1337,7 +1337,7 @@ endif
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("CO2_atm", wrk1, "O_AtmCO2", wrk2)
 
-wrk2=300.0
+wrk2=288.0
 
           case ("OTopMlt")
             !--- top melt (jpr_topm=32)
