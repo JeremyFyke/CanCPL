@@ -1334,12 +1334,13 @@ endif
             nwrds = store_readRecord("CO2_atm", atm_gid, wrk1, idx=-1)
             call  ReadRecord_nemo_err("CO2_atm", -1)
 
+            !--- Convert to ppm
+            wrk1 = 1e6_8 * wrk1
+
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("CO2_atm", wrk1, "O_AtmCO2", wrk2)
 
 write(6,*)"O_AtmCO2: min=",minval(wrk2),"  max=",maxval(wrk2)
-
-wrk2=288.0
 
           case ("O_MSLP")
             !--- Mean sea level pressure sent from the atm to NEMO (jpr_mslp=34)
@@ -1418,9 +1419,6 @@ write(6,*)"O_MSLP: min=",minval(wrk2),"  max=",maxval(wrk2)
           call print_var_stats(wrk2, name=cpl2ocn_name(idx1), &
                                pfx="prepare_nemo_fields: "//trim(cpl2ocn_name(idx1)))
         endif
-
-!DBG  zero every field that is sent to nemo
-!wrk2 = 0.0
 
         !--- Add this data to internal storage
         !--- These fields are associated with the atm group because they were
@@ -1771,10 +1769,13 @@ call dump_farray("SNO_atm_after_regrid",wrk2,idx=cpl_elapsed_time_secs)
             nwrds = store_readRecord("O_CO2FLX", ocn_gid, wrk1, idx=-1)
             call  ReadRecord_agcm_err("O_CO2FLX", -1)
 
+            !--- Convert from (mol m-2 s-1) to (kg m-2 s-1)
+            wrk1 = wrk1*12.0107_8/1000.0_8
+
             !--- Interpolate this onto the ATM grid
             call local_regrid_Field("O_CO2FLX", wrk1, "CO2flx_atm", wrk2)
 
-wrk2=0.0
+write(6,*)"CO2flx_atm: min=",minval(wrk2),"  max=",maxval(wrk2)
 
           case ("RES_atm")
             !--- Residual over lakes
