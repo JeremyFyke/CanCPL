@@ -14,8 +14,8 @@ module cpl_agcm
   !--- Local flags to determine if carbon and/or river runoff fields are
   !--- passed though the coupler
   !--- These flags are set by the AGCM through the call to coupler_atm_init
-  logical, private :: cpl_carbon = .false.
-  logical, private :: cpl_river_runoff = .false.
+  logical, save, private :: cpl_carbon = .false.
+  logical, save, private :: cpl_river_runoff = .false.
 
   contains
 
@@ -686,11 +686,12 @@ module cpl_agcm
               !--- Snow mass per unit area over the sea ice fraction of the grid cell
               CALL MPI_GETCPL2(snopat_iosic, LON1, NLAT, 1, atag)
 
+#ifdef use_CanOM4
             case ("RES_atm")
               !--- Residual over lakes
               CALL MPI_GETCPL2(RESPAK, LON1, NLAT, 1, atag)
 
-#ifdef coupler_ctem
+#  ifdef coupler_ctem
             case ("FCANM_atm")
               !--- CTEM
               DO K = 1, ICANP1
@@ -800,6 +801,7 @@ module cpl_agcm
                 CALL MPI_GETCPL2(SLAICPAT(1,M,K), LON1,NLAT,1,atag)
               ENDDO
               ENDDO
+#  endif
 #endif
 
             case ("CO2flx_atm")
@@ -1280,33 +1282,33 @@ module cpl_agcm
       endif
 
       !--- Always zero every input field in the following list before return
-      ufspal = 0.0
-      vfspal = 0.0
-      ufsopal = 0.0
-      vfsopal = 0.0
-      ufsipal = 0.0
-      vfsipal = 0.0
-      obegpal = 0.0
-      obwgpal = 0.0
-      rofopal = 0.0
-      ofsgpal = 0.0
-      fsgopal = 0.0
-      fsgipal = 0.0
-      gtpax = 0.0
-      pmslpal = 0.0
-      swapal = 0.0
-      xsrfpal = 0.0
-      slimpal = 0.0
-      SLIMPlw = 0.0
-      SLIMPsh = 0.0
-      SLIMPlh = 0.0
-      hseapal = 0.0
-      begopal = 0.0
-      begipal = 0.0
+      ufspal   = 0.0
+      vfspal   = 0.0
+      ufsopal  = 0.0
+      vfsopal  = 0.0
+      ufsipal  = 0.0
+      vfsipal  = 0.0
+      obegpal  = 0.0
+      obwgpal  = 0.0
+      rofopal  = 0.0
+      ofsgpal  = 0.0
+      fsgopal  = 0.0
+      fsgipal  = 0.0
+      gtpax    = 0.0
+      pmslpal  = 0.0
+      swapal   = 0.0
+      xsrfpal  = 0.0
+      slimpal  = 0.0
+      SLIMPlw  = 0.0
+      SLIMPsh  = 0.0
+      SLIMPlh  = 0.0
+      hseapal  = 0.0
+      begopal  = 0.0
+      begipal  = 0.0
       rainspal = 0.0
       snowspal = 0.0
-      bwgopal = 0.0
-      bwgipal = 0.0
+      bwgopal  = 0.0
+      bwgipal  = 0.0
 
 #ifdef coupler_ctem
           TAPTL = 0.
