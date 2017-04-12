@@ -483,7 +483,7 @@ module cpl_agcm
       subroutine coupler_atm_init(nlon,nlat,ilat,ijpak,kstart,ksteps, &
                   kount,kfinal,delt,maskpak,flndpak,earth_radius, &
                   lon_coord,lat_coord,gauss_wgt,cell_area, &
-                  carbon, river_runoff)
+                  cpl_carbon_in, cpl_river_runoff_in)
 
         integer, intent(in) :: nlon,nlat,ilat,ijpak
         integer, intent(in) :: kstart,ksteps,kount,kfinal
@@ -494,8 +494,8 @@ module cpl_agcm
         real(kind=8), intent(in) :: lat_coord(:)
         real(kind=8), intent(in) :: gauss_wgt(:)
         real(kind=8), intent(in) :: cell_area(:,:)
-        logical, intent(in) :: carbon
-        logical, intent(in) :: river_runoff
+        logical, intent(in) :: cpl_carbon_in
+        logical, intent(in) :: cpl_river_runoff_in
 
         !--- Local
         !--- wrks is required in the calls to MPI_PUTGGB2 but is not used
@@ -507,8 +507,8 @@ module cpl_agcm
 
         !--- Define switches that determine if carbon and/or river runoff
         !--- fields are to be passed through the coupler
-        cpl_carbon = carbon
-        cpl_river_runoff = river_runoff
+        cpl_carbon = cpl_carbon_in
+        cpl_river_runoff = cpl_river_runoff_in
 
         !--- These variables will be broadcast to all mpi tasks
         !--- in the following call to cpl_initialize_events
