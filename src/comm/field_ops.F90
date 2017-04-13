@@ -28,6 +28,10 @@ module field_ops
   !--- Latent heat of sublimation for fresh ice or snow (J/kg)
   real(kind=8), parameter :: Lsub = 2.834e6
 
+  !--- Conversion factor for CO2 in mass mixing ratio to CO2 in ppm
+  real(kind=8), parameter :: co2_mmr2ppm = 1e6_8 * 28.97_8/44.0_8
+
+
   !--- The size of a 1D work array that will hold a single atm field
   integer, parameter :: sz_atm_data = (nlon_a + olap_a) * nlat_a
 
@@ -1334,13 +1338,16 @@ endif
             nwrds = store_readRecord("CO2_atm", atm_gid, wrk1, idx=-1)
             call  ReadRecord_nemo_err("CO2_atm", -1)
 
-            !--- Convert to ppm
-            wrk1 = 1e6_8 * wrk1
+write(6,*)"CO2_atm: Received from AGCM  min=",minval(wrk1),"  max=",maxval(wrk1)
+
+            !--- Convert from mass mixing ratio to ppm
+            wrk1 = co2_mmr2ppm * wrk1
 
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("CO2_atm", wrk1, "O_AtmCO2", wrk2)
 
-write(6,*)"O_AtmCO2: min=",minval(wrk2),"  max=",maxval(wrk2)
+write(6,*)"O_AtmCO2: Sent to NEMO  min=",minval(wrk2),"  max=",maxval(wrk2)
+call flush(6)
 
           case ("O_MSLP")
             !--- Mean sea level pressure sent from the atm to NEMO (jpr_mslp=34)
@@ -1349,13 +1356,16 @@ write(6,*)"O_AtmCO2: min=",minval(wrk2),"  max=",maxval(wrk2)
             nwrds = store_readRecord("PMSL_atm", atm_gid, wrk1, idx=-1)
             call  ReadRecord_nemo_err("PMSL_atm", -1)
 
+write(6,*)"PMSL_atm: Received from AGCM  min=",minval(wrk1),"  max=",maxval(wrk1)
+
             !--- Convert from hPa to atmospheres
             wrk1 = wrk1/1013.25_8
 
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("PMSL_atm", wrk1, "O_MSLP", wrk2)
 
-write(6,*)"O_MSLP: min=",minval(wrk2),"  max=",maxval(wrk2)
+write(6,*)"O_MSLP: Sent to NEMO  min=",minval(wrk2),"  max=",maxval(wrk2)
+call flush(6)
 
           case ("OTopMlt")
             !--- top melt (jpr_topm=32)
@@ -1769,13 +1779,16 @@ call dump_farray("SNO_atm_after_regrid",wrk2,idx=cpl_elapsed_time_secs)
             nwrds = store_readRecord("O_CO2FLX", ocn_gid, wrk1, idx=-1)
             call  ReadRecord_agcm_err("O_CO2FLX", -1)
 
+write(6,*)"O_CO2FLX: Received from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
+
             !--- Convert from (mol m-2 s-1) to (kg m-2 s-1)
             wrk1 = wrk1*12.0107_8/1000.0_8
 
             !--- Interpolate this onto the ATM grid
             call local_regrid_Field("O_CO2FLX", wrk1, "CO2flx_atm", wrk2)
 
-write(6,*)"CO2flx_atm: min=",minval(wrk2),"  max=",maxval(wrk2)
+write(6,*)"CO2flx_atm: Sent to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
+call flush(6)
 
           case ("RES_atm")
             !--- Residual over lakes
