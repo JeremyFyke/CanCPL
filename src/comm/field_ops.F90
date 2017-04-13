@@ -31,7 +31,6 @@ module field_ops
   !--- Conversion factor for CO2 in mass mixing ratio to CO2 in ppm
   real(kind=8), parameter :: co2_mmr2ppm = 1e6_8 * 28.97_8/44.0_8
 
-
   !--- The size of a 1D work array that will hold a single atm field
   integer, parameter :: sz_atm_data = (nlon_a + olap_a) * nlat_a
 

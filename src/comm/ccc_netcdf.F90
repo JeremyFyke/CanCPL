@@ -1481,7 +1481,7 @@ call xit("read_NEMO_mesh_mask_file",-99)
 
         case ("CO2_atm")
           !--- CO2 concentration sent from the atm
-          strng = "CO2 Concentration"
+          strng = "CO2 Concentration (sent from AGCM)"
           n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
@@ -1493,7 +1493,7 @@ call xit("read_NEMO_mesh_mask_file",-99)
 
         case ("O_AtmCO2")
           !--- CO2 concentration received by NEMO
-          strng = "CO2 Concentration"
+          strng = "CO2 Concentration (sent from AGCM)"
           n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
@@ -1505,7 +1505,7 @@ call xit("read_NEMO_mesh_mask_file",-99)
 
         case ("CO2flx_atm")
           !--- CO2 flux that is received by the AGCM
-          strng = "CO2 Flux"
+          strng = "CO2 Flux (sent from NEMO)"
           n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
@@ -1517,7 +1517,7 @@ call xit("read_NEMO_mesh_mask_file",-99)
 
         case ("O_CO2FLX")
           !--- CO2 flux that is sent by NEMO
-          strng = "CO2 Flux"
+          strng = "CO2 Flux (sent from NEMO)"
           n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
