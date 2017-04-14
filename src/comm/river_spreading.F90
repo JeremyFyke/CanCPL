@@ -7,7 +7,7 @@ MODULE spreading
     private
     public :: runoff_spreading
 
-    integer parameter :: dp=8
+    integer, parameter :: dp=8
 
 CONTAINS
 
