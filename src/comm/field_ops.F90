@@ -1243,10 +1243,10 @@ endif
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("RIVO_atm", wrk1, "O_Runoff", wrk2)
 
-            if ( nwrds /= nemo_jpiglo*nemo_jpjglo ) then
+            if ( size(wrk2) /= nemo_jpiglo*nemo_jpjglo ) then
               write(6,*)"prepare_nemo_fields: runoff_spreading grid size mismatch"
               write(6,*)"    expected nx*ny = ",nemo_jpiglo*nemo_jpjglo
-              write(6,*)"       found nx*ny = ",nwrds
+              write(6,*)"       found nx*ny = ",size(wrk2)
               call xit("prepare_nemo_fields",-2)
             endif
 
