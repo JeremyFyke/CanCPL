@@ -17,6 +17,7 @@ module field_ops
   use atm_f_data
   use timer
   use restart
+  use spreading
 
   private
 
@@ -615,6 +616,8 @@ module field_ops
       character(64) :: src_fld_name
       integer(kind=8) :: store_time
 
+      real(kind=8), dimension(:,:), pointer :: rnf_in, rnf_out, rnf_tmask, rnf_area
+
       !--- ESMF error string
       character(64) :: curr_method = "prepare_nemo_fields"
 
@@ -958,17 +961,6 @@ module field_ops
             nwrds = store_readRecord("SNOW_atm", atm_gid, wrk1, idx=-1)
             call  ReadRecord_nemo_err("SNOW_atm", -1)
 
-            if ( .false. ) then
-              !--- Overwrite SNOW_atm with values from a file
-              call read_snow_atm_from_file(wrk1)
-
-              if ( verbose > -10 ) then
-                write(6,*)"prepare_nemo_fields: Overwrite SNOW_atm with data from a file."
-                write(6,*)"prepare_nemo_fields: sum(SNOW_atm) = ",sum(wrk1)
-                call flush(6)
-              endif
-            endif
-
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("SNOW_atm", wrk1, "OTotSnow", wrk2)
 
@@ -1253,6 +1245,37 @@ endif
 
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("RIVO_atm", wrk1, "O_Runoff", wrk2)
+
+            if ( size(wrk2) /= nemo_jpiglo*nemo_jpjglo ) then
+              write(6,*)"prepare_nemo_fields: runoff_spreading grid size mismatch"
+              write(6,*)"    expected nx*ny = ",nemo_jpiglo*nemo_jpjglo
+              write(6,*)"       found nx*ny = ",size(wrk2)
+              call xit("prepare_nemo_fields",-2)
+            endif
+
+            if ( associated(rnf_in) ) deallocate(rnf_in)
+            allocate( rnf_in(nemo_jpiglo,nemo_jpjglo) )
+            if ( associated(rnf_out) ) deallocate(rnf_out)
+            allocate( rnf_out(nemo_jpiglo,nemo_jpjglo) )
+            if ( associated(rnf_tmask) ) deallocate(rnf_tmask)
+            allocate( rnf_tmask(nemo_jpiglo,nemo_jpjglo) )
+            if ( associated(rnf_area) ) deallocate(rnf_area)
+            allocate( rnf_area(nemo_jpiglo,nemo_jpjglo) )
+
+            rnf_tmask = nemo_tmask
+            rnf_area  = nemo_e1t * nemo_e2t
+
+write(6,*)"O_Runoff: Before runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
+
+            rnf_in = reshape(wrk2, (/nemo_jpiglo,nemo_jpjglo/) )
+            call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
+            wrk2 = reshape(rnf_out, (/nemo_jpiglo*nemo_jpjglo/) )
+
+write(6,*)"O_Runoff: After runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
+call flush(6)
+
+            !--- Clean up
+            deallocate( rnf_in, rnf_out, rnf_tmask, rnf_area )
 
             if ( zero_runoff_sent_to_ocean ) then
               !--- The user has requested that zero runoff sent to the ocean

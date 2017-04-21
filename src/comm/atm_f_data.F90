@@ -2168,4 +2168,143 @@ call flush(6)
       RETURN
       END SUBROUTINE PHSIL7
 
+    !***********************************************************************
+    !--- Define PHSIL8 here
+    !--- This is the only place that phsil8 should be used
+    !***********************************************************************
+    SUBROUTINE PHSIL8 (  GTROW,  GTROL,  GTROM, &
+                        SICROW, SICROL, SICROM, &
+                       SICNROW,SICNROL,SICNROM, &
+                       DSICROW,FLND,            &
+                       ILG,IL1,IL2,DELT,GMT,IDAY,MDAY,SICN_CRT)
+!
+!     * APR 10/17 - S.KHARIN NEW VERSION FOR GCM18:
+!                             - REMOVE GC,MASK AND USE FLND INSTEAD
+!                             - SIMPLIFY LOGIC FOR SICN/SIC/GT
+!                             - INTRODUCE ADDITIONAL CONSTRAINT ON SIC
+!                               FOR SICN<0.15.
+!     * APR 23/10 - M.LAZARE. NEW VERSION FOR GCM15I:
+!     *                       - SET GTROW=GTROL WHEN END INTERPOLATION
+!     *                         TARGET DATE IS REACHED, FOR TRANSITION
+!     *                         FROM SEAICE TO WATER, TO AVOID ROUNDOFF
+!     *                         ERROR.
+!     * APR 02/08 - M.LAZARE. REVISED (COSMETIC) VERSION PHSIL5
+!     *                       FOR GCM15F/G/H:
+!     *                       - INITIALIZE DSICROW TO ZERO!
+!     * JUN 15/06 - M.LAZARE. PREVIOUS VERSION PHSIL5 FOR GCM15F:
+!     *                       - "ZERO","ONE" DATA CONSTANTS ADDED AND
+!     *                         USED IN CALLS TO INTRINSICS.
+!     * NOV 01/04 - M.LAZARE. PEVIOUS VERSION PHSIL4 UP TO AND INCL GCM15E.
+!     *                       -  COSMETIC CHANGE: FORCE SICN=0. OVER LAND.
+!     * JUN 10/03 - MLAZARE.  CHANGE 1,LON TO IL1,IL2 (PASSED IN).
+!     * MAR 17/99 - M.LAZARE. PREVIOUS VERSION PHSIL3.
+!
+!     * GTROW  = GROUND TEMPERATURE    FOR PREVIOUS TIMESTEP.
+!     * GTROL  = GROUND TEMPERATURE    AT NEXT PHYSICS TIME.
+!     * GTROM  = GROUND TEMPERATURE    AT PREVIOUS PHYSICS TIME.
+!     * SICROW = SEA-ICE MASS          FOR PREVIOUS TIMESTEP.
+!     * SICROL = SEA-ICE MASS          AT NEXT PHYSICS TIME.
+!     * SICROM = SEA-ICE MASS          AT PREVIOUS PHYSICS TIME.
+!     * SICNROW= SEA-ICE CONCENTRATION FOR PREVIOUS TIMESTEP.
+!     * SICNROL= SEA-ICE CONCENTRATION AT NEXT PHYSICS TIME.
+!     * SICNROM= SEA-ICE CONCENTRATION AT PREVIOUS PHYSICS TIME.
+!     * DSICROW= CHANGE IN SEA-ICE MASS OVER TIMESTEP, TO BE
+!     *          USED IN CALCULATION OF ENERGY BALANCE AT
+!     *          BOTTOM OF SEA-ICE IN ROUTINE OIFPST3.
+!     * FLND   = FRACTIONAL LAND MASK.
+!
+!     * ILG    = SIZE OF LONGITUDE SLICE.
+!     * IL1    = START OF LONGITUDE SLICE.
+!     * IL2    = END OF LONGITUDE SLICE.
+!     * DELT   = MODEL TIMESTEP IN SECONDS.
+!     * GMT    = NUMBER OF SECONDS IN CURRENT DAY.
+!     * IDAY   = CURRENT JULIAN DAY.
+!     * DAY    = CURRENT TIME (IDAY PLUS TIME OF DAY).
+!     * MDAY   = DATE OF NEXT      MID-MONTH PHYSICS.
+!     * MDAYM  = DATE OF PREVIOUS  MID-MONTH PHYSICS.
+!     * SICN_CRT=THRESHOLD OF SEA-ICE FRACTION ABOVE WHICH POINT IS
+!     *          CONSIDERED TO BE ICE-COVERED.
+!
+      IMPLICIT REAL (A-H,O-Z), INTEGER (I-N)
+
+      REAL     GTROW(ILG),  GTROL(ILG),  GTROM(ILG)
+      REAL    SICROW(ILG), SICROL(ILG), SICROM(ILG)
+      REAL   SICNROW(ILG),SICNROL(ILG),SICNROM(ILG)
+      REAL   DSICROW(ILG),FLND(ILG)
+!
+      INTEGER MMD(12)
+!
+      COMMON /PARAM3/ CSNO,   CPACK, GTFSW,  RKHI, SBC,  SNOMAX
+      COMMON /PARAM5/ CONI,   DENI,  SIC_MIN,DFSIC,CONF
+!
+      DATA  MMD/ 16, 46, 75,106,136,167,197,228,259,289,320,350/
+      DATA ZERO,ONE / 0., 1. /
+!--------------------------------------------------------------------
+      M=0
+      DO N=1,12
+       IF(MDAY.EQ.MMD(N))M=N
+      ENDDO
+      IF(M.EQ.0)CALL XIT('PHSIL8',-1)
+      MM1=M-1
+      IF(MM1.EQ.0)MM1=12
+      MDAYM=MMD(MM1)
+!
+!     * COMPUTE THE TIME DIFFERENCES.
+!
+      DAY=REAL(IDAY)+(GMT+DELT)/86400.0
+      DT1=DAY-REAL(MDAYM)
+      DT2=REAL(MDAY)-DAY
+      DT3=REAL(MDAY-MDAYM)
+      IF(DT1.LT.0.0)DT1=DT1+365.0
+      IF(DT2.LT.0.0)DT2=DT2+365.0
+      IF(DT3.LT.0.0)DT3=DT3+365.0
+!
+      DO I=IL1,IL2
+!
+!     * CASE 1: OVER LAND (NOTE: FORCE SEA-ICE CONCENTRATIONS TO ZERO)
+!
+       IF(FLND(I).EQ.1.0)THEN
+        SICNROW(I)=0.
+        SICROW(I)=0.
+        DSICROW(I)=0.
+       ELSE
+!
+!       * INTERPOLATED SST
+!
+        GTROW(I)=GTROM(I)+(GTROL(I)-GTROM(I))*DT1/DT3
+!
+!       * CLIP AT FREEZING POINT
+!
+        GTROW(I)=MAX(GTROW(I),GTFSW)
+!
+!       * INTERPOLATED SICN
+!
+        SICNROW(I)=SICNROM(I)+(SICNROL(I)-SICNROM(I))*DT1/DT3
+!
+!       * CLIP AT (0...1)
+!
+        SICNROW(I)=MAX(ZERO,MIN(SICNROW(I),ONE))
+!
+!       * INTERPOLATED SIC
+!
+        SICOLD=SICROW(I)
+        SICROW(I)=SICROM(I)+(SICROL(I)-SICROM(I))*DT1/DT3
+        IF(SICNROW(I).GT.0.15)THEN
+!
+!       * RESTRICT FROM BELOW WHEN SICN>0.15
+!
+         SICROW(I)=MAX(SICROW(I),SIC_MIN)
+        ELSE
+!
+!       * DEFINE SIC WHEN SICN<=0.15
+!
+         SICROW(I)=(SIC_MIN/0.15)*SICNROW(I)
+        ENDIF
+        DSICROW(I)=SICROW(I)-SICOLD
+       ENDIF
+      ENDDO
+!
+      RETURN
+    END SUBROUTINE PHSIL8
+
 end module atm_f_data

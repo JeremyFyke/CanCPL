@@ -1,0 +1,78 @@
+! Test runoff spreading for NEMO_ORCA1 coupled to AGCM
+!
+! NCS, 04/2017
+MODULE spreading
+    ! Spreads CanAM river runoff to prevent negative salinities in CanNEMO.
+
+    private
+    public :: runoff_spreading
+
+    integer, parameter :: dp=8
+
+CONTAINS
+
+  subroutine runoff_spreading(runoff_in, tmask, ocean_areas, runoff_modified)
+      !======================================================================
+      ! Spreads CanAM river runoff to prevent negative salinities in CanNEMO.
+      !
+      ! Brute force manual spreading with hard coded cell indices. Global
+      ! integral runoff is preserved. 
+      !
+      ! ** NOTE ** Only valid for ORCA1.
+      !
+      ! Neil Swart, 04/2017
+      !
+      !=======================================================================
+      IMPLICIT NONE
+      REAL(dp), intent (in), DIMENSION(:,:)  :: runoff_in, tmask, ocean_areas
+      REAL(dp), intent (out), DIMENSION(:,:) :: runoff_modified
+      REAL(dp) glob_runoff_in, glob_runoff_out                                ! Globally integrated input and output runoff
+
+      ! Verify this is ORCA1 sized grid.
+      IF ((SIZE(runoff_in,1) /= 362) .OR. (SIZE(runoff_in,2) /=292)) THEN
+          print*, "runoff_spreading: O_Runoff NOT ORCA1 shaped. Exiting." 
+          STOP 1
+      ENDIF
+      
+      runoff_modified = runoff_in
+
+      ! Trouble grid-points for runoff
+      ! Case 1. ORCA1 Arctic: i=305:313, j=291 - > i=300:304, j=286:291
+      call weighted_spread(runoff_modified, ocean_areas*tmask, (/305,313,291,291/), (/300,304,287,291/), runoff_modified)
+
+      ! Case 2. ORCA1 Arctic (north fold mirror): i=50:58,, j=291 -> i=59:63, j=287:291
+      call weighted_spread(runoff_modified, ocean_areas*tmask, (/50,58,291,291/), (/59,63,287,291/), runoff_modified)
+
+      ! Compute and print the global runoff integrals before and after spreading.
+      glob_runoff_in = SUM(runoff_in * ocean_areas * tmask)
+      glob_runoff_out = SUM(runoff_modified * ocean_areas * tmask)
+      print*, 'runoff_spreading: Input runoff (1e9 kg/s):', glob_runoff_in/1e9_dp
+      print*, 'runoff_spreading: Out runoff (1e9 kg/s)  :', glob_runoff_out/1e9_dp
+  end subroutine runoff_spreading
+
+  subroutine weighted_spread(field, weights, sidx, tidx, field_out)
+      !
+      ! Do a weighted spread, or redistribution, of a field from a source to target 
+      ! region.
+      ! 
+      ! Weights are equivalent to grid-cell areas (that have been masked as appropriate)
+      !
+      IMPLICIT NONE
+      REAL(dp), INTENT(IN), DIMENSION(:,:)   :: field, weights
+      REAL(dp), INTENT(OUT), DIMENSION(:,:)  :: field_out
+      INTEGER, DIMENSION(4)                  :: sidx, tidx  ! Format is:
+                                                            ! (imin,imax,jmin,jmax)
+      REAL(dp) :: source_integral, spreading_area, target_additive
+
+      source_integral = SUM(field(sidx(1):sidx(2), sidx(3):sidx(4))*weights(sidx(1):sidx(2), sidx(3):sidx(4)))
+      spreading_area = SUM(weights(tidx(1):tidx(2), tidx(3):tidx(4)))
+      target_additive = source_integral / spreading_area
+      field_out = field
+      ! Remove from the source region
+      field_out(sidx(1):sidx(2), sidx(3):sidx(4)) = field_out(sidx(1):sidx(2), sidx(3):sidx(4))  &
+      &                                           - field(sidx(1):sidx(2), sidx(3):sidx(4))
+      ! Add to the target region
+      field_out(tidx(1):tidx(2), tidx(3):tidx(4)) = field_out(tidx(1):tidx(2), tidx(3):tidx(4)) + target_additive
+  end subroutine
+
+END MODULE spreading
