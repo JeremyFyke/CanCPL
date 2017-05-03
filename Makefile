@@ -38,6 +38,9 @@ LOCAL_GIT_REPO := /HOME/rls/src/coupler
 # (either joule or lxwrk1) assuming CCRNSRC is defined in that environment
 REM_GIT_REPO := '$$CCRNSRC/coupler_dir/coupler.git'
 
+# The path to the coupler repo on rls001@sci-eccc-in.science.gc.ca
+REM_REPO_XC40 := /home/rls001/repo-depo/coupler.git
+
 # This will expand to the full pathname of the bin dir on the remote machine
 # Note that this location is different from the bin dir found in INSTALL_SRC
 REM_BIN := '$$CCRNSRC/coupler_dir/bin'
@@ -118,7 +121,8 @@ mirror: check_local_git_repo
 ifeq ($(MACH_NAME), lxlp01)
 	cd $(LOCAL_GIT_REPO) && \
 	git push --force --mirror joule.cmc.ec.gc.ca:$(shell ssh joule echo $(REM_GIT_REPO)) && \
-	git push --force --mirror lxwrk1.cccma.ec.gc.ca:$(shell ssh lxwrk1 echo $(REM_GIT_REPO))
+	git push --force --mirror lxwrk1.cccma.ec.gc.ca:$(shell ssh lxwrk1 echo $(REM_GIT_REPO)) && \
+	git push --force --mirror rls001@sci-eccc-in.science.gc.ca:$(REM_REPO_XC40)
 	rsync -Cav --delete --chmod=Da+rx,Fa+r coupler_data/ joule:$(REM_DATA)
 	rsync -Cav --delete --chmod=Da+rx,Fa+r coupler_data/ lxwrk1:$(REM_DATA)
 else
@@ -127,6 +131,15 @@ endif
 
 # Delete then recreate remote mirror dirs as empty repos
 # This is necessary when the remote becomes corrupted or gets deleted
+
+# This target will delete and then recreate the remote mirrored dir as an empty repo
+# It can then be repopulated using the mirror target below
+create_mirror_xc40:
+ifeq ($(MACH_NAME), lxlp01)
+	ssh rls001@sci-eccc-in.science.gc.ca rm -fr $(REM_REPO_XC40) \&\& git init --shared=0755 --bare $(REM_REPO_XC40)
+else
+	$(error The create_mirror_xc40 target may only excute on lxlp01)
+endif
 
 # This target will delete and then recreate the remote mirrored dir as an empty repo
 # It can then be repopulated using the mirror target below
