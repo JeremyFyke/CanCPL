@@ -14,6 +14,7 @@ module ccc_io
   end interface
 
   integer, private :: nc4to8
+  external nc4to8
 
   !--- A buffer used with CCCma binary read/write operations
   integer, parameter :: maxx=8392704  !---2049x4096
