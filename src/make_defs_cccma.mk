@@ -79,6 +79,9 @@ STAMP := $(shell date "+%Y_%b_%d_%H%M%S_$$$$")
 # The root of the acrnopt package directory
 OPT_ROOT := $(shell perl -e '$$x=(getpwnam "acrnopt")[7]."/package"; print $$x if -d $$x' 2>/dev/null)
 ifndef OPT_ROOT
+  OPT_ROOT := $(shell perl -e '$$x=(getpwnam "scrd102")[7]."/package"; print $$x if -d $$x' 2>/dev/null)
+endif
+ifndef OPT_ROOT
   $(warning OPT_ROOT is not defined.)
 endif
 
@@ -293,7 +296,7 @@ else
 endif
 
 # Define a filter to remove compiler options that determine free or fixed format
-fsrc_fmt_filter := s/(-Mfixed|-Mfree|-ffixed-form|-ffree-form|-qfixed(=\w+)?|-qfree(=\w+)?)//g
+fsrc_fmt_filter := s/(-fixed|-free|-Mfixed|-Mfree|-ffixed-form|-ffree-form|-qfixed(=\w+)?|-qfree(=\w+)?)//g
 
 ifdef def_F77
   # Extract a default fortran compiler and compiler flags from the value of def_F77
@@ -370,6 +373,11 @@ ifeq ($(FC:gfo%=gfo), gfo)
   FCTYPE := gnu
 endif
 
+ifeq ($(FC:ftn%=ftn), ftn)
+  # Assume INTEL fortran compiler
+  FCTYPE := ftn
+endif
+
 ifeq ($(strip $(FCTYPE)),xlf)
   # IBM xlf fortran compiler
   # Filter command line options depending on the value of certain variables
@@ -414,14 +422,16 @@ endif
 # kernel specific definitions
 
 # Netcdf location and fortran link options
-ifdef OPT_ROOT
-  # The root of the netcdf install directory
-  NETCDF_ROOT := $(OPT_ROOT)/netcdf/$(ARCH)
-  # Fortran compiler link options for netcdf
-  NETCDF_INCS := $(shell $(OPT_ROOT)/bin/nf-config --xopt-fc=$(FC) --fflags)
-  NETCDF_LIBS := $(shell $(OPT_ROOT)/bin/nf-config --xopt-fc=$(FC) --flibs)
-else
-  $(warning NETCDF_INCS and NETCDF_LIBS are not defined.)
+ifneq ($(strip $(FCTYPE)),ftn)
+  ifdef OPT_ROOT
+    # The root of the netcdf install directory
+    NETCDF_ROOT := $(OPT_ROOT)/netcdf/$(ARCH)
+    # Fortran compiler link options for netcdf
+    NETCDF_INCS := $(shell $(OPT_ROOT)/bin/nf-config --xopt-fc=$(FC) --fflags)
+    NETCDF_LIBS := $(shell $(OPT_ROOT)/bin/nf-config --xopt-fc=$(FC) --flibs)
+  else
+    $(warning NETCDF_INCS and NETCDF_LIBS are not defined.)
+  endif
 endif
 
 ifeq ($(MACH_TYPE), linux)
@@ -591,6 +601,20 @@ ifeq ($(strip $(FCTYPE)),gnu)
   endif
   ifdef COUPLER_REPO_PATH
     FCCPPDEFS += -WF,-DCOUPLER_REPO_PATH=$(COUPLER_REPO_PATH)
+  endif
+endif
+
+ifeq ($(strip $(FCTYPE)),ftn)
+  # INTEL fortran compiler
+  FIXED := -fixed
+  FREE  := -free
+  LIST_SRC := -list
+
+  ifdef COUPLER_COMMIT_ID
+    FCCPPDEFS += -DCOUPLER_COMMIT_ID=$(COUPLER_COMMIT_ID)
+  endif
+  ifdef COUPLER_REPO_PATH
+    FCCPPDEFS += -DCOUPLER_REPO_PATH=$(COUPLER_REPO_PATH)
   endif
 endif
 
