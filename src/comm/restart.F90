@@ -268,6 +268,10 @@ module restart
       ncstat = nf90_open(rs_file, NF90_NOWRITE, rs_fid)
       call nc_error_handler(rs_fid, ncstat, 1, "Attempting to read restart file "//trim(rs_file))
 
+      !--- Read the global attribute restart_time into time_string
+      ncstat = nf90_get_att(rs_fid, NF90_GLOBAL, "restart_time", time_string)
+      call nc_error_handler(rs_fid, ncstat, 2, "reading global attribute restart_time")
+
       if ( nvar_atm > 0 ) then
         !--- Allocate space for 1D and 2D versions of a variable on the ATM grid
         allocate( vals(nlon_atm*nlat_atm) )
