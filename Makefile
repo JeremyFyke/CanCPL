@@ -94,16 +94,19 @@ endif
 cmprs: bin/cmprs
 	scp bin/cmprs acrnopt@joule:'$$HOME/package/bin/cmprs'
 	scp bin/cmprs acrnopt@lxwrk1.cccma.ec.gc.ca:'$$HOME/package/bin/cmprs'
+	scp bin/cmprs scrd102@sci-eccc-in.science.gc.ca:'$$HOME/package/bin/cmprs'
 
 .PHONY: gitrip
 gitrip: bin/gitrip
 	scp bin/gitrip acrnopt@joule:'$$HOME/package/bin/gitrip'
 	scp bin/gitrip acrnopt@lxwrk1.cccma.ec.gc.ca:'$$HOME/package/bin/gitrip'
+	scp bin/gitrip scrd102@sci-eccc-in.science.gc.ca:'$$HOME/package/bin/gitrip'
 
 .PHONY: amip-bc-cc2nc
 amip-bc-cc2nc: bin/amip-bc-cc2nc
 	scp bin/amip-bc-cc2nc acrnopt@joule:'$$HOME/package/bin/amip-bc-cc2nc'
 	scp bin/amip-bc-cc2nc acrnopt@lxwrk1.cccma.ec.gc.ca:'$$HOME/package/bin/amip-bc-cc2nc'
+	scp bin/amip-bc-cc2nc scrd102@sci-eccc-in.science.gc.ca:'$$HOME/package/bin/amip-bc-cc2nc'
 
 # Ensure that there are no uncommitted changes in the local git repo
 check_local_git_repo: $(LOCAL_GIT_REPO)

@@ -2274,7 +2274,7 @@ module com_cpl
           call add_cpl_var(tmp_vinfo, exists=0)
         case default
           write(6,*)"define_cpl_var_by_name: Unknown grid ",trim(grid)
-          call xit("define_cpl_var_by_name",-1)
+          call err_exit("define_cpl_var_by_name",-1)
       end select
       deallocate( tmp_vinfo )
     end subroutine define_cpl_var_by_name
