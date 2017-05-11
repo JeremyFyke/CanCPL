@@ -313,6 +313,7 @@ module restart
             !--- The variable exists so read it
             ncstat = nf90_get_var(rs_fid, vid, vals2d)
             call nc_error_handler(rs_fid, ncstat, 3)
+write(6,*)"restart_read: Read ",trim(cpl_rs_var_name_atm(idx1))," from coupler restart"
 
             !--- Copy the values read from the netcdf file to a 1d array
             vals(1:nwrds) = reshape( vals2d(1:nlon_atm,1:nlat_atm), (/ nwrds /) )
@@ -345,6 +346,7 @@ call dump_farray(trim(strng),vals(1:nwrds),idx=cpl_elapsed_time_secs)
           !--- Add this field to internal storage
           call store_AppendRecord(cpl_rs_var_name_atm(idx1), cpl_rs_var_gid_atm(idx1), &
                                   vals, create=.true.)
+write(6,*)"restart_read: Stored ",trim(cpl_rs_var_name_atm(idx1)),"  gid=",cpl_rs_var_gid_atm(idx1)
 
         enddo
         if ( associated(vals)   ) deallocate( vals )
@@ -390,6 +392,7 @@ call dump_farray(trim(strng),vals(1:nwrds),idx=cpl_elapsed_time_secs)
             !--- The variable exists so read it
             ncstat = nf90_get_var(rs_fid, vid, vals2d)
             call nc_error_handler(rs_fid, ncstat, 3)
+write(6,*)"restart_read: Read ",trim(cpl_rs_var_name_ocn(idx1))," from coupler restart"
 
             !--- Copy the values read from the netcdf file to a 1d array
             vals(1:nwrds) = reshape( vals2d(1:nlon_ocn,1:nlat_ocn), (/ nwrds /) )
@@ -404,6 +407,7 @@ call dump_farray(trim(strng),vals(1:nwrds),idx=cpl_elapsed_time_secs)
           !--- Add this field to internal storage
           call store_AppendRecord(cpl_rs_var_name_ocn(idx1), cpl_rs_var_gid_ocn(idx1), &
                                   vals, create=.true.)
+write(6,*)"restart_read: Stored ",trim(cpl_rs_var_name_ocn(idx1)),"  gid=",cpl_rs_var_gid_ocn(idx1)
 
         enddo
         if ( associated(vals)   ) deallocate( vals )

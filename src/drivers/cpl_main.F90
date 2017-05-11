@@ -372,6 +372,8 @@ program cpl_main
     endif
   endif
   call restart_read(cpl_rs_file_name_in, time_string)
+  write(6,*)'cpl_main: Time stamp found in restart file: ',trim(time_string)
+  call flush(6)
 
 #undef DBGbfb
 #ifdef DBGbfb
