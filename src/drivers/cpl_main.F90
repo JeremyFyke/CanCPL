@@ -353,6 +353,13 @@ program cpl_main
 
   !--- Ensure that the coupler restart file exists then read it
   inquire( file=trim(cpl_rs_file_name_in), exist=exists )
+  if ( exists ) then
+    write(6,*)'cpl_main: : ',trim(cpl_rs_file_name_in)," exists"
+    call flush(6)
+  else
+    write(6,*)'cpl_main: : ',trim(cpl_rs_file_name_in)," does not exist"
+    call flush(6)
+  endif
   if ( .not. exists .and. &
        env_run_start_year == start_year .and. env_run_start_month == start_month ) then
     !--- If a coupler restart file does not exist then attempt to create one

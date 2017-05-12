@@ -272,6 +272,9 @@ module restart
       ncstat = nf90_get_att(rs_fid, NF90_GLOBAL, "restart_time", time_string)
       call nc_error_handler(rs_fid, ncstat, 2, "reading global attribute restart_time")
 
+write(6,*)"restart_read: nvar_atm=",nvar_atm,"  nvar_ocn=",nvar_ocn
+call flush(6)
+
       if ( nvar_atm > 0 ) then
         !--- Allocate space for 1D and 2D versions of a variable on the ATM grid
         allocate( vals(nlon_atm*nlat_atm) )
@@ -314,6 +317,7 @@ module restart
             ncstat = nf90_get_var(rs_fid, vid, vals2d)
             call nc_error_handler(rs_fid, ncstat, 3)
 write(6,*)"restart_read: Read ",trim(cpl_rs_var_name_atm(idx1))," from coupler restart"
+call flush(6)
 
             !--- Copy the values read from the netcdf file to a 1d array
             vals(1:nwrds) = reshape( vals2d(1:nlon_atm,1:nlat_atm), (/ nwrds /) )
@@ -347,6 +351,7 @@ call dump_farray(trim(strng),vals(1:nwrds),idx=cpl_elapsed_time_secs)
           call store_AppendRecord(cpl_rs_var_name_atm(idx1), cpl_rs_var_gid_atm(idx1), &
                                   vals, create=.true.)
 write(6,*)"restart_read: Stored ",trim(cpl_rs_var_name_atm(idx1)),"  gid=",cpl_rs_var_gid_atm(idx1)
+call flush(6)
 
         enddo
         if ( associated(vals)   ) deallocate( vals )
@@ -393,6 +398,7 @@ write(6,*)"restart_read: Stored ",trim(cpl_rs_var_name_atm(idx1)),"  gid=",cpl_r
             ncstat = nf90_get_var(rs_fid, vid, vals2d)
             call nc_error_handler(rs_fid, ncstat, 3)
 write(6,*)"restart_read: Read ",trim(cpl_rs_var_name_ocn(idx1))," from coupler restart"
+call flush(6)
 
             !--- Copy the values read from the netcdf file to a 1d array
             vals(1:nwrds) = reshape( vals2d(1:nlon_ocn,1:nlat_ocn), (/ nwrds /) )
