@@ -56,6 +56,9 @@ module restart
       integer :: tmp_gids(200), gid
       logical :: found
 
+write(6,*)"restart_init: nvar_atm=",nvar_atm,"  nvar_ocn=",nvar_ocn
+call flush(6)
+
       if (nvar_ocn == 0) then
         !--- Define the list of variables on the ocn grid
 
@@ -75,6 +78,9 @@ module restart
             !--- Ignore message variables
             cycle
           endif
+
+write(6,*)"restart_init: ",idx1,"  nvar_atm=",nvar_atm,"  nvar_ocn=",nvar_ocn
+call flush(6)
 
           !--- Count the number of variables to be sent to or received from the ocean
           !--- and populate tmp_names with their names
