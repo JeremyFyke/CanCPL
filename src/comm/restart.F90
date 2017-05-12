@@ -245,7 +245,7 @@ call flush(6)
     !***************************************************************************
     subroutine restart_read(rs_file, time_string, init)
       character(*), intent(in) :: rs_file
-      character(len=32), intent(out) :: time_string
+      character(*), intent(out) :: time_string
       integer, intent(in), optional :: init
 
       !--- Local
@@ -275,8 +275,11 @@ call flush(6)
       call nc_error_handler(rs_fid, ncstat, 1, "Attempting to read restart file "//trim(rs_file))
 
       !--- Read the global attribute restart_time into time_string
-      ncstat = nf90_get_att(rs_fid, NF90_GLOBAL, "restart_time", time_string)
+      strng = " "
+      ncstat = nf90_get_att(rs_fid, NF90_GLOBAL, "restart_time", strng)
       call nc_error_handler(rs_fid, ncstat, 2, "reading global attribute restart_time")
+      time_string = " "
+      time_string = trim(strng)
 
 write(6,*)"restart_read: nvar_atm=",nvar_atm,"  nvar_ocn=",nvar_ocn
 call flush(6)
