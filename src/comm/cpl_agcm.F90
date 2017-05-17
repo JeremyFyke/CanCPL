@@ -382,6 +382,9 @@ module cpl_agcm
         integer :: idx, kdx
         real(kind=8) :: cfac
 
+write(6,*)"coupler_atm_coords: IN"
+call flush(6)
+
         !--- Sanity checks on input
         if ( nlat < 1 .or. nlat > 10000 ) then
           write(6,*)"coupler_atm_coords: Invalid input value of nlat = ",nlat
@@ -473,6 +476,9 @@ module cpl_agcm
         cfac = 180.0_8/pii
         lat_coord(1:nlat) = cfac * lat_coord(1:nlat)
 
+write(6,*)"coupler_atm_coords: OUT"
+call flush(6)
+
       end subroutine coupler_atm_coords
 
       !******************************************************************
@@ -504,6 +510,9 @@ module cpl_agcm
         !--- and transfer via send_fld done in MPI_PUTGGB2 is depreciated.
         real :: wrks(1)
         real, pointer :: gll(:)
+
+write(6,*)"coupler_atm_init: IN"
+call flush(6)
 
         !--- Define switches that determine if carbon and/or river runoff
         !--- fields are to be passed through the coupler
@@ -569,17 +578,26 @@ module cpl_agcm
         allocate( atm_grid_cell_area(atm_nlon,atm_nlat) )
         atm_grid_cell_area = cell_area
 
+write(6,*)"coupler_atm_init: call define_atm_send_var"
+call flush(6)
+
         !--- Define the list of fields sent and received by the atm
         !--- These lists will be broadcast to the coupler in the
         !--- following call to cpl_initialize_events
         call define_atm_send_var(0)
         call define_atm_recv_var(0)
 
+write(6,*)"coupler_atm_init: call cpl_initialize_events"
+call flush(6)
+
         !--- Initialize coupler variables, broadcast atm variables
         call cpl_initialize_events()
 
         !--- Temporary space for the following transfers
         allocate( gll((atm_nlon+1)*ilat) )
+
+write(6,*)"coupler_atm_init: call MPI_PUTGGB2"
+call flush(6)
 
         !--- Send the AGCM binary land mask to the coupler
         CALL MPI_PUTGGB2( MASKPAK,atm_nlon+1,ILAT,0,0,1,0, &
@@ -591,8 +609,14 @@ module cpl_agcm
 
         deallocate( gll )
 
+write(6,*)"coupler_atm_init: call bcastGroup"
+call flush(6)
+
         !--- Broadcast the initial date and time from the coupler to all tasks
         call bcastGroup(cpl_time_string, cpl_master, MPI_COMM_WORLD)
+
+write(6,*)"coupler_atm_init: OUT"
+call flush(6)
 
       end subroutine coupler_atm_init
 
