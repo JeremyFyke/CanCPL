@@ -13,9 +13,6 @@ module ccc_io
     module procedure dump_farray2d
   end interface
 
-  integer, private :: nc4to8
-  external nc4to8
-
   !--- A buffer used with CCCma binary read/write operations
   integer, parameter :: maxx=8392704  !---2049x4096
   real(kind=8)    :: wrk(maxx)
@@ -831,9 +828,9 @@ contains
 
     cccma_bin = .true.
     if ( cccma_bin ) then
-      ibuf(1) = nc4to8("GRID")
+      ibuf(1) = transfer("GRID", 1_8)
       ibuf(2) = 1
-      ibuf(3) = nc4to8(name(1:4))
+      ibuf(3) = transfer(name(1:4), 1_8)
       ibuf(4) = 1
       if ( present(nx) ) then
         ibuf(5) = nx
@@ -929,9 +926,9 @@ contains
 
     cccma_bin = .true.
     if ( cccma_bin ) then
-      ibuf(1) = nc4to8("GRID")
+      ibuf(1) = transfer("GRID", 1_8)
       ibuf(2) = 1
-      ibuf(3) = nc4to8(name(1:4))
+      ibuf(3) = transfer(name(1:4), 1_8)
       ibuf(4) = 1
       if ( present(nx) ) then
         ibuf(5) = nx

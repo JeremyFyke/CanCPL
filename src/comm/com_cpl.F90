@@ -3359,7 +3359,7 @@ module com_cpl
       integer(kind=impi) :: myrank, ierr
       integer :: nrec, idx1, idx2
       integer :: verbose=0
-      logical(kind=impi) :: mpi_init_was_called
+      logical :: mpi_init_was_called
       type(cpl_vinfo_t) :: cpl_vinfo
 
       !--- Do nothing if already initialized
