@@ -716,6 +716,14 @@ contains
     read(95,coupler_par)
     close(95)
 
+    !--- Do not use atm_grid_desc or ocn_grid_desc files
+    !--- Reading these files may be required again in the future but for now
+    !--- overwrite them with blanks so that they will not be used
+    atm_grid_desc = " "
+    ocn_grid_desc = " "
+    ice_grid_desc = " "
+    canom4_grid_desc = " "
+
     if ( verbose > -10 ) write(6,coupler_par)
 
   end subroutine cpl_init
