@@ -411,6 +411,9 @@ module com_cpl
 
   end type regrid_info_t
 
+  type(regrid_info_t), save :: &
+    default_regrid = regrid_info_t('conservative', 'fracarea', .false.)
+
   !--- A derived type used to hold information associated with a variable
   !--- that is passed via MPI at run time
   type cpl_vinfo_t
@@ -1950,11 +1953,11 @@ module com_cpl
       nullify(msg_var_list)
       allocate( msg_var_list(n_msg_vars) )
       msg_var_list = &
-      (/ cpl_vinfo_t('MSG',      'msg', 900, nwds_d, nwds_d, 1, 0, 1, -1, " MSG", null_regrid ), &
-         cpl_vinfo_t('MSG_ocn',  'msg', 901, nwds_d, nwds_d, 1, 0, 1, -1, "MSGO", null_regrid ), &
-         cpl_vinfo_t('MSG_atm',  'msg', 902, nwds_d, nwds_d, 1, 0, 1, -1, "MSGA", null_regrid ), &
-         cpl_vinfo_t('MSG_ice',  'msg', 903, nwds_d, nwds_d, 1, 0, 1, -1, "MSGI", null_regrid ), &
-         cpl_vinfo_t('MSG_nemo', 'msg', 904, nwds_d, nwds_d, 1, 0, 1, -1, "MSGN", null_regrid )  /)
+      (/ cpl_vinfo_t('MSG',      'msg', 900, nwds_d, nwds_d, 1, 0, 1, -1, " MSG", default_regrid ), &
+         cpl_vinfo_t('MSG_ocn',  'msg', 901, nwds_d, nwds_d, 1, 0, 1, -1, "MSGO", default_regrid ), &
+         cpl_vinfo_t('MSG_atm',  'msg', 902, nwds_d, nwds_d, 1, 0, 1, -1, "MSGA", default_regrid ), &
+         cpl_vinfo_t('MSG_ice',  'msg', 903, nwds_d, nwds_d, 1, 0, 1, -1, "MSGI", default_regrid ), &
+         cpl_vinfo_t('MSG_nemo', 'msg', 904, nwds_d, nwds_d, 1, 0, 1, -1, "MSGN", default_regrid )  /)
 
       if ( verbose > 0 ) then
         write(6,*)"define_cpl_var_list: size(msg_var_list)=",size(msg_var_list)
@@ -1965,16 +1968,16 @@ module com_cpl
       nullify(misc_var_list)
       allocate( misc_var_list(n_misc_vars) )
       misc_var_list = &
-      (/ cpl_vinfo_t('Sp_Op1',    'msg', 801, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('Sp_Op2',    'msg', 802, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('Sp_Op3',    'msg', 803, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('Sp_Op4',    'msg', 804, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('Sp_Op5',    'msg', 805, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('Sp_Op6',    'msg', 806, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('Sp_Op7',    'msg', 807, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('Sp_Op8',    'msg', 808, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('Sp_Op9',    'msg', 809, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('Sp_Op10',   'msg', 810, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
+      (/ cpl_vinfo_t('Sp_Op1',    'msg', 801, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('Sp_Op2',    'msg', 802, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('Sp_Op3',    'msg', 803, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('Sp_Op4',    'msg', 804, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('Sp_Op5',    'msg', 805, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('Sp_Op6',    'msg', 806, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('Sp_Op7',    'msg', 807, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('Sp_Op8',    'msg', 808, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('Sp_Op9',    'msg', 809, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('Sp_Op10',   'msg', 810, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
          cpl_vinfo_t('SST_canom',  'canom', 811, nwds_canom, nlon_canom, nlat_canom, olap_canom, &
                      1, -1, " SST", regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('SLT_canom',  'canom', 812, nwds_canom, nlon_canom, nlat_canom, olap_canom, &
@@ -1999,18 +2002,18 @@ module com_cpl
                      1, -1, "   P", regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('XKW_canom',  'canom', 822, nwds_canom, nlon_canom, nlat_canom, olap_canom, &
                      1, -1, " XKW", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('start_cpl2atm', 'msg', 823, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('stop_cpl2atm',  'msg', 824, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('start_atm2cpl', 'msg', 825, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('stop_atm2cpl',  'msg', 826, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('start_cpl2ocn', 'msg', 827, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('stop_cpl2ocn',  'msg', 828, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('start_ocn2cpl', 'msg', 829, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('stop_ocn2cpl',  'msg', 830, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('start_cpl2ice', 'msg', 831, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('stop_cpl2ice',  'msg', 832, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('start_ice2cpl', 'msg', 833, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
-         cpl_vinfo_t('stop_ice2cpl',  'msg', 834, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ) /)
+         cpl_vinfo_t('start_cpl2atm', 'msg', 823, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('stop_cpl2atm',  'msg', 824, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('start_atm2cpl', 'msg', 825, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('stop_atm2cpl',  'msg', 826, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('start_cpl2ocn', 'msg', 827, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('stop_cpl2ocn',  'msg', 828, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('start_ocn2cpl', 'msg', 829, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('stop_ocn2cpl',  'msg', 830, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('start_cpl2ice', 'msg', 831, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('stop_cpl2ice',  'msg', 832, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('start_ice2cpl', 'msg', 833, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
+         cpl_vinfo_t('stop_ice2cpl',  'msg', 834, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ) /)
 
       if ( verbose > 0 ) then
         write(6,*)"define_cpl_var_list: size(misc_var_list)=",size(misc_var_list)
