@@ -1582,7 +1582,7 @@ module com_cpl
       integer :: n_msg_vars
 
       integer :: n_list, idx, n_cpl_var_list
-      integer :: verbose=2
+      integer :: verbose=0
 
       if ( verbose > 1 ) then
         write(6,*)"define_cpl_var_list: IN"
@@ -3401,7 +3401,7 @@ module com_cpl
     subroutine com_mpi_init()
       integer(kind=impi) :: myrank, ierr
       integer :: nrec, idx1, idx2
-      integer :: verbose=1
+      integer :: verbose=0
       logical(kind=impi) :: mpi_init_was_called
       type(cpl_vinfo_t) :: cpl_vinfo
 
