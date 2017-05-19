@@ -1579,9 +1579,15 @@ module com_cpl
       integer :: n_msg_vars
 
       integer :: n_list, idx, n_cpl_var_list
+      integer :: verbose=2
+
+      if ( verbose > 1 ) then
+        write(6,*)"define_cpl_var_list: IN"
+        call flush(6)
+      endif
 
       n_atm_vars = 86
-      if ( associated(atm_var_list) ) nullify(atm_var_list)
+      nullify(atm_var_list)
       allocate( atm_var_list(n_atm_vars) )
       atm_var_list = &
       (/ cpl_vinfo_t('DATA_atm',   'atm', 100, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "DATA", &
@@ -1757,8 +1763,13 @@ module com_cpl
          cpl_vinfo_t('BWGI_atm',   'atm', 181, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "BWGI", &
                      regrid_info_t('bilinear', 'fracarea', .false.) )  /)
 
+      if ( verbose > 0 ) then
+        write(6,*)"define_cpl_var_list: size(atm_var_list)=",size(atm_var_list)
+        call flush(6)
+      endif
+
       n_oocn_vars = 20
-      if ( associated(oocn_var_list) ) nullify(oocn_var_list)
+      nullify(oocn_var_list)
       allocate( oocn_var_list(n_oocn_vars) )
       oocn_var_list = &
       (/ cpl_vinfo_t('DATA_ocn',   'ocn', 200, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "DATA", &
@@ -1802,15 +1813,25 @@ module com_cpl
          cpl_vinfo_t('HBLM_ocn',   'ocn', 221, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "HBLM", &
                      regrid_info_t('bilinear', 'fracarea', .false.) )  /)
 
+      if ( verbose > 0 ) then
+        write(6,*)"define_cpl_var_list: size(oocn_var_list)=",size(oocn_var_list)
+        call flush(6)
+      endif
+
       n_ice_vars = 1
-      if ( associated(ice_var_list) ) nullify(ice_var_list)
+      nullify(ice_var_list)
       allocate( ice_var_list(n_ice_vars) )
       ice_var_list = &
       (/ cpl_vinfo_t('DATA_ice',   'ice', 300, nwds_i, nlon_i, nlat_i, olap_i, 1, -1, "DATA", &
                      regrid_info_t('bilinear', 'fracarea', .false.) )  /)
 
+      if ( verbose > 0 ) then
+        write(6,*)"define_cpl_var_list: size(ice_var_list)=",size(ice_var_list)
+        call flush(6)
+      endif
+
       n_nemo_vars = 54
-      if ( associated(nemo_var_list) ) nullify(nemo_var_list)
+      nullify(nemo_var_list)
       allocate( nemo_var_list(n_nemo_vars) )
       nemo_var_list = &
       (/ cpl_vinfo_t('DATA_nemo', 'ocn', 400, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
@@ -1920,8 +1941,13 @@ module com_cpl
          cpl_vinfo_t('O_MSLP',   'ocn', 449, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) )  /)
 
+      if ( verbose > 0 ) then
+        write(6,*)"define_cpl_var_list: size(nemo_var_list)=",size(nemo_var_list)
+        call flush(6)
+      endif
+
       n_msg_vars = 5
-      if ( associated(msg_var_list) ) nullify(msg_var_list)
+      nullify(msg_var_list)
       allocate( msg_var_list(n_msg_vars) )
       msg_var_list = &
       (/ cpl_vinfo_t('MSG',      'msg', 900, nwds_d, nwds_d, 1, 0, 1, -1, " MSG", null_regrid ), &
@@ -1930,9 +1956,13 @@ module com_cpl
          cpl_vinfo_t('MSG_ice',  'msg', 903, nwds_d, nwds_d, 1, 0, 1, -1, "MSGI", null_regrid ), &
          cpl_vinfo_t('MSG_nemo', 'msg', 904, nwds_d, nwds_d, 1, 0, 1, -1, "MSGN", null_regrid )  /)
 
+      if ( verbose > 0 ) then
+        write(6,*)"define_cpl_var_list: size(msg_var_list)=",size(msg_var_list)
+        call flush(6)
+      endif
 
       n_misc_vars = 34
-      if ( associated(misc_var_list) ) nullify(misc_var_list)
+      nullify(misc_var_list)
       allocate( misc_var_list(n_misc_vars) )
       misc_var_list = &
       (/ cpl_vinfo_t('Sp_Op1',    'msg', 801, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
@@ -1982,9 +2012,14 @@ module com_cpl
          cpl_vinfo_t('start_ice2cpl', 'msg', 833, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ), &
          cpl_vinfo_t('stop_ice2cpl',  'msg', 834, 1, 1, 1, 0, 1, -1, "SpOp", null_regrid ) /)
 
+      if ( verbose > 0 ) then
+        write(6,*)"define_cpl_var_list: size(misc_var_list)=",size(misc_var_list)
+        call flush(6)
+      endif
+
       n_cpl_var_list = n_atm_vars + n_oocn_vars + n_ice_vars + n_nemo_vars &
                      + n_msg_vars + n_misc_vars
-      if ( associated(cpl_var_list) ) nullify(cpl_var_list)
+      nullify(cpl_var_list)
       allocate( cpl_var_list(n_cpl_var_list) )
 
       n_list = 0
@@ -2012,6 +2047,11 @@ module com_cpl
         n_list = n_list + 1
         call copy_cpl_vinfo_t( msg_var_list(idx), cpl_var_list(n_list) )
       enddo
+
+      if ( verbose > 0 ) then
+        write(6,*)"define_cpl_var_list: size(cpl_var_list)=",size(cpl_var_list)
+        call flush(6)
+      endif
 
       if ( n_list /= n_cpl_var_list ) then
         write(6,*)'define_cpl_var_list: Size mismatch.'
@@ -3358,7 +3398,7 @@ module com_cpl
     subroutine com_mpi_init()
       integer(kind=impi) :: myrank, ierr
       integer :: nrec, idx1, idx2
-      integer :: verbose=0
+      integer :: verbose=1
       logical(kind=impi) :: mpi_init_was_called
       type(cpl_vinfo_t) :: cpl_vinfo
 
