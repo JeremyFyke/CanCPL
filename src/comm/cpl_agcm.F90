@@ -591,8 +591,14 @@ module cpl_agcm
 
         deallocate( gll )
 
+write(6,*)"coupler_atm_init: call bcastGroup(cpl_time_string,...  rank=",curr_task
+call flush(6)
+
         !--- Broadcast the initial date and time from the coupler to all tasks
         call bcastGroup(cpl_time_string, cpl_master, MPI_COMM_WORLD)
+
+write(6,*)"coupler_atm_init: AFTER call bcastGroup(cpl_time_string,...  rank=",curr_task
+call flush(6)
 
       end subroutine coupler_atm_init
 

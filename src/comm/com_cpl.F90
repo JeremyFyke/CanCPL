@@ -353,6 +353,9 @@ module com_cpl
   integer, parameter ::  ignd=3 ! number of SOIL LAYERS
   integer, parameter ::  ican=4 ! number of CLASS PFTs
 
+  !--- Avoid extra calls to mpi_comm_rank
+  integer, public, save :: curr_task = 0
+
   !--- A derived type used to hold details of a data transfer between
   !--- two component modules, sent through the coupler
   type event_t
@@ -3424,6 +3427,9 @@ module com_cpl
 
       call mpi_comm_rank ( MPI_COMM_WORLD, myrank, ierr )
 
+      !--- Assign a global variable containing the current task number
+      curr_task = myrank
+
       !--- Allocate and populate cpl_var_list
       call define_cpl_var_list()
 
@@ -3511,7 +3517,7 @@ module com_cpl
     !***************************************************************************
     subroutine cpl_initialize_events()
       integer(kind=impi) :: myrank, ierr
-      integer :: idx1, verbose=0
+      integer :: idx1, verbose=1
 
       !--- Broadcast values of certain atm and ocn variables to all mpi tasks
       !--- cpl_define_global_parameters must be called after MPI has been initialized
@@ -3706,7 +3712,7 @@ module com_cpl
       !--- Save the value of the group communicator for use elswhere
       model_group_comm = group_comm
       if ( verbose > 2 ) then
-        write(6,*)"define_group: Task ",rank,"  group_comm=",group_comm
+        write(6,*)"define_group: Task ",rank,"  group_name=",trim(group_name),"  group_comm=",group_comm
         call flush(6)
       endif
 
@@ -3905,7 +3911,7 @@ module com_cpl
     !***************************************************************************
     subroutine cpl_define_global_parameters()
       integer(kind=impi) :: rank, ierr
-      integer :: verbose = 0
+      integer :: verbose = 2
       integer :: idx1, idx2
       integer(kind=8) :: ibuf(8)
       real(kind=8), pointer :: wrk(:)
@@ -5772,11 +5778,26 @@ module com_cpl
  
       !--- Local
       integer(impi), parameter :: one=1
-      integer(impi) :: csize, ierr
+      integer(impi) :: csize, ierr, myrank
  
       csize = len(val)
+
+call mpi_comm_rank ( comm_world, myrank, ierr )
+write(6,'(a,i6,a,i6,a,i6,2a)')"bcastGroup_Scalar_char: root=",root," rank=",myrank," csize=",csize,"  val=",trim(val)
+if (myrank == root) then
+  val = "try this value"
+endif
+call flush(6)
+
       call mpi_bcast(val, csize, MPI_CHARACTER, root, comm_world, ierr)
+
+write(6,'(a,i6,a,i6,a)')"bcastGroup_Scalar_char: root=",root," rank=",myrank," after mpi_bcast"
+call flush(6)
+
       call mpi_barrier(comm_world, ierr)
+
+write(6,'(a,i6,a,i6,a)')"bcastGroup_Scalar_char: root=",root," rank=",myrank," after mpi_barrier"
+call flush(6)
 
     end subroutine bcastGroup_Scalar_char
 

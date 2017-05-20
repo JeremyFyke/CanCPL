@@ -603,7 +603,7 @@ module ccc_esmf
     subroutine get_grid_coord_2dr8(coord, gridID, stagger, cdim)
       !--- The coordinate values are returned in coord
       !--- coord will be destroyed and recreated below
-      real(kind=8), pointer, intent(out) :: coord(:,:)
+      real(kind=8), pointer, intent(inout) :: coord(:,:)
 
       !--- The internal ID of the grid for which coords are required
       integer, intent(in) :: gridID
@@ -657,7 +657,7 @@ module ccc_esmf
         call xit("get_grid_coord_2dr8",-3)
       endif
 
-      if ( associated(coord) ) deallocate(coord)
+      !xxx if ( associated(coord) ) deallocate(coord)
       allocate( coord(size(coordPtr,dim=1),size(coordPtr,dim=2)) )
       coord = coordPtr
       nullify(coordPtr)

@@ -172,12 +172,27 @@ program cpl_main
   call init_grids()
 
   !--- Write runtime grid information to disk (these files are saved with the restart)
+
+write(6,*)"=== cpl_main: call create_atm_grid_file(..."
+call flush(6)
+
   call create_atm_grid_file("cpl_atm_grid.nc")
+
+write(6,*)"=== cpl_main: call create_ocn_grid_file(..."
+call flush(6)
+
   call create_ocn_grid_file("cpl_ocn_grid.nc")
 
   !--- Allocate and assign the global event array
   !--- This must be done after ESMF is initialized and grids are defined
+
+write(6,*)"=== cpl_main: call define_events(..."
+call flush(6)
+
   call define_events()
+
+write(6,*)"=== cpl_main: AFTER call define_events(..."
+call flush(6)
 
   !--- Define run start and stop times from year/month data
   !--- present in the namelist coupler_par
@@ -294,7 +309,11 @@ program cpl_main
   do idx=1,len_trim(cpl_time_string)
     if ( cpl_time_string(idx:idx) .eq. "T" ) cpl_time_string(idx:idx) = " "
   enddo
+write(6,*)"=== cpl_main: cpl_time_string = ",trim(cpl_time_string)
+call flush(6)
   call bcastGroup(cpl_time_string, cpl_master, MPI_COMM_WORLD)
+write(6,*)"=== cpl_main: AFTER cpl_time_string = ",trim(cpl_time_string)
+call flush(6)
 
   !--- Assign the coupler start time in seconds
   !--- cpl_start_time_secs is found in com_cpl
