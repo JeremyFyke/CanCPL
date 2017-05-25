@@ -1428,7 +1428,13 @@ module ccc_esmf
         call xit("define_events",-1)
       endif
 
+write(6,*)"define_events: IN"
+call flush(6)
+
       do idx1=1,nevents
+
+write(6,*)"define_events: idx1=",idx1
+call flush(6)
 
         if ( len_trim(event(idx1)%get_model) < 1 ) then
           write(6,*)"define_events: get_model is not defined for event ",idx1
