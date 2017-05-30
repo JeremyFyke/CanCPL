@@ -1346,7 +1346,7 @@ module ccc_esmf
       integer(ESMF_KIND_I) :: mpicomm, UnitLBound_esmf, UnitUBound_esmf
       integer(ESMF_KIND_I) :: rc
       integer(kind=impi) :: ierr
-      logical :: mpi_init_was_called
+      logical(kind=impi) :: mpi_init_was_called
 
 #ifdef use_mpi
       !--- mpi_init must be called prior to calling this routine
