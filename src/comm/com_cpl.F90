@@ -134,7 +134,7 @@ module com_cpl
     module procedure sprint_var_stats_data
   end interface
 
-#define QUOTEMAC(x) #x
+#define QUOTEMAC(x) "x"
 #define QUOTEMACVAL(x) QUOTEMAC(x)
   !--- COUPLER_COMMIT_ID is the checksum associated with the version
   !--- of the coupler source code that is currently running
@@ -210,8 +210,6 @@ module com_cpl
 
   !--- Define default values for specified_bc, specified_bc_file and
   !--- atm_forcing_from_file based on the value of certain cpp tokens
-#define QUOTEMAC(x) #x
-#define QUOTEMACVAL(x) QUOTEMAC(x)
 #ifdef coupler_specified_bc
   integer, save, public :: specified_bc = coupler_specified_bc
 # if coupler_specified_bc > 0
