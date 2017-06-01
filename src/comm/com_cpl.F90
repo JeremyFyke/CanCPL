@@ -134,7 +134,11 @@ module com_cpl
     module procedure sprint_var_stats_data
   end interface
 
+#ifdef CrayFTN
 #define QUOTEMAC(x) "x"
+#else
+#define QUOTEMAC(x) #x
+#endif
 #define QUOTEMACVAL(x) QUOTEMAC(x)
   !--- COUPLER_COMMIT_ID is the checksum associated with the version
   !--- of the coupler source code that is currently running

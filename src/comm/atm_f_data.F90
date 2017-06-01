@@ -1742,7 +1742,11 @@ call flush(6)
       !--- Set runid
 #ifdef _RUNID_
       !--- The user has supplied a value for _RUNID_
+#ifdef CrayFTN
 #define QUOTEMAC(x) "x"
+#else
+#define QUOTEMAC(x) #x
+#endif
 #define QUOTEMACVAL(x) QUOTEMAC(x)
       runid= QUOTEMACVAL(_RUNID_)
 #else
