@@ -116,6 +116,9 @@ program cpl_main
   !===============================================================================
   !===============================================================================
 
+  !--- Start MPI
+  call mpi_init( ierr )
+
   !--- Initialize machine and intsize (required for CCCma io routines)
   machine = me32o64(idx)
   intsize = inteflt(idx)
@@ -125,9 +128,6 @@ program cpl_main
 
   !--- Initialize ...read namelists, etc
   call cpl_init()
-
-  !--- Start MPI
-  call mpi_init( ierr )
 
   !--- Initialize groups for cpl, atm, ocn, ice, ...
   !--- This will, among other things, define cpl_master, atm_master, ocn_master
