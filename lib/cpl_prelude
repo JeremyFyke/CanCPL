@@ -232,7 +232,7 @@ if [ -n "$model" -a -n "$start" ]; then
     cpl_cplrs_name=${cpl_modelrs}cplrs.tar
   fi
   found_cplrs=0
-  ls -1 $DATAPATH/${cpl_cplrs_name}.[0-9][0-9][0-9] 2>&1 >/dev/null && found_cplrs=1
+  fbd exists $cpl_cplrs_name && found_cplrs=1
 
   # require_cplrs = on  means abort when the coupler restart does not exist
   # require_cplrs = off means do not abort when the coupler restart does not exist
@@ -240,7 +240,7 @@ if [ -n "$model" -a -n "$start" ]; then
   ToF require_cplrs
 
   if [ $found_cplrs -eq 1 ]; then
-    # A coupler restart tar archive exists on DATAPATH
+    # A coupler restart tar archive exists in the file name database
     rm -f cplrs_cpl_main cplrs_cpl_restart.nc
     rm -f CPL_RESTART_ARC
     cpl_acc_chksum CPL_RESTART_ARC $cpl_cplrs_name
@@ -259,16 +259,16 @@ if [ -n "$model" -a -n "$start" ]; then
     fi
   fi
 
-  # Look for a coupler executable on DATAPATH named ${model}cpl.exe
+  # Look for a coupler executable in the filename database named ${model}cpl.exe
   # If this file exists then assume it was created in gcmjcl by the current submission job
   found_cplexe=0
-  ls -1 $DATAPATH/${model}cpl.exe.[0-9][0-9][0-9] 2>&1 >/dev/null && found_cplexe=1
+  fdb exists ${model}cpl.exe && found_cplexe=1
 
   release cpl_main
   if [ $found_cplexe -eq 1 ]; then
     # Use the executable that was recently compiled by this submission job
     cpl_acc_chksum cpl_main ${model}cpl.exe nocp=off
-    [ -s cpl_main ] || cpl_bail "${model}cpl.exe is missing from DATAPATH"
+    [ -s cpl_main ] || cpl_bail "${model}cpl.exe is missing ..access failed"
   else
     # Use the executable found in the coupler restart archive
     [ -s cplrs_cpl_main ] && mv cplrs_cpl_main cpl_main

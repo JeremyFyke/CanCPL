@@ -175,7 +175,7 @@ if [ -n "$model" ]; then
     save_cplhist_tavg=${save_cplhist_tavg:=off}
     ToF save_cplhist_tavg
     if [ $save_cplhist_tavg -eq 1 ]; then
-      # Create a time averaged version of the coupler history file and save it to DATAPATH
+      # Create a time averaged version of the coupler history file and save it to RUNPATH
       rm -f local_cplhist_tavg.nc
       cdo monmean cpl_history.nc local_cplhist_tavg.nc
 
@@ -190,7 +190,7 @@ if [ -n "$model" ]; then
     save_cplhist=${save_cplhist:=on}
     ToF save_cplhist
     if [ $save_cplhist -eq 1 ]; then
-      # Save the coupler history file to DATAPATH
+      # Save the coupler history file to RUNPATH
       cpl_hist_saved_name=${model}cplhist.nc
       echo "===== cpl_postlude: cpl_hist_saved_name = $cpl_hist_saved_name"
       release OLDcplhist
@@ -236,7 +236,7 @@ if [ -n "$model" ]; then
     # Ensure sane permissions on files that go into the archive
     chmod 644 $tarlist
 
-    # Save the restart archive to DATAPATH
+    # Save the restart archive to RUNPATH
     rm -f NEXT_CPL_RESTART_ARC
     tar cf NEXT_CPL_RESTART_ARC $tarlist || cpl_bail "Unable to create coupler restart archive"
     save NEXT_CPL_RESTART_ARC ${model}cplrs.tar
@@ -246,7 +246,7 @@ if [ -n "$model" ]; then
   save_interim_cplrs=${save_interim_cplrs:=off}
   ToF save_interim_cplrs
   if [ $save_interim_cplrs -eq 1 ]; then
-    # If any interim coupler restart files are created then save them to DATAPATH
+    # If any interim coupler restart files are created then save them to RUNPATH
     eval cplrs_patt=cplrs-\*${runid}.nc
     found_file=`(ls -1 $cplrs_patt || : ) 2>/dev/null`
     if [ -n "$found_file" ]; then
