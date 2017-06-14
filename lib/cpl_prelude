@@ -232,7 +232,7 @@ if [ -n "$model" -a -n "$start" ]; then
     cpl_cplrs_name=${cpl_modelrs}cplrs.tar
   fi
   found_cplrs=0
-  fbd exists $cpl_cplrs_name && found_cplrs=1
+  fdb exists $cpl_cplrs_name && found_cplrs=1
 
   # require_cplrs = on  means abort when the coupler restart does not exist
   # require_cplrs = off means do not abort when the coupler restart does not exist
