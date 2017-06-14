@@ -841,11 +841,24 @@ module field_ops
             !--- Interpolated from AGCM variable OFSG_atm
 
             !--- Get field data from internal storage
-            nwrds = store_readRecord("OFSG_atm", atm_gid, wrk1, idx=-1)
-            call  ReadRecord_nemo_err("OFSG_atm", -1)
+            !--- Solar over open water
+            nwrds = store_readRecord("FSGO_atm", atm_gid, wrk1, idx=-1)
+            call  ReadRecord_nemo_err("FSGO_atm", -1)
+            !--- Solar over ocean ice
+            nwrds = store_readRecord("FSGI_atm", atm_gid, wrk2, idx=-1)
+            call  ReadRecord_nemo_err("FSGI_atm", -1)
+            !--- Sea ice fraction
+            !--- SICN_atm was interpolated from ocean data at the previous time step
+            !--- SICN is held constant in the AGCM over its coupling interval so this
+            !--- value should be consistent with FSGO and FSGI
+            nwrds = store_readRecord("SICN_atm", atm_gid, wrk3, idx=-1)
+            call  ReadRecord_nemo_err("SICN_atm", -1)
+
+            !--- O_QsrMix = (1-SICN_atm)*FSGO_atm + SICN_atm*FSGI_atm
+            wrk1 = (1.0_8-wrk3)*wrk1 + wrk3*wrk2
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("OFSG_atm", wrk1, "O_QsrMix", wrk2)
+            call local_regrid_Field("FSGO_atm", wrk1, "O_QsrMix", wrk2)
 
           case ("O_QnsOce")
             !--- Non-Solar heat flux over ocean (jpr_qnsoce=16)
@@ -858,17 +871,6 @@ module field_ops
             call  ReadRecord_nemo_err("BEGO_atm", -1)
 
             src_fld_name = "BEGO_atm-FSGO_atm"
-
-            if ( .false. .and. store_GetIndex("Mask_atm", atm_gid) > 0 ) then
-              !--- Get the atm mask (1=land, 0=ocean)
-              nwrds = store_readRecord("Mask_atm", atm_gid, wrk3, idx=-1)
-              call  ReadRecord_nemo_err("Mask_atm", -1)
-              !--- Convert this mask to 1=ocean 0=land
-              wrk3 = 1 - wrk3
-              !--- Ensure that any values over land are zero
-              wrk1 = wrk3*wrk1
-              wrk2 = wrk3*wrk2
-            endif
 
             !--- O_QnsOce = BEGO_atm - FSGO_atm
             wrk1 = wrk2 - wrk1
@@ -888,17 +890,6 @@ module field_ops
 
             src_fld_name = "BEGI_atm-FSGI_atm"
 
-            if ( .false. .and. store_GetIndex("Mask_atm", atm_gid) > 0 ) then
-              !--- Get the atm mask (1=land, 0=ocean)
-              nwrds = store_readRecord("Mask_atm", atm_gid, wrk3, idx=-1)
-              call  ReadRecord_nemo_err("Mask_atm", -1)
-              !--- Convert this mask to 1=ocean 0=land
-              wrk3 = 1 - wrk3
-              !--- Ensure that any values over land are zero
-              wrk1 = wrk3*wrk1
-              wrk2 = wrk3*wrk2
-            endif
-
             !--- O_QnsIce = BEGI_atm - FSGI_atm
             wrk1 = wrk2 - wrk1
 
@@ -910,29 +901,34 @@ module field_ops
             !--- Interpolated from AGCM variables (BEGO_atm - OFSG_atm)
 
             !--- Get field data from internal storage
-            nwrds = store_readRecord("OFSG_atm", atm_gid, wrk1, idx=-1)
-            call  ReadRecord_nemo_err("OFSG_atm", -1)
+            nwrds = store_readRecord("FSGO_atm", atm_gid, wrk1, idx=-1)
+            call  ReadRecord_nemo_err("FSGO_atm", -1)
             nwrds = store_readRecord("BEGO_atm", atm_gid, wrk2, idx=-1)
             call  ReadRecord_nemo_err("BEGO_atm", -1)
 
-            src_fld_name = "BEGO_atm-OFSG_atm"
+            nwrds = store_readRecord("FSGI_atm", atm_gid, wrk3, idx=-1)
+            call  ReadRecord_nemo_err("FSGI_atm", -1)
+            nwrds = store_readRecord("BEGI_atm", atm_gid, wrk4, idx=-1)
+            call  ReadRecord_nemo_err("BEGI_atm", -1)
 
-            if ( .false. .and. store_GetIndex("Mask_atm", atm_gid) > 0 ) then
-              !--- Get the atm mask (1=land, 0=ocean)
-              nwrds = store_readRecord("Mask_atm", atm_gid, wrk3, idx=-1)
-              call  ReadRecord_nemo_err("Mask_atm", -1)
-              !--- Convert this mask to 1=ocean 0=land
-              wrk3 = 1 - wrk3
-              !--- Ensure that any values over land are zero
-              wrk1 = wrk3*wrk1
-              wrk2 = wrk3*wrk2
-            endif
+            !--- Sea ice fraction
+            !--- SICN_atm was interpolated from ocean data at the previous time step
+            !--- SICN is held constant in the AGCM over its coupling interval so this
+            !--- value should be consistent with FSGO and FSGI
+            nwrds = store_readRecord("SICN_atm", atm_gid, wrk5, idx=-1)
+            call  ReadRecord_nemo_err("SICN_atm", -1)
 
-            !--- O_QnsMix = BEGO_atm - OFSG_atm
+            src_fld_name = "O_QnsMix"
+
+            !--- O_QnsOce = BEGO_atm - FSGO_atm
+            !--- O_QnsIce = BEGI_atm - FSGI_atm
+            !--- O_QnsMix = (1-SICN_atm)*O_QnsOce + SICN_atm*O_QnsIce
             wrk1 = wrk2 - wrk1
+            wrk3 = wrk4 - wrk3
+            wrk1 = (1.0_8-wrk5)*wrk1 + wrk5*wrk3
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("OFSG_atm", wrk1, "O_QnsMix", wrk2)
+            call local_regrid_Field("FSGO_atm", wrk1, "O_QnsMix", wrk2)
 
           case ("OTotRain")
             !--- Total liquid precipitation (jpr_rain=19)
