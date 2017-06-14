@@ -849,9 +849,10 @@ module field_ops
             call  ReadRecord_nemo_err("FSGI_atm", -1)
             !--- Sea ice fraction
             !--- SICN_atm was interpolated from ocean data at the previous time step
+            !--- and so is associated with ocn_gid since that was the data origin
             !--- SICN is held constant in the AGCM over its coupling interval so this
             !--- value should be consistent with FSGO and FSGI
-            nwrds = store_readRecord("SICN_atm", atm_gid, wrk3, idx=-1)
+            nwrds = store_readRecord("SICN_atm", ocn_gid, wrk3, idx=-1)
             call  ReadRecord_nemo_err("SICN_atm", -1)
 
             !--- O_QsrMix = (1-SICN_atm)*FSGO_atm + SICN_atm*FSGI_atm
@@ -913,9 +914,10 @@ module field_ops
 
             !--- Sea ice fraction
             !--- SICN_atm was interpolated from ocean data at the previous time step
+            !--- and so is associated with ocn_gid since that was the data origin
             !--- SICN is held constant in the AGCM over its coupling interval so this
             !--- value should be consistent with FSGO and FSGI
-            nwrds = store_readRecord("SICN_atm", atm_gid, wrk5, idx=-1)
+            nwrds = store_readRecord("SICN_atm", ocn_gid, wrk5, idx=-1)
             call  ReadRecord_nemo_err("SICN_atm", -1)
 
             src_fld_name = "O_QnsMix"
