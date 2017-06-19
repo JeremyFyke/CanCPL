@@ -2397,7 +2397,8 @@ call flush(6)
       real(ESMF_KIND_R8), pointer, dimension(:,:) :: src_data_ptr => null()
 
       integer(ESMF_KIND_I) :: coord_dim, rank
-      integer(ESMF_KIND_I), pointer :: src_mask_values(:), dst_mask_values(:)
+      integer(ESMF_KIND_I), pointer, dimension(:) :: src_mask_values => null()
+      integer(ESMF_KIND_I), pointer, dimension(:) :: dst_mask_values => null()
 
       integer(ESMF_KIND_I) :: rc, lnum
       character(64) :: method = "define_regrid"
