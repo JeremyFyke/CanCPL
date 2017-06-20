@@ -2617,6 +2617,13 @@ call flush(6)
       !--- description file, will indicate that the point is masked
 
       !--- Assign mask values to use for src and dst fields (normally zero)
+
+write(6,*)"define_regrid: associated(src_mask_values) = ",associated(src_mask_values)
+call flush(6)
+nullify(src_mask_values)
+write(6,*)"define_regrid: associated(src_mask_values) = ",associated(src_mask_values)
+call flush(6)
+
       if ( associated(regrid_list(id_regrid)%src_mask_values) ) then
         if ( associated(src_mask_values) ) deallocate(src_mask_values)
         allocate( src_mask_values(size(regrid_list(id_regrid)%src_mask_values)) )
