@@ -2177,6 +2177,7 @@ call flush(6)
                     call dump_farray("SRCF", cpl_fland, nx=nxa+1, ny=nya, fname="cpl_fland")
                     write(6,*)"find_regrid_id: Created CCCma binary file cpl_fland"
                     write(6,*)"  This file contains the value of fland calculated in the coupler"
+                    call flush(6)
                     call xit("find_regrid_id",-6)
                   endif
                 else
@@ -2229,6 +2230,9 @@ call flush(6)
       real(kind=8), pointer :: awrk2d(:,:), bwrk2d(:,:)
       real(kind=8), parameter :: pi4 = 12.56637061435917_8
       character(32) :: src_grid_name, dst_grid_name
+
+      nullify(src_mask, dst_mask, src_area, dst_area, src_frac, dst_frac)
+      nullify(src_area_esmf, dst_area_esmf, awrk2d, bwrk2d)
 
       if ( regridID < 1 .or. regridID > n_regrid_list ) then
         write(6,'(a,i3)')"check_remap_global_sum: Regrid ID is out of range. ID=",regridID
