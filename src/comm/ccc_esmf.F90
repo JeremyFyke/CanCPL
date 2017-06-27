@@ -6687,7 +6687,7 @@ deallocate(rtmp2d)
       implicit none
 
       type(store_record_t), pointer :: rec_ptr => null()
-      type(ESMF_Array), pointer :: array_ptr => null()
+      type(ESMF_Array), pointer :: array_ptr
 
       !--- Local
       type(cpl_vinfo_t) :: curr_vinfo
