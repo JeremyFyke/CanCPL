@@ -64,7 +64,7 @@ module ccc_esmf
     integer        ::        ny = -1
     integer        ::      size = -1
     integer, dimension(2,2)  :: edges = -1
-    integer(ESMF_KIND_I4), pointer :: mask(:,:)
+    integer(ESMF_KIND_I4), pointer, dimension(:,:) :: mask => null()
     type(ESMF_Grid), pointer :: grid => null()
   end type cpl_grid_t
 
@@ -2618,17 +2618,13 @@ call flush(6)
 
       !--- Assign mask values to use for src and dst fields (normally zero)
 
-write(6,*)"define_regrid: associated(src_mask_values) = ",associated(src_mask_values)
-call flush(6)
-nullify(src_mask_values)
-write(6,*)"define_regrid: associated(src_mask_values) = ",associated(src_mask_values)
-call flush(6)
-
+      nullify(src_mask_values)
       if ( associated(regrid_list(id_regrid)%src_mask_values) ) then
         if ( associated(src_mask_values) ) deallocate(src_mask_values)
         allocate( src_mask_values(size(regrid_list(id_regrid)%src_mask_values)) )
         src_mask_values = regrid_list(id_regrid)%src_mask_values
       endif
+      nullify(dst_mask_values)
       if ( associated(regrid_list(id_regrid)%dst_mask_values) ) then
         if ( associated(dst_mask_values) ) deallocate(dst_mask_values)
         allocate( dst_mask_values(size(regrid_list(id_regrid)%dst_mask_values)) )
@@ -3253,7 +3249,7 @@ call flush(6)
           tmp_vinfo%ccc_name = "AREA"
           tmp_vinfo%regrid%method   = trim(map_method)
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
-          tmp_vinfo%regrid%masked   = use_src_mask
+          tmp_vinfo%regrid%masked   = local_use_src_mask
           !--- Add this variable defintion
           call add_cpl_var(tmp_vinfo, exists=0)
           nullify( tmp_vinfo )
@@ -3307,7 +3303,7 @@ call flush(6)
           tmp_vinfo%ccc_name = "AREA"
           tmp_vinfo%regrid%method   = trim(map_method)
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
-          tmp_vinfo%regrid%masked   = use_dst_mask
+          tmp_vinfo%regrid%masked   = local_use_dst_mask
           !--- Add this variable defintion
           call add_cpl_var(tmp_vinfo, exists=0)
           nullify( tmp_vinfo )
@@ -3355,7 +3351,7 @@ call flush(6)
           tmp_vinfo%ccc_name = "SFRC"
           tmp_vinfo%regrid%method   = trim(map_method)
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
-          tmp_vinfo%regrid%masked   = use_src_mask
+          tmp_vinfo%regrid%masked   = local_use_src_mask
           !--- Add this variable defintion
           call add_cpl_var(tmp_vinfo, exists=0)
           nullify( tmp_vinfo )
@@ -3403,7 +3399,7 @@ call flush(6)
           tmp_vinfo%ccc_name = "DFRC"
           tmp_vinfo%regrid%method   = trim(map_method)
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
-          tmp_vinfo%regrid%masked   = use_dst_mask
+          tmp_vinfo%regrid%masked   = local_use_dst_mask
           !--- Add this variable defintion
           call add_cpl_var(tmp_vinfo, exists=0)
           nullify( tmp_vinfo )
@@ -3988,7 +3984,8 @@ call dump_farray(trim(strng1),dst_data(1:dst_vinfo%size),idx=cpl_elapsed_time_se
       !--- Pointer used to access data in field objects
       real(ESMF_KIND_R8), pointer, dimension(:,:) :: a2d_ptr => null()
 
-      real(ESMF_KIND_R8), pointer :: rtmp2d(:,:)
+      !--- Temporary array
+      real(ESMF_KIND_R8), pointer, dimension(:,:) :: rtmp2d => null()
       real(ESMF_KIND_R8) :: local_missing_value
 
       integer(ESMF_KIND_I) :: rc, lnum

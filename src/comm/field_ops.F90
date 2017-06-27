@@ -73,6 +73,8 @@ module field_ops
       character(128) :: fname
       real(kind=8), pointer :: snow_tmp(:,:)
 
+      nullify(snow, snow_tmp)
+
       if ( store_GetIndex("SNOW_atm", other_gid) > 0 ) then
         !--- Read SNOW_atm from storage
         nwrds = store_readRecord("SNOW_atm", other_gid, snow, idx=1)
@@ -628,6 +630,9 @@ module field_ops
       !--- Should the CICE related flux fields (OTopMlt, OBotMlt, OIceEvap, OISubMSn)
       !--- passed to NEMO be grid box mean or per unit area
       logical :: cice_flux_per_unit_area
+
+      nullify(wrk1, wrk2, wrk3, wrk4, wrk5)
+      nullify(rnf_in, rnf_out, rnf_tmask, rnf_area, area_data)
 
       !--- This may go away in the future but keep it for the time being
       cice_flux_per_unit_area = .false.
@@ -1513,6 +1518,8 @@ call flush(6)
       character(64) :: src_fld_name
       character(256) :: strnga, strngb
 
+      nullify(wrk1, wrk2)
+
       store_time = cpl_elapsed_time_secs
 
       !--- NOTE: In the following wrk1,2 will be reallocated by the
@@ -1887,6 +1894,8 @@ call flush(6)
       integer :: nx_hist, ny_hist
       real(kind=8), pointer :: hist_data(:,:)
       character(256) :: hist_file
+
+      nullify(hist_data)
 
       write(6,*)"replace_field: ",trim(name),"   nt=",nt," cpl_elapsed_time_secs=", &
                   cpl_elapsed_time_secs
