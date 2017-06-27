@@ -55,7 +55,7 @@ module ccc_esmf
   !--- A list of alarms to use with the coupler clock
   !--- Once allocated, this must have the same size as the event array since
   !--- these alarms are to be associated, one to one, with each event
-  type(ESMF_Alarm), pointer, save :: alarm(:)
+  type(ESMF_Alarm), pointer, save :: alarm(:) => null()
 
   type cpl_grid_t
     character(128) ::     title = " "
@@ -71,8 +71,8 @@ module ccc_esmf
   !--- A list of all grids used by component models
   integer(ESMF_KIND_I), parameter :: max_grid_list = 100
   integer(ESMF_KIND_I), save :: n_grid_list = 0
-  type(ESMF_Grid),  pointer, save :: grid_list(:)
-  type(cpl_grid_t), pointer, save :: cpl_grid(:)
+  type(ESMF_Grid),  pointer, save :: grid_list(:) => null()
+  type(cpl_grid_t), pointer, save :: cpl_grid(:) => null()
 
   !--- The default grid for each component model is assigned an index in this
   !--- list (currently id_atm_grid, id_ocn_grid, id_ice_grid).
@@ -93,12 +93,12 @@ module ccc_esmf
     character(128) :: src_grid_file_name = " "
     character(128) :: dst_grid_file_name = " "
     character(128) :: wgt_grid_file_name = " "
-    integer(ESMF_KIND_I), pointer :: src_mask_values(:)
-    integer(ESMF_KIND_I), pointer :: dst_mask_values(:)
-    real(ESMF_KIND_R8),   pointer :: src_frac(:,:)
-    real(ESMF_KIND_R8),   pointer :: dst_frac(:,:)
-    real(ESMF_KIND_R8),   pointer :: src_area(:,:)
-    real(ESMF_KIND_R8),   pointer :: dst_area(:,:)
+    integer(ESMF_KIND_I), pointer :: src_mask_values(:) => null()
+    integer(ESMF_KIND_I), pointer :: dst_mask_values(:) => null()
+    real(ESMF_KIND_R8),   pointer :: src_frac(:,:) => null()
+    real(ESMF_KIND_R8),   pointer :: dst_frac(:,:) => null()
+    real(ESMF_KIND_R8),   pointer :: src_area(:,:) => null()
+    real(ESMF_KIND_R8),   pointer :: dst_area(:,:) => null()
     type(ESMF_RouteHandle), pointer :: rh => null()
   end type regrid_t
 
@@ -141,7 +141,7 @@ module ccc_esmf
 
       !--- Local
       logical :: add_overlap
-      real(kind=8), pointer :: mid_lon(:,:)
+      real(kind=8), pointer :: mid_lon(:,:) => null()
 
       if ( present(overlap) ) then
         add_overlap = overlap
@@ -189,7 +189,7 @@ module ccc_esmf
       real(kind=8), pointer, intent(inout) :: atm_lat(:)
 
       !--- Local
-      real(kind=8), pointer :: mid_lat(:,:)
+      real(kind=8), pointer :: mid_lat(:,:) => null()
 
       if (id_atm_grid < 0 ) then
         write(6,*)"get_atm_lat: ATM grid is not defined"
@@ -215,7 +215,7 @@ module ccc_esmf
 
       !--- Local
       logical :: add_overlap
-      real(kind=8), pointer :: mid_lon(:,:)
+      real(kind=8), pointer :: mid_lon(:,:) => null()
 
       if ( present(overlap) ) then
         add_overlap = overlap
@@ -265,7 +265,7 @@ module ccc_esmf
 
       !--- Local
       logical :: add_overlap
-      real(kind=8), pointer :: mid_lat(:,:)
+      real(kind=8), pointer :: mid_lat(:,:) => null()
 
       if ( present(overlap) ) then
         add_overlap = overlap
@@ -311,7 +311,7 @@ module ccc_esmf
 
       !--- Local
       logical :: add_overlap
-      real(kind=8), pointer :: mid_lon(:,:)
+      real(kind=8), pointer :: mid_lon(:,:) => null()
 
       if ( present(overlap) ) then
         add_overlap = overlap
@@ -360,7 +360,7 @@ module ccc_esmf
 
       !--- Local
       logical :: add_overlap
-      real(kind=8), pointer :: mid_lat(:,:)
+      real(kind=8), pointer :: mid_lat(:,:) => null()
 
       if ( present(overlap) ) then
         add_overlap = overlap
@@ -409,7 +409,7 @@ module ccc_esmf
 
       !--- Local
       logical :: add_overlap
-      real(kind=8), pointer :: tmp_mask(:,:)
+      real(kind=8), pointer :: tmp_mask(:,:) => null()
 
       if ( present(overlap) ) then
         add_overlap = overlap
@@ -458,7 +458,7 @@ module ccc_esmf
 
       !--- Local
       logical :: add_overlap
-      real(kind=8), pointer :: tmp_area(:,:)
+      real(kind=8), pointer :: tmp_area(:,:) => null()
 
       if ( present(overlap) ) then
         add_overlap = overlap
@@ -516,7 +516,7 @@ module ccc_esmf
       integer, intent(in) :: cdim
 
       !--- Local
-      real(kind=8), pointer :: coord_2dr8(:,:)
+      real(kind=8), pointer :: coord_2dr8(:,:) => null()
 
       !--- Read coordinate data into a real*8 array
       call get_grid_coord_2dr8(coord_2dr8, gridID, stagger, cdim)
@@ -549,7 +549,7 @@ module ccc_esmf
       integer, intent(in) :: cdim
 
       !--- Local
-      real(kind=8), pointer :: coord_2dr8(:,:)
+      real(kind=8), pointer :: coord_2dr8(:,:) => null()
 
       !--- Read coordinate data into a real*8 array
       call get_grid_coord_2dr8(coord_2dr8, gridID, stagger, cdim)
@@ -582,7 +582,7 @@ module ccc_esmf
       integer, intent(in) :: cdim
 
       !--- Local
-      real(kind=8), pointer :: coord_2dr8(:,:)
+      real(kind=8), pointer :: coord_2dr8(:,:) => null()
 
       !--- Read coordinate data into a real*8 array
       call get_grid_coord_2dr8(coord_2dr8, gridID, stagger, cdim)
@@ -617,7 +617,7 @@ module ccc_esmf
       !--- Local
       character(64) :: method = "get_grid_coord_2dr8"
       integer(ESMF_KIND_I) :: lnum, rc, coordDim
-      real(ESMF_KIND_R8), pointer :: coordPtr(:,:)
+      real(ESMF_KIND_R8), pointer :: coordPtr(:,:) => null()
       type (ESMF_StaggerLoc) :: staggerLoc
       character(256) :: strng
 
@@ -685,10 +685,10 @@ module ccc_esmf
       character(64) :: method = "get_grid_item"
       integer(ESMF_KIND_I) :: lnum, rc, rank
       type(ESMF_TypeKind_Flag) :: typekind
-      real(ESMF_KIND_R4), pointer    :: item_2dr4(:,:)
-      real(ESMF_KIND_R8), pointer    :: item_2dr8(:,:)
-      integer(ESMF_KIND_I4), pointer :: item_2di4(:,:)
-      integer(ESMF_KIND_I8), pointer :: item_2di8(:,:)
+      real(ESMF_KIND_R4), pointer    :: item_2dr4(:,:) => null()
+      real(ESMF_KIND_R8), pointer    :: item_2dr8(:,:) => null()
+      integer(ESMF_KIND_I4), pointer :: item_2di4(:,:) => null()
+      integer(ESMF_KIND_I8), pointer :: item_2di8(:,:) => null()
       type (ESMF_Array) :: itemArray
       type (ESMF_StaggerLoc) :: staggerLoc
       character(256) :: strng
@@ -821,10 +821,10 @@ module ccc_esmf
 
       !--- Local
       integer(kind=4) :: fid, vid(20), dimid(10)
-      real(kind=8), pointer :: mid_lon(:,:), mid_lat(:,:)
-      real(kind=8), pointer :: corn_lon(:,:), corn_lat(:,:)
-      real(kind=8), pointer :: cell_area(:,:), fland(:,:)
-      real(kind=8), pointer :: wrk2d(:,:)
+      real(kind=8), pointer :: mid_lon(:,:) => null(), mid_lat(:,:) => null()
+      real(kind=8), pointer :: corn_lon(:,:) => null(), corn_lat(:,:) => null()
+      real(kind=8), pointer :: cell_area(:,:) => null(), fland(:,:) => null()
+      real(kind=8), pointer :: wrk2d(:,:) => null()
       real(kind=8) :: avg_area
       integer :: nlon, nlat, nlon_corn, nlat_corn
 
@@ -981,10 +981,10 @@ module ccc_esmf
 
       !--- Local
       integer(kind=4) :: fid, vid(20), dimid(10)
-      real(kind=8), pointer :: mid_lon(:,:), mid_lat(:,:)
-      real(kind=8), pointer :: corn_lon(:,:), corn_lat(:,:)
-      real(kind=8), pointer :: cell_area(:,:), wrk2d(:,:)
-      integer, pointer :: cell_mask(:,:)
+      real(kind=8), pointer :: mid_lon(:,:) => null(), mid_lat(:,:) => null()
+      real(kind=8), pointer :: corn_lon(:,:) => null(), corn_lat(:,:) => null()
+      real(kind=8), pointer :: cell_area(:,:) => null(), wrk2d(:,:) => null()
+      integer, pointer :: cell_mask(:,:) => null()
       real(kind=8) :: avg_area
       integer :: nlon, nlat, nlon_corn, nlat_corn
 
@@ -1844,8 +1844,11 @@ call flush(6)
       integer :: idx1, idx2, verbose=3
       logical :: found, local_ignore_unmapped
       type(regrid_t), pointer :: new_regrid => null()
-      real(kind=8), pointer :: cell_frac(:,:), cpl_fland(:), diff_fland(:)
-      real(kind=8), pointer :: alat(:), alon(:)
+      real(kind=8), pointer :: cell_frac(:,:) => null()
+      real(kind=8), pointer :: cpl_fland(:) => null()
+      real(kind=8), pointer :: diff_fland(:) => null()
+      real(kind=8), pointer :: alat(:) => null()
+      real(kind=8), pointer :: alon(:) => null()
       real(kind=8) :: tol_fland=1e-6
       integer :: nxa, nya, ndiff
       integer(kind=4) :: ncfid, ncvid1, ncvid2, ncvid3
@@ -2223,11 +2226,11 @@ call flush(6)
 
       !--- Local
       integer :: nxa, nya, src_grid_id, dst_grid_id
-      real(kind=8), pointer :: src_mask(:,:),  dst_mask(:,:)
-      real(kind=8), pointer :: src_area(:,:),  dst_area(:,:)
-      real(kind=8), pointer :: src_frac(:,:),  dst_frac(:,:)
-      real(kind=8), pointer :: src_area_esmf(:,:), dst_area_esmf(:,:)
-      real(kind=8), pointer :: awrk2d(:,:), bwrk2d(:,:)
+      real(kind=8), pointer :: src_mask(:,:) => null(),  dst_mask(:,:) => null()
+      real(kind=8), pointer :: src_area(:,:) => null(),  dst_area(:,:) => null()
+      real(kind=8), pointer :: src_frac(:,:) => null(),  dst_frac(:,:) => null()
+      real(kind=8), pointer :: src_area_esmf(:,:) => null(), dst_area_esmf(:,:) => null()
+      real(kind=8), pointer :: awrk2d(:,:) => null(), bwrk2d(:,:) => null()
       real(kind=8), parameter :: pi4 = 12.56637061435917_8
       character(32) :: src_grid_name, dst_grid_name
 
@@ -2384,18 +2387,18 @@ call flush(6)
       real(ESMF_KIND_R8), pointer, dimension(:,:) :: lat_v => null()
       integer :: nx_c, ny_c, nx_v, ny_v, ix, iy, ixp1, iyp1
 
-      real(ESMF_KIND_R8), pointer :: coord2d(:,:)
-      real(ESMF_KIND_R8), pointer :: coord1d(:)
+      real(ESMF_KIND_R8), pointer :: coord2d(:,:) => null()
+      real(ESMF_KIND_R8), pointer :: coord1d(:) => null()
       type(ESMF_Array) :: coordAry
       integer(ESMF_KIND_I) :: excCount(2)
 
       !--- 1D version of grid area
-      real(ESMF_KIND_R8), pointer, dimension(:) :: srcArea_out
-      real(ESMF_KIND_R8), pointer, dimension(:) :: dstArea_out
+      real(ESMF_KIND_R8), pointer, dimension(:) :: srcArea_out => null()
+      real(ESMF_KIND_R8), pointer, dimension(:) :: dstArea_out => null()
 
       !--- 1D version of grid fraction
-      real(ESMF_KIND_R8), pointer, dimension(:) :: srcFrac_out
-      real(ESMF_KIND_R8), pointer, dimension(:) :: dstFrac_out
+      real(ESMF_KIND_R8), pointer, dimension(:) :: srcFrac_out => null()
+      real(ESMF_KIND_R8), pointer, dimension(:) :: dstFrac_out => null()
 
       !--- Pointer used to access data in field objects
       real(ESMF_KIND_R8), pointer, dimension(:,:) :: src_data_ptr => null()
@@ -2416,7 +2419,7 @@ call flush(6)
       character(256) :: src_grid_file_name, dst_grid_file_name
       character(256) :: src_grid_title, dst_grid_title
       real :: time_in, time_out
-      type(cpl_vinfo_t), pointer :: tmp_vinfo
+      type(cpl_vinfo_t), pointer :: tmp_vinfo => null()
       character(128) :: strng = " "
 
       !--- Determine if a mask will be used on the source grid
@@ -3587,7 +3590,7 @@ call flush(6)
       character(128) :: src_grid, dst_grid
       integer :: status
       character(64) :: src_fld_name
-      type(cpl_vinfo_t), pointer :: curr_vinfo
+      type(cpl_vinfo_t), pointer :: curr_vinfo => null()
 
       if ( present(alt_name) ) then
         src_fld_name = trim(alt_name)
@@ -3694,11 +3697,12 @@ call flush(6)
       character(32) :: regrid_method
       character(32) :: local_norm_type
       character(32) :: local_line_type
-      real(ESMF_KIND_R8), pointer :: tmp_data(:)
+      real(ESMF_KIND_R8), pointer :: tmp_data(:) => null()
       character(128) :: strng1 = " "
       character(128) :: strng2 = " "
       logical :: local_use_src_mask, local_use_dst_mask
-      integer, pointer :: local_src_mask_values(:), local_dst_mask_values(:)
+      integer, pointer :: local_src_mask_values(:) => null()
+      integer, pointer :: local_dst_mask_values(:) => null()
       real(ESMF_KIND_R8) :: local_missing_value
       real(ESMF_KIND_R8) :: local_src_gavg, local_dst_gavg
 
@@ -4623,7 +4627,7 @@ deallocate(rtmp2d)
       integer(ESMF_KIND_I) :: rc
       integer(ESMF_KIND_I) :: positionVector(2)
       integer(ESMF_KIND_I) :: nx, ny
-      type(ESMF_DistGridConnection), pointer :: connectionList(:)
+      type(ESMF_DistGridConnection), pointer :: connectionList(:) => null()
       type(ESMF_DistGrid) :: distGrid
       logical :: exists
       character(128) :: grid_title
@@ -4899,33 +4903,35 @@ deallocate(rtmp2d)
       integer                :: local_grid_dims(2)
       integer                :: local_grid_edges(2,2)
       integer                :: local_grid_size
-      integer,       pointer :: local_imask(:,:)
-      real(kind=8),  pointer :: mid_lon(:,:)
-      real(kind=8),  pointer :: mid_lat(:,:)
-      real(kind=8),  pointer :: corn_lon(:,:)
-      real(kind=8),  pointer :: corn_lat(:,:)
-      real(kind=8),  pointer :: mid_lon_1d(:)
-      real(kind=8),  pointer :: mid_lat_1d(:)
-      real(kind=8),  pointer :: corn_lon_1d(:)
-      real(kind=8),  pointer :: corn_lat_1d(:)
+      integer,       pointer :: local_imask(:,:) => null()
+      real(kind=8),  pointer :: mid_lon(:,:) => null()
+      real(kind=8),  pointer :: mid_lat(:,:) => null()
+      real(kind=8),  pointer :: corn_lon(:,:) => null()
+      real(kind=8),  pointer :: corn_lat(:,:) => null()
+      real(kind=8),  pointer :: mid_lon_1d(:) => null()
+      real(kind=8),  pointer :: mid_lat_1d(:) => null()
+      real(kind=8),  pointer :: corn_lon_1d(:) => null()
+      real(kind=8),  pointer :: corn_lat_1d(:) => null()
       integer :: grid_file_type
 
       !--- Internal info associated with this grid
-      real(ESMF_KIND_R8), pointer    :: grid_mid_lon(:,:)
-      real(ESMF_KIND_R8), pointer    :: grid_mid_lat(:,:)
-      real(ESMF_KIND_R8), pointer    :: grid_corn_lon(:,:)
-      real(ESMF_KIND_R8), pointer    :: grid_corn_lat(:,:)
-      integer(ESMF_KIND_I4), pointer :: grid_mask(:,:)
+      real(ESMF_KIND_R8), pointer    :: grid_mid_lon(:,:) => null()
+      real(ESMF_KIND_R8), pointer    :: grid_mid_lat(:,:) => null()
+      real(ESMF_KIND_R8), pointer    :: grid_corn_lon(:,:) => null()
+      real(ESMF_KIND_R8), pointer    :: grid_corn_lat(:,:) => null()
+      integer(ESMF_KIND_I4), pointer :: grid_mask(:,:) => null()
 
-      real(ESMF_KIND_R8), pointer    :: grid_mid_lon_1d(:)
-      real(ESMF_KIND_R8), pointer    :: grid_mid_lat_1d(:)
-      real(ESMF_KIND_R8), pointer    :: grid_corn_lon_1d(:)
-      real(ESMF_KIND_R8), pointer    :: grid_corn_lat_1d(:)
+      real(ESMF_KIND_R8), pointer    :: grid_mid_lon_1d(:) => null()
+      real(ESMF_KIND_R8), pointer    :: grid_mid_lat_1d(:) => null()
+      real(ESMF_KIND_R8), pointer    :: grid_corn_lon_1d(:) => null()
+      real(ESMF_KIND_R8), pointer    :: grid_corn_lat_1d(:) => null()
 
       !--- Grid area related
       type(ESMF_Field) :: area_field
-      real(ESMF_KIND_R8), pointer :: area_data1(:,:), area_data2(:,:), area_data3(:,:)
-      real(ESMF_KIND_R8), pointer :: mask_data(:,:)
+      real(ESMF_KIND_R8), pointer :: area_data1(:,:) => null()
+      real(ESMF_KIND_R8), pointer :: area_data2(:,:) => null()
+      real(ESMF_KIND_R8), pointer :: area_data3(:,:) => null()
+      real(ESMF_KIND_R8), pointer :: mask_data(:,:) => null()
       real(ESMF_KIND_R8) :: garea, rad2
 
       !--- Ensure that this file exists
@@ -5438,7 +5444,7 @@ deallocate(rtmp2d)
       integer(ESMF_KIND_I) :: lnum
       integer(ESMF_KIND_I) :: rc
       type(ESMF_Field) :: area_field
-      real(ESMF_KIND_R8), pointer :: area_data(:,:)
+      real(ESMF_KIND_R8), pointer :: area_data(:,:) => null()
 
       !--- Calculate the grid cell area internally
       !--- Define a real kind=8 field using the current grid
@@ -5570,19 +5576,22 @@ deallocate(rtmp2d)
       real(ESMF_KIND_R8), pointer, dimension(:,:) :: mid_lon=>null(), mid_lat=>null()
       real(ESMF_KIND_R8), pointer, dimension(:,:) :: corn_lon=>null(), corn_lat=>null()
       real(ESMF_KIND_R8), pointer, dimension(:,:) :: cell_area=>null()
-      real(ESMF_KIND_R8),    pointer :: lonm(:),lonb(:),latm(:),latb(:)
+      real(ESMF_KIND_R8), pointer :: lonm(:) => null()
+      real(ESMF_KIND_R8), pointer :: lonb(:) => null()
+      real(ESMF_KIND_R8), pointer :: latm(:) => null()
+      real(ESMF_KIND_R8), pointer :: latb(:) => null()
       real(ESMF_KIND_R8) :: delta
 
       !--- Internal info associated with this grid
-      real(ESMF_KIND_R8), pointer    :: grid_mid_lon(:,:)
-      real(ESMF_KIND_R8), pointer    :: grid_mid_lat(:,:)
-      real(ESMF_KIND_R8), pointer    :: grid_corn_lon(:,:)
-      real(ESMF_KIND_R8), pointer    :: grid_corn_lat(:,:)
-      integer(ESMF_KIND_I4), pointer :: grid_mask(:,:)
+      real(ESMF_KIND_R8), pointer    :: grid_mid_lon(:,:) => null()
+      real(ESMF_KIND_R8), pointer    :: grid_mid_lat(:,:) => null()
+      real(ESMF_KIND_R8), pointer    :: grid_corn_lon(:,:) => null()
+      real(ESMF_KIND_R8), pointer    :: grid_corn_lat(:,:) => null()
+      integer(ESMF_KIND_I4), pointer :: grid_mask(:,:) => null()
 
       type(ESMF_Field) :: area_field
-      real(ESMF_KIND_R8), pointer :: area_data(:,:)
-      real(ESMF_KIND_R8), pointer :: mask_data(:,:)
+      real(ESMF_KIND_R8), pointer :: area_data(:,:) => null()
+      real(ESMF_KIND_R8), pointer :: mask_data(:,:) => null()
       real(ESMF_KIND_R8) :: garea, rad2, sum_gwt
 
       if ( .not. agcm_coords_available() ) then
@@ -5980,20 +5989,22 @@ deallocate(rtmp2d)
       real(kind=8), pointer, dimension(:,:) :: corn_lon=>null(), corn_lat=>null()
       real(kind=8), pointer, dimension(:,:) :: clon=>null(), clat=>null()
       real(kind=8), pointer, dimension(:,:) :: e1=>null(), e2=>null(), area=>null()
-      real(kind=8), pointer :: awrk2d(:,:), bwrk2d(:,:)
-      integer,      pointer :: iwrk2d(:,:)
+      real(kind=8), pointer :: awrk2d(:,:)=>null(), bwrk2d(:,:)=>null()
+      integer,      pointer :: iwrk2d(:,:)=>null()
 
       !--- Internal info associated with this grid
-      real(ESMF_KIND_R8), pointer    :: grid_mid_lon(:,:)
-      real(ESMF_KIND_R8), pointer    :: grid_mid_lat(:,:)
-      real(ESMF_KIND_R8), pointer    :: grid_corn_lon(:,:)
-      real(ESMF_KIND_R8), pointer    :: grid_corn_lat(:,:)
-      integer(ESMF_KIND_I4), pointer :: grid_mask(:,:)
+      real(ESMF_KIND_R8), pointer    :: grid_mid_lon(:,:) => null()
+      real(ESMF_KIND_R8), pointer    :: grid_mid_lat(:,:) => null()
+      real(ESMF_KIND_R8), pointer    :: grid_corn_lon(:,:) => null()
+      real(ESMF_KIND_R8), pointer    :: grid_corn_lat(:,:) => null()
+      integer(ESMF_KIND_I4), pointer :: grid_mask(:,:) => null()
 
       !--- Grid area related
       type(ESMF_Field) :: area_field
-      real(ESMF_KIND_R8), pointer :: area_data1(:,:), area_data2(:,:), area_data3(:,:)
-      real(ESMF_KIND_R8), pointer :: mask_data(:,:)
+      real(ESMF_KIND_R8), pointer :: area_data1(:,:) => null()
+      real(ESMF_KIND_R8), pointer :: area_data2(:,:) => null()
+      real(ESMF_KIND_R8), pointer :: area_data3(:,:) => null()
+      real(ESMF_KIND_R8), pointer :: mask_data(:,:) => null()
       real(ESMF_KIND_R8) :: garea, rad2
 
       if ( .not. nemo_coords_available() ) then
@@ -6516,8 +6527,8 @@ deallocate(rtmp2d)
       integer(ESMF_KIND_I), target :: coord_dim_map(2,2)
       integer(ESMF_KIND_I) :: rc, idx, nx, ny, rank
       character(128) :: grid_name
-      real(ESMF_KIND_R8), pointer :: coord2d(:,:)
-      real(ESMF_KIND_R8), pointer :: coord1d(:)
+      real(ESMF_KIND_R8), pointer :: coord2d(:,:) => null()
+      real(ESMF_KIND_R8), pointer :: coord1d(:) => null()
       type(ESMF_Array) :: coordAry
 
       call ESMF_GridGet(this_grid, rc = rc, &
@@ -6675,8 +6686,8 @@ deallocate(rtmp2d)
 
       implicit none
 
-      type(store_record_t), pointer :: rec_ptr
-      type(ESMF_Array), pointer :: array_ptr
+      type(store_record_t), pointer :: rec_ptr => null()
+      type(ESMF_Array), pointer :: array_ptr => null()
 
       !--- Local
       type(cpl_vinfo_t) :: curr_vinfo
