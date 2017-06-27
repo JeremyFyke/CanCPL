@@ -40,19 +40,19 @@ module field_ops
 
   !--- Variables sent from the coupler to the agcm
   integer, save :: n_cpl2atm = 0
-  character(32), pointer, save :: cpl2atm_name(:)
+  character(32), pointer, save :: cpl2atm_name(:) => null()
 
   !--- Variables sent from the agcm to the coupler
   integer, save :: n_atm2cpl = 0
-  character(32), pointer, save :: atm2cpl_name(:)
+  character(32), pointer, save :: atm2cpl_name(:) => null()
 
   !--- Variables sent from the coupler to the ocean
   integer, save :: n_cpl2ocn = 0
-  character(32), pointer, save :: cpl2ocn_name(:)
+  character(32), pointer, save :: cpl2ocn_name(:) => null()
 
   !--- Variables sent from the ocean to the coupler
   integer, save :: n_ocn2cpl = 0
-  character(32), pointer, save :: ocn2cpl_name(:)
+  character(32), pointer, save :: ocn2cpl_name(:) => null()
 
   !--- Have these lists been initialized or not
   logical, save :: ops_initialized = .false.
@@ -71,7 +71,7 @@ module field_ops
       !--- Local
       integer(4) :: fid, vid, ncstat, nwrds
       character(128) :: fname
-      real(kind=8), pointer :: snow_tmp(:,:)
+      real(kind=8), pointer :: snow_tmp(:,:) => null()
 
       nullify(snow, snow_tmp)
 

@@ -35,13 +35,13 @@ module restart
 
   !--- Variables on the ATM grid
   integer, save :: nvar_atm = 0
-  character(32), pointer, save :: cpl_rs_var_name_atm(:)
-  integer, pointer, save       :: cpl_rs_var_gid_atm(:)
+  character(32), pointer, save :: cpl_rs_var_name_atm(:) => null()
+  integer, pointer, save       :: cpl_rs_var_gid_atm(:)  => null()
 
   !--- Variables on the OCN grid
   integer, save :: nvar_ocn = 0
-  character(32), pointer, save :: cpl_rs_var_name_ocn(:)
-  integer, pointer, save       :: cpl_rs_var_gid_ocn(:)
+  character(32), pointer, save :: cpl_rs_var_name_ocn(:) => null()
+  integer, pointer, save       :: cpl_rs_var_gid_ocn(:)  => null()
 
   character(len=256) :: strng = " "
 
@@ -254,8 +254,8 @@ call flush(6)
       integer :: local_init
       logical :: found
       character(32) :: var_name
-      real(kind=8), pointer :: vals(:)
-      real(kind=8), pointer :: vals2d(:,:)
+      real(kind=8), pointer :: vals(:) => null()
+      real(kind=8), pointer :: vals2d(:,:) => null()
 
       !--- Determine if restart values are initialized internally (and if so, how)
       !--- or read from the restart file
@@ -451,8 +451,8 @@ write(6,*)"restart_read: Stored ",trim(cpl_rs_var_name_ocn(idx1)),"  gid=",cpl_r
       character(128) :: cs_file
       logical :: write_initial_values
       !--- Space for data that is read from storage and written to the restart
-      real(kind=8), pointer :: vals(:)
-      real(kind=8), pointer :: vals2d(:,:)
+      real(kind=8), pointer :: vals(:) => null()
+      real(kind=8), pointer :: vals2d(:,:) => null()
       integer(kind=8) :: time_out
 
       !--- Determine if initial values are written to the restart file
@@ -564,7 +564,7 @@ write(6,*)"restart_read: Stored ",trim(cpl_rs_var_name_ocn(idx1)),"  gid=",cpl_r
 
       !--- Local
       integer :: nwrds
-      real(kind=8), pointer :: vals1d(:)
+      real(kind=8), pointer :: vals1d(:) => null()
 
       select case (trim(adjustl(vname)))
         case ("GT_atm")
@@ -752,7 +752,7 @@ write(6,*)"restart_read: Stored ",trim(cpl_rs_var_name_ocn(idx1)),"  gid=",cpl_r
 
       !--- Local
       integer :: nwrds
-      real(kind=8), pointer ::  vals1d(:)
+      real(kind=8), pointer ::  vals1d(:) => null()
 
       nwrds = store_GetSize( trim(adjustl(name)), gid )
       if ( nwrds > 0 ) then
@@ -803,8 +803,8 @@ write(6,*)"restart_read: Stored ",trim(cpl_rs_var_name_ocn(idx1)),"  gid=",cpl_r
       integer :: grid_dims_atm(2), grid_dims_ocn(2)
 
       !--- lon/lat of grid cell centers
-      real(kind=8), pointer ::  mid_lon_atm(:,:), mid_lon_ocn(:,:)
-      real(kind=8), pointer ::  mid_lat_atm(:,:), mid_lat_ocn(:,:)
+      real(kind=8), pointer ::  mid_lon_atm(:,:) => null(), mid_lon_ocn(:,:) => null()
+      real(kind=8), pointer ::  mid_lat_atm(:,:) => null(), mid_lat_ocn(:,:) => null()
 
       !--- On return the netcdf file will be open and in data mode
 
@@ -1087,8 +1087,9 @@ write(6,*)"restart_read: Stored ",trim(cpl_rs_var_name_ocn(idx1)),"  gid=",cpl_r
       integer :: iu
       logical :: exists
       integer(4) :: fid, vid, ncstat, nwrds, nx, nxid, ny, nyid, nz, nzid
-      real(8), pointer :: src_data(:), dst_data(:)
-      real(8), pointer :: awrk2d(:,:), bwrk2d(:,:), wrk3d(:,:,:)
+      real(8), pointer :: src_data(:) => null(), dst_data(:) => null()
+      real(8), pointer :: awrk2d(:,:) => null(), bwrk2d(:,:) => null()
+      real(8), pointer :: wrk3d(:,:,:) => null()
 
       !--- These are the constant values for sea ice and snow density
       !--- that are used by lim2

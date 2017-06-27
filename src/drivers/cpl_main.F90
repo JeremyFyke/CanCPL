@@ -172,27 +172,12 @@ program cpl_main
   call init_grids()
 
   !--- Write runtime grid information to disk (these files are saved with the restart)
-
-write(6,*)"=== cpl_main: call create_atm_grid_file(..."
-call flush(6)
-
   call create_atm_grid_file("cpl_atm_grid.nc")
-
-write(6,*)"=== cpl_main: call create_ocn_grid_file(..."
-call flush(6)
-
   call create_ocn_grid_file("cpl_ocn_grid.nc")
 
   !--- Allocate and assign the global event array
   !--- This must be done after ESMF is initialized and grids are defined
-
-write(6,*)"=== cpl_main: call define_events(..."
-call flush(6)
-
   call define_events()
-
-write(6,*)"=== cpl_main: AFTER call define_events(..."
-call flush(6)
 
   !--- Define run start and stop times from year/month data
   !--- present in the namelist coupler_par
@@ -309,11 +294,7 @@ call flush(6)
   do idx=1,len_trim(cpl_time_string)
     if ( cpl_time_string(idx:idx) .eq. "T" ) cpl_time_string(idx:idx) = " "
   enddo
-write(6,*)"=== cpl_main: cpl_time_string = ",trim(cpl_time_string)
-call flush(6)
   call bcastGroup(cpl_time_string, cpl_master, MPI_COMM_WORLD)
-write(6,*)"=== cpl_main: AFTER cpl_time_string = ",trim(cpl_time_string)
-call flush(6)
 
   !--- Assign the coupler start time in seconds
   !--- cpl_start_time_secs is found in com_cpl
@@ -938,8 +919,8 @@ contains
     character(len=32) :: get_prog, put_prog
     character(len=4) :: vname
     real (kind=8) :: curr_avg
-    real (kind=8), pointer :: data_ptr(:)
-    integer(kind=8), pointer :: ibuf_ptr(:)
+    real (kind=8), pointer :: data_ptr(:) => null()
+    integer(kind=8), pointer :: ibuf_ptr(:) => null()
     success = .true.
 
     !--- Obtain information about the current variable
@@ -1278,7 +1259,7 @@ contains
 
     integer :: nf, idx1, idx2, nwrds
     logical :: remote, found
-    real(kind=8), pointer :: cswrk1(:), cswrk2(:)
+    real(kind=8), pointer :: cswrk1(:) => null(), cswrk2(:) => null()
     character(32) :: added_to_storage(50)
     integer :: n_added, sz_atm_data, sz_ocn_data
     character(128) :: pfx

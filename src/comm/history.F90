@@ -269,8 +269,6 @@ module history
       character(32) :: name
       integer :: verbose=1
       logical :: found
-      character(32), pointer :: tmp_atm_names(:), tmp_ocn_names(:), tmp_cpl_names(:)
-      integer, pointer       :: tmp_atm_gids(:), tmp_ocn_gids(:), tmp_cpl_gids(:)
       type(hist_var_t) :: new_var
 
       !--- Do nothing if history_init has already been called
@@ -293,24 +291,21 @@ module history
           cycle
         endif
 
-        !--- Count the number of variables to be sent to the ocean
-        !--- and populate tmp_ocn_names with their names
+        !--- Variables to be sent to the ocean
         if ( trim(adjustl(event(idx1)%put_model)) .eq. "ocn" ) then
           name = trim(adjustl(event(idx1)%put_var))
           gid  = filter_group_ID(event(idx1)%put_var, atm_gid)
           call register_hist_var(name, gid)
         endif
 
-        !--- Count the number of variables to be sent from the ocean
-        !--- and populate tmp_ocn_names with their names
+        !--- Variables to be sent from the ocean
         if ( trim(adjustl(event(idx1)%get_model)) .eq. "ocn" ) then
           name = trim(adjustl(event(idx1)%get_var))
           gid  = filter_group_ID(event(idx1)%get_var, ocn_gid)
           call register_hist_var(name, gid)
         endif
 
-        !--- Count the number of variables to be sent to the agcm
-        !--- and populate tmp_atm_names with their names
+        !--- Variables to be sent to the agcm
         if ( trim(adjustl(event(idx1)%put_model)) .eq. "atm" ) then
           name = trim(adjustl(event(idx1)%put_var))
           if ( atm_forcing_from_file ) then
@@ -322,8 +317,7 @@ module history
           call register_hist_var(name, gid)
         endif
 
-        !--- Count the number of variables to be sent from the agcm
-        !--- and populate tmp_atm_names with their names
+        !--- Variables to be sent from the agcm
         if ( trim(adjustl(event(idx1)%get_model)) .eq. "atm" ) then
           name = trim(adjustl(event(idx1)%get_var))
           gid  = filter_group_ID(event(idx1)%get_var, atm_gid)
@@ -377,8 +371,8 @@ module history
       character(len=128) :: grid_type
       !--- Space for data that is read from storage and written to the file
       real(kind=8) :: time_val
-      real(kind=8), pointer :: vals(:)
-      real(kind=8), pointer :: vals2d(:,:)
+      real(kind=8), pointer :: vals(:) => null()
+      real(kind=8), pointer :: vals2d(:,:) => null()
       integer :: verbose = 0
 
       !--- Open a history file (or create if missing) and return the netcdf file id
@@ -600,7 +594,7 @@ endif
       character(10) :: curr_time
 
       !--- A temporary variable used to create new entries in cpl_var_list
-      type(cpl_vinfo_t), pointer :: tmp_vinfo
+      type(cpl_vinfo_t), pointer :: tmp_vinfo => null()
 
       !--- The total number of points in each grid
       integer :: grid_size_atm, grid_size_ocn
