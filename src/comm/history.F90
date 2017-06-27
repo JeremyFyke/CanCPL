@@ -619,6 +619,9 @@ endif
       real(kind=8), pointer :: wrk1d(:)
       real(kind=8), pointer :: wrk2d(:,:)
       integer :: nwrds
+ 
+      nullify(tmp_vinfo, mask_atm, mask_ocn, wrk1d, wrk2d)
+      nullify(mid_lon_atm, mid_lon_ocn, mid_lat_atm, mid_lat_ocn)
 
       !--- On return the netcdf file will be open and in data mode
 
