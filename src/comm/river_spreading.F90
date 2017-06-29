@@ -30,7 +30,7 @@ CONTAINS
 
       ! Verify this is ORCA1 sized grid.
       IF ((SIZE(runoff_in,1) /= 362) .OR. (SIZE(runoff_in,2) /=292)) THEN
-          print*, "runoff_spreading: O_Runoff NOT ORCA1 shaped. Exiting." 
+          write(6,*)"runoff_spreading: O_Runoff NOT ORCA1 shaped. Exiting." 
           STOP 1
       ENDIF
       
@@ -46,8 +46,8 @@ CONTAINS
       ! Compute and print the global runoff integrals before and after spreading.
       glob_runoff_in = SUM(runoff_in * ocean_areas * tmask)
       glob_runoff_out = SUM(runoff_modified * ocean_areas * tmask)
-      print*, 'runoff_spreading: Input runoff (1e9 kg/s):', glob_runoff_in/1e9_dp
-      print*, 'runoff_spreading: Out runoff (1e9 kg/s)  :', glob_runoff_out/1e9_dp
+      write(6,*)'runoff_spreading: Input runoff (1e9 kg/s):', glob_runoff_in/1e9_dp
+      write(6,*)'runoff_spreading: Out runoff (1e9 kg/s)  :', glob_runoff_out/1e9_dp
   end subroutine runoff_spreading
 
   subroutine weighted_spread(field, weights, sidx, tidx, field_out)

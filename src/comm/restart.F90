@@ -321,6 +321,18 @@ module restart
             vals(1:nwrds) = reshape( vals2d(1:nlon_atm,1:nlat_atm), (/ nwrds /) )
           endif
 
+          !!!!!!!!!!!!! The AGCM will die without this !!!!!!!!!!!!!!
+          !--- The AGCM will die, typically via xit(-1) from PHYSICI
+          !--- The zero values in GT cause a problem in SFCPROC when
+          !--- it does its convoluted tiled surface temp calculation.
+          !--- The problem arises in OIFPRP10 when it divides by the
+          !--- internally calculated GTGAT (gathered from GTROT)
+          !--- and the GTGAT array contains zeros, resulting in NaNs.
+          if ( trim(adjustl(var_name)) .eq. "GT_atm" ) then
+            where( vals < 10.0 ) vals = 273.15
+          endif
+          !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
+
 #undef DBG_bfb
 #ifdef DBG_bfb
 strng = " "
