@@ -5783,23 +5783,9 @@ module com_cpl
       integer(impi) :: csize, ierr, myrank
  
       csize = len(val)
-
-call mpi_comm_rank ( comm_world, myrank, ierr )
-write(6,'(a,i6,a,i6,a,i6,2a)')"bcastGroup_Scalar_char: root=",root," rank=",myrank," csize=",csize,"  val=",trim(val)
-if (myrank == root) then
-  val = "try this value"
-endif
-call flush(6)
-
       call mpi_bcast(val, csize, MPI_CHARACTER, root, comm_world, ierr)
 
-write(6,'(a,i6,a,i6,a)')"bcastGroup_Scalar_char: root=",root," rank=",myrank," after mpi_bcast"
-call flush(6)
-
       call mpi_barrier(comm_world, ierr)
-
-write(6,'(a,i6,a,i6,a)')"bcastGroup_Scalar_char: root=",root," rank=",myrank," after mpi_barrier"
-call flush(6)
 
     end subroutine bcastGroup_Scalar_char
 

@@ -56,9 +56,6 @@ module restart
       integer :: tmp_gids(200), gid
       logical :: found
 
-write(6,*)"restart_init: nvar_atm=",nvar_atm,"  nvar_ocn=",nvar_ocn
-call flush(6)
-
       if (nvar_ocn == 0) then
         !--- Define the list of variables on the ocn grid
 
@@ -78,9 +75,6 @@ call flush(6)
             !--- Ignore message variables
             cycle
           endif
-
-write(6,*)"restart_init: ",idx1,"  nvar_atm=",nvar_atm,"  nvar_ocn=",nvar_ocn
-call flush(6)
 
           !--- Count the number of variables to be sent to or received from the ocean
           !--- and populate tmp_names with their names
@@ -281,9 +275,6 @@ call flush(6)
       time_string = " "
       time_string = trim(strng)
 
-write(6,*)"restart_read: nvar_atm=",nvar_atm,"  nvar_ocn=",nvar_ocn
-call flush(6)
-
       if ( nvar_atm > 0 ) then
         !--- Allocate space for 1D and 2D versions of a variable on the ATM grid
         allocate( vals(nlon_atm*nlat_atm) )
@@ -325,29 +316,10 @@ call flush(6)
             !--- The variable exists so read it
             ncstat = nf90_get_var(rs_fid, vid, vals2d)
             call nc_error_handler(rs_fid, ncstat, 3)
-write(6,*)"restart_read: Read ",trim(cpl_rs_var_name_atm(idx1))," from coupler restart"
-call flush(6)
 
             !--- Copy the values read from the netcdf file to a 1d array
             vals(1:nwrds) = reshape( vals2d(1:nlon_atm,1:nlat_atm), (/ nwrds /) )
           endif
-
-if ( trim(adjustl(var_name)) .eq. "GT_atm" ) then
-  where( vals < 10.0 ) vals = 273.15
-endif
-
-#undef zero_ice
-#ifdef zero_ice
-!--- Zero out select variables
-select case( trim(adjustl(var_name)) )
-  case("SIC_atm")
-    vals = 0.0
-  case("SICN_atm")
-    vals = 0.0
-  case("SNO_atm")
-    vals = 0.0
-end select
-#endif
 
 #undef DBG_bfb
 #ifdef DBG_bfb
@@ -359,8 +331,6 @@ call dump_farray(trim(strng),vals(1:nwrds),idx=cpl_elapsed_time_secs)
           !--- Add this field to internal storage
           call store_AppendRecord(cpl_rs_var_name_atm(idx1), cpl_rs_var_gid_atm(idx1), &
                                   vals, create=.true.)
-write(6,*)"restart_read: Stored ",trim(cpl_rs_var_name_atm(idx1)),"  gid=",cpl_rs_var_gid_atm(idx1)
-call flush(6)
 
         enddo
         if ( associated(vals)   ) deallocate( vals )
@@ -406,8 +376,6 @@ call flush(6)
             !--- The variable exists so read it
             ncstat = nf90_get_var(rs_fid, vid, vals2d)
             call nc_error_handler(rs_fid, ncstat, 3)
-write(6,*)"restart_read: Read ",trim(cpl_rs_var_name_ocn(idx1))," from coupler restart"
-call flush(6)
 
             !--- Copy the values read from the netcdf file to a 1d array
             vals(1:nwrds) = reshape( vals2d(1:nlon_ocn,1:nlat_ocn), (/ nwrds /) )
@@ -422,7 +390,6 @@ call dump_farray(trim(strng),vals(1:nwrds),idx=cpl_elapsed_time_secs)
           !--- Add this field to internal storage
           call store_AppendRecord(cpl_rs_var_name_ocn(idx1), cpl_rs_var_gid_ocn(idx1), &
                                   vals, create=.true.)
-write(6,*)"restart_read: Stored ",trim(cpl_rs_var_name_ocn(idx1)),"  gid=",cpl_rs_var_gid_ocn(idx1)
 
         enddo
         if ( associated(vals)   ) deallocate( vals )
@@ -791,7 +758,7 @@ write(6,*)"restart_read: Stored ",trim(cpl_rs_var_name_ocn(idx1)),"  gid=",cpl_r
       integer (kind=4) :: lon_dim_ocn_id, lat_dim_ocn_id
       integer (kind=4) :: lon_atm_id, lat_atm_id
       integer (kind=4) :: lon_ocn_id, lat_ocn_id
-      integer :: idx1, nvar_atm, nvar_ocn, grid_file_type
+      integer :: idx1, grid_file_type
       character(32) :: var_name
 
       character(64) :: method = "restart_create"
@@ -1132,10 +1099,6 @@ write(6,*)"restart_read: Stored ",trim(cpl_rs_var_name_ocn(idx1)),"  gid=",cpl_r
             !--- Convert from Celcius to Kelvin
             src_data = src_data + 273.15_8
 
-write(6,*)"read_nemo_restart: Read tn from ",trim(nemo_ocn_rs),"  var=",trim(name)
-write(6,*)"read_nemo_restart: min,max = ",minval(src_data),maxval(src_data)
-call flush(6)
-
             !--- Add this field to internal storage
             if ( trim(adjustl(name)) .eq. "GT_atm" ) then
               !--- Interpolate tn, read from the NEMO restart file, onto the agcm grid
@@ -1183,10 +1146,6 @@ call dump_farray(trim(strng),dst_data,idx=cpl_elapsed_time_secs)
             !--- Assign sist to a 1D array
             src_data = reshape(awrk2d(1:nlon_ocn,1:nlat_ocn), (/nlon_ocn*nlat_ocn/))
 
-write(6,*)"read_nemo_restart: Read sist from ",trim(nemo_ice_rs),"  var=",trim(name)
-write(6,*)"read_nemo_restart: min,max = ",minval(src_data),maxval(src_data)
-call flush(6)
-
             !--- Add this field to internal storage
             !--- Store sist, as it was read from the NEMO restart file
             call store_AppendRecord("O_TepIce", gid, src_data, create=.true.)
@@ -1222,10 +1181,6 @@ call flush(6)
 
             !--- Convert frld to ice fraction
             src_data = 1.0_8 - src_data
-
-write(6,*)"read_nemo_restart: Read frld from ",trim(nemo_ice_rs),"  var=",trim(name)
-write(6,*)"read_nemo_restart: min,max = ",minval(src_data),maxval(src_data)
-call flush(6)
 
             !--- Add this field to internal storage
             if ( trim(adjustl(name)) .eq. "SICN_atm" ) then
@@ -1298,10 +1253,6 @@ call dump_farray(trim(strng),dst_data,idx=cpl_elapsed_time_secs)
             !--- Assign frld to a 1D array
             src_data = reshape(awrk2d(1:nlon_ocn,1:nlat_ocn), (/nlon_ocn*nlat_ocn/))
 
-write(6,*)"read_nemo_restart: Read hicif from ",trim(nemo_ice_rs),"  var=",trim(name)
-write(6,*)"read_nemo_restart: min,max = ",minval(src_data),maxval(src_data)
-call flush(6)
-
             !--- Add this field to internal storage
             if ( trim(adjustl(name)) .eq. "SIC_atm" ) then
               !--- Interpolate 1-frld, read from the NEMO restart file, onto the agcm grid
@@ -1362,10 +1313,6 @@ call dump_farray(trim(strng),dst_data,idx=cpl_elapsed_time_secs)
             allocate( src_data(nlon_ocn*nlat_ocn) )
             !--- Assign frld to a 1D array
             src_data = reshape(awrk2d(1:nlon_ocn,1:nlat_ocn), (/nlon_ocn*nlat_ocn/))
-
-write(6,*)"read_nemo_restart: Read hsnif from ",trim(nemo_ice_rs),"  var=",trim(name)
-write(6,*)"read_nemo_restart: min,max = ",minval(src_data),maxval(src_data)
-call flush(6)
 
             !--- Add this field to internal storage
             if ( trim(adjustl(name)) .eq. "SNO_atm" ) then
