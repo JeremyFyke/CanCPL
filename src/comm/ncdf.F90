@@ -543,8 +543,8 @@ module ncdf
 
       !--- Local
       integer(kind=4) :: fid
-      character(64),   pointer :: vnames(:)
-      integer(kind=4), pointer :: vids(:)
+      character(64),   pointer :: vnames(:) => null()
+      integer(kind=4), pointer :: vids(:) => null()
       integer(kind=4)          :: recdimid, n_vars
 
       !--- Open the netcdf file for reading
@@ -642,8 +642,8 @@ module ncdf
 
       !--- Local
       integer :: idx
-      character(64),   pointer :: var_names(:)
-      integer(kind=4), pointer :: var_ids(:)
+      character(64),   pointer :: var_names(:) => null()
+      integer(kind=4), pointer :: var_ids(:) => null()
 
       vid = -1
       call ncdf_inquire_vars_by_file_name(fname, var_names=var_names, var_ids=var_ids)
@@ -3410,7 +3410,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
       integer :: vtype, verbose=0
       integer(kind=4) :: ncstat, idx, dimlen, dimlen_in, rec_dimid
       integer(kind=4) :: ndims, dimids(7), read_ndims
-      integer(kind=4), pointer :: vshape(:), vstart(:), vcount(:)
+      integer(kind=4), pointer :: vshape(:) => null(), vstart(:) => null(), vcount(:) => null()
       real(8) :: time_val
       character(256) :: msg = " "
       character(64)  :: vname, dim_name, dname_strng
