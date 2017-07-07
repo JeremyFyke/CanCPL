@@ -1,5 +1,6 @@
 module timer
 
+  use mpi
   use com_cpl
   use ESMF
   use ccc_io
@@ -17,12 +18,14 @@ module timer
     character(64)   :: name=" "
     !--- Elapsed time is current time - start_time
     type(ESMF_Time) :: start_time
+    !--- Keep track of the start time
+    real(kind=8)    :: start=0.0_8
     !--- Keep track of elapsed time between calls
-    real(kind=8)    :: elapsed=0.0
+    real(kind=8)    :: elapsed=0.0_8
     !--- Accumulate net time (the sum of all elapsed times)
-    real(kind=8)    :: net=0.0
+    real(kind=8)    :: net=0.0_8
     !--- Calcuate average time
-    real(kind=8)    :: avg=0.0
+    real(kind=8)    :: avg=0.0_8
     !--- Count the number of times this timer calculates elasped time
     integer         :: count=0
   end type timer_t
@@ -59,7 +62,7 @@ module timer
       character(32)   :: wall_string
       type(ESMF_TimeInterval) :: time_interval
       type(ESMF_Time) :: wall_curr_time
-      real(kind=8)    :: wall_elapsed
+      real(kind=8)    :: wall_elapsed, wt1
       logical :: reset_called
 
       !--- Allocate the timer array if this is the first call
@@ -148,6 +151,10 @@ module timer
       time_interval = wall_curr_time - timers(tindex)%start_time
       call ESMF_TimeIntervalGet(time_interval, s_r8=wall_elapsed)
 
+      !--- Use mpi_wtime instead of ESMF_TimeIntervalGet to determine elapsed time
+      wt1 = mpi_wtime()
+      wall_elapsed = wt1 - timers(tindex)%start
+
       !--- Save the elapsed time between calls
       timers(tindex)%elapsed = wall_elapsed
 
@@ -174,9 +181,10 @@ module timer
           write(6,'(4a)')      "wall_time: ",trim(timers(tindex)%name), &
                                " current time is ",trim(wall_string)
         endif
-        write(6,'(3a,f14.3,a,f14.3)')"wall_time: ",trim(timers(tindex)%name), &
-                             " elapsed time in seconds is ",wall_elapsed, &
-                             "  average=",timers(tindex)%avg
+        write(6,'(2a,3(a,f14.3))')"wall_time: ",trim(timers(tindex)%name), &
+                             " elapsed: ",wall_elapsed, &
+                             "  net: ",timers(tindex)%net, &
+                             "  average: ",timers(tindex)%avg
         call flush(6)
       endif
 
@@ -267,6 +275,7 @@ module timer
                         yy=wall_values4(1), mm=wall_values4(2), dd=wall_values4(3), &
                          h=wall_values4(5),  m=wall_values4(6),  s=wall_values4(7), &
                         ms=wall_values4(8), calkindflag=ESMF_CALKIND_GREGORIAN )
+      timers(tindex)%start = mpi_wtime()
 
       if ( verbose > 1 ) then
         wall_string = " "

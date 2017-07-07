@@ -126,6 +126,9 @@ program cpl_main
   !--- Initialize total timer
   call wall_time("total")
 
+  !--- Initialization timer
+  call wall_time("start-up")
+
   !--- Initialize ...read namelists, etc
   call cpl_init()
 
@@ -393,6 +396,8 @@ endif
 call restart_write(strng, time_string)
 #endif
 
+  call wall_time("start-up")
+
   !--- Loop over time
   TIME_LOOP: do while ( .true. )
 
@@ -511,38 +516,25 @@ call restart_write(strng, time_string)
 
   enddo TIME_LOOP
 
-  !--- Finalize MPI and then exit the coupler
-  if (verbose > 0) then
-    write(6,'(a,i3,a)')'=== cpl_main: Coupler on node ',mynode,' is DONE.'
-    call flush(6)
-  endif
-
   !--- Read the current time from the coupler clock
   time_string = get_time_string(cpl_clock)
 
   !--- Write the coupler restart file
   call restart_write(cpl_rs_file_name_out, time_string)
 
-write(6,*)"cpl_main:  After call restart_write"
-call flush(6)
-
   !--- Get the elapsed wall time
   call wall_time("total", verbose=0)
-
-write(6,*)"cpl_main:  After call wall_time"
-call flush(6)
 
   !--- Print timer stats
   call wall_time_stats(save_to_datapath=.false., verbose=1)
 
-write(6,*)"cpl_main:  After call wall_time_stats"
-call flush(6)
+  if (verbose > 0) then
+    write(6,'(a,i3,a)')'=== cpl_main: Coupler on node ',mynode,' is DONE.'
+    call flush(6)
+  endif
 
   !--- Stop MPI
   call mpi_finalize( ierr )
-
-write(6,*)"cpl_main:  After call mpi_finalize"
-call flush(6)
 
 !---FIXME---
 !--- The following call to ESMF_Finalize results in a segfault

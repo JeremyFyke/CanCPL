@@ -1428,13 +1428,7 @@ module ccc_esmf
         call xit("define_events",-1)
       endif
 
-write(6,*)"define_events: IN"
-call flush(6)
-
       do idx1=1,nevents
-
-write(6,*)"define_events: idx1=",idx1
-call flush(6)
 
         if ( len_trim(event(idx1)%get_model) < 1 ) then
           write(6,*)"define_events: get_model is not defined for event ",idx1
@@ -1522,9 +1516,6 @@ call flush(6)
 
       enddo
 
-      write(6,'(a,i3,a)')'define_events: Defined ',nevents,' events.'
-      call flush(6)
-
       !--- Get the list of unique variable names for all transfer fields
       !--- The uniq_names array is defined in the module com_cpl but is
       !--- allocated and assigned here
@@ -1602,9 +1593,6 @@ call flush(6)
         end select
       enddo
 
-      !--- Initialize internal storage for transfer fields
-      !xxx call store_initStorage(tmp_uniq_names, gids, nvars)
-
       deallocate( tmp_uniq_names, gids )
 
     end subroutine define_events
@@ -1645,7 +1633,7 @@ call flush(6)
         !--- Set the alarm interval (seconds)
         interval_sec = event(idx1)%freq
 
-        if (verbose > 0) then
+        if (verbose > 1) then
           write(6,'(a,i3,a,i8,2a)')' set_alarms: event ',idx1, &
               '  interval = ',interval_sec,'  action: ',trim(event(idx1)%action)
         endif
@@ -1670,8 +1658,6 @@ call flush(6)
         !--- Associate the event alarm with the newly defined clock alarm
         event(idx1)%alarm_index = idx1
       enddo
-
-      write(6,*)'set_alarms: Defined ',nevents,' alarms.'
 
     end subroutine set_alarms
 

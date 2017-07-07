@@ -420,7 +420,7 @@ module field_ops
               !--- Retain a maximum of 20 records in each list
               !--- Reset the group ID for certain variables
               gid = filter_group_ID(cpl2atm_name(idx), ocn_gid)
-              call store_ShiftRecord( cpl2atm_name(idx), gid, max_size=20 )
+              call store_ShiftRecord( cpl2atm_name(idx), gid, max_size=2 )
             enddo
 
             !--- Start timing one AGCM coupling step
@@ -472,7 +472,7 @@ module field_ops
             do idx=1,n_cpl2ocn
               !--- Retain a maximum of 20 records in each list
               gid = filter_group_ID(cpl2ocn_name(idx), atm_gid)
-              call store_ShiftRecord( cpl2ocn_name(idx), gid, max_size=20 )
+              call store_ShiftRecord( cpl2ocn_name(idx), gid, max_size=2 )
             enddo
 
             !--- Start timing one NEMO coupling step
@@ -524,7 +524,7 @@ module field_ops
               do idx=1,n_atm2cpl
                 !--- Retain a maximum of 2 records in each list
                 gid = filter_group_ID(atm2cpl_name(idx), atm_gid)
-                call store_ShiftRecord( atm2cpl_name(idx), gid, max_size=20 )
+                call store_ShiftRecord( atm2cpl_name(idx), gid, max_size=2 )
               enddo
             endif
 
@@ -583,7 +583,7 @@ module field_ops
               do idx=1,n_ocn2cpl
                 !--- Retain a maximum of 2 records in each list
                 gid = filter_group_ID(ocn2cpl_name(idx), ocn_gid)
-                call store_ShiftRecord( ocn2cpl_name(idx), gid, max_size=20 )
+                call store_ShiftRecord( ocn2cpl_name(idx), gid, max_size=2 )
               enddo
             endif
 
