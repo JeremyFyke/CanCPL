@@ -9,6 +9,10 @@
 ! D. Yang, Nov/2017
 !
 ! Added Case 6. Global spreading of runoff in Hudson Bay and adjacent area
+! D. Yang, Nov/2017
+!
+! Added Case 7. Global spreading of runoff north of ~40N
+! D. Yang, 10/Nov/2017
 
 MODULE spreading
     ! Spreads CanAM river runoff to prevent negative salinities in CanNEMO.
@@ -62,7 +66,10 @@ CONTAINS
       !call weighted_spread(runoff_modified, ocean_areas*tmask, (/188,274,207,291/), (/1,362,1,292/), runoff_modified)
 
       ! Case 6. Global spreading of runoff in Hudson Bay and adjacent area
-      call weighted_spread(runoff_modified, ocean_areas*tmask, (/190,235,213,266/), (/1,362,1,292/), runoff_modified)
+      !call weighted_spread(runoff_modified, ocean_areas*tmask, (/190,235,213,266/), (/1,362,1,292/), runoff_modified)
+
+      ! Case 7. Global spreading of runoff north of ~40N
+      call weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,207,291/), (/1,362,1,292/), runoff_modified)
 
       ! Compute and print the global runoff integrals before and after spreading.
       glob_runoff_in = SUM(runoff_in * ocean_areas * tmask)
