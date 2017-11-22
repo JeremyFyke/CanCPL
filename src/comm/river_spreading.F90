@@ -19,6 +19,10 @@
 !
 ! Added Case 9. Global spreading of runoff in subpolar North Pacific
 ! D. Yang, 22/Nov/2017
+!
+! Added Case 10. Global spreading of runoff in most of Arctic Ocean
+! D. Yang, 22/Nov/2017
+
 
 MODULE spreading
     ! Spreads CanAM river runoff to prevent negative salinities in CanNEMO.
@@ -81,7 +85,10 @@ CONTAINS
       !all weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,1,206/), (/1,362,1,292/), runoff_modified)
 
       ! Case 9. Global spreading of runoff in subpolar North Pacific
-      call weighted_spread(runoff_modified, ocean_areas*tmask, (/33,172,207,245/), (/1,362,1,292/), runoff_modified)
+      !call weighted_spread(runoff_modified, ocean_areas*tmask, (/33,172,207,245/), (/1,362,1,292/), runoff_modified)
+
+      ! Case 10. Global spreading of runoff in most of Arctic Ocean
+      call weighted_spread(runoff_modified, ocean_areas*tmask, (/33,172,246,291/), (/1,362,1,292/), runoff_modified)
 
       ! Compute and print the global runoff integrals before and after spreading.
       glob_runoff_in = SUM(runoff_in * ocean_areas * tmask)
