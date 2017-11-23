@@ -22,6 +22,9 @@
 !
 ! Added Case 10. Global spreading of runoff in most of Arctic Ocean
 ! D. Yang, 22/Nov/2017
+!
+! Added Case 11. Global spreading of runoff in part of Arctic Ocean, Black and part of Caspian Seas.
+! D. Yang, 22/Nov/2017
 
 
 MODULE spreading
@@ -88,7 +91,10 @@ CONTAINS
       !call weighted_spread(runoff_modified, ocean_areas*tmask, (/33,172,207,245/), (/1,362,1,292/), runoff_modified)
 
       ! Case 10. Global spreading of runoff in most of Arctic Ocean
-      call weighted_spread(runoff_modified, ocean_areas*tmask, (/33,172,246,291/), (/1,362,1,292/), runoff_modified)
+      !call weighted_spread(runoff_modified, ocean_areas*tmask, (/33,172,246,291/), (/1,362,1,292/), runoff_modified)
+
+      ! Case 11. Global spreading of runoff in part of Arctic Ocean, Black and part of Caspian Seas
+      call weighted_spread(runoff_modified, ocean_areas*tmask, (/310,362,207,291/), (/1,362,1,292/), runoff_modified)
 
       ! Compute and print the global runoff integrals before and after spreading.
       glob_runoff_in = SUM(runoff_in * ocean_areas * tmask)
