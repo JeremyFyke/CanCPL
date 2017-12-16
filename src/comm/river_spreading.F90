@@ -25,6 +25,9 @@
 !
 ! Added Case 11. Global spreading of runoff in part of Arctic Ocean, Black and part of Caspian Seas.
 ! D. Yang, 22/Nov/2017
+!
+! Added spread_fraction and Case 12. Global spreading of one-half of the runoff north of ~40N 
+! D. Yang, 15/Dec/2017
 
 
 MODULE spreading
@@ -94,7 +97,11 @@ CONTAINS
       !call weighted_spread(runoff_modified, ocean_areas*tmask, (/33,172,246,291/), (/1,362,1,292/), runoff_modified)
 
       ! Case 11. Global spreading of runoff in part of Arctic Ocean, Black and part of Caspian Seas
-      call weighted_spread(runoff_modified, ocean_areas*tmask, (/310,362,207,291/), (/1,362,1,292/), runoff_modified)
+      !call weighted_spread(runoff_modified, ocean_areas*tmask, (/310,362,207,291/), (/1,362,1,292/), runoff_modified)
+
+      ! Case 12. Global spreading of one-half of the runoff north of ~40N
+      spread_fraction=0.5
+      call weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,207,291/), (/1,362,1,292/), spread_fraction, runoff_modified)
 
       ! Compute and print the global runoff integrals before and after spreading.
       glob_runoff_in = SUM(runoff_in * ocean_areas * tmask)
@@ -117,13 +124,13 @@ CONTAINS
                                                             ! (imin,imax,jmin,jmax)
       REAL(dp) :: source_integral, spreading_area, target_additive
 
-      source_integral = SUM(field(sidx(1):sidx(2), sidx(3):sidx(4))*weights(sidx(1):sidx(2), sidx(3):sidx(4)))
+      source_integral = spread_fraction*SUM(field(sidx(1):sidx(2), sidx(3):sidx(4))*weights(sidx(1):sidx(2), sidx(3):sidx(4)))
       spreading_area = SUM(weights(tidx(1):tidx(2), tidx(3):tidx(4)))
       target_additive = source_integral / spreading_area
       field_out = field
       ! Remove from the source region
       field_out(sidx(1):sidx(2), sidx(3):sidx(4)) = field_out(sidx(1):sidx(2), sidx(3):sidx(4))  &
-      &                                           - field(sidx(1):sidx(2), sidx(3):sidx(4))
+      &                                           - spread_fraction*field(sidx(1):sidx(2), sidx(3):sidx(4))
       ! Add to the target region
       field_out(tidx(1):tidx(2), tidx(3):tidx(4)) = field_out(tidx(1):tidx(2), tidx(3):tidx(4)) + target_additive
   end subroutine
