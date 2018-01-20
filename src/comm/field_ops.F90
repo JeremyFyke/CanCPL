@@ -995,7 +995,7 @@ module field_ops
 
             !--- Evaluate total evaporation on the agcm grid
             !--- O_TotEvap = RAIN_atm + SNOW_atm - ( BWGI_atm*SICN_atm + BWGO_atm*(1-SICN_atm))
-            wrk3 = wrk3*(1_8-wrk5)   !--- BWGO_atm*(1-SICN_atm)
+            wrk3 = wrk3*(1.0_8-wrk5)   !--- BWGO_atm*(1-SICN_atm)
             wrk4 = wrk4*wrk5         !--- BWGI_atm*SICN_atm
             wrk1 = wrk1 + wrk2 - wrk3 - wrk4
 
