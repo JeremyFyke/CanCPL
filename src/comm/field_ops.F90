@@ -988,10 +988,15 @@ module field_ops
             call  ReadRecord_nemo_err("BWGO_atm", -1)
             nwrds = store_readRecord("BWGI_atm", atm_gid, wrk4, idx=-1)
             call  ReadRecord_nemo_err("BWGI_atm", -1)
+            nwrds = store_readRecord("SICN_atm", ocn_gid, wrk5, idx=-1)
+            call  ReadRecord_nemo_err("SICN_atm", -1)
 
             src_fld_name = "RAIN_atm+SNOW_atm-BWGO_atm-BWGI_atm"
 
             !--- Evaluate total evaporation on the agcm grid
+            !--- O_TotEvap = RAIN_atm + SNOW_atm - ( BWGI_atm*SICN_atm + BWGO_atm*(1-SICN_atm))
+            wrk3 = wrk3*(1_8-wrk5)   !--- BWGO_atm*(1-SICN_atm)
+            wrk4 = wrk4*wrk5         !--- BWGI_atm*SICN_atm
             wrk1 = wrk1 + wrk2 - wrk3 - wrk4
 
             !--- Interpolate this onto the OCN grid
