@@ -1198,7 +1198,7 @@ endif
             if ( store_GetIndex("GTICE_atm", anygid) > 0 ) then
               nwrds = store_readRecord("GTICE_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
-                nwrds = store_readRecord("SICN_atm", atm_gid, wrk3, idx=-1)
+                nwrds = store_readRecord("SICN_atm", ocn_gid, wrk3, idx=-1)
                 if ( nwrds > 0 ) then
                   if ( .not. cpl_var_name_exists("GTICE_ocn") ) then
                     call define_cpl_var_by_name("GTICE_ocn", "ocn")
