@@ -1203,12 +1203,21 @@ endif
             if ( store_GetIndex("GTICE_atm", anygid) > 0 ) then
               nwrds = store_readRecord("GTICE_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
-                if ( .not. cpl_var_name_exists("GTICE_ocn") ) then
-                  call define_cpl_var_by_name("GTICE_ocn", "ocn")
+                nwrds = store_readRecord("SICN_atm", ocn_gid, wrk3, idx=-1)
+                if ( nwrds > 0 ) then
+                  if ( .not. cpl_var_name_exists("GTICE_ocn") ) then
+                    call define_cpl_var_by_name("GTICE_ocn", "ocn")
+                  endif
+                  !--- wrk1 = GTICE_atm * SICN_atm
+                  wrk1 = wrk1*wrk3
+                  call local_regrid_Field("GTICE_atm", wrk1, "GTICE_ocn", wrk4)
+                  !--- wrk3 = SICN_atm
+                  call local_regrid_Field("GTICE_atm", wrk3, "GTICE_ocn", wrk5)
+                  where (wrk5 >  0.0) wrk4 = wrk4/wrk5
+                  where (wrk5 <= 0.0) wrk4 = 0.0_8
+                  gid = filter_group_ID("GTICE_ocn", atm_gid)
+                  call store_AppendRecord("GTICE_ocn", gid, wrk4, create=.true.)
                 endif
-                call local_regrid_Field("GTICE_atm", wrk1, "GTICE_ocn", wrk3)
-                gid = filter_group_ID("GTICE_ocn", atm_gid)
-                call store_AppendRecord("GTICE_ocn", gid, wrk3, create=.true.)
               endif
             endif
 
