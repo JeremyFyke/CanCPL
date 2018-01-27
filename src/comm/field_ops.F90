@@ -996,7 +996,7 @@ module field_ops
             !--- Evaluate total evaporation on the agcm grid
             !--- O_TotEvap = RAIN_atm + SNOW_atm - ( BWGI_atm*SICN_atm + BWGO_atm*(1-SICN_atm))
             wrk3 = wrk3*(1.0_8-wrk5)   !--- BWGO_atm*(1-SICN_atm)
-            wrk4 = wrk4*wrk5         !--- BWGI_atm*SICN_atm
+            wrk4 = wrk4*wrk5           !--- BWGI_atm*SICN_atm
             wrk1 = wrk1 + wrk2 - wrk3 - wrk4
 
             !--- Interpolate this onto the OCN grid
@@ -1532,7 +1532,7 @@ call flush(6)
       character(64) :: src_fld_name
       character(256) :: strnga, strngb
 
-      nullify(wrk1, wrk2)
+      nullify(wrk1, wrk2, wrk3, wrk4)
 
       store_time = cpl_elapsed_time_secs
 
@@ -1800,8 +1800,8 @@ write(6,*)"SNO_atm: desc = ",trim(adjustl(nemo_namsbc_cpl_cldes(3)))
                 !--- and denominator prior to dividing by ice fraction
                 call local_regrid_Field("OSnwTck", wrk1, "SNO_atm", wrk2)
                 call local_regrid_Field("OIceFrc", wrk3, "SNO_atm", wrk4)
-                where (wrk4 > 0.0_8)  wrk2 = wrk2/wrk4
-                where (wrk4 == 0.0_8) wrk2 = 0.0_8
+                where (wrk4 >  0.0_8) wrk2 = wrk2/wrk4
+                where (wrk4 <= 0.0_8) wrk2 = 0.0_8
 
               case default
                 write(6,*)"prepare_agcm_fields: Invalid description for OSnwTck --> ", &
