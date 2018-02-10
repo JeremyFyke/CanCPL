@@ -385,6 +385,10 @@ program cpl_main
   write(6,*)'cpl_main: Time stamp found in restart file: ',trim(time_string)
   call flush(6)
 
+  !--- Write variables read from the coupler restart to the history file
+  cpl_elapsed_time_secs = 0
+  call history_write(cpl_hist_file_name, cpl_start_time, cpl_stop_time)
+
 #undef DBGbfb
 #ifdef DBGbfb
 strng = " "
