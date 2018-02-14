@@ -319,6 +319,7 @@ program cpl_main
 
   !--- Assign this to a variable that is available to any routine that uses com_cpl
   cpl_time_step_secs = cpl_step
+  cpl_time_step_iter = 0
 
   !--- Define the coupler time step interval as an ESMF interval variable
   call ESMF_TimeIntervalSet(time_step, ESMF_CALKIND_NOLEAP, s=cpl_step, rc=rc_esmf)
@@ -407,6 +408,10 @@ call restart_write(strng, time_string)
 
     !--- Only the master node should do anything below this line in TIME_LOOP
     !??? if ( mynode /= cpl_master ) cycle TIME_LOOP
+
+    !--- Keep track of the current iteration of this loop
+    cpl_time_step_iter = cpl_time_step_iter + 1
+
 
     call wall_time("cpl time step", reset=.true.)
 

@@ -548,6 +548,9 @@ module com_cpl
   !--- The coupler time step in seconds
   integer(8), public, save :: cpl_time_step_secs = 0_8
 
+  !--- The current iteration of the coupler time step
+  integer(8), public, save :: cpl_time_step_iter = 0_8
+
   !--- The current coupler year
   integer(4), public, save :: cpl_year = 1
 

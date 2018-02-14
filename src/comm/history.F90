@@ -371,6 +371,7 @@ module history
       character(len=128) :: grid_type
       !--- Space for data that is read from storage and written to the file
       real(kind=8) :: time_val
+      integer(kind=8) :: tmpi8
       real(kind=8), pointer :: vals(:) => null()
       real(kind=8), pointer :: vals2d(:,:) => null()
       integer :: verbose = 0
@@ -390,7 +391,13 @@ module history
 
       !--- cpl_elapsed_time_secs is defined in cpl_main and use associated through com_cpl
       !--- Covert cpl_elapsed_time_secs to days
-      time_val = real(cpl_elapsed_time_secs,kind=8)/real(secs_per_day,kind=8)
+      if ( cpl_time_step_iter == 1 ) then
+        time_val = real(cpl_elapsed_time_secs,kind=8)/real(secs_per_day,kind=8)
+      else
+        !--- See issue #15 --- Decide on the time-ordering/labelling in the coupler history file
+        tmpi8 = cpl_elapsed_time_secs + cpl_time_step_secs
+        time_val = real(tmpi8,kind=8)/real(secs_per_day,kind=8)
+      endif
 
 write(6,*)"history_write: fid, time_id, rec_dimid, ntime, time_val = ",fid,time_id,rec_dimid,ntime,time_val
 call flush(6)
