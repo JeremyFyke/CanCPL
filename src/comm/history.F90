@@ -391,15 +391,18 @@ module history
 
       !--- cpl_elapsed_time_secs is defined in cpl_main and use associated through com_cpl
       !--- Covert cpl_elapsed_time_secs to days
-      if ( cpl_time_step_iter == 1 ) then
+      if ( cpl_time_step_iter == 0 ) then
+        !--- This call will contain data read from the coupler restart file
         time_val = real(cpl_elapsed_time_secs,kind=8)/real(secs_per_day,kind=8)
       else
-        !--- See issue #15 --- Decide on the time-ordering/labelling in the coupler history file
+        !--- Re issue #15 --- Decide on the time-ordering/labelling in the coupler history file
+        !--- All subsequent times need to be shifted forward by 1 coupler time step
         tmpi8 = cpl_elapsed_time_secs + cpl_time_step_secs
         time_val = real(tmpi8,kind=8)/real(secs_per_day,kind=8)
       endif
 
-write(6,*)"history_write: fid, time_id, rec_dimid, ntime, time_val = ",fid,time_id,rec_dimid,ntime,time_val
+write(6,*)"history_write: fid, time_id, rec_dimid, ntime, cpl_time_step_iter, time_val = ", &
+                          fid, time_id, rec_dimid, ntime, cpl_time_step_iter, time_val
 call flush(6)
       if ( ntime > 0 ) then
         time_idx = ntime + 1
