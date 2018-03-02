@@ -348,17 +348,25 @@ module history
     !***************************************************************************
     !--- Write a CanCPL history file
     !***************************************************************************
-    subroutine history_write(hist_file, cpl_start_time, cpl_stop_time)
+    subroutine history_write(hist_file, cpl_clock)
       !--- The name of the history file to be written
       character(*), intent(in) :: hist_file
 
-      !--- Coupler start time as an ESMF time object
-      type(ESMF_Time), intent(in) :: cpl_start_time
-
-      !--- Coupler stop time as an ESMF time object
-      type(ESMF_Time), intent(in) :: cpl_stop_time
+      !--- The coupler clock
+      type(ESMF_Clock), intent(in) :: cpl_clock
 
       !--- Local
+
+      !--- Coupler start time as an ESMF time object
+      type(ESMF_Time) :: cpl_start_time
+      !--- Coupler stop time as an ESMF time object
+      type(ESMF_Time) :: cpl_stop_time
+      !--- Coupler current time as an ESMF time object
+      type(ESMF_Time) :: cpl_curr_time
+      !--- Next time on coupler clock as an ESMF time object
+      type(ESMF_Time) :: cpl_next_time
+      !--- ESMF return status
+      integer(ESMF_KIND_I) :: rc_esmf
       type(cpl_vinfo_t) :: curr_vinfo
       type(hist_var_t), pointer :: curr_var
       character(len=32) :: time_string
@@ -375,6 +383,61 @@ module history
       real(kind=8), pointer :: vals(:) => null()
       real(kind=8), pointer :: vals2d(:,:) => null()
       integer :: verbose = 0
+      logical :: penultimate_step
+      !--- The current coupler time as a string
+      character(20) :: curr_time_string = " "
+      character(20) :: next_time_string = " "
+      character(20) :: stop_time_string = " "
+
+      !--- Get the start time on the coupler clock
+      call ESMF_ClockGet(cpl_clock, startTime=cpl_start_time, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading start time on coupler clock.")
+
+      !--- Get the current time on the clock
+      call ESMF_ClockGet(cpl_clock, currTime=cpl_curr_time, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading current time on coupler clock.")
+
+      !--- Assign the string curr_time_string with the current coupler time
+      call ESMF_TimeGet(cpl_curr_time, timeStringISOFrac=curr_time_string)
+      do idx1=1,len_trim(curr_time_string)
+        if ( curr_time_string(idx1:idx1) .eq. "T" ) curr_time_string(idx1:idx1) = " "
+      enddo
+
+      !--- Get the stop time on the coupler clock
+      call ESMF_ClockGet(cpl_clock, stopTime=cpl_stop_time, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading stop time on coupler clock.")
+
+      !--- Assign the string stop_time_string with the coupler stop time
+      call ESMF_TimeGet(cpl_stop_time, timeStringISOFrac=stop_time_string)
+      do idx1=1,len_trim(stop_time_string)
+        if ( stop_time_string(idx1:idx1) .eq. "T" ) stop_time_string(idx1:idx1) = " "
+      enddo
+      write(6,*)"history_write: stop_time=",trim(stop_time_string)
+
+      !--- Get the what will be the next time on the coupler clock
+      call ESMF_ClockGetNextTime(cpl_clock, nextTime=cpl_next_time, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading next time on coupler clock.")
+
+      !--- Assign the string next_time_string with the next coupler time
+      call ESMF_TimeGet(cpl_next_time, timeStringISOFrac=next_time_string)
+      do idx1=1,len_trim(next_time_string)
+        if ( next_time_string(idx1:idx1) .eq. "T" ) next_time_string(idx1:idx1) = " "
+      enddo
+      write(6,*)"history_write: next_time=",trim(next_time_string)
+
+      !--- Find out if the next coupler time step is the last
+      if ( cpl_next_time == cpl_stop_time ) then
+        penultimate_step = .true.
+      else
+        penultimate_step = .false.
+      endif
+
+      write(6,*)"history_write: curr_time=",trim(curr_time_string)
+      if (penultimate_step) then
+        !--- Do not write anything to the history file
+        write(6,*)"history_write: Next step is the last step. Nothing is written to the history file."
+        return
+      endif
 
       !--- Open a history file (or create if missing) and return the netcdf file id
       call history_open(hist_file, fid, cpl_start_time, cpl_stop_time)

@@ -386,9 +386,13 @@ program cpl_main
   write(6,*)'cpl_main: Time stamp found in restart file: ',trim(time_string)
   call flush(6)
 
+  !--- Get the current time on the clock
+  call ESMF_ClockGet(cpl_clock, currTime=curr_time, rc=rc_esmf)
+  call handle_ESMF_err(rc_esmf, "cpl_main: Problem reading initial time.")
+
   !--- Write variables read from the coupler restart to the history file
   cpl_elapsed_time_secs = 0
-  call history_write(cpl_hist_file_name, cpl_start_time, cpl_stop_time)
+  call history_write(cpl_hist_file_name, cpl_clock)
 
 #undef DBGbfb
 #ifdef DBGbfb
@@ -519,7 +523,7 @@ call restart_write(strng, time_string)
     call wall_time("process alarms", verbose=0)
 
     call wall_time("write history", reset=.true.)
-    call history_write(cpl_hist_file_name, cpl_start_time, cpl_stop_time)
+    call history_write(cpl_hist_file_name, cpl_clock)
     call wall_time("write history", verbose=0)
     call wall_time("cpl time step", verbose=0)
 
