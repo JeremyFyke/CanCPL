@@ -383,7 +383,7 @@ module history
       real(kind=8), pointer :: vals(:) => null()
       real(kind=8), pointer :: vals2d(:,:) => null()
       integer :: verbose = 0
-      logical :: penultimate_step
+      logical :: penultimate_step, first_step, write_this_var
       !--- The current coupler time as a string
       character(20) :: curr_time_string = " "
       character(20) :: next_time_string = " "
@@ -396,6 +396,13 @@ module history
       !--- Get the current time on the clock
       call ESMF_ClockGet(cpl_clock, currTime=cpl_curr_time, rc=rc_esmf)
       call handle_ESMF_err(rc_esmf, "history_write: Problem reading current time on coupler clock.")
+
+      if ( cpl_curr_time == cpl_start_time ) then
+        !--- This is the first time step of this run
+        first_step = .true.
+      else
+        first_step = .false.
+      endif
 
       !--- Assign the string curr_time_string with the current coupler time
       call ESMF_TimeGet(cpl_curr_time, timeStringISOFrac=curr_time_string)
@@ -435,7 +442,8 @@ module history
       write(6,*)"history_write: curr_time=",trim(curr_time_string)
       if (penultimate_step) then
         !--- Do not write anything to the history file
-        write(6,*)"history_write: Next step is the last step. Nothing is written to the history file."
+        write(6,'(3a)')"history_write: Next time is ",trim(next_time_string), &
+                  ". This is the penultimate time step. Nothing is written to the history file."
         return
       endif
 
@@ -519,6 +527,24 @@ endif
       curr_var => hist_var_list
       do
         if ( associated(curr_var) ) then
+          if ( first_step ) then
+            !--- Write only ocean prognostic variables on the first time step written to the history file
+            if ( curr_var%name .eq. "SICN_atm" .or. &
+                 curr_var%name .eq. "SIC_atm" .or. &
+                 curr_var%name .eq. "SNO_atm" .or. &
+                 curr_var%name .eq. "GT_atm" .or. &
+                 curr_var%name .eq. "CO2flx_atm" ) then
+               write_this_var = .true.
+            else
+               write_this_var = .false.
+            endif
+            if ( .not. write_this_var ) then
+              write(6,'(5a)')"history_write: curr_time=",trim(curr_time_string), &
+                  " NOT writing ",trim(curr_var%name)," to the coupler history file."
+              curr_var => curr_var%next
+              cycle
+            endif
+          endif
           !--- Define the number of indicies along each dimension
           count_idx(1) = curr_var%nx
           count_idx(2) = curr_var%ny
