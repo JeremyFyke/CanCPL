@@ -30,7 +30,7 @@ program cpl_main
   integer(ESMF_KIND_I) :: rc_esmf
 
   !--- Varibles used to hold time information
-  type(ESMF_Time) :: start_time, cpl_stop_time, curr_time, cpl_start_time
+  type(ESMF_Time) :: start_time, cpl_stop_time, curr_time, cpl_start_time, ref_time
   type(ESMF_Time) :: env_run_start_time, env_run_stop_time
   type(ESMF_TimeInterval) :: sim_time
 
@@ -288,6 +288,9 @@ program cpl_main
                                 h=start_hour, m=start_minute, s=start_second, rc=rc_esmf)
   call handle_ESMF_err(rc_esmf, "Problem setting start time in coupler")
 
+  !--- Set the coupler reference time for this invocation
+  ref_time = start_time
+
   !--- Set the coupler start time for this invocation
   cpl_start_time = start_time
 
@@ -332,7 +335,7 @@ program cpl_main
 
   !--- Create the coupler clock
   cpl_clock = ESMF_ClockCreate(time_step, startTime=start_time, stopTime=cpl_stop_time, &
-                               name="Coupler Clock", rc=rc_esmf)
+                               refTime=ref_time name="Coupler Clock", rc=rc_esmf)
   call handle_ESMF_err(rc_esmf, "Problem creating coupler clock")
 
   call ESMF_TimeGet(cpl_start_time, timeStringISOFrac=time_string)

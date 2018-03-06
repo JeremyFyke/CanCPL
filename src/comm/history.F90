@@ -365,6 +365,10 @@ module history
       type(ESMF_Time) :: cpl_curr_time
       !--- Next time on coupler clock as an ESMF time object
       type(ESMF_Time) :: cpl_next_time
+      !--- Reference time on coupler clock as an ESMF time object
+      type(ESMF_Time) :: cpl_ref_time
+      !--- Simulation time on coupler clock as an ESMF time object
+      type(ESMF_Time) :: cpl_ref_time
       !--- ESMF return status
       integer(ESMF_KIND_I) :: rc_esmf
       type(cpl_vinfo_t) :: curr_vinfo
@@ -384,10 +388,15 @@ module history
       real(kind=8), pointer :: vals2d(:,:) => null()
       integer :: verbose = 0
       logical :: penultimate_step, first_step, write_this_var
-      !--- The current coupler time as a string
+      !--- The coupler time as a string
       character(20) :: curr_time_string = " "
       character(20) :: next_time_string = " "
+      character(20) :: start_time_string = " "
       character(20) :: stop_time_string = " "
+      character(20) :: ref_time_string = " "
+      character(20) :: sim_time_string = " "
+      integer(ESMF_KIND_I8) :: cpl_advanceCount
+      type(ESMF_TimeInterval) :: cpl_time_step
 
       !--- Get the start time on the coupler clock
       call ESMF_ClockGet(cpl_clock, startTime=cpl_start_time, rc=rc_esmf)
@@ -397,18 +406,60 @@ module history
       call ESMF_ClockGet(cpl_clock, currTime=cpl_curr_time, rc=rc_esmf)
       call handle_ESMF_err(rc_esmf, "history_write: Problem reading current time on coupler clock.")
 
-      if ( cpl_curr_time == cpl_start_time ) then
+      !--- Get the number of times that the coupler clock has been advanced
+      call ESMF_ClockGet(cpl_clock, advanceCount=cpl_advanceCount, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading advance count on coupler clock.")
+      write(6,'(a,i6,a)')"history_write: The coupler clock has advanced ", cpl_advanceCount, " times."
+
+      !--- Get the coupler time step
+      call ESMF_ClockGet(cpl_clock, timeStep=cpl_time_step, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading timeStep on coupler clock.")
+
+      !--- Get the coupler reference time step
+      call ESMF_ClockGet(cpl_clock, refTime=cpl_ref_time, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading refTime on coupler clock.")
+
+      !--- Get the coupler simulation time (curr_time - ref_time)
+      call ESMF_ClockGet(cpl_clock, currSimTime=cpl_sim_time, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading currSimTime on coupler clock.")
+
+      !--- cpl_start_time was set to 1 coupling interval before the actual start so that the coupler
+      !--- clock could be advanced at the top of the time loop in the coupler driver
+      !--- Use the coupler reference time in the following comparison rather than coupler start time
+      if ( cpl_curr_time == cpl_ref_time ) then
         !--- This is the first time step of this run
         first_step = .true.
       else
         first_step = .false.
       endif
 
+      !--- Assign the string start_time_string with the current coupler time
+      call ESMF_TimeGet(cpl_start_time, timeStringISOFrac=start_time_string)
+      do idx1=1,len_trim(start_time_string)
+        if ( start_time_string(idx1:idx1) .eq. "T" ) start_time_string(idx1:idx1) = " "
+      enddo
+      write(6,*)"history_write: start_time=",trim(start_time_string)
+
+      !--- Assign the string ref_time_string with the coupler reference time
+      call ESMF_TimeGet(cpl_ref_time, timeStringISOFrac=ref_time_string)
+      do idx1=1,len_trim(ref_time_string)
+        if ( ref_time_string(idx1:idx1) .eq. "T" ) ref_time_string(idx1:idx1) = " "
+      enddo
+      write(6,*)"history_write: ref_time=",trim(ref_time_string)
+
+      !--- Assign the string sim_time_string with the coupler reference time
+      call ESMF_TimeGet(cpl_sim_time, timeStringISOFrac=sim_time_string)
+      do idx1=1,len_trim(sim_time_string)
+        if ( sim_time_string(idx1:idx1) .eq. "T" ) sim_time_string(idx1:idx1) = " "
+      enddo
+      write(6,*)"history_write: sim_time=",trim(sim_time_string)
+
       !--- Assign the string curr_time_string with the current coupler time
       call ESMF_TimeGet(cpl_curr_time, timeStringISOFrac=curr_time_string)
       do idx1=1,len_trim(curr_time_string)
         if ( curr_time_string(idx1:idx1) .eq. "T" ) curr_time_string(idx1:idx1) = " "
       enddo
+      write(6,*)"history_write: curr_time=",trim(curr_time_string)
 
       !--- Get the stop time on the coupler clock
       call ESMF_ClockGet(cpl_clock, stopTime=cpl_stop_time, rc=rc_esmf)
@@ -472,9 +523,11 @@ module history
         time_val = real(tmpi8,kind=8)/real(secs_per_day,kind=8)
       endif
 
-write(6,*)"history_write: fid, time_id, rec_dimid, ntime, cpl_time_step_iter, time_val = ", &
-                          fid, time_id, rec_dimid, ntime, cpl_time_step_iter, time_val
+write(6,'(a,5i8)')"history_write: fid, time_id, rec_dimid, ntime, cpl_time_step_iter = ", &
+                                  fid, time_id, rec_dimid, ntime, cpl_time_step_iter
+write(6,'(g16.8)')"history_write: time_val = ",time_val
 call flush(6)
+
       if ( ntime > 0 ) then
         time_idx = ntime + 1
       else
