@@ -368,7 +368,7 @@ module history
       !--- Reference time on coupler clock as an ESMF time object
       type(ESMF_Time) :: cpl_ref_time
       !--- Simulation time on coupler clock as an ESMF time object
-      type(ESMF_Time) :: cpl_ref_time
+      type(ESMF_Time) :: cpl_sim_time
       !--- ESMF return status
       integer(ESMF_KIND_I) :: rc_esmf
       type(cpl_vinfo_t) :: curr_vinfo
