@@ -368,7 +368,7 @@ module history
       !--- Reference time on coupler clock as an ESMF time object
       type(ESMF_Time) :: cpl_ref_time
       !--- Simulation time on coupler clock as an ESMF time object
-      type(ESMF_Time) :: cpl_sim_time
+      type(ESMF_TimeInterval) :: cpl_sim_time
       !--- ESMF return status
       integer(ESMF_KIND_I) :: rc_esmf
       type(cpl_vinfo_t) :: curr_vinfo
@@ -447,8 +447,8 @@ module history
       enddo
       write(6,*)"history_write: ref_time=",trim(ref_time_string)
 
-      !--- Assign the string sim_time_string with the coupler reference time
-      call ESMF_TimeGet(cpl_sim_time, timeStringISOFrac=sim_time_string)
+      !--- Assign the string sim_time_string with the coupler simulation time
+      call ESMF_TimeIntervalGet(cpl_sim_time, timeStringISOFrac=sim_time_string)
       do idx1=1,len_trim(sim_time_string)
         if ( sim_time_string(idx1:idx1) .eq. "T" ) sim_time_string(idx1:idx1) = " "
       enddo
