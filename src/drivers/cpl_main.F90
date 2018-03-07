@@ -335,7 +335,7 @@ program cpl_main
 
   !--- Create the coupler clock
   cpl_clock = ESMF_ClockCreate(time_step, startTime=start_time, stopTime=cpl_stop_time, &
-                               refTime=ref_time name="Coupler Clock", rc=rc_esmf)
+                               refTime=ref_time, name="Coupler Clock", rc=rc_esmf)
   call handle_ESMF_err(rc_esmf, "Problem creating coupler clock")
 
   call ESMF_TimeGet(cpl_start_time, timeStringISOFrac=time_string)
