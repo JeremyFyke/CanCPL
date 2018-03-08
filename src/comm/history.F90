@@ -450,11 +450,11 @@ module history
       call flush(6)
 
       !--- Assign the string sim_time_string with the coupler simulation time
-      call ESMF_TimeIntervalGet(cpl_sim_time, s_i8=cpl_elapsed_secs, timeStringISOFrac=sim_time_string)
+      call ESMF_TimeIntervalGet(cpl_sim_time, s_r8=cpl_elapsed_secs, timeStringISOFrac=sim_time_string)
       do idx1=1,len_trim(sim_time_string)
         if ( sim_time_string(idx1:idx1) .eq. "T" ) sim_time_string(idx1:idx1) = " "
       enddo
-      write(6,'(3a,i10)') &
+      write(6,'(3a,g16.7)') &
         "history_write: sim_time=",trim(sim_time_string),"  elapsed seconds: ",cpl_elapsed_secs
       call flush(6)
 
