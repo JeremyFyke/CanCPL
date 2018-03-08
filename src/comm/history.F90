@@ -387,7 +387,7 @@ module history
       real(kind=8), pointer :: vals(:) => null()
       real(kind=8), pointer :: vals2d(:,:) => null()
       integer :: verbose = 0
-      logical :: penultimate_step, first_step, write_this_var
+      logical :: last_step, first_step, write_this_var
       !--- The coupler time as a string
       character(20) :: curr_time_string = " "
       character(20) :: next_time_string = " "
@@ -397,6 +397,7 @@ module history
       character(20) :: sim_time_string = " "
       integer(ESMF_KIND_I8) :: cpl_advanceCount
       type(ESMF_TimeInterval) :: cpl_time_step
+      real(ESMF_KIND_R8) :: cpl_elapsed_secs
 
       !--- Get the start time on the coupler clock
       call ESMF_ClockGet(cpl_clock, startTime=cpl_start_time, rc=rc_esmf)
@@ -438,28 +439,32 @@ module history
       do idx1=1,len_trim(start_time_string)
         if ( start_time_string(idx1:idx1) .eq. "T" ) start_time_string(idx1:idx1) = " "
       enddo
-      write(6,*)"history_write: start_time=",trim(start_time_string)
+      write(6,'(2a)')"history_write: coupler clock start_time=",trim(start_time_string)
 
       !--- Assign the string ref_time_string with the coupler reference time
       call ESMF_TimeGet(cpl_ref_time, timeStringISOFrac=ref_time_string)
       do idx1=1,len_trim(ref_time_string)
         if ( ref_time_string(idx1:idx1) .eq. "T" ) ref_time_string(idx1:idx1) = " "
       enddo
-      write(6,*)"history_write: ref_time=",trim(ref_time_string)
+      write(6,'(2a)')"history_write: coupler clock ref_time=",trim(ref_time_string)
+      call flush(6)
 
       !--- Assign the string sim_time_string with the coupler simulation time
-      call ESMF_TimeIntervalGet(cpl_sim_time, timeStringISOFrac=sim_time_string)
+      call ESMF_TimeIntervalGet(cpl_sim_time, s_i8=cpl_elapsed_secs, timeStringISOFrac=sim_time_string)
       do idx1=1,len_trim(sim_time_string)
         if ( sim_time_string(idx1:idx1) .eq. "T" ) sim_time_string(idx1:idx1) = " "
       enddo
-      write(6,*)"history_write: sim_time=",trim(sim_time_string)
+      write(6,'(3a,i10)') &
+        "history_write: sim_time=",trim(sim_time_string),"  elapsed seconds: ",cpl_elapsed_secs
+      call flush(6)
 
       !--- Assign the string curr_time_string with the current coupler time
       call ESMF_TimeGet(cpl_curr_time, timeStringISOFrac=curr_time_string)
       do idx1=1,len_trim(curr_time_string)
         if ( curr_time_string(idx1:idx1) .eq. "T" ) curr_time_string(idx1:idx1) = " "
       enddo
-      write(6,*)"history_write: curr_time=",trim(curr_time_string)
+      write(6,'(2a)')"history_write: coupler clock curr_time=",trim(curr_time_string)
+      call flush(6)
 
       !--- Get the stop time on the coupler clock
       call ESMF_ClockGet(cpl_clock, stopTime=cpl_stop_time, rc=rc_esmf)
@@ -470,7 +475,8 @@ module history
       do idx1=1,len_trim(stop_time_string)
         if ( stop_time_string(idx1:idx1) .eq. "T" ) stop_time_string(idx1:idx1) = " "
       enddo
-      write(6,*)"history_write: stop_time=",trim(stop_time_string)
+      write(6,'(2a)')"history_write: coupler clock stop_time=",trim(stop_time_string)
+      call flush(6)
 
       !--- Get the what will be the next time on the coupler clock
       call ESMF_ClockGetNextTime(cpl_clock, nextTime=cpl_next_time, rc=rc_esmf)
@@ -481,20 +487,21 @@ module history
       do idx1=1,len_trim(next_time_string)
         if ( next_time_string(idx1:idx1) .eq. "T" ) next_time_string(idx1:idx1) = " "
       enddo
-      write(6,*)"history_write: next_time=",trim(next_time_string)
+      write(6,'(2a)')"history_write: coupler clock next_time=",trim(next_time_string)
+      call flush(6)
 
       !--- Find out if the next coupler time step is the last
       if ( cpl_next_time == cpl_stop_time ) then
-        penultimate_step = .true.
+        last_step = .true.
       else
-        penultimate_step = .false.
+        last_step = .false.
       endif
 
-      write(6,*)"history_write: curr_time=",trim(curr_time_string)
-      if (penultimate_step) then
+      write(6,'(2a)')"history_write: coupler clock curr_time=",trim(curr_time_string)
+      if (last_step) then
         !--- Do not write anything to the history file
         write(6,'(3a)')"history_write: Next time is ",trim(next_time_string), &
-                  ". This is the penultimate time step. Nothing is written to the history file."
+                  ". This is the last time step. Nothing is written to the history file."
         return
       endif
 
@@ -525,7 +532,6 @@ module history
 
 write(6,'(a,5i8)')"history_write: fid, time_id, rec_dimid, ntime, cpl_time_step_iter = ", &
                                   fid, time_id, rec_dimid, ntime, cpl_time_step_iter
-write(6,'(g16.8)')"history_write: time_val = ",time_val
 call flush(6)
 
       if ( ntime > 0 ) then
@@ -556,8 +562,6 @@ if (.false.) then
           endif
         enddo
         deallocate(vals)
-write(6,*)"history_write: time_idx = ",time_idx
-call flush(6)
       else
         time_idx = 1
       endif
@@ -568,6 +572,9 @@ endif
       call nc_error_handler(fid, ncstat, 4, "getting time variable ID")
       ncstat = nf90_put_var( fid, vid, (/time_val/), start=(/time_idx/), count=(/1_4/) )
       call nc_error_handler(fid, ncstat, 5, "writing time value")
+
+write(6,'(a,g16.8,a)')"history_write: writing at time = ",time_val," seconds."
+call flush(6)
 
       !--- Define the starting indicies for each variable write done below
       start_idx(1) = 1
@@ -580,8 +587,13 @@ endif
       curr_var => hist_var_list
       do
         if ( associated(curr_var) ) then
-          if ( first_step ) then
+          if ( cpl_advanceCount == 0 ) then
+            !--- This is the first call from the coupler driver (before the main time stepping loop
+            !--- has started). The fields written to the history file here will be those read from the
+            !--- coupler restart.
             !--- Write only ocean prognostic variables on the first time step written to the history file
+            write(6,'(3a)')"history_write: coupler clock curr_time=",trim(curr_time_string), &
+                " Writing only ocean prognostic variables to the coupler history file"
             if ( curr_var%name .eq. "SICN_atm" .or. &
                  curr_var%name .eq. "SIC_atm" .or. &
                  curr_var%name .eq. "SNO_atm" .or. &
@@ -592,10 +604,15 @@ endif
                write_this_var = .false.
             endif
             if ( .not. write_this_var ) then
-              write(6,'(5a)')"history_write: curr_time=",trim(curr_time_string), &
+              write(6,'(5a)')"history_write: coupler clock curr_time=",trim(curr_time_string), &
                   " NOT writing ",trim(curr_var%name)," to the coupler history file."
+              call flush(6)
               curr_var => curr_var%next
               cycle
+            else
+              write(6,'(5a)')"history_write: coupler clock curr_time=",trim(curr_time_string), &
+                  " writing ",trim(curr_var%name)," to the coupler history file."
+              call flush(6)
             endif
           endif
           !--- Define the number of indicies along each dimension
