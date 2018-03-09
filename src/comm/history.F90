@@ -267,7 +267,7 @@ module history
     subroutine history_init()
       integer :: idx1, idx2, gid
       character(32) :: name
-      integer :: verbose=1
+      integer :: verbose=3
       logical :: found
       type(hist_var_t) :: new_var
 
@@ -382,12 +382,13 @@ module history
       character(128) :: cs_file
       character(len=128) :: grid_type
       !--- Space for data that is read from storage and written to the file
-      real(kind=8) :: time_val
+      real(kind=8) :: time_val, ptime_val, ftime_val
       integer(kind=8) :: tmpi8
       real(kind=8), pointer :: vals(:) => null()
       real(kind=8), pointer :: vals2d(:,:) => null()
-      integer :: verbose = 0
-      logical :: last_step, first_step, write_this_var
+      integer :: verbose = 1
+      logical :: last_step, first_step
+      logical :: isprog, isflux
       !--- The coupler time as a string
       character(20) :: curr_time_string = " "
       character(20) :: next_time_string = " "
@@ -397,7 +398,22 @@ module history
       character(20) :: sim_time_string = " "
       integer(ESMF_KIND_I8) :: cpl_advanceCount
       type(ESMF_TimeInterval) :: cpl_time_step
-      real(ESMF_KIND_R8) :: cpl_elapsed_secs
+      real(ESMF_KIND_R8) :: sim_elapsed_secs, start_elapsed_secs, ref_elapsed_secs
+      real(ESMF_KIND_R8) :: curr_elapsed_secs, next_elapsed_secs, stop_elapsed_secs
+      integer(kind=impi) :: myrank, ierr
+
+#ifdef use_mpi
+      !--- Currently the coupler uses only 1 mpi task, but this could change
+      call mpi_comm_rank ( MPI_COMM_WORLD, myrank, ierr )
+#else
+      myrank = 0
+#endif
+
+      !--- Get the number of times that the coupler clock has been advanced
+      call ESMF_ClockGet(cpl_clock, advanceCount=cpl_advanceCount, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading advance count on coupler clock.")
+      write(6,'(i3.3,a,i6,a)') &
+        myrank,": history_write: The coupler clock has advanced ", cpl_advanceCount, " times."
 
       !--- Get the start time on the coupler clock
       call ESMF_ClockGet(cpl_clock, startTime=cpl_start_time, rc=rc_esmf)
@@ -407,10 +423,9 @@ module history
       call ESMF_ClockGet(cpl_clock, currTime=cpl_curr_time, rc=rc_esmf)
       call handle_ESMF_err(rc_esmf, "history_write: Problem reading current time on coupler clock.")
 
-      !--- Get the number of times that the coupler clock has been advanced
-      call ESMF_ClockGet(cpl_clock, advanceCount=cpl_advanceCount, rc=rc_esmf)
-      call handle_ESMF_err(rc_esmf, "history_write: Problem reading advance count on coupler clock.")
-      write(6,'(a,i6,a)')"history_write: The coupler clock has advanced ", cpl_advanceCount, " times."
+      !--- Get the stop time on the coupler clock
+      call ESMF_ClockGet(cpl_clock, stopTime=cpl_stop_time, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading stop time on coupler clock.")
 
       !--- Get the coupler time step
       call ESMF_ClockGet(cpl_clock, timeStep=cpl_time_step, rc=rc_esmf)
@@ -435,47 +450,52 @@ module history
       endif
 
       !--- Assign the string start_time_string with the current coupler time
-      call ESMF_TimeGet(cpl_start_time, timeStringISOFrac=start_time_string)
+      call ESMF_TimeGet(cpl_start_time, s_r8=start_elapsed_secs, timeStringISOFrac=start_time_string)
       do idx1=1,len_trim(start_time_string)
         if ( start_time_string(idx1:idx1) .eq. "T" ) start_time_string(idx1:idx1) = " "
       enddo
-      write(6,'(2a)')"history_write: coupler clock start_time=",trim(start_time_string)
+      write(6,'(i3.3,3a,g16.7)') &
+        myrank,": history_write: coupler clock start_time=",trim(start_time_string), &
+        "  elapsed seconds: ",start_elapsed_secs
+      call flush(6)
 
       !--- Assign the string ref_time_string with the coupler reference time
-      call ESMF_TimeGet(cpl_ref_time, timeStringISOFrac=ref_time_string)
+      call ESMF_TimeGet(cpl_ref_time, s_r8=ref_elapsed_secs, timeStringISOFrac=ref_time_string)
       do idx1=1,len_trim(ref_time_string)
         if ( ref_time_string(idx1:idx1) .eq. "T" ) ref_time_string(idx1:idx1) = " "
       enddo
-      write(6,'(2a)')"history_write: coupler clock ref_time=",trim(ref_time_string)
+      write(6,'(i3.3,3a,g16.7)') &
+        myrank,": history_write: coupler clock ref_time=",trim(ref_time_string), &
+        "  elapsed seconds: ",ref_elapsed_secs
       call flush(6)
 
       !--- Assign the string sim_time_string with the coupler simulation time
-      call ESMF_TimeIntervalGet(cpl_sim_time, s_r8=cpl_elapsed_secs, timeStringISOFrac=sim_time_string)
+      call ESMF_TimeIntervalGet(cpl_sim_time, s_r8=sim_elapsed_secs, timeStringISOFrac=sim_time_string)
       do idx1=1,len_trim(sim_time_string)
         if ( sim_time_string(idx1:idx1) .eq. "T" ) sim_time_string(idx1:idx1) = " "
       enddo
-      write(6,'(3a,g16.7)') &
-        "history_write: sim_time=",trim(sim_time_string),"  elapsed seconds: ",cpl_elapsed_secs
+      write(6,'(i3.3,3a,g16.7)') &
+        myrank,": history_write: sim_time=",trim(sim_time_string),"  elapsed seconds: ",sim_elapsed_secs
       call flush(6)
 
       !--- Assign the string curr_time_string with the current coupler time
-      call ESMF_TimeGet(cpl_curr_time, timeStringISOFrac=curr_time_string)
+      call ESMF_TimeGet(cpl_curr_time, s_r8=curr_elapsed_secs, timeStringISOFrac=curr_time_string)
       do idx1=1,len_trim(curr_time_string)
         if ( curr_time_string(idx1:idx1) .eq. "T" ) curr_time_string(idx1:idx1) = " "
       enddo
-      write(6,'(2a)')"history_write: coupler clock curr_time=",trim(curr_time_string)
+      write(6,'(i3.3,3a,g16.7)') &
+        myrank,": history_write: coupler clock curr_time=",trim(curr_time_string), &
+        "  elapsed seconds: ",curr_elapsed_secs
       call flush(6)
 
-      !--- Get the stop time on the coupler clock
-      call ESMF_ClockGet(cpl_clock, stopTime=cpl_stop_time, rc=rc_esmf)
-      call handle_ESMF_err(rc_esmf, "history_write: Problem reading stop time on coupler clock.")
-
       !--- Assign the string stop_time_string with the coupler stop time
-      call ESMF_TimeGet(cpl_stop_time, timeStringISOFrac=stop_time_string)
+      call ESMF_TimeGet(cpl_stop_time, s_r8=stop_elapsed_secs, timeStringISOFrac=stop_time_string)
       do idx1=1,len_trim(stop_time_string)
         if ( stop_time_string(idx1:idx1) .eq. "T" ) stop_time_string(idx1:idx1) = " "
       enddo
-      write(6,'(2a)')"history_write: coupler clock stop_time=",trim(stop_time_string)
+      write(6,'(i3.3,3a,g16.7)') &
+        myrank,": history_write: coupler clock stop_time=",trim(stop_time_string), &
+        "  elapsed seconds: ",stop_elapsed_secs
       call flush(6)
 
       !--- Get the what will be the next time on the coupler clock
@@ -483,11 +503,13 @@ module history
       call handle_ESMF_err(rc_esmf, "history_write: Problem reading next time on coupler clock.")
 
       !--- Assign the string next_time_string with the next coupler time
-      call ESMF_TimeGet(cpl_next_time, timeStringISOFrac=next_time_string)
+      call ESMF_TimeGet(cpl_next_time, s_r8=next_elapsed_secs, timeStringISOFrac=next_time_string)
       do idx1=1,len_trim(next_time_string)
         if ( next_time_string(idx1:idx1) .eq. "T" ) next_time_string(idx1:idx1) = " "
       enddo
-      write(6,'(2a)')"history_write: coupler clock next_time=",trim(next_time_string)
+      write(6,'(i3.3,2a)') &
+        myrank,": history_write: coupler clock next_time=",trim(next_time_string), &
+        "  elapsed seconds: ",next_elapsed_secs
       call flush(6)
 
       !--- Find out if the next coupler time step is the last
@@ -497,10 +519,9 @@ module history
         last_step = .false.
       endif
 
-      write(6,'(2a)')"history_write: coupler clock curr_time=",trim(curr_time_string)
       if (last_step) then
         !--- Do not write anything to the history file
-        write(6,'(3a)')"history_write: Next time is ",trim(next_time_string), &
+        write(6,'(i3.3,3a)')myrank,": history_write: Next time is ",trim(next_time_string), &
                   ". This is the last time step. Nothing is written to the history file."
         return
       endif
@@ -530,9 +551,14 @@ module history
         time_val = real(tmpi8,kind=8)/real(secs_per_day,kind=8)
       endif
 
-write(6,'(a,5i8)')"history_write: fid, time_id, rec_dimid, ntime, cpl_time_step_iter = ", &
-                                  fid, time_id, rec_dimid, ntime, cpl_time_step_iter
-call flush(6)
+      write(6,'(i3.3,a,i10)')myrank,": history_write:     curr_elapsed_secs=",curr_elapsed_secs
+      write(6,'(i3.3,a,i10)')myrank,": history_write: cpl_elapsed_time_secs=",cpl_elapsed_time_secs
+      call flush(6)
+
+      write(6,'(i3.3,a,5i8)') &
+        myrank,": history_write: fid, time_id, rec_dimid, ntime, cpl_time_step_iter = ", &
+                                 fid, time_id, rec_dimid, ntime, cpl_time_step_iter
+      call flush(6)
 
       if ( ntime > 0 ) then
         time_idx = ntime + 1
@@ -587,32 +613,36 @@ call flush(6)
       curr_var => hist_var_list
       do
         if ( associated(curr_var) ) then
+          if ( curr_var%name .eq. "SICN_atm" .or. &
+               curr_var%name .eq. "SIC_atm" .or. &
+               curr_var%name .eq. "SNO_atm" .or. &
+               curr_var%name .eq. "GT_atm" .or. &
+               curr_var%name .eq. "CO2flx_atm" ) then
+             !--- These are ocean prognostic variables to be sent to the AGCM
+             isprog = .true.
+             isflux = .false.
+          else
+             !--- Assume everything else is a flux from the AGCM
+             isprog = .false.
+             isflux = .true.
+          endif
           if ( cpl_advanceCount == 0 ) then
             !--- This is the first call from the coupler driver (before the main time stepping loop
             !--- has started). The fields written to the history file here will be those read from the
             !--- coupler restart.
             !--- Write only ocean prognostic variables on the first time step written to the history file
-            write(6,'(3a)')"history_write: coupler clock curr_time=",trim(curr_time_string), &
-                " Writing only ocean prognostic variables to the coupler history file"
-            if ( curr_var%name .eq. "SICN_atm" .or. &
-                 curr_var%name .eq. "SIC_atm" .or. &
-                 curr_var%name .eq. "SNO_atm" .or. &
-                 curr_var%name .eq. "GT_atm" .or. &
-                 curr_var%name .eq. "CO2flx_atm" ) then
-               write_this_var = .true.
+            if ( isprog ) then
+              write(6,'(i3.3,5a)') &
+                  myrank,": history_write: First step: coupler clock curr_time=",trim(curr_time_string), &
+                  " writing ",trim(curr_var%name)," to the coupler history file."
+              call flush(6)
             else
-               write_this_var = .false.
-            endif
-            if ( .not. write_this_var ) then
-              write(6,'(5a)')"history_write: coupler clock curr_time=",trim(curr_time_string), &
+              write(6,'(i3.3,5a)') &
+                  myrank,": history_write: First step: coupler clock curr_time=",trim(curr_time_string), &
                   " NOT writing ",trim(curr_var%name)," to the coupler history file."
               call flush(6)
               curr_var => curr_var%next
               cycle
-            else
-              write(6,'(5a)')"history_write: coupler clock curr_time=",trim(curr_time_string), &
-                  " writing ",trim(curr_var%name)," to the coupler history file."
-              call flush(6)
             endif
           endif
           !--- Define the number of indicies along each dimension
@@ -625,7 +655,7 @@ call flush(6)
 
           !--- Get field data from internal storage
           !--- Get the record with time = cpl_elapsed_time_secs for the current name
-!          nwrds = store_readRecord(curr_var%name, anygid, vals, time=cpl_elapsed_time_secs)
+          ! nwrds = store_readRecord(curr_var%name, anygid, vals, time=cpl_elapsed_time_secs)
           nwrds = store_readRecord(curr_var%name, curr_var%gid, vals, time=cpl_elapsed_time_secs)
 
           if ( nwrds /= curr_var%nx * curr_var%ny ) then
@@ -649,8 +679,8 @@ call flush(6)
           call nc_error_handler(fid, ncstat, 2, "writing "//trim(curr_var%name))
 
           if ( verbose > 0 ) then
-            write(6,'(4a)')"history_write: Wrote ",trim(curr_var%name), &
-                           " to ",trim(hist_file)
+            write(6,'(3a,i3,2a)')"history_write: Wrote ",trim(curr_var%name), &
+                           " gid=",curr_var%gid," to ",trim(hist_file)
             call flush(6)
           endif
 
