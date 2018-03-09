@@ -507,7 +507,7 @@ module history
       do idx1=1,len_trim(next_time_string)
         if ( next_time_string(idx1:idx1) .eq. "T" ) next_time_string(idx1:idx1) = " "
       enddo
-      write(6,'(i3.3,2a)') &
+      write(6,'(i3.3,3a,g16.7)') &
         myrank,": history_write: coupler clock next_time=",trim(next_time_string), &
         "  elapsed seconds: ",next_elapsed_secs
       call flush(6)
