@@ -551,9 +551,9 @@ module history
 
       write(6,'(a,i6,a)') &
         "history_write: The coupler clock has advanced ", cpl_advanceCount, " times."
-      write(6,'(i3.3,a,g16.7)')"history_write:       write_time_days=",time_val
-      write(6,'(i3.3,a,i10)')  "history_write:       write_time_secs=",tmpi8
-      write(6,'(i3.3,a,i10)')  "history_write: cpl_elapsed_time_secs=",cpl_elapsed_time_secs
+      write(6,'(a,g16.7)')"history_write:       write_time_days=",time_val
+      write(6,'(a,i10)')  "history_write:       write_time_secs=",tmpi8
+      write(6,'(a,i10)')  "history_write: cpl_elapsed_time_secs=",cpl_elapsed_time_secs
       call flush(6)
 
       write(6,'(i3.3,a,5i8)') &
