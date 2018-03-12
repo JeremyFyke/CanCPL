@@ -39,6 +39,7 @@ module history
   logical, save :: history_initialized = .false.
 
   integer(kind=8), parameter :: secs_per_day=86400
+  integer(kind=8), parameter :: secs_per_year=31536000
 
   contains
 
@@ -386,7 +387,7 @@ module history
       character(128) :: cs_file
       character(len=128) :: grid_type
       !--- Space for data that is read from storage and written to the file
-      real(kind=8) :: time_val, ptime_val, ftime_val
+      real(kind=8) :: time_val, ptime_val, ftime_val, tmpr8
       integer(kind=8) :: tmpi8
       real(kind=8), pointer :: vals(:) => null()
       real(kind=8), pointer :: vals2d(:,:) => null()
@@ -400,10 +401,13 @@ module history
       character(20) :: stop_time_string = " "
       character(20) :: ref_time_string = " "
       character(20) :: sim_time_string = " "
-      real(ESMF_KIND_R8) :: sim_time_secs_r8, start_elapsed_secs, ref_elapsed_secs
+      character(20) :: time_step_string = " "
+      real(ESMF_KIND_R8) :: start_elapsed_secs, ref_elapsed_secs
       real(ESMF_KIND_R8) :: curr_elapsed_secs, next_elapsed_secs, stop_elapsed_secs
-      integer(ESMF_KIND_I8) :: sim_time_secs_i8
+      real(ESMF_KIND_R8) :: sim_time_secs_r8, time_step_secs_r8
+      integer(ESMF_KIND_I8) :: sim_time_secs_i8, time_step_secs_i8
       integer(kind=impi) :: myrank, ierr
+      integer(kind=8) :: store_time_secs
 
 #ifdef use_mpi
       !--- Currently the coupler uses only 1 mpi task, but this could change
@@ -457,9 +461,11 @@ module history
       do idx1=1,len_trim(start_time_string)
         if ( start_time_string(idx1:idx1) .eq. "T" ) start_time_string(idx1:idx1) = " "
       enddo
+      !--- Convert start_elapsed_secs to years
+      tmpr8 = start_elapsed_secs/real(secs_per_year,kind=8)
       write(6,'(i3.3,3a,g16.7)') &
         myrank,": history_write: coupler clock start_time=",trim(start_time_string), &
-        "  elapsed seconds: ",start_elapsed_secs
+        "  elapsed years: ",tmpr8
       call flush(6)
 
       !--- Assign the string ref_time_string with the coupler reference time
@@ -467,9 +473,51 @@ module history
       do idx1=1,len_trim(ref_time_string)
         if ( ref_time_string(idx1:idx1) .eq. "T" ) ref_time_string(idx1:idx1) = " "
       enddo
-      write(6,'(i3.3,3a,g16.7)') &
-        myrank,": history_write: coupler clock ref_time=",trim(ref_time_string), &
-        "  elapsed seconds: ",ref_elapsed_secs
+      !--- Convert ref_elapsed_secs to years
+      tmpr8 = ref_elapsed_secs/real(secs_per_year,kind=8)
+      write(6,'(i3.3,3a,g24.16)') &
+        myrank,": history_write: coupler clock   ref_time=",trim(ref_time_string), &
+        "  elapsed seconds: ",tmpr8
+      call flush(6)
+
+      !--- Assign the string curr_time_string with the current coupler time
+      call ESMF_TimeGet(cpl_curr_time, s_r8=curr_elapsed_secs, timeStringISOFrac=curr_time_string)
+      do idx1=1,len_trim(curr_time_string)
+        if ( curr_time_string(idx1:idx1) .eq. "T" ) curr_time_string(idx1:idx1) = " "
+      enddo
+      !--- Convert curr_elapsed_secs to years
+      tmpr8 = curr_elapsed_secs/real(secs_per_year,kind=8)
+      write(6,'(i3.3,3a,g24.16)') &
+        myrank,": history_write: coupler clock curr_time=",trim(curr_time_string), &
+        "  elapsed years: ",tmpr8
+      call flush(6)
+
+      !--- Assign the string stop_time_string with the coupler stop time
+      call ESMF_TimeGet(cpl_stop_time, s_r8=stop_elapsed_secs, timeStringISOFrac=stop_time_string)
+      do idx1=1,len_trim(stop_time_string)
+        if ( stop_time_string(idx1:idx1) .eq. "T" ) stop_time_string(idx1:idx1) = " "
+      enddo
+      !--- Convert stop_elapsed_secs to years
+      tmpr8 = stop_elapsed_secs/real(secs_per_year,kind=8)
+      write(6,'(i3.3,3a,g24.16)') &
+        myrank,": history_write: coupler clock stop_time=",trim(stop_time_string), &
+        "  elapsed years: ",tmpr8
+      call flush(6)
+
+      !--- Get the what will be the next time on the coupler clock
+      call ESMF_ClockGetNextTime(cpl_clock, cpl_next_time, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading next time on coupler clock.")
+
+      !--- Assign the string next_time_string with the next coupler time
+      call ESMF_TimeGet(cpl_next_time, s_r8=next_elapsed_secs, timeStringISOFrac=next_time_string)
+      do idx1=1,len_trim(next_time_string)
+        if ( next_time_string(idx1:idx1) .eq. "T" ) next_time_string(idx1:idx1) = " "
+      enddo
+      !--- Convert next_elapsed_secs to years
+      tmpr8 = next_elapsed_secs/real(secs_per_year,kind=8)
+      write(6,'(i3.3,3a,g24.16)') &
+        myrank,": history_write: coupler clock next_time=",trim(next_time_string), &
+        "  elapsed years: ",tmpr8
       call flush(6)
 
       !--- Assign the string sim_time_string with the coupler simulation time
@@ -478,42 +526,22 @@ module history
       do idx1=1,len_trim(sim_time_string)
         if ( sim_time_string(idx1:idx1) .eq. "T" ) sim_time_string(idx1:idx1) = " "
       enddo
-      write(6,'(i3.3,3a,g16.7)') &
+      write(6,'(i3.3,3a,g24.16)') &
         myrank,": history_write: sim_time=",trim(sim_time_string),"  elapsed seconds: ",sim_time_secs_r8
       call flush(6)
-
-      !--- Assign the string curr_time_string with the current coupler time
-      call ESMF_TimeGet(cpl_curr_time, s_r8=curr_elapsed_secs, timeStringISOFrac=curr_time_string)
-      do idx1=1,len_trim(curr_time_string)
-        if ( curr_time_string(idx1:idx1) .eq. "T" ) curr_time_string(idx1:idx1) = " "
-      enddo
-      write(6,'(i3.3,3a,g16.7)') &
-        myrank,": history_write: coupler clock curr_time=",trim(curr_time_string), &
-        "  elapsed seconds: ",curr_elapsed_secs
+      write(6,*)"history_write: sim_time elapsed seconds: ",sim_time_secs_r8
       call flush(6)
 
-      !--- Assign the string stop_time_string with the coupler stop time
-      call ESMF_TimeGet(cpl_stop_time, s_r8=stop_elapsed_secs, timeStringISOFrac=stop_time_string)
-      do idx1=1,len_trim(stop_time_string)
-        if ( stop_time_string(idx1:idx1) .eq. "T" ) stop_time_string(idx1:idx1) = " "
+      !--- Assign the string sim_time_string with the coupler simulation time
+      call ESMF_TimeIntervalGet(cpl_time_step, s_i8=time_step_secs_i8, s_r8=time_step_secs_r8, &
+                                timeStringISOFrac=time_step_string)
+      do idx1=1,len_trim(time_step_string)
+        if ( time_step_string(idx1:idx1) .eq. "T" ) time_step_string(idx1:idx1) = " "
       enddo
-      write(6,'(i3.3,3a,g16.7)') &
-        myrank,": history_write: coupler clock stop_time=",trim(stop_time_string), &
-        "  elapsed seconds: ",stop_elapsed_secs
+      write(6,'(i3.3,3a,g24.16)') &
+        myrank,": history_write: time_step=",trim(time_step_string),"  seconds: ",time_step_secs_r8
       call flush(6)
-
-      !--- Get the what will be the next time on the coupler clock
-      call ESMF_ClockGetNextTime(cpl_clock, nextTime=cpl_next_time, rc=rc_esmf)
-      call handle_ESMF_err(rc_esmf, "history_write: Problem reading next time on coupler clock.")
-
-      !--- Assign the string next_time_string with the next coupler time
-      call ESMF_TimeGet(cpl_next_time, s_r8=next_elapsed_secs, timeStringISOFrac=next_time_string)
-      do idx1=1,len_trim(next_time_string)
-        if ( next_time_string(idx1:idx1) .eq. "T" ) next_time_string(idx1:idx1) = " "
-      enddo
-      write(6,'(i3.3,3a,g16.7)') &
-        myrank,": history_write: coupler clock next_time=",trim(next_time_string), &
-        "  elapsed seconds: ",next_elapsed_secs
+      write(6,*)"history_write: time step elapsed seconds: ",time_step_secs_r8
       call flush(6)
 
       !--- Find out if the next coupler time step is the last
@@ -527,6 +555,7 @@ module history
         !--- Do not write anything to the history file
         write(6,'(i3.3,3a)')myrank,": history_write: Next time is ",trim(next_time_string), &
                   ". This is the last time step. Nothing is written to the history file."
+        call flush(6)
         return
       endif
 
@@ -545,12 +574,15 @@ module history
 
       !--- The simulation time in days
       !--- Note that the the first call will be for 1 coupler time step before the reference time
-      !--- and so we increment the time by 1 coupler time step to set the first time to zero
-      tmpi8 = sim_time_secs_i8 + cpl_time_step_secs
+      !--- and so the sim time determined above will be negative 1 time step on the first call.
+      !--- Increment sim time by 1 coupler time step to set the first write time to zero.
+      !--- This time is used as the time slice value that is written to the history file.
+      tmpi8 = sim_time_secs_i8 + time_step_secs_i8
       time_val = real(tmpi8,kind=8)/real(secs_per_day,kind=8)
 
       write(6,'(a,i6,a)') &
         "history_write: The coupler clock has advanced ", cpl_advanceCount, " times."
+      write(6,'(2a)')"history_write: Current time on coupler clock: ",trim(curr_time_string)
       write(6,'(a,g16.7)')"history_write:       write_time_days=",time_val
       write(6,'(a,i10)')  "history_write:       write_time_secs=",tmpi8
       write(6,'(a,i10)')  "history_write: cpl_elapsed_time_secs=",cpl_elapsed_time_secs
@@ -657,7 +689,10 @@ call flush(6)
           !--- Get field data from internal storage
           !--- Get the record with time = cpl_elapsed_time_secs for the current name
           ! nwrds = store_readRecord(curr_var%name, anygid, vals, time=cpl_elapsed_time_secs)
-          nwrds = store_readRecord(curr_var%name, curr_var%gid, vals, time=cpl_elapsed_time_secs)
+          nwrds = store_readRecord(curr_var%name, curr_var%gid, vals, time=cpl_elapsed_time_secs, &
+                                   time_out=store_time_secs)
+
+          call store_ListRecord(curr_var%name,anygid,pfx="history_write")
 
           if ( nwrds /= curr_var%nx * curr_var%ny ) then
             write(6,'(3a)')"history_write: Size mismatch reading ", &
@@ -680,8 +715,14 @@ call flush(6)
           call nc_error_handler(fid, ncstat, 2, "writing "//trim(curr_var%name))
 
           if ( verbose > 0 ) then
-            write(6,'(3a,i3,2a)')"history_write: Wrote ",trim(curr_var%name), &
-                           " gid=",curr_var%gid," to ",trim(hist_file)
+            write(6,'(3a,i3,3a,g16.8,a)')"history_write: Wrote ",trim(curr_var%name), &
+                           " gid=",curr_var%gid," to ",trim(hist_file),"   time=",time_val," days."
+            write(6,'(3a,3i6)')"history_write: ",trim(curr_var%name)," start_idx: ",start_idx(1:3)
+            write(6,'(3a,3i6)')"history_write: ",trim(curr_var%name)," count_idx: ",count_idx(1:3)
+            write(6,'(3a,i10)')"history_write: ",trim(curr_var%name), &
+              " cpl_elapsed_time_secs=",cpl_elapsed_time_secs
+            write(6,'(3a,i10)')"history_write: ",trim(curr_var%name), &
+              "       store_time_secs=",store_time_secs
             call flush(6)
           endif
 
