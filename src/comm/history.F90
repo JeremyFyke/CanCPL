@@ -457,27 +457,27 @@ module history
       endif
 
       call ESMF_TimeGet(cpl_start_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
-      write(6,'(a,6(a,i5))')"history_write: coupler clock start_time:  year=",i4year,"  month=",month, &
+      write(6,'(6(a,i5))')"history_write: coupler clock start_time:  year=",i4year,"  month=",month, &
           "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
       call flush(6)
 
       call ESMF_TimeGet(cpl_ref_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
-      write(6,'(a,6(a,i5))')"history_write: coupler clock   ref_time:  year=",i4year,"  month=",month, &
+      write(6,'(6(a,i5))')"history_write: coupler clock   ref_time:  year=",i4year,"  month=",month, &
           "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
       call flush(6)
 
       call ESMF_TimeGet(cpl_curr_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
-      write(6,'(a,6(a,i5))')"history_write: coupler clock  curr_time:  year=",i4year,"  month=",month, &
+      write(6,'(6(a,i5))')"history_write: coupler clock  curr_time:  year=",i4year,"  month=",month, &
           "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
       call flush(6)
 
       call ESMF_TimeGet(cpl_next_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
-      write(6,'(a,6(a,i5))')"history_write: coupler clock  next_time:  year=",i4year,"  month=",month, &
+      write(6,'(6(a,i5))')"history_write: coupler clock  next_time:  year=",i4year,"  month=",month, &
           "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
       call flush(6)
 
       call ESMF_TimeGet(cpl_stop_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
-      write(6,'(a,6(a,i5))')"history_write: coupler clock  stop_time:  year=",i4year,"  month=",month, &
+      write(6,'(6(a,i5))')"history_write: coupler clock  stop_time:  year=",i4year,"  month=",month, &
           "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
       call flush(6)
 
