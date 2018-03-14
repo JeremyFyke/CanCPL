@@ -699,6 +699,14 @@ module com_cpl
   !--- atm_kount is the time step index used in the AGCM
   integer(kind=8), public :: atm_kount = -1
 
+  !--- atm_kstartc is the variable KSTARTC used in the AGCM and sent to the coupler
+  !--- at the end of each iteration of the ICOUNT loop in the AGCM driver via MSG
+  integer(kind=8), public :: atm_kstartc = -1
+
+  !--- atm_kount2 is the time step index used in the AGCM and sent to the coupler
+  !--- at the end of each iteration of the ICOUNT loop in the AGCM driver via MSG
+  integer(kind=8), public :: atm_kount2 = -1
+
   !--- atm_kstart is the initial time step index used in the AGCM
   integer(kind=8), public :: atm_kstart = -1
 

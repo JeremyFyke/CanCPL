@@ -31,7 +31,7 @@ program cpl_main
 
   !--- Varibles used to hold time information
   type(ESMF_Time) :: start_time, cpl_stop_time, curr_time, cpl_start_time, ref_time
-  type(ESMF_Time) :: env_run_start_time, env_run_stop_time
+  type(ESMF_Time) :: env_run_start_time, env_run_stop_time, atm_time
   type(ESMF_TimeInterval) :: sim_time
 
   !--- The minimum coupling interval
@@ -54,6 +54,8 @@ program cpl_main
   !--- misc
   integer(ESMF_KIND_I4) :: start_year, start_month, start_day
   integer(ESMF_KIND_I4) :: start_hour, start_minute, start_second
+  integer(ESMF_KIND_I4) :: i4year, i4month, i4day
+  integer(ESMF_KIND_I4) :: i4hour, i4minute, i4second
   integer(ESMF_KIND_I4) :: tmp_year, tmp_month, tmp_day
   integer :: ix, iy, iz, idx
   integer(ESMF_KIND_I4) :: cpl_step
@@ -443,22 +445,17 @@ call restart_write(strng, time_string)
 
     !--- Assign year and day of the year at the current coupler time
     call ESMF_TimeGet(curr_time, yy=cpl_year, dayOfYear=cpl_day_of_year)
-write(6,*)"=== cpl_main: cpl_start_time_secs, cpl_elapsed_time_secs, cpl_year, cpl_day_of_year ", &
-                         cpl_start_time_secs, cpl_elapsed_time_secs, cpl_year, cpl_day_of_year
+    write(6,'(a,i3,4(a,i10))')"=== cpl_main: iter=",cpl_time_step_iter, &
+                              " cpl_start_time_secs=",cpl_start_time_secs, &
+                              " cpl_elapsed_time_secs=",cpl_elapsed_time_secs &
+                              " cpl_year=", cpl_year &
+                              " cpl_day_of_year=",cpl_day_of_year
 
     !--- Write current time info to stdout
-    write(6,'(3a,i10)')"=== cpl_main: current time: ",trim(cpl_time_string), &
-                       "    elasped time (seconds): ",cpl_elapsed_time_secs
+    write(6,'(a,i4,3a,i10)')"=== cpl_main: iter=",cpl_time_step_iter, &
+                            " current time: ",trim(cpl_time_string), &
+                            " elasped time (seconds): ",cpl_elapsed_time_secs
     call flush(6)
-
-!    !--- Calculate simulation time
-!    sim_time = curr_time - cpl_start_time
-!
-!    time_string = " "
-!    call ESMF_TimeIntervalGet(sim_time, cpl_start_time, timeStringISOFrac=time_string)
-!!    call handle_ESMF_err(rc_esmf, "cpl_main: Problem reading simulation time interval.")
-!    write(6,'(2a)')"    total simulation time: ",trim(time_string)
-!    call flush(6)
 
     if ( ESMF_ClockIsStopTime(cpl_clock) ) then
       !--- This is the last time step
@@ -524,6 +521,30 @@ call restart_write(strng, time_string)
 #endif
     endif
     call wall_time("process alarms", verbose=0)
+
+    !--- The value of secs is seconds since 1-1-1 0:0:0 in the following
+    secs = atm_kount2*atm_delt + sec_per_year
+    call secs2ymd(secs, ymd_hms)
+    i4year  = ymd_hms(1)
+    i4month = ymd_hms(2)
+    i4day   = ymd_hms(3)
+    i4hour  = ymd_hms(4)
+    i4minute= ymd_hms(5)
+    i4second= ymd_hms(6)
+    !--- Note that yy, mm, dd, h, m, s must be assigned integer*4 values in this call
+    call ESMF_TimeSet(atm_time, yy=i4year, mm=i4month, dd=i4day, &
+                                 h=i4hour, m=i4minute, s=i4second, rc=rc_esmf)
+    call handle_ESMF_err(rc_esmf, "Problem setting atm time in coupler")
+
+    call ESMF_TimeGet(atm_time, timeStringISOFrac=time_string)
+    call FilterTS(time_string)
+
+    write(6,'(a,i4,4a,2(a,i10))') &
+        "=== cpl_main: iter=",cpl_time_step_iter, &
+        " coupler time: ",trim(cpl_time_string), &
+        "     atm time: ",trim(time_string), &
+        " atm_kount2 =",atm_kount2, &
+        " atm_kstartc=",atm_kstartc
 
     call wall_time("write history", reset=.true.)
     call history_write(cpl_hist_file_name, cpl_clock)
@@ -613,6 +634,18 @@ contains
     enddo
 
   end function FilterTimeString
+
+  subroutine FilterTS(strng)
+    character(*), intent(in) :: strng
+
+    !--- Local
+    integer :: idx
+
+    do idx=1,len_trim(strng)
+      if ( strng(idx:idx) .eq. "T" ) strng(idx:idx) = " "
+    enddo
+
+  end subroutine FilterTS
 
   recursive function gcd_rec(p,q) result(gcd)
     !--- Determine the greatest common divisor of 2 positive integers
@@ -847,6 +880,9 @@ contains
             !--- xbuf(5) = timestep (KSTART)
             !--- xbuf(6) = DELT
             !--- xbuf(7) = KOUNT
+            !--- atm_kstartc and atm_kount2 are defined in com_cpl
+            atm_kstartc = xbuf(5)
+            atm_kount2  = xbuf(7)
             if ( transfer(xbuf(4),"XXXX") .eq. "DONE" ) then
               write(6,'(a)')'execute_event: ATM signals DONE.'
             endif

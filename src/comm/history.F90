@@ -392,7 +392,6 @@ module history
       real(kind=8), pointer :: vals(:) => null()
       real(kind=8), pointer :: vals2d(:,:) => null()
       integer :: verbose = 1
-      logical :: last_step, first_step
       logical :: isprog, isflux
       !--- The coupler time as a string
       character(20) :: curr_time_string = " "
@@ -405,16 +404,14 @@ module history
       real(ESMF_KIND_R8) :: start_elapsed_secs, ref_elapsed_secs
       real(ESMF_KIND_R8) :: curr_elapsed_secs, next_elapsed_secs, stop_elapsed_secs
       real(ESMF_KIND_R8) :: sim_time_secs_r8, time_step_secs_r8
+      integer(ESMF_KIND_I) :: month,day_of_month
+      integer(ESMF_KIND_I4) :: i4year,i4hour,i4min,i4sec
       integer(ESMF_KIND_I8) :: sim_time_secs_i8, time_step_secs_i8
-      integer(kind=impi) :: myrank, ierr
+      integer(kind=impi) :: myrank=0, ierr=0
       integer(kind=8) :: store_time_secs
 
-#ifdef use_mpi
       !--- Currently the coupler uses only 1 mpi task, but this could change
       call mpi_comm_rank ( MPI_COMM_WORLD, myrank, ierr )
-#else
-      myrank = 0
-#endif
 
       !--- Get the number of times that the coupler clock has been advanced
       call ESMF_ClockGet(cpl_clock, advanceCount=cpl_advanceCount, rc=rc_esmf)
@@ -446,24 +443,52 @@ module history
       call ESMF_ClockGet(cpl_clock, currSimTime=cpl_sim_time, rc=rc_esmf)
       call handle_ESMF_err(rc_esmf, "history_write: Problem reading currSimTime on coupler clock.")
 
+      !--- Get the what will be the next time on the coupler clock
+      call ESMF_ClockGetNextTime(cpl_clock, cpl_next_time, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading next time on coupler clock.")
+
       !--- cpl_start_time was set to 1 coupling interval before the actual start so that the coupler
       !--- clock could be advanced at the top of the time loop in the coupler driver
       !--- Use the coupler reference time in the following comparison rather than coupler start time
       if ( cpl_curr_time == cpl_ref_time ) then
         !--- This is the first time step of this run
-        first_step = .true.
-      else
-        first_step = .false.
+        write(6,'(a)')"history_write: The current time is the reference time (start of month)."
+        call flush(6)
       endif
 
-      !--- Assign the string start_time_string with the current coupler time
+      call ESMF_TimeGet(cpl_start_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
+      write(6,'(a,6(a,i5))')"history_write: coupler clock start_time:  year=",i4year,"  month=",month, &
+          "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
+      call flush(6)
+
+      call ESMF_TimeGet(cpl_ref_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
+      write(6,'(a,6(a,i5))')"history_write: coupler clock   ref_time:  year=",i4year,"  month=",month, &
+          "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
+      call flush(6)
+
+      call ESMF_TimeGet(cpl_curr_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
+      write(6,'(a,6(a,i5))')"history_write: coupler clock  curr_time:  year=",i4year,"  month=",month, &
+          "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
+      call flush(6)
+
+      call ESMF_TimeGet(cpl_next_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
+      write(6,'(a,6(a,i5))')"history_write: coupler clock  next_time:  year=",i4year,"  month=",month, &
+          "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
+      call flush(6)
+
+      call ESMF_TimeGet(cpl_stop_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
+      write(6,'(a,6(a,i5))')"history_write: coupler clock  stop_time:  year=",i4year,"  month=",month, &
+          "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
+      call flush(6)
+
+      !--- Assign the string start_time_string using info read from the coupler clock
       call ESMF_TimeGet(cpl_start_time, s_r8=start_elapsed_secs, timeStringISOFrac=start_time_string)
       do idx1=1,len_trim(start_time_string)
         if ( start_time_string(idx1:idx1) .eq. "T" ) start_time_string(idx1:idx1) = " "
       enddo
       !--- Convert start_elapsed_secs to years
       tmpr8 = start_elapsed_secs/real(secs_per_year,kind=8)
-      write(6,'(i3.3,3a,g16.7)') &
+      write(6,'(i3.3,3a,g24.16)') &
         myrank,": history_write: coupler clock start_time=",trim(start_time_string), &
         "  elapsed years: ",tmpr8
       call flush(6)
@@ -477,7 +502,7 @@ module history
       tmpr8 = ref_elapsed_secs/real(secs_per_year,kind=8)
       write(6,'(i3.3,3a,g24.16)') &
         myrank,": history_write: coupler clock   ref_time=",trim(ref_time_string), &
-        "  elapsed seconds: ",tmpr8
+        "  elapsed years: ",tmpr8
       call flush(6)
 
       !--- Assign the string curr_time_string with the current coupler time
@@ -488,7 +513,7 @@ module history
       !--- Convert curr_elapsed_secs to years
       tmpr8 = curr_elapsed_secs/real(secs_per_year,kind=8)
       write(6,'(i3.3,3a,g24.16)') &
-        myrank,": history_write: coupler clock curr_time=",trim(curr_time_string), &
+        myrank,": history_write: coupler clock  curr_time=",trim(curr_time_string), &
         "  elapsed years: ",tmpr8
       call flush(6)
 
@@ -500,13 +525,9 @@ module history
       !--- Convert stop_elapsed_secs to years
       tmpr8 = stop_elapsed_secs/real(secs_per_year,kind=8)
       write(6,'(i3.3,3a,g24.16)') &
-        myrank,": history_write: coupler clock stop_time=",trim(stop_time_string), &
+        myrank,": history_write: coupler clock  stop_time=",trim(stop_time_string), &
         "  elapsed years: ",tmpr8
       call flush(6)
-
-      !--- Get the what will be the next time on the coupler clock
-      call ESMF_ClockGetNextTime(cpl_clock, cpl_next_time, rc=rc_esmf)
-      call handle_ESMF_err(rc_esmf, "history_write: Problem reading next time on coupler clock.")
 
       !--- Assign the string next_time_string with the next coupler time
       call ESMF_TimeGet(cpl_next_time, s_r8=next_elapsed_secs, timeStringISOFrac=next_time_string)
@@ -516,7 +537,7 @@ module history
       !--- Convert next_elapsed_secs to years
       tmpr8 = next_elapsed_secs/real(secs_per_year,kind=8)
       write(6,'(i3.3,3a,g24.16)') &
-        myrank,": history_write: coupler clock next_time=",trim(next_time_string), &
+        myrank,": history_write: coupler clock  next_time=",trim(next_time_string), &
         "  elapsed years: ",tmpr8
       call flush(6)
 
@@ -529,7 +550,8 @@ module history
       write(6,'(i3.3,3a,g24.16)') &
         myrank,": history_write: sim_time=",trim(sim_time_string),"  elapsed seconds: ",sim_time_secs_r8
       call flush(6)
-      write(6,*)"history_write: sim_time elapsed seconds: ",sim_time_secs_r8
+      write(6,'(a,g24.16)')"history_write: sim_time elapsed seconds: ",sim_time_secs_r8
+      write(6,'(a,i10)')   "history_write:    cpl_elapsed_time_secs: ",cpl_elapsed_time_secs
       call flush(6)
 
       !--- Assign the string sim_time_string with the coupler simulation time
@@ -541,17 +563,11 @@ module history
       write(6,'(i3.3,3a,g24.16)') &
         myrank,": history_write: time_step=",trim(time_step_string),"  seconds: ",time_step_secs_r8
       call flush(6)
-      write(6,*)"history_write: time step elapsed seconds: ",time_step_secs_r8
+      write(6,'(a,g24.16)')"history_write: time step elapsed seconds: ",time_step_secs_r8
       call flush(6)
 
       !--- Find out if the next coupler time step is the last
       if ( cpl_next_time == cpl_stop_time ) then
-        last_step = .true.
-      else
-        last_step = .false.
-      endif
-
-      if (last_step) then
         !--- Do not write anything to the history file
         write(6,'(i3.3,3a)')myrank,": history_write: Next time is ",trim(next_time_string), &
                   ". This is the last time step. Nothing is written to the history file."
