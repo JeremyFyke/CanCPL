@@ -2393,6 +2393,9 @@ module ccc_esmf
       integer(ESMF_KIND_I), pointer, dimension(:) :: src_mask_values => null()
       integer(ESMF_KIND_I), pointer, dimension(:) :: dst_mask_values => null()
 
+      integer(ESMF_KIND_I) :: src_term_processing = 0
+      integer(ESMF_KIND_I) :: pipeline_depth = 1
+
       integer(ESMF_KIND_I) :: rc, lnum
       character(64) :: method = "define_regrid"
       logical :: local_use_src_mask, local_use_dst_mask
@@ -2652,6 +2655,8 @@ module ccc_esmf
                                       normType = norm_type,                 &
                                 unmappedaction = unmapped_action,           &
                               ignoreDegenerate = T_esmf,                    &
+                             srcTermProcessing = src_term_processing,       &
+                                 pipelineDepth = pipeline_depth,            &
                                unmappedDstList = unmapped_dst_list)
         lnum = __LINE__ ; call handle_ESMF_err(rc, &
             "Problem creating regrid route handle", line=lnum, method=method)
@@ -2677,6 +2682,8 @@ module ccc_esmf
                                       normType = norm_type,                 &
                                 unmappedaction = unmapped_action,           &
                               ignoreDegenerate = T_esmf,                    &
+                             srcTermProcessing = src_term_processing,       &
+                                 pipelineDepth = pipeline_depth,            &
                                unmappedDstList = unmapped_dst_list)
         lnum = __LINE__ ; call handle_ESMF_err(rc, &
             "Problem creating regrid route handle", line=lnum, method=method)
@@ -2702,6 +2709,8 @@ module ccc_esmf
                                       normType = norm_type,                 &
                                 unmappedaction = unmapped_action,           &
                               ignoreDegenerate = T_esmf,                    &
+                             srcTermProcessing = src_term_processing,       &
+                                 pipelineDepth = pipeline_depth,            &
                                unmappedDstList = unmapped_dst_list)
         lnum = __LINE__ ; call handle_ESMF_err(rc, &
             "Problem creating regrid route handle", line=lnum, method=method)
@@ -2721,6 +2730,8 @@ module ccc_esmf
                                       normType = norm_type,                 &
                                 unmappedaction = unmapped_action,           &
                               ignoreDegenerate = T_esmf,                    &
+                             srcTermProcessing = src_term_processing,       &
+                                 pipelineDepth = pipeline_depth,            &
                                unmappedDstList = unmapped_dst_list)
         lnum = __LINE__ ; call handle_ESMF_err(rc, &
             "Problem creating regrid route handle", line=lnum, method=method)
