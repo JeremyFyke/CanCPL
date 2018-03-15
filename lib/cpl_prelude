@@ -259,16 +259,16 @@ if [ -n "$model" -a -n "$start" ]; then
     fi
   fi
 
-  # Look for a coupler executable in the filename database named ${model}cpl.exe
+  # Look for a coupler executable in the filename database named ${start}cpl.exe
   # If this file exists then assume it was created in gcmjcl by the current submission job
   found_cplexe=0
-  fdb exists ${model}cpl.exe && found_cplexe=1
+  fdb exists ${start}cpl.exe && found_cplexe=1
 
   release cpl_main
   if [ $found_cplexe -eq 1 ]; then
     # Use the executable that was recently compiled by this submission job
-    cpl_acc_chksum cpl_main ${model}cpl.exe nocp=off
-    [ -s cpl_main ] || cpl_bail "${model}cpl.exe is missing ..access failed"
+    cpl_acc_chksum cpl_main ${start}cpl.exe nocp=off
+    [ -s cpl_main ] || cpl_bail "${start}cpl.exe is missing ..access failed"
   else
     # Use the executable found in the coupler restart archive
     [ -s cplrs_cpl_main ] && mv cplrs_cpl_main cpl_main
