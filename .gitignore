@@ -2,6 +2,7 @@
 *.mod
 *.lst
 *~
+.#*
 tmp/
 evaluate/
 coupler_data/

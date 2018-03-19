@@ -2945,6 +2945,10 @@ module com_cpl
       nrec = 0
       allocate( tmp_event(100) )
 
+      write(6,*) "com_cpl.F90, init_events_part1(): couple_serial = ", couple_serial
+      write(6,*) "com_cpl.F90, init_events_part1(): coupler_parallel_type = ", coupler_parallel_type
+
+
       if ( couple_serial ) then
         !***************************************************************************
         !--- The coupler communicates with component models serially
@@ -2974,6 +2978,7 @@ module com_cpl
         !***************************************************************************
         !--- The coupler communicates with component models in parallel
         !***************************************************************************
+        write(6,*) "com_cpl.F90, init_events_part1(): selecting case for coupler_parallel_type = ", coupler_parallel_type
         select case (coupler_parallel_type)
           case (1)
             !***************************************************************************
