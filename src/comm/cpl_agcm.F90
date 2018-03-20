@@ -872,8 +872,8 @@ call flush(6)
                                       hseapal,begopal,begipal,slimpal, &
                                       rainspal,snowspal,bwgopal,bwgipal
       real, dimension (ijpak)      :: SLIMPlw,SLIMPsh,SLIMPlh
-      real, dimension (ijpak,3)    :: GTPAX
-      real, dimension(lon1,nlat) :: RIVOGRD
+      real, dimension (ijpak)      :: GTPAX
+      real, dimension(lon1,nlat)   :: RIVOGRD
 
 #ifdef coupler_ctem
       real, dimension (ijpak,ntld) :: taptl,fsnowptl,tcanoptl,tcansptl
@@ -999,7 +999,7 @@ call flush(6)
 
             case ("GTICE_atm")
               !--- Sea ice temperature
-              CALL MPI_PUTGGB2(GTPAX(1,3),LON1,ILAT,KHEM,NPGG,K,LUIA, &
+              CALL MPI_PUTGGB2(GTPAX,LON1,ILAT,KHEM,NPGG,K,LUIA, &
                               NC4TO8(" GTI"),1,GLL,WRKS,atag)
 
             case ("SIC_atm")
