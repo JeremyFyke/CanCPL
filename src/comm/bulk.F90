@@ -40,6 +40,8 @@ CONTAINS
       real(kind=8), pointer :: wrk1(:), wrk2(:)
       integer(kind=8) :: store_time, cpl_time
 
+      nullify(wrk1,wrk2)
+
       if ( jpi /= nlon_o+olap_o .or. jpj /= nlat_o ) then
         write(6,*)"bulk_dqnsdt: Dimension size mismatch."
         write(6,*)" jpi,jpj = ",jpi,jpj

@@ -2006,6 +2006,8 @@ call flush(6)
       real(kind=8) :: gsize
       integer :: nx, ny
 
+      nullify(wrk,wrk2)
+
       if ( size(var1,dim=1) == size(var2,dim=1) .and. &
            size(var1,dim=2) == size(var2,dim=2) ) then
         nx = size(var1,dim=1)
