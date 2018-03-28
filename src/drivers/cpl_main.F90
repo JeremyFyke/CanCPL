@@ -883,6 +883,8 @@ contains
             !--- atm_kstartc and atm_kount2 are defined in com_cpl
             atm_kstartc = xbuf(5)
             atm_kount2  = xbuf(7)
+            write(6,'(a,8i12)')"execute_event: xbuf=",xbuf(1:8)
+            call flush(6)
             if ( transfer(xbuf(4),"XXXX") .eq. "DONE" ) then
               write(6,'(a)')'execute_event: ATM signals DONE.'
             endif
@@ -1081,7 +1083,7 @@ contains
 
       if ( ldbg > 0 ) then
         write(6,'(5a,$)') '=== cpl_main: ',trim(get_name),' from ',trim(get_prog),' = '
-        write(6,*)xbuf(1:8)
+        write(6,'(8i12)')xbuf(1:8)
         call flush(6)
       endif
 
