@@ -30,6 +30,9 @@ module history
     !--- Dimension sizes of the 2D variable to be written to the history file
     integer ::  nx = 0
     integer ::  ny = 0
+    !--- Indicate type of variable (either prognostic or flux)
+    logical :: isprog = .false.
+    logical :: isflux = .false.
     !--- Pointer to the next list element
     type(hist_var_t), pointer :: next => null()
   end type hist_var_t
@@ -41,7 +44,31 @@ module history
   integer(kind=8), parameter :: secs_per_day=86400
   integer(kind=8), parameter :: secs_per_year=31536000
 
+  !--- A list of variable names for variables that are defined as type prognostic
+  character(len=32), dimension(5), parameter ::  prog_names = &
+    (/ "SICN_atm                        ", &
+       "SIC_atm                         ", &
+       "SNO_atm                         ", &
+       "GT_atm                          ", &
+       "CO2flx_atm                      " /)
+
   contains
+
+    function is_var_prog(var) result(isprog)
+      type(hist_var_t), intent(in) :: var
+      !--- Local
+      logical :: isprog
+      integer :: i
+      isprog = .false.
+      do i=1,len(prog_names)
+        if (trim(adjustl(prog_names(i))) .eq. trim(adjustl(var%name))) then
+          isprog = .true.
+          exit
+        endif
+      enddo
+      write(6,*)"is_var_prog: name=",trim(var%name),"  isprog=",isprog
+      call flush(6)
+    end function is_var_prog
 
     !***************************************************************************
     !--- Copy one hist_var_t variable to another
@@ -51,11 +78,13 @@ module history
       type(hist_var_t), pointer, intent(inout) :: var_out
       nullify(var_out)
       allocate(var_out)
-      var_out%name = var_in%name
-      var_out%gid  = var_in%gid
-      var_out%grid = var_in%grid
-      var_out%nx   = var_in%nx
-      var_out%ny   = var_in%ny
+      var_out%name   = var_in%name
+      var_out%gid    = var_in%gid
+      var_out%grid   = var_in%grid
+      var_out%nx     = var_in%nx
+      var_out%ny     = var_in%ny
+      var_out%isprog = var_in%isprog
+      var_out%isflux = var_in%isflux
       if ( associated(var_in%next) ) then
         var_out%next => var_in%next
       else
@@ -68,11 +97,13 @@ module history
     !***************************************************************************
     subroutine print_hist_var_t(var)
       type(hist_var_t) :: var
-      write(6,*)" name=",trim(var%name)
-      write(6,*)"  gid=",var%gid
-      write(6,*)" grid=",trim(var%grid)
-      write(6,*)"   nx=",var%nx
-      write(6,*)"   ny=",var%ny
+      write(6,*)"  name=",trim(var%name)
+      write(6,*)"   gid=",var%gid
+      write(6,*)"  grid=",trim(var%grid)
+      write(6,*)"    nx=",var%nx
+      write(6,*)"    ny=",var%ny
+      write(6,*)"isprog=",var%isprog
+      write(6,*)"isflux=",var%isflux
       call flush(6)
     end subroutine print_hist_var_t
 
@@ -255,6 +286,8 @@ module history
       curr_var%grid = trim(adjustl(curr_vinfo%grid))
       curr_var%nx   = curr_vinfo%nlon + curr_vinfo%olap
       curr_var%ny   = curr_vinfo%nlat
+      curr_var%isprog = is_var_prog(name)
+      curr_var%isflux = .not. curr_var%isprog
       curr_var%next => null()
       call hist_var_list_append(curr_var)
 
@@ -349,12 +382,14 @@ module history
     !***************************************************************************
     !--- Write a CanCPL history file
     !***************************************************************************
-    subroutine history_write(hist_file, cpl_clock)
+    subroutine history_write(hist_file, cpl_clock, write_prog, write_flux)
       !--- The name of the history file to be written
       character(*), intent(in) :: hist_file
 
       !--- The coupler clock
       type(ESMF_Clock), intent(in) :: cpl_clock
+
+      logical, intent(in), optional :: write_prog, write_flux
 
       !--- Local
 
@@ -392,7 +427,7 @@ module history
       real(kind=8), pointer :: vals(:) => null()
       real(kind=8), pointer :: vals2d(:,:) => null()
       integer :: verbose = 1
-      logical :: isprog, isflux
+      logical :: isprog
       !--- The coupler time as a string
       character(20) :: curr_time_string = " "
       character(20) :: next_time_string = " "
@@ -566,14 +601,14 @@ module history
       write(6,'(a,g24.16)')"history_write: time step elapsed seconds: ",time_step_secs_r8
       call flush(6)
 
-      !--- Find out if the next coupler time step is the last
-      if ( cpl_next_time == cpl_stop_time ) then
-        !--- Do not write anything to the history file
-        write(6,'(i3.3,3a)')myrank,": history_write: Next time is ",trim(next_time_string), &
-                  ". This is the last time step. Nothing is written to the history file."
-        call flush(6)
-        return
-      endif
+!xxx      !--- Find out if the next coupler time step is the last
+!xxx      if ( cpl_next_time == cpl_stop_time ) then
+!xxx        !--- Do not write anything to the history file
+!xxx        write(6,'(i3.3,3a)')myrank,": history_write: Next time is ",trim(next_time_string), &
+!xxx                  ". This is the last time step. Nothing is written to the history file."
+!xxx        call flush(6)
+!xxx        return
+!xxx      endif
 
       !--- Open a history file (or create if missing) and return the netcdf file id
       call history_open(hist_file, fid, cpl_start_time, cpl_stop_time)
@@ -661,20 +696,7 @@ call flush(6)
       nullify(curr_var)
       curr_var => hist_var_list
       do
-        if ( associated(curr_var) ) then
-          if ( curr_var%name .eq. "SICN_atm" .or. &
-               curr_var%name .eq. "SIC_atm" .or. &
-               curr_var%name .eq. "SNO_atm" .or. &
-               curr_var%name .eq. "GT_atm" .or. &
-               curr_var%name .eq. "CO2flx_atm" ) then
-             !--- These are ocean prognostic variables to be sent to the AGCM
-             isprog = .true.
-             isflux = .false.
-          else
-             !--- Assume everything else is a flux from the AGCM
-             isprog = .false.
-             isflux = .true.
-          endif
+          isprog = is_var_prog(curr_var%name)
           if ( cpl_advanceCount == 0 ) then
             !--- This is the first call from the coupler driver (before the main time stepping loop
             !--- has started). The fields written to the history file here will be those read from the
@@ -688,12 +710,24 @@ call flush(6)
             else
               write(6,'(i3.3,5a)') &
                   myrank,": history_write: First step: coupler clock curr_time=",trim(curr_time_string), &
-                  " NOT writing ",trim(curr_var%name)," to the coupler history file."
+                  " NOT writing flux variable ",trim(curr_var%name)," to the coupler history file."
               call flush(6)
               curr_var => curr_var%next
               cycle
             endif
           endif
+          if ( cpl_next_time == cpl_stop_time ) then
+            !--- Do not write any prognostic variables to the history file
+            if ( isprog ) then
+              write(6,'(i3.3,5a)') &
+                  myrank,": history_write: Last step: coupler clock curr_time=",trim(curr_time_string), &
+                  " NOT writing prognostic variable ",trim(curr_var%name)," to the coupler history file."
+              call flush(6)
+              curr_var => curr_var%next
+              cycle
+            endif
+          endif
+
           !--- Define the number of indicies along each dimension
           count_idx(1) = curr_var%nx
           count_idx(2) = curr_var%ny
