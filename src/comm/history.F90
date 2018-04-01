@@ -54,19 +54,19 @@ module history
 
   contains
 
-    function is_var_prog(var) result(isprog)
-      type(hist_var_t), intent(in) :: var
+    function is_var_prog(name) result(isprog)
+      character(*), intent(in) :: name
       !--- Local
       logical :: isprog
       integer :: i
       isprog = .false.
       do i=1,len(prog_names)
-        if (trim(adjustl(prog_names(i))) .eq. trim(adjustl(var%name))) then
+        if (trim(adjustl(prog_names(i))) .eq. trim(adjustl(name))) then
           isprog = .true.
           exit
         endif
       enddo
-      write(6,*)"is_var_prog: name=",trim(var%name),"  isprog=",isprog
+      write(6,*)"is_var_prog: name=",trim(name),"  isprog=",isprog
       call flush(6)
     end function is_var_prog
 
@@ -696,6 +696,7 @@ call flush(6)
       nullify(curr_var)
       curr_var => hist_var_list
       do
+        if ( associated(curr_var) ) then
           isprog = is_var_prog(curr_var%name)
           if ( cpl_advanceCount == 0 ) then
             !--- This is the first call from the coupler driver (before the main time stepping loop
