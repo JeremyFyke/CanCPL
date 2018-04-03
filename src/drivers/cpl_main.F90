@@ -445,7 +445,7 @@ call restart_write(strng, time_string)
 
     !--- Assign year and day of the year at the current coupler time
     call ESMF_TimeGet(curr_time, yy=cpl_year, dayOfYear=cpl_day_of_year)
-    write(6,'(a,i3,4(a,i10))')"=== cpl_main: iter=",cpl_time_step_iter, &
+    write(6,'(a,i3,4(a,i12))')"=== cpl_main: iter=",cpl_time_step_iter, &
                               " cpl_start_time_secs=",cpl_start_time_secs, &
                               " cpl_elapsed_time_secs=",cpl_elapsed_time_secs, &
                               " cpl_year=", cpl_year, &

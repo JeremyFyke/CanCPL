@@ -678,10 +678,16 @@ if (.false.) then
 endif
 
       !--- Write the time coordinate value for the next record
-      ncstat = nf90_inq_varid(fid, "time", vid)
-      call nc_error_handler(fid, ncstat, 4, "getting time variable ID")
-      ncstat = nf90_put_var( fid, vid, (/time_val/), start=(/time_idx/), count=(/1_4/) )
-      call nc_error_handler(fid, ncstat, 5, "writing time value")
+      !--- except when the next time step is the last time step
+      !--- On this time step flux fields are written but prognostic fields are not
+      !--- and since flux fields are always written at the previous time index there will
+      !--- be no fields written when cpl_next_time == cpl_stop_time
+      if ( cpl_next_time /= cpl_stop_time ) then
+        ncstat = nf90_inq_varid(fid, "time", vid)
+        call nc_error_handler(fid, ncstat, 4, "getting time variable ID")
+        ncstat = nf90_put_var( fid, vid, (/time_val/), start=(/time_idx/), count=(/1_4/) )
+        call nc_error_handler(fid, ncstat, 5, "writing time value")
+      endif
 
 write(6,'(a,g16.8,a)')"history_write: writing at time = ",time_val," days."
 call flush(6)
