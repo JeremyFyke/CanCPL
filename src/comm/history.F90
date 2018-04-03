@@ -747,7 +747,6 @@ call flush(6)
 
           !--- Get field data from internal storage
           !--- Get the record with time = cpl_elapsed_time_secs for the current name
-          ! nwrds = store_readRecord(curr_var%name, anygid, vals, time=cpl_elapsed_time_secs)
           nwrds = store_readRecord(curr_var%name, curr_var%gid, vals, time=cpl_elapsed_time_secs, &
                                    time_out=store_time_secs)
 
