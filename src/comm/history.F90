@@ -427,7 +427,7 @@ module history
       real(kind=8), pointer :: vals(:) => null()
       real(kind=8), pointer :: vals2d(:,:) => null()
       integer :: verbose = 1
-      logical :: isprog
+      logical :: isprog, isflux
       !--- The coupler time as a string
       character(20) :: curr_time_string = " "
       character(20) :: next_time_string = " "
@@ -478,7 +478,7 @@ module history
       call ESMF_ClockGet(cpl_clock, currSimTime=cpl_sim_time, rc=rc_esmf)
       call handle_ESMF_err(rc_esmf, "history_write: Problem reading currSimTime on coupler clock.")
 
-      !--- Get the what will be the next time on the coupler clock
+      !--- Get what will be the next time on the coupler clock
       call ESMF_ClockGetNextTime(cpl_clock, cpl_next_time, rc=rc_esmf)
       call handle_ESMF_err(rc_esmf, "history_write: Problem reading next time on coupler clock.")
 
@@ -686,7 +686,7 @@ endif
 write(6,'(a,g16.8,a)')"history_write: writing at time = ",time_val," days."
 call flush(6)
 
-      !--- Define the starting indicies for each variable write done below
+      !--- Define the starting indicies for each prognostic variable write done below
       start_idx(1) = 1
       start_idx(2) = 1
       start_idx(3) = time_idx
@@ -698,6 +698,7 @@ call flush(6)
       do
         if ( associated(curr_var) ) then
           isprog = is_var_prog(curr_var%name)
+          isflux = .not.isprog
           if ( cpl_advanceCount == 0 ) then
             !--- This is the first call from the coupler driver (before the main time stepping loop
             !--- has started). The fields written to the history file here will be those read from the
@@ -733,6 +734,13 @@ call flush(6)
           count_idx(1) = curr_var%nx
           count_idx(2) = curr_var%ny
           count_idx(3) = 1
+
+          !--- The time index at which to write depends on the variable type (ie prognostic or flux)
+          if ( isprog ) then
+            start_idx(3) = time_idx
+          else
+            start_idx(3) = time_idx - 1
+          endif
 
           if ( associated(vals2d) ) deallocate(vals2d)
           allocate( vals2d(curr_var%nx,curr_var%ny) )
