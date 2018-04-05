@@ -66,7 +66,11 @@ module history
           exit
         endif
       enddo
-      write(6,*)"is_var_prog: name=",trim(name),"  isprog=",isprog
+      if (isprog) then
+        write(6,*)"is_var_prog: name=",trim(name),"  is a prognostic variable"
+      else
+        write(6,*)"is_var_prog: name=",trim(name),"  is a flux variable"
+      endif
       call flush(6)
     end function is_var_prog
 
@@ -623,7 +627,7 @@ module history
       ncstat = nf90_inquire_dimension(fid, time_id, len=ntime)
       call nc_error_handler(fid, ncstat, 2, "retrieving max record length")
 
-      !--- The simulation time in days
+      !--- The simulation time in days (current_time - reference_time)
       !--- Note that the the first call will be for 1 coupler time step before the reference time
       !--- and so the sim time determined above will be negative 1 time step on the first call.
       !--- Increment sim time by 1 coupler time step to set the first write time to zero.
@@ -677,17 +681,27 @@ if (.false.) then
       endif
 endif
 
-      !--- Write the time coordinate value for the next record
-      !--- except when the next time step is the last time step
-      !--- On this time step flux fields are written but prognostic fields are not
-      !--- and since flux fields are always written at the previous time index there will
-      !--- be no fields written when cpl_next_time == cpl_stop_time
-      if ( cpl_next_time /= cpl_stop_time ) then
-        ncstat = nf90_inq_varid(fid, "time", vid)
-        call nc_error_handler(fid, ncstat, 4, "getting time variable ID")
-        ncstat = nf90_put_var( fid, vid, (/time_val/), start=(/time_idx/), count=(/1_4/) )
-        call nc_error_handler(fid, ncstat, 5, "writing time value")
-      endif
+     if ( couple_serial ) then
+       !--- Serial coupling mode:
+       !--- Write the time coordinate value for the next record
+       !--- except when the next time step is the last time step
+       !--- On this time step flux fields are written but prognostic fields are not
+       !--- and since flux fields are always written at the previous time index there will
+       !--- be no fields written when cpl_next_time == cpl_stop_time
+       if ( cpl_next_time /= cpl_stop_time ) then
+         ncstat = nf90_inq_varid(fid, "time", vid)
+         call nc_error_handler(fid, ncstat, 4, "getting time variable ID")
+         ncstat = nf90_put_var( fid, vid, (/time_val/), start=(/time_idx/), count=(/1_4/) )
+         call nc_error_handler(fid, ncstat, 5, "writing time value")
+       endif
+     else
+       !--- Parallel coupling mode:
+       !--- Write the time coordinate value for the next record
+       ncstat = nf90_inq_varid(fid, "time", vid)
+       call nc_error_handler(fid, ncstat, 4, "getting time variable ID")
+       ncstat = nf90_put_var( fid, vid, (/time_val/), start=(/time_idx/), count=(/1_4/) )
+       call nc_error_handler(fid, ncstat, 5, "writing time value")
+     endif
 
 write(6,'(a,g16.8,a)')"history_write: writing at time = ",time_val," days."
 call flush(6)
@@ -709,19 +723,27 @@ call flush(6)
             !--- This is the first call from the coupler driver (before the main time stepping loop
             !--- has started). The fields written to the history file here will be those read from the
             !--- coupler restart.
-            !--- Write only ocean prognostic variables on the first time step written to the history file
-            if ( isprog ) then
+            if ( couple_serial ) then
+              !--- Serial coupling mode: Write only ocean prognostic variables on the first time step
+              if ( isprog ) then
+                write(6,'(i3.3,5a)') &
+                    myrank,": history_write: First step: coupler clock curr_time=",trim(curr_time_string), &
+                    " writing ",trim(curr_var%name)," to the coupler history file."
+                call flush(6)
+              else
+                write(6,'(i3.3,5a)') &
+                    myrank,": history_write: First step: coupler clock curr_time=",trim(curr_time_string), &
+                    " NOT writing flux variable ",trim(curr_var%name)," to the coupler history file."
+                call flush(6)
+                curr_var => curr_var%next
+                cycle
+              endif
+            else
+              !--- Parallel coupling mode: Write all fields on the first time step
               write(6,'(i3.3,5a)') &
                   myrank,": history_write: First step: coupler clock curr_time=",trim(curr_time_string), &
                   " writing ",trim(curr_var%name)," to the coupler history file."
               call flush(6)
-            else
-              write(6,'(i3.3,5a)') &
-                  myrank,": history_write: First step: coupler clock curr_time=",trim(curr_time_string), &
-                  " NOT writing flux variable ",trim(curr_var%name)," to the coupler history file."
-              call flush(6)
-              curr_var => curr_var%next
-              cycle
             endif
           endif
           if ( cpl_next_time == cpl_stop_time ) then
@@ -741,11 +763,17 @@ call flush(6)
           count_idx(2) = curr_var%ny
           count_idx(3) = 1
 
-          !--- The time index at which to write depends on the variable type (ie prognostic or flux)
-          if ( isprog ) then
-            start_idx(3) = time_idx
+          if ( couple_serial ) then
+            !--- The time index at which to write depends on the variable type (ie prognostic or flux)
+            !--- Serial coupling mode: Offset time by one time step for flux fields
+            if ( isprog ) then
+              start_idx(3) = time_idx
+            else
+              start_idx(3) = time_idx - 1
+            endif
           else
-            start_idx(3) = time_idx - 1
+            !--- Parallel coupling mode: Write all fields at the same time level
+            start_idx(3) = time_idx
           endif
 
           if ( associated(vals2d) ) deallocate(vals2d)
