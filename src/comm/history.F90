@@ -746,15 +746,18 @@ call flush(6)
               call flush(6)
             endif
           endif
-          if ( cpl_next_time == cpl_stop_time ) then
-            !--- Do not write any prognostic variables to the history file
-            if ( isprog ) then
-              write(6,'(i3.3,5a)') &
-                  myrank,": history_write: Last step: coupler clock curr_time=",trim(curr_time_string), &
-                  " NOT writing prognostic variable ",trim(curr_var%name)," to the coupler history file."
-              call flush(6)
-              curr_var => curr_var%next
-              cycle
+          if ( couple_serial ) then
+            !--- Serial coupling mode: Do not write ocean prognostic variables on the last time step
+            if ( cpl_next_time == cpl_stop_time ) then
+              !--- Do not write any prognostic variables to the history file
+              if ( isprog ) then
+                write(6,'(i3.3,5a)') &
+                    myrank,": history_write: Last step: coupler clock curr_time=",trim(curr_time_string), &
+                    " NOT writing prognostic variable ",trim(curr_var%name)," to the coupler history file."
+                call flush(6)
+                curr_var => curr_var%next
+                cycle
+              endif
             endif
           endif
 
