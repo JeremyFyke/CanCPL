@@ -880,9 +880,6 @@ contains
             !--- xbuf(5) = timestep (KSTART)
             !--- xbuf(6) = DELT
             !--- xbuf(7) = KOUNT
-            !--- atm_kstartc and atm_kount2 are defined in com_cpl
-            atm_kstartc = xbuf(5)
-            atm_kount2  = xbuf(7)
             write(6,'(a,8i12)')"execute_event: xbuf=",xbuf(1:8)
             call flush(6)
             if ( transfer(xbuf(4),"XXXX") .eq. "DONE" ) then
@@ -1079,6 +1076,25 @@ contains
       else
         !--- Receive MSG as an integer array (xbuf) from get_master
         call recv_data_rec(xbuf, ibuf, get_master, trim(get_name), dbg=ldbg)
+        if ( get_master == atm_master ) then
+          !--- This is a message from the atm
+          !--- xbuf(1) = day of year
+          !--- xbuf(2) = number of days since start of simulation (NDAYS)
+          !--- xbuf(3) = present month (MONTH)
+          !--- xbuf(4) = set to DONE if AGCM is at the end of a month
+          !--- xbuf(5) = timestep (KSTART)
+          !--- xbuf(6) = DELT
+          !--- xbuf(7) = KOUNT
+          !--- atm_kstartc and atm_kount2 are defined in com_cpl
+          atm_kstartc = xbuf(5)
+          atm_kount2  = xbuf(7)
+          write(6,'(a,8i12)')"transfer_data: xbuf=",xbuf(1:8)
+          call flush(6)
+          if ( transfer(xbuf(4),"XXXX") .eq. "DONE" ) then
+            write(6,'(a)')'transfer_data: ATM signals DONE.'
+          endif
+          call flush(6)
+        endif
       endif
 
       if ( ldbg > 0 ) then
