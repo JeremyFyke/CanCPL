@@ -615,7 +615,7 @@ module history
 !xxx      endif
 
       !--- Open a history file (or create if missing) and return the netcdf file id
-      call history_open(hist_file, fid, cpl_start_time, cpl_stop_time)
+      call history_open(hist_file, fid, cpl_start_time, cpl_ref_time, cpl_stop_time)
 
       ncstat = nf90_Inquire(fid, unlimitedDimId=rec_dimid)
       msg = "history_write: retrieving unlimited dim ID"
@@ -902,12 +902,15 @@ call flush(6)
     !***************************************************************************
     !--- Open or create a history file
     !***************************************************************************
-    subroutine history_open(hist_file, fid, cpl_start_time, cpl_stop_time)
+    subroutine history_open(hist_file, fid, cpl_start_time, cpl_ref_time, cpl_stop_time)
       character(*),    intent(in)  :: hist_file
       integer(kind=4), intent(out) :: fid
 
       !--- Coupler start time as an ESMF time object
       type(ESMF_Time), intent(in) :: cpl_start_time
+
+      !--- Coupler reference time as an ESMF time object
+      type(ESMF_Time), intent(in) :: cpl_ref_time
 
       !--- Coupler stop time as an ESMF time object
       type(ESMF_Time), intent(in) :: cpl_stop_time
@@ -1097,8 +1100,12 @@ call flush(6)
       call nc_error_handler(fid, ncstat, 60, "Defining time")
       ncstat = nf90_put_att( fid, time_id, "long_name", "Time" )
       call nc_error_handler(fid, ncstat, 60, "Defining time long_name")
+
+      !--- Use reference time rather than start time to determine time origin
+      !--- Start time will be 1 coupling interval before the start of the month but
+      !--- the reference time will be the start of the coupling cycle (ie start of month)
       time_string = " "
-      call ESMF_TimeGet(cpl_start_time, timeStringISOFrac=time_string)
+      call ESMF_TimeGet(cpl_ref_time, timeStringISOFrac=time_string)
       do idx1=1,len_trim(time_string)
         if ( time_string(idx1:idx1) .eq. "T" ) time_string(idx1:idx1) = " "
       enddo

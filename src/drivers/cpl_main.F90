@@ -522,7 +522,11 @@ call restart_write(strng, time_string)
     endif
     call wall_time("process alarms", verbose=0)
 
-    !--- The value of secs is seconds since 1-1-1 0:0:0 in the following
+    !--- Note: atm_kount2 is sent from the AGCM after it has integrated for 1 coupling time step,
+    !--- written to the gs file and sent flux fields back to the coupler. This means that the AGCM
+    !--- is at the end of its coupling cycle and therefore the value of atm_kount2 reflects this.
+    !--- The value of secs is seconds since 1-1-1 0:0:0 in the following to be consistent with
+    !--- the meaning of KOUNT in the AGCM
     secs = atm_kount2*atm_delt + sec_per_year
     call secs2ymd(secs, ymd_hms)
     i4year  = ymd_hms(1)
@@ -539,12 +543,11 @@ call restart_write(strng, time_string)
     call ESMF_TimeGet(atm_time, timeStringISOFrac=time_string)
     call FilterTS(time_string)
 
-    write(6,'(a,i4,4a,2(a,i10))') &
+    write(6,'(a,i4,4a,a,i10)') &
         "=== cpl_main: iter=",cpl_time_step_iter, &
         " coupler time: ",trim(cpl_time_string), &
         "     atm time: ",trim(time_string), &
-        " atm_kount2 =",atm_kount2, &
-        " atm_kstartc=",atm_kstartc
+        "  atm_kount =",atm_kount2
 
     call wall_time("write history", reset=.true.)
     call history_write(cpl_hist_file_name, cpl_clock)
