@@ -304,16 +304,12 @@ program cpl_main
   enddo
   call bcastGroup(cpl_time_string, cpl_master, MPI_COMM_WORLD)
 
-  !--- Assign the coupler start time in seconds
-  !--- cpl_start_time_secs is found in com_cpl
-  call ESMF_TimeGet(cpl_start_time, s_i8=cpl_start_time_secs)
-
   !--- Set the coupler stop time for this invocation
   cpl_stop_time = start_time + cpl_total_time
 
   !--- cpl_step is the coupler time step interval (in seconds)
   !--- This must be done after all events are defined (after the call to define_events)
-  !--- since the frequency of every coupling interval is required
+  !--- since the coupling frequency of every event is required
   cpl_step = get_cpl_step(idx)
   if ( idx /= 0 ) then
     write(6,*)'=== cpl_main: Problem determining the coupler time step.'
@@ -334,6 +330,10 @@ program cpl_main
   !--- This will allow the coupler clock to be incremented at the top of the time loop
   !--- Note that the alarm start time is not changed
   start_time = start_time - time_step
+
+  !--- Assign the coupler start time in seconds
+  !--- cpl_start_time_secs is found in com_cpl
+  call ESMF_TimeGet(start_time, s_i8=cpl_start_time_secs)
 
   !--- Create the coupler clock
   cpl_clock = ESMF_ClockCreate(time_step, startTime=start_time, stopTime=cpl_stop_time, &
@@ -439,6 +439,9 @@ call restart_write(strng, time_string)
     enddo
 
     !--- Assign the number of elasped seconds at the current coupler time
+    !--- This will be seconds since 1 coupling interval before the start of month and therefore
+    !--- will represent the end of the coupling interval (which corresponds with what the AGCM
+    !--- thinks the time is when it sends fields back to the coupler)
     !--- cpl_elapsed_time_secs is found in com_cpl
     call ESMF_TimeGet(curr_time, s_i8=cpl_elapsed_time_secs)
     cpl_elapsed_time_secs = cpl_elapsed_time_secs - cpl_start_time_secs
