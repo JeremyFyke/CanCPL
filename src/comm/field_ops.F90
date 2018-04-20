@@ -1829,8 +1829,8 @@ write(6,*)"SNO_atm: Sending SNO_atm to AGCM  min=",minval(wrk2),"  max=",maxval(
 
 write(6,*)"O_CO2FLX: Received from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
 
-            !--- Convert from (mol m-2 s-1) to (kg m-2 s-1)
-            wrk1 = wrk1*12.0107_8/1000.0_8
+            !--- Convert from (mol C m-2 s-1) to (kg CO2 m-2 s-1), and switch to +ve up (*-1)
+            wrk1 = wrk1*0.044011*-1.0
 
             !--- Interpolate this onto the ATM grid
             call local_regrid_Field("O_CO2FLX", wrk1, "CO2flx_atm", wrk2)
