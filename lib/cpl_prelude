@@ -232,7 +232,14 @@ if [ -n "$model" -a -n "$start" ]; then
     cpl_cplrs_name=${cpl_modelrs}cplrs.tar
   fi
   found_cplrs=0
-  fdb exists $cpl_cplrs_name && found_cplrs=1
+  
+  # Restart could be saved as a tar or a directory.
+  fdb exists $cpl_cplrs_name && { found_cplrs=1 ; tardir=1 ; }
+
+  # If it is not a tar, check if the plain dir exists in the DB.
+  if [ $found_cplrs -eq 0  ]; then
+     fdb exists `basename $cpl_cplrs_name .tar` && { found_cplrs=1 ; tardir=0  ; cpl_cplrs_name=`basename $cpl_cplrs_name .tar` ; }
+  fi
 
   # require_cplrs = on  means abort when the coupler restart does not exist
   # require_cplrs = off means do not abort when the coupler restart does not exist
@@ -240,11 +247,17 @@ if [ -n "$model" -a -n "$start" ]; then
   ToF require_cplrs
 
   if [ $found_cplrs -eq 1 ]; then
-    # A coupler restart tar archive exists in the file name database
+    # A coupler restart exists in the file name database
     rm -f cplrs_cpl_main cplrs_cpl_restart.nc
     rm -f CPL_RESTART_ARC
-    cpl_acc_chksum CPL_RESTART_ARC $cpl_cplrs_name
-    tar xf CPL_RESTART_ARC || bail "Cannot extract files from $cplrs_cpl_main"
+    # If the rs is in tar format, then access and untar, else just copy in the directory.
+    if [ "$tardir" == "1" ] ;  then
+       cpl_acc_chksum CPL_RESTART_ARC $cpl_cplrs_name
+       tar xf CPL_RESTART_ARC || bail "Cannot extract files from $cplrs_cpl_main"
+    else
+       cpl_acc_chksum CPL_RESTART_ARC $cpl_cplrs_name nocp=off
+       mv CPL_RESTART_ARC/* .
+    fi
     release CPL_RESTART_ARC
     chmod 644 cplrs_*
 
