@@ -124,7 +124,8 @@ cpl_acc_chksum() {
   access $local_file $remote_file $* ||
     cpl_bail "--> cpl_acc_chksum $local_file $remote_file $* <-- Unable to locate $remote_file"
 
-  sha1sum $local_file >> cpl_access_log
+  [ -f "$local_file" ] &&  sha1sum $local_file >> cpl_access_log || :
+  [ -d "$local_file" ] &&  sha1sum ${local_file}/* >> cpl_access_log || :
 }
 
 echo " "
@@ -233,55 +234,58 @@ if [ -n "$model" -a -n "$start" ]; then
   fi
   found_cplrs=0
   
-  # Restart could be saved as a tar or a directory.
-  fdb exists $cpl_cplrs_name && { found_cplrs=1 ; tardir=1 ; }
-
-  # If it is not a tar, check if the plain dir exists in the DB.
-  if [ $found_cplrs -eq 0  ]; then
-     fdb exists `basename $cpl_cplrs_name .tar` && { found_cplrs=1 ; tardir=0  ; cpl_cplrs_name=`basename $cpl_cplrs_name .tar` ; }
-  fi
-
+  
   # require_cplrs = on  means abort when the coupler restart does not exist
   # require_cplrs = off means do not abort when the coupler restart does not exist
   require_cplrs=${require_cplrs:=on}
   ToF require_cplrs
 
-  if [ $found_cplrs -eq 1 ]; then
-    # A coupler restart exists in the file name database
-    rm -f cplrs_cpl_main cplrs_cpl_restart.nc
-    rm -f CPL_RESTART_ARC
-    # If the rs is in tar format, then access and untar, else just copy in the directory.
-    if [ "$tardir" == "1" ] ;  then
-       cpl_acc_chksum CPL_RESTART_ARC $cpl_cplrs_name
-       tar xf CPL_RESTART_ARC || bail "Cannot extract files from $cplrs_cpl_main"
-    else
-       cpl_acc_chksum CPL_RESTART_ARC $cpl_cplrs_name nocp=off
-       mv CPL_RESTART_ARC/* .
-    fi
-    release CPL_RESTART_ARC
-    chmod 644 cplrs_*
+  # A coupler restart exists in the file name database
+  rm -f cplrs_cpl_main cplrs_cpl_restart.nc
+  rm -f CPL_RESTART_ARC
 
-    release cpl_restart.nc
-    [ -s cplrs_cpl_restart.nc ] && mv cplrs_cpl_restart.nc cpl_restart.nc
-    [ -s cpl_restart.nc ] || cpl_bail "cplrs_cpl_restart.nc is missing from $cpl_cplrs_name"
+  # Try to access the restart directory. If that fails, look for the tar file.
+  access CPL_RESTART_ARC `basename $cpl_cplrs_name .tar` nocp=off || access CPL_RESTART_ARC $cpl_cplrs_name
+ 
+  if ! tar tf CPL_RESTART_ARC &> /dev/null; then
+     # This is the directory. Checksum all files inside it.
+     sha1sum CPL_RESTART_ARC/* >> cpl_access_log
+     mv CPL_RESTART_ARC/* . || bail "Cannot get files from restart directory"
   else
-    # If there was no coupler restart file found then conditionally abort
-    if [ $require_cplrs -eq 1 ]; then
-      # It is an error to not find a coupler restart when require_cplrs = T
-      cpl_bail "Unable to find a coupler restart file.  model=$model  restart=$cpl_cplrs_name"
-    fi
+     # This is the tar file. Checksum it.
+     sha1sum CPL_RESTART_ARC >> cpl_access_log
+     # Ensure that we can overwrite existing files with files from the restart
+     tar tf CPL_RESTART_ARC | grep -v '\.nc$' | xargs -I'{}' chmod u+rw {} || :
+     tar xf CPL_RESTART_ARC || bail "Cannot extract files from $cpl_cplrs_name"
   fi
+
+  release CPL_RESTART_ARC
+  chmod 644 cplrs_*
+
+  release cpl_restart.nc
+  [ -s cplrs_cpl_restart.nc ] && mv cplrs_cpl_restart.nc cpl_restart.nc
+
+  # If there was no coupler restart file found then conditionally abort
+  if [ $require_cplrs -eq 1 ]; then
+    [ -s cpl_restart.nc ] || cpl_bail "cplrs_cpl_restart.nc is missing"
+  fi
+
+  # Commenting this and replacing with the logic below, b/c DB queries are slow.
 
   # Look for a coupler executable in the filename database named ${start}cpl.exe
   # If this file exists then assume it was created in gcmjcl by the current submission job
-  found_cplexe=0
-  fdb exists ${start}cpl.exe && found_cplexe=1
-
+  #found_cplexe=0
+  #fdb exists ${start}cpl.exe && found_cplexe=1
   release cpl_main
-  if [ $found_cplexe -eq 1 ]; then
+
+  # Try to access (na) the executable. If this fails, then use the one out of the rs.
+  access cpl_main ${start}cpl.exe nocp=off na
+
+  if [ -s cpl_main ]; then
+    sha1sum cpl_main >> cpl_access_log
     # Use the executable that was recently compiled by this submission job
-    cpl_acc_chksum cpl_main ${start}cpl.exe nocp=off
-    [ -s cpl_main ] || cpl_bail "${start}cpl.exe is missing ..access failed"
+    #cpl_acc_chksum cpl_main ${start}cpl.exe nocp=off
+    #[ -s cpl_main ] || cpl_bail "${start}cpl.exe is missing ..access failed"
   else
     # Use the executable found in the coupler restart archive
     [ -s cplrs_cpl_main ] && mv cplrs_cpl_main cpl_main
