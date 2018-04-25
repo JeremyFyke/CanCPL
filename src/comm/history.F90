@@ -133,7 +133,7 @@ module history
             !--- The input variable (name) is to be sent to the agcm
             found = .true.
             !--- These are defined as type prognostic, meaning they are derived
-            !--- from ocean prognostic variables
+            !--- from ocean variables
             vtype=2
           endif
         endif
@@ -157,14 +157,14 @@ module history
         endif
 
         if ( verbose > 2 ) then
-          write(6,'(a,i3,2a)') &
-            "is_var_prog: event=",idx1," action=",trim(event(idx1)%action)
-          write(6,'(a,i3,4a)') &
-            "is_var_prog: event=",idx1," get_var=",trim(get_var)," get_model=",trim(get_model)
-          write(6,'(a,i3,4a)') &
-            "is_var_prog: event=",idx1," put_var=",trim(put_var)," put_model=",trim(put_model)
-          write(6,'(a,i3,a,i2,a,l1)') &
-            "is_var_prog: event=",idx1," vtype=",vtype," found=",found
+          write(6,'(3a,i3,2a)') "is_var_prog: name=",trim(name)," event=",idx1, &
+            " action=",trim(event(idx1)%action)
+          write(6,'(3a,i3,4a)') "is_var_prog: name=",trim(name)," event=",idx1, &
+            " get_var=",trim(get_var)," get_model=",trim(get_model)
+          write(6,'(3a,i3,4a)') "is_var_prog: name=",trim(name)," event=",idx1, &
+            " put_var=",trim(put_var)," put_model=",trim(put_model)
+          write(6,'(3a,i3,a,i2,a,l1)') "is_var_prog: name=",trim(name)," event=",idx1, &
+            " vtype=",vtype," found=",found
           call flush(6)
         endif
 
@@ -179,7 +179,7 @@ module history
 
       if ( verbose > 0 ) then
         write(6,'(3a,i2,a,l1)') &
-          "is_var_prog: var name=",trim(name)," vtype=",vtype," isprog=",isprog
+          "========== is_var_prog: var name=",trim(name)," vtype=",vtype," isprog=",isprog
         call flush(6)
       endif
 
