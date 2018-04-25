@@ -54,24 +54,135 @@ module history
 
   contains
 
+!xxx    function is_var_prog(name) result(isprog)
+!xxx      character(*), intent(in) :: name
+!xxx      !--- Local
+!xxx      logical :: isprog
+!xxx      integer :: i
+!xxx      isprog = .false.
+!xxx      do i=1,len(prog_names)
+!xxx        if (trim(adjustl(prog_names(i))) .eq. trim(adjustl(name))) then
+!xxx          isprog = .true.
+!xxx          exit
+!xxx        endif
+!xxx      enddo
+!xxx      if (isprog) then
+!xxx        write(6,*)"is_var_prog: name=",trim(name),"  is a prognostic variable"
+!xxx      else
+!xxx        write(6,*)"is_var_prog: name=",trim(name),"  is a flux variable"
+!xxx      endif
+!xxx      call flush(6)
+!xxx    end function is_var_prog
+
+    !***************************************************************************
+    !--- Determine if a variable originates from the ocean (isprog=T) or from
+    !--- the atm (isprog=F)
+    !***************************************************************************
     function is_var_prog(name) result(isprog)
       character(*), intent(in) :: name
       !--- Local
       logical :: isprog
-      integer :: i
-      isprog = .false.
-      do i=1,len(prog_names)
-        if (trim(adjustl(prog_names(i))) .eq. trim(adjustl(name))) then
-          isprog = .true.
-          exit
-        endif
-      enddo
-      if (isprog) then
-        write(6,*)"is_var_prog: name=",trim(name),"  is a prognostic variable"
-      else
-        write(6,*)"is_var_prog: name=",trim(name),"  is a flux variable"
+
+      integer :: idx1, idx2, vtype
+      character(32) :: get_model, put_model, get_var, put_var
+      integer :: verbose=3
+      logical :: found
+
+      if ( .not. associated(event) ) then
+        write(6,*)"is_var_prog: event is not defined."
+        write(6,*)"              Unable to determine variable origin."
+        call xit("is_var_prog",-1)
       endif
-      call flush(6)
+
+      if ( nevents < 1 ) then
+         write(6,*)"is_var_prog: nevents is out of range. nevents=",nevents
+         call xit("is_var_prog",-2)
+      endif
+
+      do idx1=1,nevents
+        if ( event(idx1)%is_msg ) then
+          !--- Ignore message variables
+          cycle
+        endif
+
+        found=.false.
+        vtype=0
+        get_model=" "
+        get_var  =" "
+        put_model=" "
+        put_var  =" "
+        get_model=trim(adjustl(event(idx1)%get_model))
+        get_var  =trim(adjustl(event(idx1)%get_var))
+        put_model=trim(adjustl(event(idx1)%put_model))
+        put_var  =trim(adjustl(event(idx1)%put_var))
+
+        !--- Variables to be sent to the ocean
+        if ( trim(put_model) .eq. "ocn" ) then
+          if (trim(put_var) .eq. trim(adjustl(name))) then
+            !--- The input variable (name) is to be sent to the ocean
+            found = .true.
+            !--- These are defined as type flux, meaning they are derived
+            !--- from agcm (flux) variables
+            vtype=1
+          endif
+        endif
+
+        !--- Variables to be sent to the agcm
+        if ( trim(put_model) .eq. "atm" ) then
+          if (trim(put_var) .eq. trim(adjustl(name))) then
+            !--- The input variable (name) is to be sent to the agcm
+            found = .true.
+            !--- These are defined as type prognostic, meaning they are derived
+            !--- from ocean prognostic variables
+            vtype=2
+          endif
+        endif
+
+        !--- Variables to be sent from the ocean
+        if ( trim(get_model) .eq. "ocn" ) then
+          if (trim(get_var) .eq. trim(adjustl(name))) then
+            !--- The input variable (name) is to be sent from the ocean
+            found = .true.
+            vtype=3
+          endif
+        endif
+
+        !--- Variables to be sent from the agcm
+        if ( trim(get_model) .eq. "atm" ) then
+          if (trim(get_var) .eq. trim(adjustl(name))) then
+            !--- The input variable (name) is to be sent from the agcm
+            found = .true.
+            vtype=4
+          endif
+        endif
+
+        if ( verbose > 2 ) then
+          write(6,'(a,i3,2a)') &
+            "is_var_prog: event=",idx1," action=",trim(event(idx1)%action)
+          write(6,'(a,i3,4a)') &
+            "is_var_prog: event=",idx1," get_var=",trim(get_var)," get_model=",trim(get_model)
+          write(6,'(a,i3,4a)') &
+            "is_var_prog: event=",idx1," put_var=",trim(put_var)," put_model=",trim(put_model)
+          write(6,'(a,i3,a,i2,a,l1)') &
+            "is_var_prog: event=",idx1," vtype=",vtype," found=",found
+          call flush(6)
+        endif
+
+        !--- Accept the first hit
+        if ( found ) exit
+
+      enddo
+
+      !--- Assign isprog according to vtype
+      isprog=.false.
+      if ( vtype == 2 ) isprog=.true.
+
+      if ( verbose > 0 ) then
+        write(6,'(3a,i2,a,l1)') &
+          "is_var_prog: var name=",trim(name)," vtype=",vtype," isprog=",isprog
+        call flush(6)
+      endif
+
     end function is_var_prog
 
     !***************************************************************************
