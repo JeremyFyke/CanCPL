@@ -155,8 +155,10 @@ if [ -n "$model" ]; then
 
     # Save the restart archive to RUNPATH
     rm -f NEXT_CPL_RESTART_ARC
-    tar cf NEXT_CPL_RESTART_ARC $tarlist || cpl_bail "Unable to create coupler restart archive"
-    save NEXT_CPL_RESTART_ARC ${model}cplrs.tar
+    mkdir NEXT_CPL_RESTART_ARC
+    #tar cf NEXT_CPL_RESTART_ARC $tarlist || cpl_bail "Unable to create coupler restart archive"
+    cp $tarlist NEXT_CPL_RESTART_ARC || cpl_bail "Unable to create coupler restart directory"
+    save NEXT_CPL_RESTART_ARC ${model}cplrs
     release NEXT_CPL_RESTART_ARC
   fi
 
