@@ -548,6 +548,9 @@ module com_cpl
   !--- The coupler time step in seconds
   integer(8), public, save :: cpl_time_step_secs = 0_8
 
+  !--- The current iteration of the coupler time step
+  integer(8), public, save :: cpl_time_step_iter = 0_8
+
   !--- The current coupler year
   integer(4), public, save :: cpl_year = 1
 
@@ -695,6 +698,14 @@ module com_cpl
 
   !--- atm_kount is the time step index used in the AGCM
   integer(kind=8), public :: atm_kount = -1
+
+  !--- atm_kstartc is the variable KSTARTC used in the AGCM and sent to the coupler
+  !--- at the end of each iteration of the ICOUNT loop in the AGCM driver via MSG
+  integer(kind=8), public :: atm_kstartc = -1
+
+  !--- atm_kount2 is the time step index used in the AGCM and sent to the coupler
+  !--- at the end of each iteration of the ICOUNT loop in the AGCM driver via MSG
+  integer(kind=8), public :: atm_kount2 = -1
 
   !--- atm_kstart is the initial time step index used in the AGCM
   integer(kind=8), public :: atm_kstart = -1
@@ -3926,10 +3937,12 @@ module com_cpl
 
       call mpi_comm_rank ( MPI_COMM_WORLD, rank, ierr )
 
-      if ( verbose > 1 ) then
-        write(6,*) "cpl_define_global_parameters: rank=",rank, &
-        "  cpl_master=",cpl_master,"  atm_master=",atm_master,"  ocn_master=",ocn_master
-        call flush(6)
+      if (  rank == cpl_master ) then
+        if ( verbose > 1 ) then
+          write(6,'(4(a,i6))') "cpl_define_global_parameters: rank=",rank, &
+          "  cpl_master=",cpl_master,"  atm_master=",atm_master,"  ocn_master=",ocn_master
+          call flush(6)
+        endif
       endif
 
       if (  rank == cpl_master ) then
@@ -3941,7 +3954,7 @@ module com_cpl
         call get_environment_variable("nemo_config",nemo_runtime_config)
       endif
 
-      if ( verbose > 1 ) then
+      if ( verbose > 10 ) then
         write(6,*) "cpl_define_global_parameters: rank=",rank, &
         "  After reading env variables"
         call flush(6)
@@ -3956,7 +3969,7 @@ module com_cpl
       call bcastGroup(couple_serial,         cpl_master, MPI_COMM_WORLD)
       call bcastGroup(coupler_parallel_type, cpl_master, MPI_COMM_WORLD)
 
-      if ( verbose > 1 ) then
+      if ( verbose > 10 ) then
         write(6,*) "cpl_define_global_parameters: rank=",rank, &
         "  After broadcasting env variables"
         call flush(6)
@@ -3987,7 +4000,7 @@ module com_cpl
                              "O_dQnsdT                        ", &
                              "O_Runoff                        " /)
         endif
-        if ( verbose > 1 ) then
+        if ( verbose > 2 ) then
           write(6,*)"cpl_define_global_parameters: atm_forcing_from_file=",atm_forcing_from_file
           write(6,*)"cpl_define_global_parameters: nemo_n_recv_var=",nemo_n_recv_var
           if ( associated(nemo_recv_var) ) then
@@ -4015,7 +4028,7 @@ module com_cpl
       call bcastGroup(nemo_build_cancpl_commit,    ocn_master, MPI_COMM_WORLD)
       call bcastGroup(nemo_build_cancpl_repo_path, ocn_master, MPI_COMM_WORLD)
 
-      if ( verbose > 1 ) then
+      if ( verbose > 2 ) then
         write(6,*) "cpl_define_global_parameters: rank=",rank, &
             "  nemo_namsbc_cpl_cldes"
         write(6,'(6x,a)')nemo_namsbc_cpl_cldes
@@ -4046,7 +4059,7 @@ module com_cpl
 
       call bcastGroup(nemo_jpiglo,     ocn_master, MPI_COMM_WORLD)
       call bcastGroup(nemo_jpjglo,     ocn_master, MPI_COMM_WORLD)
-      if ( verbose > 1 ) then
+      if ( verbose > 2 ) then
         write(6,*)"cpl_define_global_parameters: nemo_jpiglo,nemo_jpjglo ", &
                   nemo_jpiglo,nemo_jpjglo
         call flush(6)
@@ -4262,7 +4275,7 @@ module com_cpl
       call bcastGroup(atm_kfinal,  atm_master, MPI_COMM_WORLD)
       call bcastGroup(atm_kount,   atm_master, MPI_COMM_WORLD)
 
-      if ( verbose > 1 ) then
+      if ( verbose > 5 ) then
         write(6,*) "cpl_define_global_parameters: rank=",rank, &
         "  After broadcasting agcm variables delt, kstart, ksteps, kfinal, kount"
         call flush(6)
@@ -4446,7 +4459,7 @@ module com_cpl
         deallocate( wrk )
       endif
 
-      if ( verbose > 0 ) then
+      if ( verbose > 2 ) then
         write(6,*) "cpl_define_global_parameters: rank=",rank, &
           " nn_ice, ncat, rn_rdt, nn_it000, nn_itend, nn_date0: ", &
           nemo_nn_ice, nemo_ncat, nemo_rn_rdt, nemo_nn_it000, nemo_nn_itend, nemo_nn_date0
@@ -4466,7 +4479,7 @@ module com_cpl
         call flush(6)
       endif
 
-      if ( verbose > 1 ) then
+      if ( verbose > 2 ) then
         write(6,*) "cpl_define_global_parameters: rank=",rank, &
         "  About to return to caller"
         call flush(6)
