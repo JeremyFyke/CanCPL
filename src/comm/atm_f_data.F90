@@ -134,6 +134,8 @@ module atm_f_data
 
       logical :: exists, found
 
+      nullify(wrk1)
+
       !--- Validate the integer flag indicating the type of boundary data
       if ( specified_bc < 1 .or. specified_bc > 4 ) then
         write(6,*)"read_atm_forcing_data: specified_bc=",specified_bc," is out of range."
@@ -1770,17 +1772,17 @@ call flush(6)
           fname=trim(fname)//'_'//trim(adjustl(runid))
         endif
 
-        usr_home=' '
-        call getenv('HOME', usr_home)
-        if (len_trim(usr_home).gt.0) then
-          !--- If we can get the value of the environment variable HOME
-          !--- then create the debug output file relative to the
-          !--- invoking users home dir
-          fout=trim(adjustl(usr_home))//'/tmp/'//trim(adjustl(fname))
-        else
+!!$        usr_home=' '
+!!$        call getenv('HOME', usr_home)
+!!$        if (len_trim(usr_home).gt.0) then
+!!$          !--- If we can get the value of the environment variable HOME
+!!$          !--- then create the debug output file relative to the
+!!$          !--- invoking users home dir
+!!$          fout=trim(adjustl(usr_home))//'/tmp/'//trim(adjustl(fname))
+!!$        else
           !--- Otherwise the debug output file goes into the cwd
           fout=trim(adjustl(fname))
-        endif
+!!$        endif
 
         !--- Create the output file, overwriting any existing file
         open(NFDBG,file=trim(fout),form='formatted',position='REWIND')
@@ -2003,6 +2005,8 @@ call flush(6)
       real(kind=8), pointer :: wrk(:,:), wrk2(:,:)
       real(kind=8) :: gsize
       integer :: nx, ny
+
+      nullify(wrk,wrk2)
 
       if ( size(var1,dim=1) == size(var2,dim=1) .and. &
            size(var1,dim=2) == size(var2,dim=2) ) then

@@ -988,10 +988,15 @@ module field_ops
             call  ReadRecord_nemo_err("BWGO_atm", -1)
             nwrds = store_readRecord("BWGI_atm", atm_gid, wrk4, idx=-1)
             call  ReadRecord_nemo_err("BWGI_atm", -1)
+            nwrds = store_readRecord("SICN_atm", ocn_gid, wrk5, idx=-1)
+            call  ReadRecord_nemo_err("SICN_atm", -1)
 
             src_fld_name = "RAIN_atm+SNOW_atm-BWGO_atm-BWGI_atm"
 
             !--- Evaluate total evaporation on the agcm grid
+            !--- O_TotEvap = RAIN_atm + SNOW_atm - ( BWGI_atm*SICN_atm + BWGO_atm*(1-SICN_atm))
+            wrk3 = wrk3*(1.0_8-wrk5)   !--- BWGO_atm*(1-SICN_atm)
+            wrk4 = wrk4*wrk5           !--- BWGI_atm*SICN_atm
             wrk1 = wrk1 + wrk2 - wrk3 - wrk4
 
             !--- Interpolate this onto the OCN grid
@@ -1198,12 +1203,25 @@ endif
             if ( store_GetIndex("GTICE_atm", anygid) > 0 ) then
               nwrds = store_readRecord("GTICE_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
-                if ( .not. cpl_var_name_exists("GTICE_ocn") ) then
-                  call define_cpl_var_by_name("GTICE_ocn", "ocn")
+                if ( atm_forcing_from_file ) then
+                  nwrds = store_readRecord("SICN_atm", anygid, wrk3, idx=-1)
+                else
+                  nwrds = store_readRecord("SICN_atm", ocn_gid, wrk3, idx=-1)
                 endif
-                call local_regrid_Field("GTICE_atm", wrk1, "GTICE_ocn", wrk3)
-                gid = filter_group_ID("GTICE_ocn", atm_gid)
-                call store_AppendRecord("GTICE_ocn", gid, wrk3, create=.true.)
+                if ( nwrds > 0 ) then
+                  if ( .not. cpl_var_name_exists("GTICE_ocn") ) then
+                    call define_cpl_var_by_name("GTICE_ocn", "ocn")
+                  endif
+                  !--- wrk1 = GTICE_atm * SICN_atm
+                  wrk1 = wrk1*wrk3
+                  call local_regrid_Field("GTICE_atm", wrk1, "GTICE_ocn", wrk4)
+                  !--- wrk3 = SICN_atm
+                  call local_regrid_Field("GTICE_atm", wrk3, "GTICE_ocn", wrk5)
+                  where (wrk5 >  0.0) wrk4 = wrk4/wrk5
+                  where (wrk5 <= 0.0) wrk4 = 0.0_8
+                  gid = filter_group_ID("GTICE_ocn", atm_gid)
+                  call store_AppendRecord("GTICE_ocn", gid, wrk4, create=.true.)
+                endif
               endif
             endif
 
@@ -1513,12 +1531,12 @@ call flush(6)
       integer :: idx1, nwrds, gid, verbose=1
       integer :: nx_hist, ny_hist
       integer(kind=8) :: store_time
-      real(kind=8), pointer :: wrk1(:), wrk2(:)
+      real(kind=8), pointer :: wrk1(:), wrk2(:), wrk3(:), wrk4(:)
       real(kind=8) :: sea_ice_density, snow_density
       character(64) :: src_fld_name
       character(256) :: strnga, strngb
 
-      nullify(wrk1, wrk2)
+      nullify(wrk1, wrk2, wrk3, wrk4)
 
       store_time = cpl_elapsed_time_secs
 
@@ -1742,6 +1760,8 @@ call dump_farray("SIC_atm_after_regrid",wrk2,idx=cpl_elapsed_time_secs)
             !xxx nwrds = store_readRecord("OSnwTck", ocn_gid, wrk1, time=store_time)
             nwrds = store_readRecord("OSnwTck", ocn_gid, wrk1, idx=-1)
             call  ReadRecord_agcm_err("OSnwTck", -1)
+write(6,*)"SNO_atm: Received OSnwTck from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
+write(6,*)"SNO_atm: desc = ",trim(adjustl(nemo_namsbc_cpl_cldes(3)))
 
             !--- nemo_namsbc_cpl_cldes(3) is sn_snd_thick%cldes sent from NEMO
             select case ( trim(adjustl(nemo_namsbc_cpl_cldes(3))) )
@@ -1759,6 +1779,9 @@ call dump_farray("SIC_atm_after_regrid",wrk2,idx=cpl_elapsed_time_secs)
                 snow_density = 330.0
                 wrk1 = wrk1 * wrk2 * snow_density
 
+                !--- Interpolate this onto the ATM grid
+                call local_regrid_Field("OSnwTck", wrk1, "SNO_atm", wrk2)
+
               case ("weighted ice and snow")
                 !--- OSnwTck is the cell averaged snow thickness over sea ice (fr_i*hs_i in NEMO)
                 !--- Convert snow thickness (meters) to snow water equivalent (kg m-2)
@@ -1767,14 +1790,22 @@ call dump_farray("SIC_atm_after_regrid",wrk2,idx=cpl_elapsed_time_secs)
                 snow_density = 330.0
                 wrk1 = wrk1 * snow_density
 
+                !--- Interpolate this onto the ATM grid
+                call local_regrid_Field("OSnwTck", wrk1, "SNO_atm", wrk2)
+
               case ("weighted iwe and swe")
                 !--- OSnwTck is the snow water equivalent over sea ice (rhosn*fr_i*hs_i in NEMO)
                 !--- The AGCM wants snow mass per unit area over sea ice fraction (ie not cell average)
                 !--- So we need to divide by OIceFrc where it is non-zero
-                nwrds = store_readRecord("OIceFrc", ocn_gid, wrk2, idx=-1)
+                nwrds = store_readRecord("OIceFrc", ocn_gid, wrk3, idx=-1)
                 call  ReadRecord_agcm_err("OIceFrc", -1)
-                where (wrk2 > 0.0_8)  wrk1 = wrk1/wrk2
-                where (wrk2 == 0.0_8) wrk1 = 0.0_8
+
+                !--- Interpolate this onto the ATM grid, interpolating numerator
+                !--- and denominator prior to dividing by ice fraction
+                call local_regrid_Field("OSnwTck", wrk1, "SNO_atm", wrk2)
+                call local_regrid_Field("OIceFrc", wrk3, "SNO_atm", wrk4)
+                where (wrk4 >  0.0_8) wrk2 = wrk2/wrk4
+                where (wrk4 <= 0.0_8) wrk2 = 0.0_8
 
               case default
                 write(6,*)"prepare_agcm_fields: Invalid description for OSnwTck --> ", &
@@ -1786,19 +1817,9 @@ call dump_farray("SIC_atm_after_regrid",wrk2,idx=cpl_elapsed_time_secs)
 
             src_fld_name = "OSnwTck-SWE"
 
-#ifdef DBG_bfb
-call dump_farray("OSnwTck_before_regrid",wrk1,idx=cpl_elapsed_time_secs)
-#endif
-
-            !--- Interpolate this onto the ATM grid
-            call local_regrid_Field("OSnwTck", wrk1, "SNO_atm", wrk2)
-
-#ifdef DBG_bfb
-call dump_farray("SNO_atm_after_regrid",wrk2,idx=cpl_elapsed_time_secs)
-#endif
-
             !--- Interpolation can lead to small negative values
             where ( wrk2 < 0.0 ) wrk2 = 0.0
+write(6,*)"SNO_atm: Sending SNO_atm to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
 
           case ("CO2flx_atm")
             !--- CO2 flux received from NEMO and sent to the AGCM
@@ -1808,8 +1829,8 @@ call dump_farray("SNO_atm_after_regrid",wrk2,idx=cpl_elapsed_time_secs)
 
 write(6,*)"O_CO2FLX: Received from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
 
-            !--- Convert from (mol m-2 s-1) to (kg m-2 s-1)
-            wrk1 = wrk1*12.0107_8/1000.0_8
+            !--- Convert from (mol C m-2 s-1) to (kg CO2 m-2 s-1), and switch to +ve up (*-1)
+            wrk1 = wrk1*0.044011*-1.0
 
             !--- Interpolate this onto the ATM grid
             call local_regrid_Field("O_CO2FLX", wrk1, "CO2flx_atm", wrk2)
@@ -1851,6 +1872,8 @@ call flush(6)
       !--- Clean up
       if ( associated(wrk1) ) deallocate(wrk1)
       if ( associated(wrk2) ) deallocate(wrk2)
+      if ( associated(wrk3) ) deallocate(wrk3)
+      if ( associated(wrk4) ) deallocate(wrk4)
 
       contains
 
