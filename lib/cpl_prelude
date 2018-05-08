@@ -172,10 +172,10 @@ if [ -n "$model" -a -n "$start" ]; then
     # Use these values to determine the previous year/month and define a modelrs string
     cpl_model_part=`echo $model|awk -F_ '{if(length($NF)>0){i=NF}else{i=NF-1}; i=i-2;
                                 if(i>0){if(i>0){for(n=1; n<=i; n++){s=s $n "_"}; print s}}}' -`
-    cpl_modelrs_part=`echo $cpl_model_year $cpl_model_mon|\
+    cpl_modelrs_part=`echo $cpl_model_year $cpl_model_mon $months_run|\
                       awk '{if($2<1||$2>12){exit};
-                            if($2>1){s=sprintf("%3.3d_m%2.2d_",$1,$2-1)}
-                            else{s=sprintf("%3.3d_m12_",$1-1)};
+                            if($2-$3>0){s=sprintf("%3.3d_m%2.2d_",$1,$2-$3)}
+                            else{s=sprintf("%3.3d_m%2.2d_",$1-1,$2-$3+12)};
                             print s}' -`
     [ -z "$cpl_modelrs_part" ] &&
         bail "Invalid date: cpl_model_year = $cpl_model_year   cpl_model_mon = $cpl_model_mon"
