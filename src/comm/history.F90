@@ -85,7 +85,7 @@ module history
 
       integer :: idx1, idx2, vtype
       character(32) :: get_model, put_model, get_var, put_var
-      integer :: verbose=3
+      integer :: verbose=1
       logical :: found
 
       if ( .not. associated(event) ) then
@@ -482,7 +482,9 @@ module history
       call register_hist_var("O_dQshdT", atm_gid)
       call register_hist_var("O_dQlhdT", atm_gid)
 #endif
-      call register_hist_var("GTICE_ocn", atm_gid)
+      if ( found_in_event_list("GTICE_ocn") ) then
+        call register_hist_var("GTICE_ocn", atm_gid, grid='ocn')
+      endif
 
       if ( verbose > 2 ) then
         write(6,*)"Printing list"
@@ -493,6 +495,62 @@ module history
       history_initialized = .true.
 
     end subroutine history_init
+
+    !***************************************************************************
+    !--- Determine if a user supplied variable name exists in the event list
+    !***************************************************************************
+    function found_in_event_list(vname) result(found)
+      !--- The name of a variable that could be in the event list
+      character(*), intent(in) :: vname
+
+      !--- Local
+      logical :: found
+      integer :: idx1
+      integer :: verbose = 1
+
+      if ( .not. associated(event) ) then
+        write(6,*)"found_in_event_list: The event list is not defined."
+        write(6,*)"              Unable to determine if ",trim(vname)," exists."
+        call xit("found_in_event_list",-1)
+      endif
+
+      if ( nevents < 1 ) then
+         write(6,*)"found_in_event_list: nevents is out of range. nevents=",nevents
+         call xit("found_in_event_list",-2)
+      endif
+
+      found=.false.
+      do idx1=1,nevents
+        if ( event(idx1)%is_msg ) then
+          !--- Ignore message variables
+          cycle
+        endif
+
+        if ( trim(adjustl(event(idx1)%get_var)) .eq. trim(adjustl(vname)) ) then
+          !--- This variable name is sent from event(idx1)%get_model
+          found=.true.
+          if ( verbose > 0 ) then
+            write(6,*)"found_in_event_list: Variable name --> ",trim(vname)," <-- ", &
+                      "is sent by ",trim(event(idx1)%get_model)
+            call flush(6)
+          endif
+        endif
+
+        if ( trim(adjustl(event(idx1)%put_var)) .eq. trim(adjustl(vname)) ) then
+          !--- This variable name is received by event(idx1)%put_model
+          found=.true.
+          if ( verbose > 0 ) then
+            write(6,*)"found_in_event_list: Variable name --> ",trim(vname)," <-- ", &
+                      "is received by ",trim(event(idx1)%put_model)
+            call flush(6)
+          endif
+        endif
+
+        !--- Accept the first hit
+        if (found) exit
+      enddo
+
+    end function found_in_event_list
 
     !***************************************************************************
     !--- Write a CanCPL history file

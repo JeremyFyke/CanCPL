@@ -2315,6 +2315,8 @@ module com_cpl
           tmp_vinfo%regrid%method   = 'conservative'
           tmp_vinfo%regrid%norm_opt = 'fracarea'
           tmp_vinfo%regrid%masked   = .false.
+          !--- Add this variable defintion
+          call add_cpl_var(tmp_vinfo, exists=0)
         case ("ocn")
           tmp_vinfo%name     = trim(adjustl(name))
           tmp_vinfo%grid     = trim(adjustl(grid))
