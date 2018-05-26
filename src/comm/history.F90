@@ -971,9 +971,9 @@ call flush(6)
           !--- Get the record with time = cpl_elapsed_time_secs for the current name
 !xxx          nwrds = store_readRecord(curr_var%name, curr_var%gid, vals, time=cpl_elapsed_time_secs, &
 !xxx                                   time_out=store_time_secs)
-          call history_get_field_data(curr_var, vals, &
+          call history_get_field_data(curr_var, vals, nwrds, &
                                       time_in=cpl_elapsed_time_secs, &
-                                      time_out=store_time_secs, nwrds)
+                                      time_out=store_time_secs)
 
           call store_ListRecord(curr_var%name,anygid,pfx="history_write")
 
@@ -1028,7 +1028,7 @@ call flush(6)
     !--- Read data from internal storage (at a particular time)
     !--- given the variable name and variable group ID
     !***************************************************************************
-    subroutine history_get_field_data(hist_var, vals, time_in, time_out, nwrds)
+    subroutine history_get_field_data(hist_var, vals, nwrds, time_in, time_out)
       type(hist_var_t), pointer, intent(in) :: hist_var
       real(kind=8), pointer, intent(inout) :: vals(:)
       integer(kind=8), intent(in) :: time_in
@@ -1041,7 +1041,7 @@ call flush(6)
       real(kind=8), pointer :: wrk1(:) => null()
       real(kind=8), pointer :: wrk2(:) => null()
 
-      select case(trim(adjustl(vname)))
+      select case(trim(adjustl(hist_var%name)))
       case("GTICE_ocn")
         !--- Interpolate GTICE_ocn from GTICE_atm, if GTICE_atm is available
         if ( store_GetIndex("GTICE_atm", anygid) > 0 ) then
