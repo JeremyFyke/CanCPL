@@ -1323,6 +1323,7 @@ module store
         !--- A field by this name does not exist in storage
         write(6,'(3a,i3,a)')"store_LocateRecordByIndex: ",trim(name), &
                             " group=",gid," does not exist in storage."
+        call store_ListStorage()
         call xit("store_LocateRecordByIndex",-1)
       endif
 
@@ -1455,6 +1456,7 @@ module store
         !--- A field by this name does not exist in storage
         write(6,'(3a,i2,a)')"store_LocateRecordByTime: ",trim(name), &
                             " group=",gid," does not exist in storage."
+        call store_ListStorage()
         call xit("store_LocateRecordByTime",-1)
       endif
 

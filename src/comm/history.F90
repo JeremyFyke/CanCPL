@@ -482,7 +482,8 @@ module history
       call register_hist_var("O_dQshdT", atm_gid)
       call register_hist_var("O_dQlhdT", atm_gid)
 #endif
-      if ( found_in_event_list("GTICE_ocn") ) then
+      if ( found_in_event_list("GTICE_atm") ) then
+        !--- GTICE_atm will be interpolated onto GTICE_ocn then written to the history file
         call register_hist_var("GTICE_ocn", atm_gid, grid='ocn')
       endif
 
@@ -526,6 +527,11 @@ module history
           cycle
         endif
 
+        write(6,*)"found_in_event_list: idx=",idx1,"  vname=",trim(vname), &
+                  "  get_var=",trim(event(idx1)%get_var), &
+                  "  put_var=",trim(event(idx1)%put_var)
+        call flush(6)
+
         if ( trim(adjustl(event(idx1)%get_var)) .eq. trim(adjustl(vname)) ) then
           !--- This variable name is sent from event(idx1)%get_model
           found=.true.
@@ -546,9 +552,19 @@ module history
           endif
         endif
 
+        if (found) then
+            write(6,*)"found_in_event_list: Found variable --> ",trim(vname)," <-- "
+            call flush(6)
+        endif
+
         !--- Accept the first hit
         if (found) exit
       enddo
+
+      if ( .not.found ) then
+        write(6,*)"*WW* found_in_event_list: Did not find variable --> ",trim(vname)," <-- "
+        call flush(6)
+      endif
 
     end function found_in_event_list
 
@@ -953,8 +969,11 @@ call flush(6)
 
           !--- Get field data from internal storage
           !--- Get the record with time = cpl_elapsed_time_secs for the current name
-          nwrds = store_readRecord(curr_var%name, curr_var%gid, vals, time=cpl_elapsed_time_secs, &
-                                   time_out=store_time_secs)
+!xxx          nwrds = store_readRecord(curr_var%name, curr_var%gid, vals, time=cpl_elapsed_time_secs, &
+!xxx                                   time_out=store_time_secs)
+          call history_get_field_data(curr_var, vals, &
+                                      time_in=cpl_elapsed_time_secs, &
+                                      time_out=store_time_secs, nwrds)
 
           call store_ListRecord(curr_var%name,anygid,pfx="history_write")
 
@@ -1004,6 +1023,109 @@ call flush(6)
       call nc_error_handler(fid, ncstat, 99)
 
     end subroutine history_write
+
+    !***************************************************************************
+    !--- Read data from internal storage (at a particular time)
+    !--- given the variable name and variable group ID
+    !***************************************************************************
+    subroutine history_get_field_data(hist_var, vals, time_in, time_out, nwrds)
+      type(hist_var_t), pointer, intent(in) :: hist_var
+      real(kind=8), pointer, intent(inout) :: vals(:)
+      integer(kind=8), intent(in) :: time_in
+      integer(kind=8), intent(out) :: time_out
+      integer :: nwrds
+
+      !--- Local
+      integer :: local_nwrds
+      integer(kind=8) :: local_time_out
+      real(kind=8), pointer :: wrk1(:) => null()
+      real(kind=8), pointer :: wrk2(:) => null()
+
+      select case(trim(adjustl(vname)))
+      case("GTICE_ocn")
+        !--- Interpolate GTICE_ocn from GTICE_atm, if GTICE_atm is available
+        if ( store_GetIndex("GTICE_atm", anygid) > 0 ) then
+          !--- Read GTICE_atm from storage and interpolate onto GTICE_ocn
+          local_nwrds = store_readRecord("GTICE_atm", anygid, wrk1, idx=-1, time_out=time_out)
+          if ( .not. cpl_var_name_exists("GTICE_ocn") ) then
+             call define_cpl_var_by_name("GTICE_ocn", "ocn")
+          endif
+          call regrid_atm_to_nemo("GTICE_atm", wrk1, "GTICE_ocn", wrk2)
+          if (size(wrk2) == size(vals)) then
+            vals = wrk2
+          else
+            write(6,*)"history_get_field_data: Array size mismatch"
+            write(6,*)"    Expecting size: ",size(vals)
+            write(6,*)"        Found size: ",size(wrk2)
+            call flush(6)
+            call xit("history_get_field_data",-1)
+          endif
+          call store_AppendRecord("GTICE_ocn", atm_gid, vals, create=.true.)
+        else
+          write(6,*)"history_get_field_data: Requesting GTICE_ocn but GTICE_atm is missing."
+          call flush(6)
+          call store_ListStorage()
+          call xit("history_get_field_data",-2)
+        endif
+      case default
+        !--- Get field data from internal storage
+        if ( store_GetIndex(hist_var%name, hist_var%gid) > 0 ) then
+          !--- Get the record with time = time_in (ie cpl_elapsed_time_secs) for the given name
+          nwrds = store_readRecord(hist_var%name, hist_var%gid, vals, time=time_in, time_out=time_out)
+        else
+          write(6,*)"history_get_field_data: Requested variable ",trim(hist_var%name), &
+                    " gid=",hist_var%gid," is missing."
+          call flush(6)
+          call store_ListStorage()
+          call xit("history_get_field_data",-3)
+        endif
+      end select
+
+      !--- Clean up
+      if ( associated(wrk1) ) deallocate(wrk1)
+      if ( associated(wrk2) ) deallocate(wrk2)
+
+    end subroutine history_get_field_data
+
+    !***************************************************************************
+    !--- Regrid data from the AGCM grid to the NEMO grid
+    !--- Mask land values on the destination grid (NEMO grid)
+    !***************************************************************************
+    subroutine regrid_atm_to_nemo(src_name, src_data, dst_name, dst_data)
+      character(*) :: src_name, dst_name
+      real(kind=8), intent(inout), pointer :: src_data(:), dst_data(:)
+      character(64) :: src_fld_name
+
+      src_fld_name = trim(src_name)
+
+      !--- Conservative-fracarea remap from AGCM to NEMO grid with land values on
+      !--- the NEMO grid masked (land does not take part in the remap calculation)
+      call regrid_Field(src_name, src_data, dst_name, dst_data, &
+                        method="conservative", norm_type="fracarea", &
+                        src_fld_name=trim(src_fld_name), &
+                        dst_mask_values=(/0/), missing_value=0.0_8)
+
+    end subroutine regrid_atm_to_nemo
+
+    !***************************************************************************
+    !--- Regrid data from the NEMO grid to the AGCM grid
+    !--- Mask land values on the source grid (the NEMO grid)
+    !***************************************************************************
+    subroutine regrid_nemo_to_atm(src_name, src_data, dst_name, dst_data)
+      character(*) :: src_name, dst_name
+      real(kind=8), intent(inout), pointer :: src_data(:), dst_data(:)
+      character(64) :: src_fld_name
+
+      src_fld_name = trim(src_name)
+
+      !--- Conservative-fracarea remap from NEMO to AGCM grid with land values on
+      !--- the NEMO grid masked (land does not take part in the remap calculation)
+      call regrid_Field(src_name, src_data, dst_name, dst_data, &
+                        method="conservative", norm_type="fracarea", &
+                        src_fld_name=trim(src_fld_name), &
+                        src_mask_values=(/0/), missing_value=0.0_8)
+
+    end subroutine regrid_nemo_to_atm
 
     !***************************************************************************
     !--- Add a variable definition to the history file
