@@ -1366,8 +1366,8 @@ call xit("read_NEMO_mesh_mask_file",-99)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
-        case ("GTICE_atm", "GTICE_ocn")
-          !--- Sea Ice temperature
+        case ("GTICE_atm")
+          !--- Sea Ice temperature on the atm grid
           strng = "Sea Ice Temperature"
           n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
@@ -1376,6 +1376,23 @@ call xit("read_NEMO_mesh_mask_file",-99)
           strng = "K"
           n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+        case ("GTICE_ocn")
+          !--- Sea Ice temperature on the ocn grid
+          strng = "Sea Ice Temperature"
+          n_strng = len_trim(strng)
+          ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "K"
+          n_strng = len_trim(strng)
+          ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "Interpolated from GTICE_atm"
+          n_strng = len_trim(strng)
+          ncstat = nf90_put_att( fid, vid, "comment", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("GC_atm")

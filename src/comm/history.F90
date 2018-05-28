@@ -527,17 +527,21 @@ module history
           cycle
         endif
 
-        write(6,*)"found_in_event_list: idx=",idx1,"  vname=",trim(vname), &
-                  "  get_var=",trim(event(idx1)%get_var), &
-                  "  put_var=",trim(event(idx1)%put_var)
-        call flush(6)
+        if ( verbose > 0 ) then
+          write(6,'(a,i5,6a)') &
+            "found_in_event_list: idx=",idx1,"  vname=",trim(vname), &
+            "  get_var=",trim(event(idx1)%get_var), &
+            "  put_var=",trim(event(idx1)%put_var)
+          call flush(6)
+        endif
 
         if ( trim(adjustl(event(idx1)%get_var)) .eq. trim(adjustl(vname)) ) then
           !--- This variable name is sent from event(idx1)%get_model
           found=.true.
           if ( verbose > 0 ) then
-            write(6,*)"found_in_event_list: Variable name --> ",trim(vname)," <-- ", &
-                      "is sent by ",trim(event(idx1)%get_model)
+            write(6,'(5a)') &
+              "found_in_event_list: Variable name --> ",trim(vname)," <-- ", &
+              "is sent by ",trim(event(idx1)%get_model)
             call flush(6)
           endif
         endif
@@ -546,23 +550,26 @@ module history
           !--- This variable name is received by event(idx1)%put_model
           found=.true.
           if ( verbose > 0 ) then
-            write(6,*)"found_in_event_list: Variable name --> ",trim(vname)," <-- ", &
-                      "is received by ",trim(event(idx1)%put_model)
+            write(6,'(5a)') &
+              "found_in_event_list: Variable name --> ",trim(vname)," <-- ", &
+              "is received by ",trim(event(idx1)%put_model)
             call flush(6)
           endif
         endif
 
         if (found) then
-            write(6,*)"found_in_event_list: Found variable --> ",trim(vname)," <-- "
-            call flush(6)
+          write(6,'(3a)') &
+            "found_in_event_list: Found variable --> ",trim(vname)," <-- "
+          call flush(6)
+          !--- Accept the first hit
+          exit
         endif
 
-        !--- Accept the first hit
-        if (found) exit
       enddo
 
       if ( .not.found ) then
-        write(6,*)"*WW* found_in_event_list: Did not find variable --> ",trim(vname)," <-- "
+        write(6,'(3a)') &
+          "*WW* found_in_event_list: Did not find variable --> ",trim(vname)," <-- "
         call flush(6)
       endif
 
@@ -1051,11 +1058,16 @@ call flush(6)
              call define_cpl_var_by_name("GTICE_ocn", "ocn")
           endif
           call regrid_atm_to_nemo("GTICE_atm", wrk1, "GTICE_ocn", wrk2)
-          if (size(wrk2) == size(vals)) then
+          nwrds = size(wrk2)
+          if (size(wrk2) == hist_var%nx * hist_var%ny) then
+            !--- The interpolated field has the expected size
+            !--- Allocate and assign the vals array
+            if ( associated(vals) ) nullify(vals)
+            allocate(vals(hist_var%nx * hist_var%ny))
             vals = wrk2
           else
             write(6,*)"history_get_field_data: Array size mismatch"
-            write(6,*)"    Expecting size: ",size(vals)
+            write(6,*)"    Expecting size: ",hist_var%nx * hist_var%ny
             write(6,*)"        Found size: ",size(wrk2)
             call flush(6)
             call xit("history_get_field_data",-1)
