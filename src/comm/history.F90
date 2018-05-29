@@ -1087,6 +1087,12 @@ call flush(6)
             call xit("history_get_field_data",-1)
           endif
           call store_AppendRecord("GTICE_ocn", atm_gid, vals, create=.true.)
+        else
+          write(6,*)"history_get_field_data: Requesting GTICE_ocn but GTICE_atm is missing."
+          call flush(6)
+          call store_ListStorage()
+          call xit("history_get_field_data",-2)
+        endif
       case("O_TepIce_atm")
         !--- Interpolate O_TepIce_atm from O_TepIce, if O_TepIce is available
         if ( store_GetIndex("O_TepIce", anygid) > 0 ) then
@@ -1108,14 +1114,14 @@ call flush(6)
             write(6,*)"    Expecting size: ",hist_var%nx * hist_var%ny
             write(6,*)"        Found size: ",size(wrk2)
             call flush(6)
-            call xit("history_get_field_data",-2)
+            call xit("history_get_field_data",-3)
           endif
           call store_AppendRecord("GTICE_ocn", atm_gid, vals, create=.true.)
         else
           write(6,*)"history_get_field_data: Requesting O_TepIce_atm but O_TepIce is missing."
           call flush(6)
           call store_ListStorage()
-          call xit("history_get_field_data",-3)
+          call xit("history_get_field_data",-4)
         endif
       case default
         !--- Get field data from internal storage
@@ -1127,7 +1133,7 @@ call flush(6)
                     " gid=",hist_var%gid," is missing."
           call flush(6)
           call store_ListStorage()
-          call xit("history_get_field_data",-4)
+          call xit("history_get_field_data",-5)
         endif
       end select
 
