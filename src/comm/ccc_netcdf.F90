@@ -1367,8 +1367,8 @@ call xit("read_NEMO_mesh_mask_file",-99)
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("GTICE_atm")
-          !--- Sea Ice temperature on the atm grid
-          strng = "Sea Ice Temperature"
+          !--- Sea Ice Surface temperature on the atm grid
+          strng = "Sea Ice Surface Temperature"
           n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
@@ -1379,8 +1379,8 @@ call xit("read_NEMO_mesh_mask_file",-99)
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("GTICE_ocn")
-          !--- Sea Ice temperature on the ocn grid
-          strng = "Sea Ice Temperature"
+          !--- Sea Ice temperature on the ocn grid interpolated from GTICE_atm
+          strng = "Sea Ice Surface Temperature"
           n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
@@ -1391,6 +1391,24 @@ call xit("read_NEMO_mesh_mask_file",-99)
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "Interpolated from GTICE_atm"
+          n_strng = len_trim(strng)
+          ncstat = nf90_put_att( fid, vid, "comment", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+        case ("O_TepIce_atm")
+          !--- Ocean (LIM or CICE) Sea Ice Surface temperature on the atm grid
+          !--- interpolated from O_TepIce
+          strng = "Sea Ice Surface Temperature"
+          n_strng = len_trim(strng)
+          ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "K"
+          n_strng = len_trim(strng)
+          ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "Interpolated from O_TepIce"
           n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "comment", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))

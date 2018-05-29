@@ -485,6 +485,20 @@ module history
       if ( found_in_event_list("GTICE_atm") ) then
         !--- GTICE_atm will be interpolated onto GTICE_ocn then written to the history file
         call register_hist_var("GTICE_ocn", atm_gid, grid='ocn')
+      else
+        write(6,'(2a)') &
+          "history_init: GTICE_atm is not in the event list.", &
+          " GTICE_ocn will not be written to the history file."
+        call flush(6)
+      endif
+      if ( found_in_event_list("O_TepIce") ) then
+        !--- O_TepIce will be interpolated onto O_TepIce_atm then written to the history file
+        call register_hist_var("O_TepIce_atm", ocn_gid, grid='atm')
+      else
+        write(6,'(2a)') &
+          "history_init: O_TepIce is not in the event list.", &
+          " O_TepIce_atm will not be written to the history file."
+        call flush(6)
       endif
 
       if ( verbose > 2 ) then
@@ -1073,11 +1087,35 @@ call flush(6)
             call xit("history_get_field_data",-1)
           endif
           call store_AppendRecord("GTICE_ocn", atm_gid, vals, create=.true.)
+      case("O_TepIce_atm")
+        !--- Interpolate O_TepIce_atm from O_TepIce, if O_TepIce is available
+        if ( store_GetIndex("O_TepIce", anygid) > 0 ) then
+          !--- Read O_TepIce from storage and interpolate onto O_TepIce_atm
+          local_nwrds = store_readRecord("O_TepIce", anygid, wrk1, idx=-1, time_out=time_out)
+          if ( .not. cpl_var_name_exists("O_TepIce_atm") ) then
+             call define_cpl_var_by_name("O_TepIce_atm", "atm")
+          endif
+          call regrid_nemo_to_atm("O_TepIce", wrk1, "O_TepIce_atm", wrk2)
+          nwrds = size(wrk2)
+          if (size(wrk2) == hist_var%nx * hist_var%ny) then
+            !--- The interpolated field has the expected size
+            !--- Allocate and assign the vals array
+            if ( associated(vals) ) nullify(vals)
+            allocate(vals(hist_var%nx * hist_var%ny))
+            vals = wrk2
+          else
+            write(6,*)"history_get_field_data: Array size mismatch"
+            write(6,*)"    Expecting size: ",hist_var%nx * hist_var%ny
+            write(6,*)"        Found size: ",size(wrk2)
+            call flush(6)
+            call xit("history_get_field_data",-2)
+          endif
+          call store_AppendRecord("GTICE_ocn", atm_gid, vals, create=.true.)
         else
-          write(6,*)"history_get_field_data: Requesting GTICE_ocn but GTICE_atm is missing."
+          write(6,*)"history_get_field_data: Requesting O_TepIce_atm but O_TepIce is missing."
           call flush(6)
           call store_ListStorage()
-          call xit("history_get_field_data",-2)
+          call xit("history_get_field_data",-3)
         endif
       case default
         !--- Get field data from internal storage
@@ -1089,7 +1127,7 @@ call flush(6)
                     " gid=",hist_var%gid," is missing."
           call flush(6)
           call store_ListStorage()
-          call xit("history_get_field_data",-3)
+          call xit("history_get_field_data",-4)
         endif
       end select
 
@@ -1106,15 +1144,20 @@ call flush(6)
     subroutine regrid_atm_to_nemo(src_name, src_data, dst_name, dst_data)
       character(*) :: src_name, dst_name
       real(kind=8), intent(inout), pointer :: src_data(:), dst_data(:)
-      character(64) :: src_fld_name
 
-      src_fld_name = trim(src_name)
+      if ( .not. associated(src_data) ) then
+        write(6,'(3a)') &
+          "cpl::history::regrid_atm_to_nemo: Unable to interpolate ",trim(src_name), &
+          ", missing input data."
+        call flush(6)
+        call xit("regrid_atm_to_nemo",-1)
+      endif
 
       !--- Conservative-fracarea remap from AGCM to NEMO grid with land values on
-      !--- the NEMO grid masked (land does not take part in the remap calculation)
+      !--- the NEMO grid masked (ie: land does not take part in the remap calculation)
       call regrid_Field(src_name, src_data, dst_name, dst_data, &
                         method="conservative", norm_type="fracarea", &
-                        src_fld_name=trim(src_fld_name), &
+                        src_fld_name=trim(src_name), &
                         dst_mask_values=(/0/), missing_value=0.0_8)
 
     end subroutine regrid_atm_to_nemo
@@ -1126,15 +1169,20 @@ call flush(6)
     subroutine regrid_nemo_to_atm(src_name, src_data, dst_name, dst_data)
       character(*) :: src_name, dst_name
       real(kind=8), intent(inout), pointer :: src_data(:), dst_data(:)
-      character(64) :: src_fld_name
 
-      src_fld_name = trim(src_name)
+      if ( .not. associated(src_data) ) then
+        write(6,'(3a)') &
+          "cpl::history::regrid_nemo_to_atm: Unable to interpolate ",trim(src_name), &
+          ", missing input data."
+        call flush(6)
+        call xit("regrid_nemo_to_atm",-1)
+      endif
 
       !--- Conservative-fracarea remap from NEMO to AGCM grid with land values on
-      !--- the NEMO grid masked (land does not take part in the remap calculation)
+      !--- the NEMO grid masked (ie: land does not take part in the remap calculation)
       call regrid_Field(src_name, src_data, dst_name, dst_data, &
                         method="conservative", norm_type="fracarea", &
-                        src_fld_name=trim(src_fld_name), &
+                        src_fld_name=trim(src_name), &
                         src_mask_values=(/0/), missing_value=0.0_8)
 
     end subroutine regrid_nemo_to_atm
