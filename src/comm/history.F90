@@ -502,7 +502,7 @@ module history
       endif
 
       if ( verbose > 2 ) then
-        write(6,*)"Printing list"
+        write(6,*)"Printing coupler history variable list"
         call flush(6)
         call hist_var_list_print()
       endif
@@ -541,7 +541,7 @@ module history
           cycle
         endif
 
-        if ( verbose > 0 ) then
+        if ( verbose > 2 ) then
           write(6,'(a,i5,6a)') &
             "found_in_event_list: idx=",idx1,"  vname=",trim(vname), &
             "  get_var=",trim(event(idx1)%get_var), &
@@ -552,7 +552,7 @@ module history
         if ( trim(adjustl(event(idx1)%get_var)) .eq. trim(adjustl(vname)) ) then
           !--- This variable name is sent from event(idx1)%get_model
           found=.true.
-          if ( verbose > 0 ) then
+          if ( verbose > 1 ) then
             write(6,'(5a)') &
               "found_in_event_list: Variable name --> ",trim(vname)," <-- ", &
               "is sent by ",trim(event(idx1)%get_model)
@@ -563,7 +563,7 @@ module history
         if ( trim(adjustl(event(idx1)%put_var)) .eq. trim(adjustl(vname)) ) then
           !--- This variable name is received by event(idx1)%put_model
           found=.true.
-          if ( verbose > 0 ) then
+          if ( verbose > 1 ) then
             write(6,'(5a)') &
               "found_in_event_list: Variable name --> ",trim(vname)," <-- ", &
               "is received by ",trim(event(idx1)%put_model)
@@ -572,9 +572,11 @@ module history
         endif
 
         if (found) then
-          write(6,'(3a)') &
-            "found_in_event_list: Found variable --> ",trim(vname)," <-- "
-          call flush(6)
+          if ( verbose > 0 ) then
+            write(6,'(3a)') &
+              "found_in_event_list: Found variable --> ",trim(vname)," <-- "
+            call flush(6)
+          endif
           !--- Accept the first hit
           exit
         endif
@@ -582,9 +584,11 @@ module history
       enddo
 
       if ( .not.found ) then
-        write(6,'(3a)') &
-          "*WW* found_in_event_list: Did not find variable --> ",trim(vname)," <-- "
-        call flush(6)
+        if ( verbose > 0 ) then
+          write(6,'(3a)') &
+            "*WW* found_in_event_list: Did not find variable --> ",trim(vname)," <-- "
+          call flush(6)
+        endif
       endif
 
     end function found_in_event_list
@@ -1116,7 +1120,7 @@ call flush(6)
             call flush(6)
             call xit("history_get_field_data",-3)
           endif
-          call store_AppendRecord("GTICE_ocn", atm_gid, vals, create=.true.)
+          call store_AppendRecord("O_TepIce_atm", ocn_gid, vals, create=.true.)
         else
           write(6,*)"history_get_field_data: Requesting O_TepIce_atm but O_TepIce is missing."
           call flush(6)
