@@ -2101,7 +2101,7 @@ module com_cpl
       type(cpl_vinfo_t), pointer :: tmp_list(:)
       integer :: idx, n_curr
       logical :: abort_when_exists, overwrite_when_exists, found
-      integer :: verbose=0
+      integer :: verbose=1
 
       if ( .not. associated(new_var) ) then
         write(6,*)'add_cpl_var: Disassociated new_var pointer in parameter list.'
@@ -2211,7 +2211,7 @@ module com_cpl
       nullify( tmp_list )
 
       if ( verbose > 0 ) then
-        write(6,*)"add_cpl_var: New variable definition."
+        write(6,*)"add_cpl_var: New variable definition added to cpl_var_list."
         call print_cpl_vinfo_t(new_var)
         call flush(6)
       endif
@@ -2315,6 +2315,8 @@ module com_cpl
           tmp_vinfo%regrid%method   = 'conservative'
           tmp_vinfo%regrid%norm_opt = 'fracarea'
           tmp_vinfo%regrid%masked   = .false.
+          !--- Add this variable defintion
+          call add_cpl_var(tmp_vinfo, exists=0)
         case ("ocn")
           tmp_vinfo%name     = trim(adjustl(name))
           tmp_vinfo%grid     = trim(adjustl(grid))
