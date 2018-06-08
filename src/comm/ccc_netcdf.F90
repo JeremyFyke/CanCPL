@@ -1340,7 +1340,7 @@ call xit("read_NEMO_mesh_mask_file",-99)
       integer(kind=4), intent(in) :: vid
 
       !--- Local
-      integer(kind=4) :: ncstat, n_strng
+      integer(kind=4) :: ncstat
       character(128)  :: strng=" ", strng2=" "
       character(32)   :: sn_snd_thick_cldes
 
@@ -1357,838 +1357,731 @@ call xit("read_NEMO_mesh_mask_file",-99)
         case ("GT_atm")
           !--- Ground temperature
           strng = "Ground Temperature"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "K"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
-        case ("GTICE_atm", "GTICE_ocn")
-          !--- Sea Ice temperature
-          strng = "Sea Ice Temperature"
-          n_strng = len_trim(strng)
+        case ("GTICE_atm")
+          !--- Sea Ice Surface temperature on the atm grid
+          strng = "Sea Ice Surface Temperature"
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "K"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "Defined in the AGCM"
+          ncstat = nf90_put_att( fid, vid, "comment", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+        case ("GTICE_ocn")
+          !--- Sea Ice temperature on the ocn grid interpolated from GTICE_atm
+          strng = "Sea Ice Surface Temperature"
+          ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "K"
+          ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "Interpolated from GTICE_atm"
+          ncstat = nf90_put_att( fid, vid, "comment", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+        case ("O_TepIce_atm")
+          !--- Ocean (LIM or CICE) Sea Ice Surface temperature on the atm grid
+          !--- interpolated from O_TepIce
+          strng = "Sea Ice Surface Temperature"
+          ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "K"
+          ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "Interpolated from O_TepIce"
+          ncstat = nf90_put_att( fid, vid, "comment", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("GC_atm")
           !--- Ground cover mask
           strng = "Ground Cover Mask"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "-1 = land point, 0 = open ocean point, 1 = ice covered ocean point"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "comment", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("SIC_atm")
           !--- Sea ice thickness
           strng = "Sea Ice Thickness"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("SICN_atm")
           !--- Sea ice fraction
           strng = "Sea Ice Fraction"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("SNO_atm")
           !--- Snow thickness
           strng = "Snow Thickness"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("SNOW_atm")
           !--- Snow rate
           strng = "Total solid precipitation (snow rate)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m-2 s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("RES_atm")
           !--- Residual over lakes
           strng = "Residual Over Lakes"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("PMSL_atm")
           !--- Mean sea level pressure sent from the atm
           strng = "Mean Sea Level Pressure"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "hPa"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_MSLP")
           !--- Mean sea level pressure received by NEMO
           strng = "Mean Sea Level Pressure"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "atm"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("CO2_atm")
           !--- CO2 concentration sent from the atm
           strng = "CO2 Concentration (sent from AGCM)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "ppm"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_AtmCO2")
           !--- CO2 concentration received by NEMO
           strng = "CO2 Concentration (sent from AGCM)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "ppm"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("CO2flx_atm")
           !--- CO2 flux that is received by the AGCM
           strng = "CO2 Flux (sent from NEMO)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m2 s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_CO2FLX")
           !--- CO2 flux that is sent by NEMO
           strng = "CO2 Flux (sent from NEMO)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m2 s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("OUFS_atm")
           !--- Cell Average Zonal Atmosphere-Ocean Wind Stress
           strng = "Cell Average Zonal Atmospheric Wind Stress"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "N m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("UFSO_atm")
           !--- Zonal Atmosphere-Ocean Wind Stress
           strng = "Zonal Atmosphere-Ocean Wind Stress"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "N m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("UFSI_atm")
           !--- Zonal Atmosphere-Ice Wind Stress
           strng = "Zonal Atmosphere-Ice Wind Stress"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "N m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("OVFS_atm")
           !--- Cell Average Meridional Atmospheric Wind Stress
           strng = "Cell Average Meridional Atmospheric Wind Stress"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "N m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("VFSO_atm")
           !--- Meridional Atmosphere-Ocean Wind Stress
           strng = "Meridional Atmosphere-Ocean Wind Stress"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "N m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("VFSI_atm")
           !--- Meridional Atmosphere-Ice Wind Stress
           strng = "Meridional Atmosphere-Ice Wind Stress"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "N m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("OBEG_atm")
           !--- 
           strng = "Net Heat Flux"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("OBWG_atm")
           !--- Freshwater Budget (P-E)
           strng = "Freshwater Budget (P-E)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m-2 s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("ROFO_atm")
           !--- Runoff from land into ocean
           strng = "Land Surface Runoff"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m-2 s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("RIVO_atm")
           !--- Runoff from land into ocean
           strng = "Land Surface Runoff to Ocean"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m-2 s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("OFSG_atm")
           !--- Cell Average Net Solar Flux Over Ocean
           strng = "Cell Average Net Solar Flux Over Ocean"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("FSGO_atm")
           !--- Solar Flux Over Ocean
           strng = "Solar Flux Over Ocean"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("FSGI_atm")
           !--- Solar Flux Over Sea Ice
           strng = "Solar Flux Over Sea Ice"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("SWMX_atm")
           !--- 10 meter wind
           strng = "10 meter wind"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "m s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("BEGO_atm")
           !--- Total heat flux over ocean (positive down)
           strng = "Total heat flux over ocean"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("BEGI_atm")
           !--- Total heat flux over sea ice
           strng = "Total heat flux over sea ice"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("BWGO_atm")
           !--- Water Budget over ocean
           strng = "Ocean Freshwater Budget (P-E)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m-2 s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("BWGI_atm")
           !--- Water Budget over sea ice
           strng = "Sea Ice Freshwater Budget (P-E)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m-2 s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("RAIN_atm")
           !--- Rainfall Rate
           strng = "Total liquid precipitation"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m-2 s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("HFLI_atm")
           !--- Lsat * (Sublimation Over Sea Ice)
           strng = "Lsat * (Sublimation Over Sea Ice)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "Lsat = 2.834e6 J/kg  is the latent heat of sublimation for fresh ice or snow"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "comment", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("HSEA_atm")
           !--- Conductive heat flux over sea ice
           strng = "Conductive heat flux over sea ice"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("SLIM_atm")
           !--- Non-solar heat flux sensitivity to temperature over sea ice
           strng = "Non-solar sensitivity to temperature over sea ice (dQns/dT)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2 K-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("SLIMlw_atm")
           !--- Non-solar heat flux sensitivity to temperature over sea ice
           strng = "Longwave Term in dQns/dT"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2 K-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("SLIMsh_atm")
           !--- Non-solar heat flux sensitivity to temperature over sea ice
           strng = "Sensible Heat Term in dQns/dT"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2 K-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("SLIMlh_atm")
           !--- Non-solar heat flux sensitivity to temperature over sea ice
           strng = "Latent Heat Term in dQns/dT"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2 K-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_dQnsdT")
           !--- Non-solar heat flux sensitivity to temperature over sea ice
           strng = "Non-solar sensitivity to temperature over sea ice (dQns/dT)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2 K-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_dQlwdT")
           !--- Term in non-solar heat flux sensitivity to temperature over sea ice
           strng = "Longwave Term in dQns/dT"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2 K-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_dQshdT")
           !--- Term in non-solar heat flux sensitivity to temperature over sea ice
           strng = "Sensible Heat Term in dQns/dT"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2 K-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_dQlhdT")
           !--- Term in non-solar heat flux sensitivity to temperature over sea ice
           strng = "Latent Heat Term in dQns/dT"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2 K-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_OTaux1")
           !--- Atmosphere-Ocean wind stress
           strng = "Atmosphere-Ocean Wind Stress (x component)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "N m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_OTauy1")
           !--- Atmosphere-Ocean wind stress
           strng = "Atmosphere-Ocean Wind Stress (y component)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "N m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_ITaux1")
           !--- Atmosphere-Ice wind stress
           strng = "Atmosphere-Ice Wind Stress (x component)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "N m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_ITauy1")
           !--- Atmosphere-Ice wind stress
           strng = "Atmosphere-Ice Wind Stress (y component)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "N m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_QsrOce")
           !--- Solar heat flux over ocean
           strng = "Solar Heat Flux Over Ocean"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_QsrIce")
           !--- Solar heat flux over ice
           strng = "Solar Heat Flux Over Ice"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_QsrMix")
           !--- Mixed solar heat flux over ocean and ice
           strng = "Mixed Solar Heat Flux Over Ocean and Ice"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_QnsOce")
           !--- Non-Solar heat flux over ocean
           strng = "Non-Solar Heat Flux Over Ocean"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_QnsIce")
           !--- Non-Solar heat flux over ice
           strng = "Non-Solar Heat Flux Over Ice"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_QnsMix")
           !--- Mixed non-Solar heat flux over ocean and ice
           strng = "Mixed Non-Solar Heat Flux Over Ocean and Ice"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("OTotRain")
           !--- Total liquid precipitation
           strng = "Total Liquid Precipitation Over Ocean (rain)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m-2 s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("OTotSnow")
           !--- Total solid precipitation
           strng = "Solid Precipitation Over Ocean (snow)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m-2 s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("OTotEvap")
           !--- Total evaporation
           strng = "Total Evaporation Over Ocean"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m-2 s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("OIceEvap")
           !--- Evaporation over ice
           strng = "Solid Evaporation Over Ice (sublimation)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m-2 s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("OSubMPre")
           !--- Sublimation - liquid precip - solid precip
           strng = "Sublimation - Liquid precipitation - Solid precipitation"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m-2 s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("OISubMSn")
           !--- Ice freshwater budget
           strng = "Sea Ice freshwater budget (Sublimation - Snow)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m-2 s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("OOEvaMPr")
           !--- Ocean freshwater budget
           strng = "Ocean freshwater budget (Ocean Evaporation - Precipitation)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m-2 s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_Wind10")
           !--- 10 meter wind
           strng = "10 Meter Wind Speed Over Ocean"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "m s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_Runoff")
           !--- Runoff
           strng = "Runoff Into Ocean"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m-2 s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("OCalving")
           !--- Calving
           strng = "Calving of Ice into the Ocean"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "kg m-2 s-1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_TauMod")
           !--- Wind stress amplitude
           strng = "Wind Stress Amplitude Over Ocean"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "N m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("OTopMlt")
           !--- top melt
           strng = "Net Flux minus Conductive Flux at Top of Sea Ice"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("OBotMlt")
           !--- bottom melt
           strng = "Conductive Flux at Top of Sea Ice (positive down)"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "W m-2"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_SSTSST")
           !--- Ocean Surface Temperature
           strng = "Ocean Surface Temperature"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "K"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("O_TepIce")
           !--- Sea Ice Temperature
           strng = "Sea Ice Surface Temperature"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "K"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("OIceFrc")
           !--- Sea Ice Fraction
           strng = "Sea Ice Fraction"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
           strng = "1"
-          n_strng = len_trim(strng)
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
@@ -2197,24 +2090,20 @@ call xit("read_NEMO_mesh_mask_file",-99)
             case ("weighted iwe and swe")
               !--- Sea Ice Water Equivalent
               strng = "Sea Ice Water Equivalent"
-              n_strng = len_trim(strng)
               ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
               call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
               strng = "kg m-2"
-              n_strng = len_trim(strng)
               ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
               call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
             case default
               !--- Sea Ice Thickness
               strng = "Sea Ice Thickness"
-              n_strng = len_trim(strng)
               ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
               call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
               strng = "m"
-              n_strng = len_trim(strng)
               ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
               call nc_error_handler(fid, ncstat, 60, trim(strng2))
           end select
@@ -2224,24 +2113,20 @@ call xit("read_NEMO_mesh_mask_file",-99)
             case ("weighted iwe and swe")
               !--- Snow Water Equivalent over sea ice
               strng = "Snow Water Equivalent over Sea Ice"
-              n_strng = len_trim(strng)
               ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
               call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
               strng = "kg m-2"
-              n_strng = len_trim(strng)
               ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
               call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
             case default
               !--- Snow Thickness over Sea Ice
               strng = "Snow Thickness over Sea Ice"
-              n_strng = len_trim(strng)
               ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
               call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
               strng = "m"
-              n_strng = len_trim(strng)
               ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
               call nc_error_handler(fid, ncstat, 60, trim(strng2))
           end select

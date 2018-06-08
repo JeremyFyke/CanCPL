@@ -85,7 +85,7 @@ module history
 
       integer :: idx1, idx2, vtype
       character(32) :: get_model, put_model, get_var, put_var
-      integer :: verbose=3
+      integer :: verbose=1
       logical :: found
 
       if ( .not. associated(event) ) then
@@ -482,10 +482,27 @@ module history
       call register_hist_var("O_dQshdT", atm_gid)
       call register_hist_var("O_dQlhdT", atm_gid)
 #endif
-      call register_hist_var("GTICE_ocn", atm_gid)
+      if ( found_in_event_list("GTICE_atm") ) then
+        !--- GTICE_atm will be interpolated onto GTICE_ocn then written to the history file
+        call register_hist_var("GTICE_ocn", atm_gid, grid='ocn')
+      else
+        write(6,'(2a)') &
+          "history_init: GTICE_atm is not in the event list.", &
+          " GTICE_ocn will not be written to the history file."
+        call flush(6)
+      endif
+      if ( found_in_event_list("O_TepIce") ) then
+        !--- O_TepIce will be interpolated onto O_TepIce_atm then written to the history file
+        call register_hist_var("O_TepIce_atm", ocn_gid, grid='atm')
+      else
+        write(6,'(2a)') &
+          "history_init: O_TepIce is not in the event list.", &
+          " O_TepIce_atm will not be written to the history file."
+        call flush(6)
+      endif
 
       if ( verbose > 2 ) then
-        write(6,*)"Printing list"
+        write(6,*)"Printing coupler history variable list"
         call flush(6)
         call hist_var_list_print()
       endif
@@ -493,6 +510,88 @@ module history
       history_initialized = .true.
 
     end subroutine history_init
+
+    !***************************************************************************
+    !--- Determine if a user supplied variable name exists in the event list
+    !***************************************************************************
+    function found_in_event_list(vname) result(found)
+      !--- The name of a variable that could be in the event list
+      character(*), intent(in) :: vname
+
+      !--- Local
+      logical :: found
+      integer :: idx1
+      integer :: verbose = 1
+
+      if ( .not. associated(event) ) then
+        write(6,*)"found_in_event_list: The event list is not defined."
+        write(6,*)"              Unable to determine if ",trim(vname)," exists."
+        call xit("found_in_event_list",-1)
+      endif
+
+      if ( nevents < 1 ) then
+         write(6,*)"found_in_event_list: nevents is out of range. nevents=",nevents
+         call xit("found_in_event_list",-2)
+      endif
+
+      found=.false.
+      do idx1=1,nevents
+        if ( event(idx1)%is_msg ) then
+          !--- Ignore message variables
+          cycle
+        endif
+
+        if ( verbose > 2 ) then
+          write(6,'(a,i5,6a)') &
+            "found_in_event_list: idx=",idx1,"  vname=",trim(vname), &
+            "  get_var=",trim(event(idx1)%get_var), &
+            "  put_var=",trim(event(idx1)%put_var)
+          call flush(6)
+        endif
+
+        if ( trim(adjustl(event(idx1)%get_var)) .eq. trim(adjustl(vname)) ) then
+          !--- This variable name is sent from event(idx1)%get_model
+          found=.true.
+          if ( verbose > 1 ) then
+            write(6,'(5a)') &
+              "found_in_event_list: Variable name --> ",trim(vname)," <-- ", &
+              "is sent by ",trim(event(idx1)%get_model)
+            call flush(6)
+          endif
+        endif
+
+        if ( trim(adjustl(event(idx1)%put_var)) .eq. trim(adjustl(vname)) ) then
+          !--- This variable name is received by event(idx1)%put_model
+          found=.true.
+          if ( verbose > 1 ) then
+            write(6,'(5a)') &
+              "found_in_event_list: Variable name --> ",trim(vname)," <-- ", &
+              "is received by ",trim(event(idx1)%put_model)
+            call flush(6)
+          endif
+        endif
+
+        if (found) then
+          if ( verbose > 0 ) then
+            write(6,'(3a)') &
+              "found_in_event_list: Found variable --> ",trim(vname)," <-- "
+            call flush(6)
+          endif
+          !--- Accept the first hit
+          exit
+        endif
+
+      enddo
+
+      if ( .not.found ) then
+        if ( verbose > 0 ) then
+          write(6,'(3a)') &
+            "*WW* found_in_event_list: Did not find variable --> ",trim(vname)," <-- "
+          call flush(6)
+        endif
+      endif
+
+    end function found_in_event_list
 
     !***************************************************************************
     !--- Write a CanCPL history file
@@ -895,8 +994,11 @@ call flush(6)
 
           !--- Get field data from internal storage
           !--- Get the record with time = cpl_elapsed_time_secs for the current name
-          nwrds = store_readRecord(curr_var%name, curr_var%gid, vals, time=cpl_elapsed_time_secs, &
-                                   time_out=store_time_secs)
+!xxx          nwrds = store_readRecord(curr_var%name, curr_var%gid, vals, time=cpl_elapsed_time_secs, &
+!xxx                                   time_out=store_time_secs)
+          call history_get_field_data(curr_var, vals, nwrds, &
+                                      time_in=cpl_elapsed_time_secs, &
+                                      time_out=store_time_secs)
 
           call store_ListRecord(curr_var%name,anygid,pfx="history_write")
 
@@ -946,6 +1048,154 @@ call flush(6)
       call nc_error_handler(fid, ncstat, 99)
 
     end subroutine history_write
+
+    !***************************************************************************
+    !--- Read data from internal storage (at a particular time)
+    !--- given the variable name and variable group ID
+    !***************************************************************************
+    subroutine history_get_field_data(hist_var, vals, nwrds, time_in, time_out)
+      type(hist_var_t), pointer, intent(in) :: hist_var
+      real(kind=8), pointer, intent(inout) :: vals(:)
+      integer(kind=8), intent(in) :: time_in
+      integer(kind=8), intent(out) :: time_out
+      integer :: nwrds
+
+      !--- Local
+      integer :: local_nwrds
+      integer(kind=8) :: local_time_out
+      real(kind=8), pointer :: wrk1(:) => null()
+      real(kind=8), pointer :: wrk2(:) => null()
+
+      select case(trim(adjustl(hist_var%name)))
+      case("GTICE_ocn")
+        !--- Interpolate GTICE_ocn from GTICE_atm, if GTICE_atm is available
+        if ( store_GetIndex("GTICE_atm", anygid) > 0 ) then
+          !--- Read GTICE_atm from storage and interpolate onto GTICE_ocn
+          local_nwrds = store_readRecord("GTICE_atm", anygid, wrk1, idx=-1, time_out=time_out)
+          if ( .not. cpl_var_name_exists("GTICE_ocn") ) then
+             call define_cpl_var_by_name("GTICE_ocn", "ocn")
+          endif
+          call regrid_atm_to_nemo("GTICE_atm", wrk1, "GTICE_ocn", wrk2)
+          nwrds = size(wrk2)
+          if (size(wrk2) == hist_var%nx * hist_var%ny) then
+            !--- The interpolated field has the expected size
+            !--- Allocate and assign the vals array
+            if ( associated(vals) ) nullify(vals)
+            allocate(vals(hist_var%nx * hist_var%ny))
+            vals = wrk2
+          else
+            write(6,*)"history_get_field_data: Array size mismatch"
+            write(6,*)"    Expecting size: ",hist_var%nx * hist_var%ny
+            write(6,*)"        Found size: ",size(wrk2)
+            call flush(6)
+            call xit("history_get_field_data",-1)
+          endif
+          call store_AppendRecord("GTICE_ocn", atm_gid, vals, create=.true.)
+        else
+          write(6,*)"history_get_field_data: Requesting GTICE_ocn but GTICE_atm is missing."
+          call flush(6)
+          call store_ListStorage()
+          call xit("history_get_field_data",-2)
+        endif
+      case("O_TepIce_atm")
+        !--- Interpolate O_TepIce_atm from O_TepIce, if O_TepIce is available
+        if ( store_GetIndex("O_TepIce", anygid) > 0 ) then
+          !--- Read O_TepIce from storage and interpolate onto O_TepIce_atm
+          local_nwrds = store_readRecord("O_TepIce", anygid, wrk1, idx=-1, time_out=time_out)
+          if ( .not. cpl_var_name_exists("O_TepIce_atm") ) then
+             call define_cpl_var_by_name("O_TepIce_atm", "atm")
+          endif
+          call regrid_nemo_to_atm("O_TepIce", wrk1, "O_TepIce_atm", wrk2)
+          nwrds = size(wrk2)
+          if (size(wrk2) == hist_var%nx * hist_var%ny) then
+            !--- The interpolated field has the expected size
+            !--- Allocate and assign the vals array
+            if ( associated(vals) ) nullify(vals)
+            allocate(vals(hist_var%nx * hist_var%ny))
+            vals = wrk2
+          else
+            write(6,*)"history_get_field_data: Array size mismatch"
+            write(6,*)"    Expecting size: ",hist_var%nx * hist_var%ny
+            write(6,*)"        Found size: ",size(wrk2)
+            call flush(6)
+            call xit("history_get_field_data",-3)
+          endif
+          call store_AppendRecord("O_TepIce_atm", ocn_gid, vals, create=.true.)
+        else
+          write(6,*)"history_get_field_data: Requesting O_TepIce_atm but O_TepIce is missing."
+          call flush(6)
+          call store_ListStorage()
+          call xit("history_get_field_data",-4)
+        endif
+      case default
+        !--- Get field data from internal storage
+        if ( store_GetIndex(hist_var%name, hist_var%gid) > 0 ) then
+          !--- Get the record with time = time_in (ie cpl_elapsed_time_secs) for the given name
+          nwrds = store_readRecord(hist_var%name, hist_var%gid, vals, time=time_in, time_out=time_out)
+        else
+          write(6,*)"history_get_field_data: Requested variable ",trim(hist_var%name), &
+                    " gid=",hist_var%gid," is missing."
+          call flush(6)
+          call store_ListStorage()
+          call xit("history_get_field_data",-5)
+        endif
+      end select
+
+      !--- Clean up
+      if ( associated(wrk1) ) deallocate(wrk1)
+      if ( associated(wrk2) ) deallocate(wrk2)
+
+    end subroutine history_get_field_data
+
+    !***************************************************************************
+    !--- Regrid data from the AGCM grid to the NEMO grid
+    !--- Mask land values on the destination grid (NEMO grid)
+    !***************************************************************************
+    subroutine regrid_atm_to_nemo(src_name, src_data, dst_name, dst_data)
+      character(*) :: src_name, dst_name
+      real(kind=8), intent(inout), pointer :: src_data(:), dst_data(:)
+
+      if ( .not. associated(src_data) ) then
+        write(6,'(3a)') &
+          "cpl::history::regrid_atm_to_nemo: Unable to interpolate ",trim(src_name), &
+          ", missing input data."
+        call flush(6)
+        call xit("regrid_atm_to_nemo",-1)
+      endif
+
+      !--- Conservative-fracarea remap from AGCM to NEMO grid with land values on
+      !--- the NEMO grid masked (ie: land does not take part in the remap calculation)
+      call regrid_Field(src_name, src_data, dst_name, dst_data, &
+                        method="conservative", norm_type="fracarea", &
+                        src_fld_name=trim(src_name), &
+                        dst_mask_values=(/0/), missing_value=0.0_8)
+
+    end subroutine regrid_atm_to_nemo
+
+    !***************************************************************************
+    !--- Regrid data from the NEMO grid to the AGCM grid
+    !--- Mask land values on the source grid (the NEMO grid)
+    !***************************************************************************
+    subroutine regrid_nemo_to_atm(src_name, src_data, dst_name, dst_data)
+      character(*) :: src_name, dst_name
+      real(kind=8), intent(inout), pointer :: src_data(:), dst_data(:)
+
+      if ( .not. associated(src_data) ) then
+        write(6,'(3a)') &
+          "cpl::history::regrid_nemo_to_atm: Unable to interpolate ",trim(src_name), &
+          ", missing input data."
+        call flush(6)
+        call xit("regrid_nemo_to_atm",-1)
+      endif
+
+      !--- Conservative-fracarea remap from NEMO to AGCM grid with land values on
+      !--- the NEMO grid masked (ie: land does not take part in the remap calculation)
+      call regrid_Field(src_name, src_data, dst_name, dst_data, &
+                        method="conservative", norm_type="fracarea", &
+                        src_fld_name=trim(src_name), &
+                        src_mask_values=(/0/), missing_value=0.0_8)
+
+    end subroutine regrid_nemo_to_atm
 
     !***************************************************************************
     !--- Add a variable definition to the history file
