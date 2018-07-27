@@ -92,6 +92,9 @@ program cpl_main
   integer, parameter :: iudbg = 494
   character(len=128) :: dbg_output_name = 'cpl_dbg_output'
 
+  !--- Flag the write output to a file
+  logical :: write_cpl_output = .false.
+
   !--- Integer flag to determine amount of diagnostic output to sdtout
   integer :: verbose=1
 
@@ -552,10 +555,12 @@ call restart_write(strng, time_string)
         "     atm time: ",trim(time_string), &
         "  atm_kount =",atm_kount2
 
-    call wall_time("write history", reset=.true.)
-    call history_write(cpl_hist_file_name, cpl_clock)
-    call wall_time("write history", verbose=0)
-    call wall_time("cpl time step", verbose=0)
+    if ( write_cpl_output ) then
+       call wall_time("write history", reset=.true.)
+       call history_write(cpl_hist_file_name, cpl_clock)
+       call wall_time("write history", verbose=0)
+       call wall_time("cpl time step", verbose=0)
+    endif
 
   enddo TIME_LOOP
 
