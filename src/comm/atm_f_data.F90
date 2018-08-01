@@ -1772,17 +1772,17 @@ call flush(6)
           fname=trim(fname)//'_'//trim(adjustl(runid))
         endif
 
-        usr_home=' '
-        call getenv('HOME', usr_home)
-        if (len_trim(usr_home).gt.0) then
-          !--- If we can get the value of the environment variable HOME
-          !--- then create the debug output file relative to the
-          !--- invoking users home dir
-          fout=trim(adjustl(usr_home))//'/tmp/'//trim(adjustl(fname))
-        else
+!!$        usr_home=' '
+!!$        call getenv('HOME', usr_home)
+!!$        if (len_trim(usr_home).gt.0) then
+!!$          !--- If we can get the value of the environment variable HOME
+!!$          !--- then create the debug output file relative to the
+!!$          !--- invoking users home dir
+!!$          fout=trim(adjustl(usr_home))//'/tmp/'//trim(adjustl(fname))
+!!$        else
           !--- Otherwise the debug output file goes into the cwd
           fout=trim(adjustl(fname))
-        endif
+!!$        endif
 
         !--- Create the output file, overwriting any existing file
         open(NFDBG,file=trim(fout),form='formatted',position='REWIND')

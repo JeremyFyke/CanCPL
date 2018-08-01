@@ -68,10 +68,10 @@ CONTAINS
 
       ! Trouble grid-points for runoff
       ! Case 1. ORCA1 Arctic: i=305:313, j=291 - > i=300:304, j=286:291
-      call weighted_spread(runoff_modified, ocean_areas*tmask, (/305,313,291,291/), (/300,304,287,291/), spr_frac, runoff_modified)
+      !call weighted_spread(runoff_modified, ocean_areas*tmask, (/305,313,291,291/), (/300,304,287,291/), spr_frac, runoff_modified)
 
       ! Case 2. ORCA1 Arctic (north fold mirror): i=50:58,, j=291 -> i=59:63, j=287:291
-      call weighted_spread(runoff_modified, ocean_areas*tmask, (/50,58,291,291/), (/59,63,287,291/), spr_frac, runoff_modified)
+      !call weighted_spread(runoff_modified, ocean_areas*tmask, (/50,58,291,291/), (/59,63,287,291/), spr_frac, runoff_modified)
 
       ! Case 3. Global spreading
       !call weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,1,292/), (/1,362,1,292/), runoff_modified)
@@ -101,8 +101,8 @@ CONTAINS
       !call weighted_spread(runoff_modified, ocean_areas*tmask, (/310,362,207,291/), (/1,362,1,292/), runoff_modified)
 
       ! Case 12. Global spreading of one-half of the runoff north of ~40N
-      !spr_frac = 0.5_dp
-      call weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,207,291/), (/1,362,1,292/), spr_frac, runoff_modified)
+      !pr_frac = 0.25_dp
+      !all weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,207,291/), (/1,362,1,292/), spr_frac, runoff_modified)
 
       ! Compute and print the global runoff integrals before and after spreading.
       glob_runoff_in = SUM(runoff_in * ocean_areas * tmask)

@@ -32,7 +32,7 @@ case $this_mach in
 esac
 
 if [ -n "$model" ]; then
-  # If model is defined then we are likely running from gcmjcl
+  # If model is defined then we are likely running from gcmjcl/gcmrun
 
   # Extract year and month from the file name
   # The variable model is a common prefix for file names
@@ -155,8 +155,16 @@ if [ -n "$model" ]; then
 
     # Save the restart archive to RUNPATH
     rm -f NEXT_CPL_RESTART_ARC
-    tar cf NEXT_CPL_RESTART_ARC $tarlist || cpl_bail "Unable to create coupler restart archive"
-    save NEXT_CPL_RESTART_ARC ${model}cplrs.tar
+    mkdir NEXT_CPL_RESTART_ARC
+    #tar cf NEXT_CPL_RESTART_ARC $tarlist || cpl_bail "Unable to create coupler restart archive"
+    cp $tarlist NEXT_CPL_RESTART_ARC || cpl_bail "Unable to create coupler restart directory"
+    if [ -n "$model_rs" ]; then
+      # Assume we are running from gcmrun
+      save NEXT_CPL_RESTART_ARC ${model_rs}cplrs
+    elif [ -n "$model" ]; then
+      # Assume we are running from gcmjcl
+      save NEXT_CPL_RESTART_ARC ${model}cplrs
+    fi
     release NEXT_CPL_RESTART_ARC
   fi
 

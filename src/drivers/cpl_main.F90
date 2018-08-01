@@ -30,8 +30,8 @@ program cpl_main
   integer(ESMF_KIND_I) :: rc_esmf
 
   !--- Varibles used to hold time information
-  type(ESMF_Time) :: start_time, cpl_stop_time, curr_time, cpl_start_time
-  type(ESMF_Time) :: env_run_start_time, env_run_stop_time
+  type(ESMF_Time) :: start_time, cpl_stop_time, curr_time, cpl_start_time, ref_time
+  type(ESMF_Time) :: env_run_start_time, env_run_stop_time, atm_time
   type(ESMF_TimeInterval) :: sim_time
 
   !--- The minimum coupling interval
@@ -54,6 +54,8 @@ program cpl_main
   !--- misc
   integer(ESMF_KIND_I4) :: start_year, start_month, start_day
   integer(ESMF_KIND_I4) :: start_hour, start_minute, start_second
+  integer(ESMF_KIND_I4) :: i4year, i4month, i4day
+  integer(ESMF_KIND_I4) :: i4hour, i4minute, i4second
   integer(ESMF_KIND_I4) :: tmp_year, tmp_month, tmp_day
   integer :: ix, iy, iz, idx
   integer(ESMF_KIND_I4) :: cpl_step
@@ -89,6 +91,9 @@ program cpl_main
   logical :: write_dbg_output = .false.
   integer, parameter :: iudbg = 494
   character(len=128) :: dbg_output_name = 'cpl_dbg_output'
+
+  !--- Flag the write output to a file
+  logical :: write_cpl_output = .false.
 
   !--- Integer flag to determine amount of diagnostic output to sdtout
   integer :: verbose=1
@@ -288,6 +293,9 @@ program cpl_main
                                 h=start_hour, m=start_minute, s=start_second, rc=rc_esmf)
   call handle_ESMF_err(rc_esmf, "Problem setting start time in coupler")
 
+  !--- Set the coupler reference time for this invocation
+  ref_time = start_time
+
   !--- Set the coupler start time for this invocation
   cpl_start_time = start_time
 
@@ -299,16 +307,12 @@ program cpl_main
   enddo
   call bcastGroup(cpl_time_string, cpl_master, MPI_COMM_WORLD)
 
-  !--- Assign the coupler start time in seconds
-  !--- cpl_start_time_secs is found in com_cpl
-  call ESMF_TimeGet(cpl_start_time, s_i8=cpl_start_time_secs)
-
   !--- Set the coupler stop time for this invocation
   cpl_stop_time = start_time + cpl_total_time
 
   !--- cpl_step is the coupler time step interval (in seconds)
   !--- This must be done after all events are defined (after the call to define_events)
-  !--- since the frequency of every coupling interval is required
+  !--- since the coupling frequency of every event is required
   cpl_step = get_cpl_step(idx)
   if ( idx /= 0 ) then
     write(6,*)'=== cpl_main: Problem determining the coupler time step.'
@@ -319,6 +323,7 @@ program cpl_main
 
   !--- Assign this to a variable that is available to any routine that uses com_cpl
   cpl_time_step_secs = cpl_step
+  cpl_time_step_iter = 0
 
   !--- Define the coupler time step interval as an ESMF interval variable
   call ESMF_TimeIntervalSet(time_step, ESMF_CALKIND_NOLEAP, s=cpl_step, rc=rc_esmf)
@@ -329,9 +334,13 @@ program cpl_main
   !--- Note that the alarm start time is not changed
   start_time = start_time - time_step
 
+  !--- Assign the coupler start time in seconds
+  !--- cpl_start_time_secs is found in com_cpl
+  call ESMF_TimeGet(start_time, s_i8=cpl_start_time_secs)
+
   !--- Create the coupler clock
   cpl_clock = ESMF_ClockCreate(time_step, startTime=start_time, stopTime=cpl_stop_time, &
-                               name="Coupler Clock", rc=rc_esmf)
+                               refTime=ref_time, name="Coupler Clock", rc=rc_esmf)
   call handle_ESMF_err(rc_esmf, "Problem creating coupler clock")
 
   call ESMF_TimeGet(cpl_start_time, timeStringISOFrac=time_string)
@@ -385,6 +394,14 @@ program cpl_main
   write(6,*)'cpl_main: Time stamp found in restart file: ',trim(time_string)
   call flush(6)
 
+  !--- Get the current time on the clock
+  call ESMF_ClockGet(cpl_clock, currTime=curr_time, rc=rc_esmf)
+  call handle_ESMF_err(rc_esmf, "cpl_main: Problem reading initial time.")
+
+  !--- Write variables read from the coupler restart to the history file
+  cpl_elapsed_time_secs = 0
+  call history_write(cpl_hist_file_name, cpl_clock)
+
 #undef DBGbfb
 #ifdef DBGbfb
 strng = " "
@@ -404,6 +421,10 @@ call restart_write(strng, time_string)
     !--- Only the master node should do anything below this line in TIME_LOOP
     !??? if ( mynode /= cpl_master ) cycle TIME_LOOP
 
+    !--- Keep track of the current iteration of this loop
+    cpl_time_step_iter = cpl_time_step_iter + 1
+
+
     call wall_time("cpl time step", reset=.true.)
 
     !--- Advance the coupler clock
@@ -421,28 +442,26 @@ call restart_write(strng, time_string)
     enddo
 
     !--- Assign the number of elasped seconds at the current coupler time
+    !--- This will be seconds since 1 coupling interval before the start of month and therefore
+    !--- will represent the end of the coupling interval (which corresponds with what the AGCM
+    !--- thinks the time is when it sends fields back to the coupler)
     !--- cpl_elapsed_time_secs is found in com_cpl
     call ESMF_TimeGet(curr_time, s_i8=cpl_elapsed_time_secs)
     cpl_elapsed_time_secs = cpl_elapsed_time_secs - cpl_start_time_secs
 
     !--- Assign year and day of the year at the current coupler time
     call ESMF_TimeGet(curr_time, yy=cpl_year, dayOfYear=cpl_day_of_year)
-write(6,*)"=== cpl_main: cpl_start_time_secs, cpl_elapsed_time_secs, cpl_year, cpl_day_of_year ", &
-                         cpl_start_time_secs, cpl_elapsed_time_secs, cpl_year, cpl_day_of_year
+    write(6,'(a,i3,4(a,i12))')"=== cpl_main: iter=",cpl_time_step_iter, &
+                              " cpl_start_time_secs=",cpl_start_time_secs, &
+                              " cpl_elapsed_time_secs=",cpl_elapsed_time_secs, &
+                              " cpl_year=", cpl_year, &
+                              " cpl_day_of_year=",cpl_day_of_year
 
     !--- Write current time info to stdout
-    write(6,'(3a,i10)')"=== cpl_main: current time: ",trim(cpl_time_string), &
-                       "    elasped time (seconds): ",cpl_elapsed_time_secs
+    write(6,'(a,i4,3a,i10)')"=== cpl_main: iter=",cpl_time_step_iter, &
+                            " current time: ",trim(cpl_time_string), &
+                            " elasped time (seconds): ",cpl_elapsed_time_secs
     call flush(6)
-
-!    !--- Calculate simulation time
-!    sim_time = curr_time - cpl_start_time
-!
-!    time_string = " "
-!    call ESMF_TimeIntervalGet(sim_time, cpl_start_time, timeStringISOFrac=time_string)
-!!    call handle_ESMF_err(rc_esmf, "cpl_main: Problem reading simulation time interval.")
-!    write(6,'(2a)')"    total simulation time: ",trim(time_string)
-!    call flush(6)
 
     if ( ESMF_ClockIsStopTime(cpl_clock) ) then
       !--- This is the last time step
@@ -509,10 +528,39 @@ call restart_write(strng, time_string)
     endif
     call wall_time("process alarms", verbose=0)
 
-    call wall_time("write history", reset=.true.)
-    call history_write(cpl_hist_file_name, cpl_start_time, cpl_stop_time)
-    call wall_time("write history", verbose=0)
-    call wall_time("cpl time step", verbose=0)
+    !--- Note: atm_kount2 is sent from the AGCM after it has integrated for 1 coupling time step,
+    !--- written to the gs file and sent flux fields back to the coupler. This means that the AGCM
+    !--- is at the end of its coupling cycle and therefore the value of atm_kount2 reflects this.
+    !--- The value of secs is seconds since 1-1-1 0:0:0 in the following to be consistent with
+    !--- the meaning of KOUNT in the AGCM
+    secs = atm_kount2*atm_delt + sec_per_year
+    call secs2ymd(secs, ymd_hms)
+    i4year  = ymd_hms(1)
+    i4month = ymd_hms(2)
+    i4day   = ymd_hms(3)
+    i4hour  = ymd_hms(4)
+    i4minute= ymd_hms(5)
+    i4second= ymd_hms(6)
+    !--- Note that yy, mm, dd, h, m, s must be assigned integer*4 values in this call
+    call ESMF_TimeSet(atm_time, yy=i4year, mm=i4month, dd=i4day, &
+                                 h=i4hour, m=i4minute, s=i4second, rc=rc_esmf)
+    call handle_ESMF_err(rc_esmf, "Problem setting atm time in coupler")
+
+    call ESMF_TimeGet(atm_time, timeStringISOFrac=time_string)
+    call FilterTS(time_string)
+
+    write(6,'(a,i4,4a,a,i10)') &
+        "=== cpl_main: iter=",cpl_time_step_iter, &
+        " coupler time: ",trim(cpl_time_string), &
+        "     atm time: ",trim(time_string), &
+        "  atm_kount =",atm_kount2
+
+    if ( write_cpl_output ) then
+       call wall_time("write history", reset=.true.)
+       call history_write(cpl_hist_file_name, cpl_clock)
+       call wall_time("write history", verbose=0)
+       call wall_time("cpl time step", verbose=0)
+    endif
 
   enddo TIME_LOOP
 
@@ -597,6 +645,18 @@ contains
     enddo
 
   end function FilterTimeString
+
+  subroutine FilterTS(strng)
+    character(*) :: strng
+
+    !--- Local
+    integer :: idx
+
+    do idx=1,len_trim(strng)
+      if ( strng(idx:idx) .eq. "T" ) strng(idx:idx) = " "
+    enddo
+
+  end subroutine FilterTS
 
   recursive function gcd_rec(p,q) result(gcd)
     !--- Determine the greatest common divisor of 2 positive integers
@@ -831,6 +891,8 @@ contains
             !--- xbuf(5) = timestep (KSTART)
             !--- xbuf(6) = DELT
             !--- xbuf(7) = KOUNT
+            write(6,'(a,8i12)')"execute_event: xbuf=",xbuf(1:8)
+            call flush(6)
             if ( transfer(xbuf(4),"XXXX") .eq. "DONE" ) then
               write(6,'(a)')'execute_event: ATM signals DONE.'
             endif
@@ -1025,11 +1087,30 @@ contains
       else
         !--- Receive MSG as an integer array (xbuf) from get_master
         call recv_data_rec(xbuf, ibuf, get_master, trim(get_name), dbg=ldbg)
+        if ( get_master == atm_master ) then
+          !--- This is a message from the atm
+          !--- xbuf(1) = day of year
+          !--- xbuf(2) = number of days since start of simulation (NDAYS)
+          !--- xbuf(3) = present month (MONTH)
+          !--- xbuf(4) = set to DONE if AGCM is at the end of a month
+          !--- xbuf(5) = timestep (KSTART)
+          !--- xbuf(6) = DELT
+          !--- xbuf(7) = KOUNT
+          !--- atm_kstartc and atm_kount2 are defined in com_cpl
+          atm_kstartc = xbuf(5)
+          atm_kount2  = xbuf(7)
+          write(6,'(a,8i12)')"transfer_data: xbuf=",xbuf(1:8)
+          call flush(6)
+          if ( transfer(xbuf(4),"XXXX") .eq. "DONE" ) then
+            write(6,'(a)')'transfer_data: ATM signals DONE.'
+          endif
+          call flush(6)
+        endif
       endif
 
       if ( ldbg > 0 ) then
         write(6,'(5a,$)') '=== cpl_main: ',trim(get_name),' from ',trim(get_prog),' = '
-        write(6,*)xbuf(1:8)
+        write(6,'(8i12)')xbuf(1:8)
         call flush(6)
       endif
 

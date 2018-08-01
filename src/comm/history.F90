@@ -30,6 +30,9 @@ module history
     !--- Dimension sizes of the 2D variable to be written to the history file
     integer ::  nx = 0
     integer ::  ny = 0
+    !--- Indicate type of variable (either prognostic or flux)
+    logical :: isprog = .false.
+    logical :: isflux = .false.
     !--- Pointer to the next list element
     type(hist_var_t), pointer :: next => null()
   end type hist_var_t
@@ -39,8 +42,148 @@ module history
   logical, save :: history_initialized = .false.
 
   integer(kind=8), parameter :: secs_per_day=86400
+  integer(kind=8), parameter :: secs_per_year=31536000
+
+  !--- A list of variable names for variables that are defined as type prognostic
+  character(len=32), dimension(5), parameter ::  prog_names = &
+    (/ "SICN_atm                        ", &
+       "SIC_atm                         ", &
+       "SNO_atm                         ", &
+       "GT_atm                          ", &
+       "CO2flx_atm                      " /)
 
   contains
+
+!xxx    function is_var_prog(name) result(isprog)
+!xxx      character(*), intent(in) :: name
+!xxx      !--- Local
+!xxx      logical :: isprog
+!xxx      integer :: i
+!xxx      isprog = .false.
+!xxx      do i=1,len(prog_names)
+!xxx        if (trim(adjustl(prog_names(i))) .eq. trim(adjustl(name))) then
+!xxx          isprog = .true.
+!xxx          exit
+!xxx        endif
+!xxx      enddo
+!xxx      if (isprog) then
+!xxx        write(6,*)"is_var_prog: name=",trim(name),"  is a prognostic variable"
+!xxx      else
+!xxx        write(6,*)"is_var_prog: name=",trim(name),"  is a flux variable"
+!xxx      endif
+!xxx      call flush(6)
+!xxx    end function is_var_prog
+
+    !***************************************************************************
+    !--- Determine if a variable originates from the ocean (isprog=T) or from
+    !--- the atm (isprog=F)
+    !***************************************************************************
+    function is_var_prog(name) result(isprog)
+      character(*), intent(in) :: name
+      !--- Local
+      logical :: isprog
+
+      integer :: idx1, idx2, vtype
+      character(32) :: get_model, put_model, get_var, put_var
+      integer :: verbose=1
+      logical :: found
+
+      if ( .not. associated(event) ) then
+        write(6,*)"is_var_prog: event is not defined."
+        write(6,*)"              Unable to determine variable origin."
+        call xit("is_var_prog",-1)
+      endif
+
+      if ( nevents < 1 ) then
+         write(6,*)"is_var_prog: nevents is out of range. nevents=",nevents
+         call xit("is_var_prog",-2)
+      endif
+
+      do idx1=1,nevents
+        if ( event(idx1)%is_msg ) then
+          !--- Ignore message variables
+          cycle
+        endif
+
+        found=.false.
+        vtype=0
+        get_model=" "
+        get_var  =" "
+        put_model=" "
+        put_var  =" "
+        get_model=trim(adjustl(event(idx1)%get_model))
+        get_var  =trim(adjustl(event(idx1)%get_var))
+        put_model=trim(adjustl(event(idx1)%put_model))
+        put_var  =trim(adjustl(event(idx1)%put_var))
+
+        !--- Variables to be sent to the ocean
+        if ( trim(put_model) .eq. "ocn" ) then
+          if (trim(put_var) .eq. trim(adjustl(name))) then
+            !--- The input variable (name) is to be sent to the ocean
+            found = .true.
+            !--- These are defined as type flux, meaning they are derived
+            !--- from agcm (flux) variables
+            vtype=1
+          endif
+        endif
+
+        !--- Variables to be sent to the agcm
+        if ( trim(put_model) .eq. "atm" ) then
+          if (trim(put_var) .eq. trim(adjustl(name))) then
+            !--- The input variable (name) is to be sent to the agcm
+            found = .true.
+            !--- These are defined as type prognostic, meaning they are derived
+            !--- from ocean variables
+            vtype=2
+          endif
+        endif
+
+        !--- Variables to be sent from the ocean
+        if ( trim(get_model) .eq. "ocn" ) then
+          if (trim(get_var) .eq. trim(adjustl(name))) then
+            !--- The input variable (name) is to be sent from the ocean
+            found = .true.
+            vtype=3
+          endif
+        endif
+
+        !--- Variables to be sent from the agcm
+        if ( trim(get_model) .eq. "atm" ) then
+          if (trim(get_var) .eq. trim(adjustl(name))) then
+            !--- The input variable (name) is to be sent from the agcm
+            found = .true.
+            vtype=4
+          endif
+        endif
+
+        if ( verbose > 2 ) then
+          write(6,'(3a,i3,2a)') "is_var_prog: name=",trim(name)," event=",idx1, &
+            " action=",trim(event(idx1)%action)
+          write(6,'(3a,i3,4a)') "is_var_prog: name=",trim(name)," event=",idx1, &
+            " get_var=",trim(get_var)," get_model=",trim(get_model)
+          write(6,'(3a,i3,4a)') "is_var_prog: name=",trim(name)," event=",idx1, &
+            " put_var=",trim(put_var)," put_model=",trim(put_model)
+          write(6,'(3a,i3,a,i2,a,l1)') "is_var_prog: name=",trim(name)," event=",idx1, &
+            " vtype=",vtype," found=",found
+          call flush(6)
+        endif
+
+        !--- Accept the first hit
+        if ( found ) exit
+
+      enddo
+
+      !--- Assign isprog according to vtype
+      isprog=.false.
+      if ( vtype == 2 ) isprog=.true.
+
+      if ( verbose > 0 ) then
+        write(6,'(3a,i2,a,l1)') &
+          "========== is_var_prog: var name=",trim(name)," vtype=",vtype," isprog=",isprog
+        call flush(6)
+      endif
+
+    end function is_var_prog
 
     !***************************************************************************
     !--- Copy one hist_var_t variable to another
@@ -50,11 +193,13 @@ module history
       type(hist_var_t), pointer, intent(inout) :: var_out
       nullify(var_out)
       allocate(var_out)
-      var_out%name = var_in%name
-      var_out%gid  = var_in%gid
-      var_out%grid = var_in%grid
-      var_out%nx   = var_in%nx
-      var_out%ny   = var_in%ny
+      var_out%name   = var_in%name
+      var_out%gid    = var_in%gid
+      var_out%grid   = var_in%grid
+      var_out%nx     = var_in%nx
+      var_out%ny     = var_in%ny
+      var_out%isprog = var_in%isprog
+      var_out%isflux = var_in%isflux
       if ( associated(var_in%next) ) then
         var_out%next => var_in%next
       else
@@ -67,11 +212,13 @@ module history
     !***************************************************************************
     subroutine print_hist_var_t(var)
       type(hist_var_t) :: var
-      write(6,*)" name=",trim(var%name)
-      write(6,*)"  gid=",var%gid
-      write(6,*)" grid=",var%grid
-      write(6,*)"   nx=",var%nx
-      write(6,*)"   ny=",var%ny
+      write(6,*)"  name=",trim(var%name)
+      write(6,*)"   gid=",var%gid
+      write(6,*)"  grid=",trim(var%grid)
+      write(6,*)"    nx=",var%nx
+      write(6,*)"    ny=",var%ny
+      write(6,*)"isprog=",var%isprog
+      write(6,*)"isflux=",var%isflux
       call flush(6)
     end subroutine print_hist_var_t
 
@@ -254,6 +401,8 @@ module history
       curr_var%grid = trim(adjustl(curr_vinfo%grid))
       curr_var%nx   = curr_vinfo%nlon + curr_vinfo%olap
       curr_var%ny   = curr_vinfo%nlat
+      curr_var%isprog = is_var_prog(name)
+      curr_var%isflux = .not. curr_var%isprog
       curr_var%next => null()
       call hist_var_list_append(curr_var)
 
@@ -267,7 +416,7 @@ module history
     subroutine history_init()
       integer :: idx1, idx2, gid
       character(32) :: name
-      integer :: verbose=1
+      integer :: verbose=3
       logical :: found
       type(hist_var_t) :: new_var
 
@@ -333,10 +482,27 @@ module history
       call register_hist_var("O_dQshdT", atm_gid)
       call register_hist_var("O_dQlhdT", atm_gid)
 #endif
-      call register_hist_var("GTICE_ocn", atm_gid)
+      if ( found_in_event_list("GTICE_atm") ) then
+        !--- GTICE_atm will be interpolated onto GTICE_ocn then written to the history file
+        call register_hist_var("GTICE_ocn", atm_gid, grid='ocn')
+      else
+        write(6,'(2a)') &
+          "history_init: GTICE_atm is not in the event list.", &
+          " GTICE_ocn will not be written to the history file."
+        call flush(6)
+      endif
+      if ( found_in_event_list("O_TepIce") ) then
+        !--- O_TepIce will be interpolated onto O_TepIce_atm then written to the history file
+        call register_hist_var("O_TepIce_atm", ocn_gid, grid='atm')
+      else
+        write(6,'(2a)') &
+          "history_init: O_TepIce is not in the event list.", &
+          " O_TepIce_atm will not be written to the history file."
+        call flush(6)
+      endif
 
       if ( verbose > 2 ) then
-        write(6,*)"Printing list"
+        write(6,*)"Printing coupler history variable list"
         call flush(6)
         call hist_var_list_print()
       endif
@@ -346,19 +512,119 @@ module history
     end subroutine history_init
 
     !***************************************************************************
+    !--- Determine if a user supplied variable name exists in the event list
+    !***************************************************************************
+    function found_in_event_list(vname) result(found)
+      !--- The name of a variable that could be in the event list
+      character(*), intent(in) :: vname
+
+      !--- Local
+      logical :: found
+      integer :: idx1
+      integer :: verbose = 1
+
+      if ( .not. associated(event) ) then
+        write(6,*)"found_in_event_list: The event list is not defined."
+        write(6,*)"              Unable to determine if ",trim(vname)," exists."
+        call xit("found_in_event_list",-1)
+      endif
+
+      if ( nevents < 1 ) then
+         write(6,*)"found_in_event_list: nevents is out of range. nevents=",nevents
+         call xit("found_in_event_list",-2)
+      endif
+
+      found=.false.
+      do idx1=1,nevents
+        if ( event(idx1)%is_msg ) then
+          !--- Ignore message variables
+          cycle
+        endif
+
+        if ( verbose > 2 ) then
+          write(6,'(a,i5,6a)') &
+            "found_in_event_list: idx=",idx1,"  vname=",trim(vname), &
+            "  get_var=",trim(event(idx1)%get_var), &
+            "  put_var=",trim(event(idx1)%put_var)
+          call flush(6)
+        endif
+
+        if ( trim(adjustl(event(idx1)%get_var)) .eq. trim(adjustl(vname)) ) then
+          !--- This variable name is sent from event(idx1)%get_model
+          found=.true.
+          if ( verbose > 1 ) then
+            write(6,'(5a)') &
+              "found_in_event_list: Variable name --> ",trim(vname)," <-- ", &
+              "is sent by ",trim(event(idx1)%get_model)
+            call flush(6)
+          endif
+        endif
+
+        if ( trim(adjustl(event(idx1)%put_var)) .eq. trim(adjustl(vname)) ) then
+          !--- This variable name is received by event(idx1)%put_model
+          found=.true.
+          if ( verbose > 1 ) then
+            write(6,'(5a)') &
+              "found_in_event_list: Variable name --> ",trim(vname)," <-- ", &
+              "is received by ",trim(event(idx1)%put_model)
+            call flush(6)
+          endif
+        endif
+
+        if (found) then
+          if ( verbose > 0 ) then
+            write(6,'(3a)') &
+              "found_in_event_list: Found variable --> ",trim(vname)," <-- "
+            call flush(6)
+          endif
+          !--- Accept the first hit
+          exit
+        endif
+
+      enddo
+
+      if ( .not.found ) then
+        if ( verbose > 0 ) then
+          write(6,'(3a)') &
+            "*WW* found_in_event_list: Did not find variable --> ",trim(vname)," <-- "
+          call flush(6)
+        endif
+      endif
+
+    end function found_in_event_list
+
+    !***************************************************************************
     !--- Write a CanCPL history file
     !***************************************************************************
-    subroutine history_write(hist_file, cpl_start_time, cpl_stop_time)
+    subroutine history_write(hist_file, cpl_clock, write_prog, write_flux)
       !--- The name of the history file to be written
       character(*), intent(in) :: hist_file
 
-      !--- Coupler start time as an ESMF time object
-      type(ESMF_Time), intent(in) :: cpl_start_time
+      !--- The coupler clock
+      type(ESMF_Clock), intent(in) :: cpl_clock
 
-      !--- Coupler stop time as an ESMF time object
-      type(ESMF_Time), intent(in) :: cpl_stop_time
+      logical, intent(in), optional :: write_prog, write_flux
 
       !--- Local
+
+      !--- Coupler start time as an ESMF time object
+      type(ESMF_Time) :: cpl_start_time
+      !--- Coupler stop time as an ESMF time object
+      type(ESMF_Time) :: cpl_stop_time
+      !--- Coupler current time as an ESMF time object
+      type(ESMF_Time) :: cpl_curr_time
+      !--- Next time on coupler clock as an ESMF time object
+      type(ESMF_Time) :: cpl_next_time
+      !--- Reference time on coupler clock as an ESMF time object
+      type(ESMF_Time) :: cpl_ref_time
+      !--- Simulation time on coupler clock as an ESMF time object
+      type(ESMF_TimeInterval) :: cpl_sim_time
+      !--- The coupler time step
+      type(ESMF_TimeInterval) :: cpl_time_step
+      !--- The number of times the coupler clock has been advanced
+      integer(ESMF_KIND_I8) :: cpl_advanceCount
+      !--- ESMF return status
+      integer(ESMF_KIND_I) :: rc_esmf
       type(cpl_vinfo_t) :: curr_vinfo
       type(hist_var_t), pointer :: curr_var
       character(len=32) :: time_string
@@ -370,13 +636,196 @@ module history
       character(128) :: cs_file
       character(len=128) :: grid_type
       !--- Space for data that is read from storage and written to the file
-      real(kind=8) :: time_val
+      real(kind=8) :: time_val, ptime_val, ftime_val, tmpr8
+      integer(kind=8) :: tmpi8
       real(kind=8), pointer :: vals(:) => null()
       real(kind=8), pointer :: vals2d(:,:) => null()
-      integer :: verbose = 0
+      integer :: verbose = 1
+      logical :: isprog, isflux
+      !--- The coupler time as a string
+      character(20) :: curr_time_string = " "
+      character(20) :: next_time_string = " "
+      character(20) :: start_time_string = " "
+      character(20) :: stop_time_string = " "
+      character(20) :: ref_time_string = " "
+      character(20) :: sim_time_string = " "
+      character(20) :: time_step_string = " "
+      real(ESMF_KIND_R8) :: start_elapsed_secs, ref_elapsed_secs
+      real(ESMF_KIND_R8) :: curr_elapsed_secs, next_elapsed_secs, stop_elapsed_secs
+      real(ESMF_KIND_R8) :: sim_time_secs_r8, time_step_secs_r8
+      integer(ESMF_KIND_I) :: month,day_of_month
+      integer(ESMF_KIND_I4) :: i4year,i4hour,i4min,i4sec
+      integer(ESMF_KIND_I8) :: sim_time_secs_i8, time_step_secs_i8
+      integer(kind=impi) :: myrank=0, ierr=0
+      integer(kind=8) :: store_time_secs
+
+      !--- Currently the coupler uses only 1 mpi task, but this could change
+      call mpi_comm_rank ( MPI_COMM_WORLD, myrank, ierr )
+
+      !--- Get the number of times that the coupler clock has been advanced
+      call ESMF_ClockGet(cpl_clock, advanceCount=cpl_advanceCount, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading advance count on coupler clock.")
+      write(6,'(i3.3,a,i6,a)') &
+        myrank,": history_write: The coupler clock has advanced ", cpl_advanceCount, " times."
+
+      !--- Get the start time on the coupler clock
+      call ESMF_ClockGet(cpl_clock, startTime=cpl_start_time, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading start time on coupler clock.")
+
+      !--- Get the current time on the clock
+      call ESMF_ClockGet(cpl_clock, currTime=cpl_curr_time, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading current time on coupler clock.")
+
+      !--- Get the stop time on the coupler clock
+      call ESMF_ClockGet(cpl_clock, stopTime=cpl_stop_time, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading stop time on coupler clock.")
+
+      !--- Get the coupler time step
+      call ESMF_ClockGet(cpl_clock, timeStep=cpl_time_step, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading timeStep on coupler clock.")
+
+      !--- Get the coupler reference time step
+      call ESMF_ClockGet(cpl_clock, refTime=cpl_ref_time, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading refTime on coupler clock.")
+
+      !--- Get the coupler simulation time (curr_time - ref_time)
+      call ESMF_ClockGet(cpl_clock, currSimTime=cpl_sim_time, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading currSimTime on coupler clock.")
+
+      !--- Get what will be the next time on the coupler clock
+      call ESMF_ClockGetNextTime(cpl_clock, cpl_next_time, rc=rc_esmf)
+      call handle_ESMF_err(rc_esmf, "history_write: Problem reading next time on coupler clock.")
+
+      !--- cpl_start_time was set to 1 coupling interval before the actual start so that the coupler
+      !--- clock could be advanced at the top of the time loop in the coupler driver
+      !--- Use the coupler reference time in the following comparison rather than coupler start time
+      if ( cpl_curr_time == cpl_ref_time ) then
+        !--- This is the first time step of this run
+        write(6,'(a)')"history_write: The current time is the reference time (start of month)."
+        call flush(6)
+      endif
+
+      call ESMF_TimeGet(cpl_start_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
+      write(6,'(6(a,i5))')"history_write: coupler clock start_time:  year=",i4year,"  month=",month, &
+          "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
+      call flush(6)
+
+      call ESMF_TimeGet(cpl_ref_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
+      write(6,'(6(a,i5))')"history_write: coupler clock   ref_time:  year=",i4year,"  month=",month, &
+          "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
+      call flush(6)
+
+      call ESMF_TimeGet(cpl_curr_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
+      write(6,'(6(a,i5))')"history_write: coupler clock  curr_time:  year=",i4year,"  month=",month, &
+          "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
+      call flush(6)
+
+      call ESMF_TimeGet(cpl_next_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
+      write(6,'(6(a,i5))')"history_write: coupler clock  next_time:  year=",i4year,"  month=",month, &
+          "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
+      call flush(6)
+
+      call ESMF_TimeGet(cpl_stop_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
+      write(6,'(6(a,i5))')"history_write: coupler clock  stop_time:  year=",i4year,"  month=",month, &
+          "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
+      call flush(6)
+
+      !--- Assign the string start_time_string using info read from the coupler clock
+      call ESMF_TimeGet(cpl_start_time, s_r8=start_elapsed_secs, timeStringISOFrac=start_time_string)
+      do idx1=1,len_trim(start_time_string)
+        if ( start_time_string(idx1:idx1) .eq. "T" ) start_time_string(idx1:idx1) = " "
+      enddo
+      !--- Convert start_elapsed_secs to years
+      tmpr8 = start_elapsed_secs/real(secs_per_year,kind=8)
+      write(6,'(i3.3,3a,g24.16)') &
+        myrank,": history_write: coupler clock start_time=",trim(start_time_string), &
+        "  elapsed years: ",tmpr8
+      call flush(6)
+
+      !--- Assign the string ref_time_string with the coupler reference time
+      call ESMF_TimeGet(cpl_ref_time, s_r8=ref_elapsed_secs, timeStringISOFrac=ref_time_string)
+      do idx1=1,len_trim(ref_time_string)
+        if ( ref_time_string(idx1:idx1) .eq. "T" ) ref_time_string(idx1:idx1) = " "
+      enddo
+      !--- Convert ref_elapsed_secs to years
+      tmpr8 = ref_elapsed_secs/real(secs_per_year,kind=8)
+      write(6,'(i3.3,3a,g24.16)') &
+        myrank,": history_write: coupler clock   ref_time=",trim(ref_time_string), &
+        "  elapsed years: ",tmpr8
+      call flush(6)
+
+      !--- Assign the string curr_time_string with the current coupler time
+      call ESMF_TimeGet(cpl_curr_time, s_r8=curr_elapsed_secs, timeStringISOFrac=curr_time_string)
+      do idx1=1,len_trim(curr_time_string)
+        if ( curr_time_string(idx1:idx1) .eq. "T" ) curr_time_string(idx1:idx1) = " "
+      enddo
+      !--- Convert curr_elapsed_secs to years
+      tmpr8 = curr_elapsed_secs/real(secs_per_year,kind=8)
+      write(6,'(i3.3,3a,g24.16)') &
+        myrank,": history_write: coupler clock  curr_time=",trim(curr_time_string), &
+        "  elapsed years: ",tmpr8
+      call flush(6)
+
+      !--- Assign the string stop_time_string with the coupler stop time
+      call ESMF_TimeGet(cpl_stop_time, s_r8=stop_elapsed_secs, timeStringISOFrac=stop_time_string)
+      do idx1=1,len_trim(stop_time_string)
+        if ( stop_time_string(idx1:idx1) .eq. "T" ) stop_time_string(idx1:idx1) = " "
+      enddo
+      !--- Convert stop_elapsed_secs to years
+      tmpr8 = stop_elapsed_secs/real(secs_per_year,kind=8)
+      write(6,'(i3.3,3a,g24.16)') &
+        myrank,": history_write: coupler clock  stop_time=",trim(stop_time_string), &
+        "  elapsed years: ",tmpr8
+      call flush(6)
+
+      !--- Assign the string next_time_string with the next coupler time
+      call ESMF_TimeGet(cpl_next_time, s_r8=next_elapsed_secs, timeStringISOFrac=next_time_string)
+      do idx1=1,len_trim(next_time_string)
+        if ( next_time_string(idx1:idx1) .eq. "T" ) next_time_string(idx1:idx1) = " "
+      enddo
+      !--- Convert next_elapsed_secs to years
+      tmpr8 = next_elapsed_secs/real(secs_per_year,kind=8)
+      write(6,'(i3.3,3a,g24.16)') &
+        myrank,": history_write: coupler clock  next_time=",trim(next_time_string), &
+        "  elapsed years: ",tmpr8
+      call flush(6)
+
+      !--- Assign the string sim_time_string with the coupler simulation time
+      call ESMF_TimeIntervalGet(cpl_sim_time, s_i8=sim_time_secs_i8, s_r8=sim_time_secs_r8, &
+                                timeStringISOFrac=sim_time_string)
+      do idx1=1,len_trim(sim_time_string)
+        if ( sim_time_string(idx1:idx1) .eq. "T" ) sim_time_string(idx1:idx1) = " "
+      enddo
+      write(6,'(i3.3,3a,g24.16)') &
+        myrank,": history_write: sim_time=",trim(sim_time_string),"  elapsed seconds: ",sim_time_secs_r8
+      call flush(6)
+      write(6,'(a,g24.16)')"history_write: sim_time elapsed seconds: ",sim_time_secs_r8
+      write(6,'(a,i10)')   "history_write:    cpl_elapsed_time_secs: ",cpl_elapsed_time_secs
+      call flush(6)
+
+      !--- Assign the string sim_time_string with the coupler simulation time
+      call ESMF_TimeIntervalGet(cpl_time_step, s_i8=time_step_secs_i8, s_r8=time_step_secs_r8, &
+                                timeStringISOFrac=time_step_string)
+      do idx1=1,len_trim(time_step_string)
+        if ( time_step_string(idx1:idx1) .eq. "T" ) time_step_string(idx1:idx1) = " "
+      enddo
+      write(6,'(i3.3,3a,g24.16)') &
+        myrank,": history_write: time_step=",trim(time_step_string),"  seconds: ",time_step_secs_r8
+      call flush(6)
+      write(6,'(a,g24.16)')"history_write: time step elapsed seconds: ",time_step_secs_r8
+      call flush(6)
+
+!xxx      !--- Find out if the next coupler time step is the last
+!xxx      if ( cpl_next_time == cpl_stop_time ) then
+!xxx        !--- Do not write anything to the history file
+!xxx        write(6,'(i3.3,3a)')myrank,": history_write: Next time is ",trim(next_time_string), &
+!xxx                  ". This is the last time step. Nothing is written to the history file."
+!xxx        call flush(6)
+!xxx        return
+!xxx      endif
 
       !--- Open a history file (or create if missing) and return the netcdf file id
-      call history_open(hist_file, fid, cpl_start_time, cpl_stop_time)
+      call history_open(hist_file, fid, cpl_ref_time, cpl_stop_time)
 
       ncstat = nf90_Inquire(fid, unlimitedDimId=rec_dimid)
       msg = "history_write: retrieving unlimited dim ID"
@@ -388,12 +837,27 @@ module history
       ncstat = nf90_inquire_dimension(fid, time_id, len=ntime)
       call nc_error_handler(fid, ncstat, 2, "retrieving max record length")
 
-      !--- cpl_elapsed_time_secs is defined in cpl_main and use associated through com_cpl
-      !--- Covert cpl_elapsed_time_secs to days
-      time_val = real(cpl_elapsed_time_secs,kind=8)/real(secs_per_day,kind=8)
+      !--- The simulation time in days (current_time - reference_time)
+      !--- Note that the the first call will be for 1 coupler time step before the reference time
+      !--- and so the sim time determined above will be negative 1 time step on the first call.
+      !--- Increment sim time by 1 coupler time step to set the first write time to zero.
+      !--- This time is used as the time slice value that is written to the history file.
+      tmpi8 = sim_time_secs_i8 + time_step_secs_i8
+      time_val = real(tmpi8,kind=8)/real(secs_per_day,kind=8)
 
-write(6,*)"history_write: fid, time_id, rec_dimid, ntime, time_val = ",fid,time_id,rec_dimid,ntime,time_val
-call flush(6)
+      write(6,'(a,i6,a)') &
+        "history_write: The coupler clock has advanced ", cpl_advanceCount, " times."
+      write(6,'(2a)')"history_write: Current time on coupler clock: ",trim(curr_time_string)
+      write(6,'(a,g16.7)')"history_write:       write_time_days=",time_val
+      write(6,'(a,i10)')  "history_write:       write_time_secs=",tmpi8
+      write(6,'(a,i10)')  "history_write: cpl_elapsed_time_secs=",cpl_elapsed_time_secs
+      call flush(6)
+
+      write(6,'(i3.3,a,5i8)') &
+        myrank,": history_write: fid, time_id, rec_dimid, ntime, cpl_time_step_iter = ", &
+                                 fid, time_id, rec_dimid, ntime, cpl_time_step_iter
+      call flush(6)
+
       if ( ntime > 0 ) then
         time_idx = ntime + 1
       else
@@ -422,20 +886,37 @@ if (.false.) then
           endif
         enddo
         deallocate(vals)
-write(6,*)"history_write: time_idx = ",time_idx
-call flush(6)
       else
         time_idx = 1
       endif
 endif
 
-      !--- Write the time coordinate value for the next record
-      ncstat = nf90_inq_varid(fid, "time", vid)
-      call nc_error_handler(fid, ncstat, 4, "getting time variable ID")
-      ncstat = nf90_put_var( fid, vid, (/time_val/), start=(/time_idx/), count=(/1_4/) )
-      call nc_error_handler(fid, ncstat, 5, "writing time value")
+     if ( couple_serial ) then
+       !--- Serial coupling mode:
+       !--- Write the time coordinate value for the next record
+       !--- except when the next time step is the last time step
+       !--- On this time step flux fields are written but prognostic fields are not
+       !--- and since flux fields are always written at the previous time index there will
+       !--- be no fields written when cpl_next_time == cpl_stop_time
+       if ( cpl_next_time /= cpl_stop_time ) then
+         ncstat = nf90_inq_varid(fid, "time", vid)
+         call nc_error_handler(fid, ncstat, 4, "getting time variable ID")
+         ncstat = nf90_put_var( fid, vid, (/time_val/), start=(/time_idx/), count=(/1_4/) )
+         call nc_error_handler(fid, ncstat, 5, "writing time value")
+       endif
+     else
+       !--- Parallel coupling mode:
+       !--- Write the time coordinate value for the next record
+       ncstat = nf90_inq_varid(fid, "time", vid)
+       call nc_error_handler(fid, ncstat, 4, "getting time variable ID")
+       ncstat = nf90_put_var( fid, vid, (/time_val/), start=(/time_idx/), count=(/1_4/) )
+       call nc_error_handler(fid, ncstat, 5, "writing time value")
+     endif
 
-      !--- Define the starting indicies for each variable write done below
+write(6,'(a,g16.8,a)')"history_write: writing at time = ",time_val," days."
+call flush(6)
+
+      !--- Define the starting indicies for each prognostic variable write done below
       start_idx(1) = 1
       start_idx(2) = 1
       start_idx(3) = time_idx
@@ -446,18 +927,80 @@ endif
       curr_var => hist_var_list
       do
         if ( associated(curr_var) ) then
+          isprog = is_var_prog(curr_var%name)
+          isflux = .not.isprog
+          if ( cpl_advanceCount == 0 ) then
+            !--- This is the first call from the coupler driver (before the main time stepping loop
+            !--- has started). The fields written to the history file here will be those read from the
+            !--- coupler restart.
+            if ( couple_serial ) then
+              !--- Serial coupling mode: Write only ocean prognostic variables on the first time step
+              if ( isprog ) then
+                write(6,'(i3.3,5a)') &
+                    myrank,": history_write: First step: coupler clock curr_time=",trim(curr_time_string), &
+                    " writing ",trim(curr_var%name)," to the coupler history file."
+                call flush(6)
+              else
+                write(6,'(i3.3,5a)') &
+                    myrank,": history_write: First step: coupler clock curr_time=",trim(curr_time_string), &
+                    " NOT writing flux variable ",trim(curr_var%name)," to the coupler history file."
+                call flush(6)
+                curr_var => curr_var%next
+                cycle
+              endif
+            else
+              !--- Parallel coupling mode: Write all fields on the first time step
+              write(6,'(i3.3,5a)') &
+                  myrank,": history_write: First step: coupler clock curr_time=",trim(curr_time_string), &
+                  " writing ",trim(curr_var%name)," to the coupler history file."
+              call flush(6)
+            endif
+          endif
+          if ( couple_serial ) then
+            !--- Serial coupling mode: Do not write ocean prognostic variables on the last time step
+            if ( cpl_next_time == cpl_stop_time ) then
+              !--- Do not write any prognostic variables to the history file
+              if ( isprog ) then
+                write(6,'(i3.3,5a)') &
+                    myrank,": history_write: Last step: coupler clock curr_time=",trim(curr_time_string), &
+                    " NOT writing prognostic variable ",trim(curr_var%name)," to the coupler history file."
+                call flush(6)
+                curr_var => curr_var%next
+                cycle
+              endif
+            endif
+          endif
+
           !--- Define the number of indicies along each dimension
           count_idx(1) = curr_var%nx
           count_idx(2) = curr_var%ny
           count_idx(3) = 1
+
+          if ( couple_serial ) then
+            !--- The time index at which to write depends on the variable type (ie prognostic or flux)
+            !--- Serial coupling mode: Offset time by one time step for flux fields
+            if ( isprog ) then
+              start_idx(3) = time_idx
+            else
+              start_idx(3) = time_idx - 1
+            endif
+          else
+            !--- Parallel coupling mode: Write all fields at the same time level
+            start_idx(3) = time_idx
+          endif
 
           if ( associated(vals2d) ) deallocate(vals2d)
           allocate( vals2d(curr_var%nx,curr_var%ny) )
 
           !--- Get field data from internal storage
           !--- Get the record with time = cpl_elapsed_time_secs for the current name
-!          nwrds = store_readRecord(curr_var%name, anygid, vals, time=cpl_elapsed_time_secs)
-          nwrds = store_readRecord(curr_var%name, curr_var%gid, vals, time=cpl_elapsed_time_secs)
+!xxx          nwrds = store_readRecord(curr_var%name, curr_var%gid, vals, time=cpl_elapsed_time_secs, &
+!xxx                                   time_out=store_time_secs)
+          call history_get_field_data(curr_var, vals, nwrds, &
+                                      time_in=cpl_elapsed_time_secs, &
+                                      time_out=store_time_secs)
+
+          call store_ListRecord(curr_var%name,anygid,pfx="history_write")
 
           if ( nwrds /= curr_var%nx * curr_var%ny ) then
             write(6,'(3a)')"history_write: Size mismatch reading ", &
@@ -480,8 +1023,14 @@ endif
           call nc_error_handler(fid, ncstat, 2, "writing "//trim(curr_var%name))
 
           if ( verbose > 0 ) then
-            write(6,'(4a)')"history_write: Wrote ",trim(curr_var%name), &
-                           " to ",trim(hist_file)
+            write(6,'(3a,i3,3a,g16.8,a)')"history_write: Wrote ",trim(curr_var%name), &
+                           " gid=",curr_var%gid," to ",trim(hist_file),"   time=",time_val," days."
+            write(6,'(3a,3i6)')"history_write: ",trim(curr_var%name)," start_idx: ",start_idx(1:3)
+            write(6,'(3a,3i6)')"history_write: ",trim(curr_var%name)," count_idx: ",count_idx(1:3)
+            write(6,'(3a,i10)')"history_write: ",trim(curr_var%name), &
+              " cpl_elapsed_time_secs=",cpl_elapsed_time_secs
+            write(6,'(3a,i10)')"history_write: ",trim(curr_var%name), &
+              "       store_time_secs=",store_time_secs
             call flush(6)
           endif
 
@@ -499,6 +1048,154 @@ endif
       call nc_error_handler(fid, ncstat, 99)
 
     end subroutine history_write
+
+    !***************************************************************************
+    !--- Read data from internal storage (at a particular time)
+    !--- given the variable name and variable group ID
+    !***************************************************************************
+    subroutine history_get_field_data(hist_var, vals, nwrds, time_in, time_out)
+      type(hist_var_t), pointer, intent(in) :: hist_var
+      real(kind=8), pointer, intent(inout) :: vals(:)
+      integer(kind=8), intent(in) :: time_in
+      integer(kind=8), intent(out) :: time_out
+      integer :: nwrds
+
+      !--- Local
+      integer :: local_nwrds
+      integer(kind=8) :: local_time_out
+      real(kind=8), pointer :: wrk1(:) => null()
+      real(kind=8), pointer :: wrk2(:) => null()
+
+      select case(trim(adjustl(hist_var%name)))
+      case("GTICE_ocn")
+        !--- Interpolate GTICE_ocn from GTICE_atm, if GTICE_atm is available
+        if ( store_GetIndex("GTICE_atm", anygid) > 0 ) then
+          !--- Read GTICE_atm from storage and interpolate onto GTICE_ocn
+          local_nwrds = store_readRecord("GTICE_atm", anygid, wrk1, idx=-1, time_out=time_out)
+          if ( .not. cpl_var_name_exists("GTICE_ocn") ) then
+             call define_cpl_var_by_name("GTICE_ocn", "ocn")
+          endif
+          call regrid_atm_to_nemo("GTICE_atm", wrk1, "GTICE_ocn", wrk2)
+          nwrds = size(wrk2)
+          if (size(wrk2) == hist_var%nx * hist_var%ny) then
+            !--- The interpolated field has the expected size
+            !--- Allocate and assign the vals array
+            if ( associated(vals) ) nullify(vals)
+            allocate(vals(hist_var%nx * hist_var%ny))
+            vals = wrk2
+          else
+            write(6,*)"history_get_field_data: Array size mismatch"
+            write(6,*)"    Expecting size: ",hist_var%nx * hist_var%ny
+            write(6,*)"        Found size: ",size(wrk2)
+            call flush(6)
+            call xit("history_get_field_data",-1)
+          endif
+          call store_AppendRecord("GTICE_ocn", atm_gid, vals, create=.true.)
+        else
+          write(6,*)"history_get_field_data: Requesting GTICE_ocn but GTICE_atm is missing."
+          call flush(6)
+          call store_ListStorage()
+          call xit("history_get_field_data",-2)
+        endif
+      case("O_TepIce_atm")
+        !--- Interpolate O_TepIce_atm from O_TepIce, if O_TepIce is available
+        if ( store_GetIndex("O_TepIce", anygid) > 0 ) then
+          !--- Read O_TepIce from storage and interpolate onto O_TepIce_atm
+          local_nwrds = store_readRecord("O_TepIce", anygid, wrk1, idx=-1, time_out=time_out)
+          if ( .not. cpl_var_name_exists("O_TepIce_atm") ) then
+             call define_cpl_var_by_name("O_TepIce_atm", "atm")
+          endif
+          call regrid_nemo_to_atm("O_TepIce", wrk1, "O_TepIce_atm", wrk2)
+          nwrds = size(wrk2)
+          if (size(wrk2) == hist_var%nx * hist_var%ny) then
+            !--- The interpolated field has the expected size
+            !--- Allocate and assign the vals array
+            if ( associated(vals) ) nullify(vals)
+            allocate(vals(hist_var%nx * hist_var%ny))
+            vals = wrk2
+          else
+            write(6,*)"history_get_field_data: Array size mismatch"
+            write(6,*)"    Expecting size: ",hist_var%nx * hist_var%ny
+            write(6,*)"        Found size: ",size(wrk2)
+            call flush(6)
+            call xit("history_get_field_data",-3)
+          endif
+          call store_AppendRecord("O_TepIce_atm", ocn_gid, vals, create=.true.)
+        else
+          write(6,*)"history_get_field_data: Requesting O_TepIce_atm but O_TepIce is missing."
+          call flush(6)
+          call store_ListStorage()
+          call xit("history_get_field_data",-4)
+        endif
+      case default
+        !--- Get field data from internal storage
+        if ( store_GetIndex(hist_var%name, hist_var%gid) > 0 ) then
+          !--- Get the record with time = time_in (ie cpl_elapsed_time_secs) for the given name
+          nwrds = store_readRecord(hist_var%name, hist_var%gid, vals, time=time_in, time_out=time_out)
+        else
+          write(6,*)"history_get_field_data: Requested variable ",trim(hist_var%name), &
+                    " gid=",hist_var%gid," is missing."
+          call flush(6)
+          call store_ListStorage()
+          call xit("history_get_field_data",-5)
+        endif
+      end select
+
+      !--- Clean up
+      if ( associated(wrk1) ) deallocate(wrk1)
+      if ( associated(wrk2) ) deallocate(wrk2)
+
+    end subroutine history_get_field_data
+
+    !***************************************************************************
+    !--- Regrid data from the AGCM grid to the NEMO grid
+    !--- Mask land values on the destination grid (NEMO grid)
+    !***************************************************************************
+    subroutine regrid_atm_to_nemo(src_name, src_data, dst_name, dst_data)
+      character(*) :: src_name, dst_name
+      real(kind=8), intent(inout), pointer :: src_data(:), dst_data(:)
+
+      if ( .not. associated(src_data) ) then
+        write(6,'(3a)') &
+          "cpl::history::regrid_atm_to_nemo: Unable to interpolate ",trim(src_name), &
+          ", missing input data."
+        call flush(6)
+        call xit("regrid_atm_to_nemo",-1)
+      endif
+
+      !--- Conservative-fracarea remap from AGCM to NEMO grid with land values on
+      !--- the NEMO grid masked (ie: land does not take part in the remap calculation)
+      call regrid_Field(src_name, src_data, dst_name, dst_data, &
+                        method="conservative", norm_type="fracarea", &
+                        src_fld_name=trim(src_name), &
+                        dst_mask_values=(/0/), missing_value=0.0_8)
+
+    end subroutine regrid_atm_to_nemo
+
+    !***************************************************************************
+    !--- Regrid data from the NEMO grid to the AGCM grid
+    !--- Mask land values on the source grid (the NEMO grid)
+    !***************************************************************************
+    subroutine regrid_nemo_to_atm(src_name, src_data, dst_name, dst_data)
+      character(*) :: src_name, dst_name
+      real(kind=8), intent(inout), pointer :: src_data(:), dst_data(:)
+
+      if ( .not. associated(src_data) ) then
+        write(6,'(3a)') &
+          "cpl::history::regrid_nemo_to_atm: Unable to interpolate ",trim(src_name), &
+          ", missing input data."
+        call flush(6)
+        call xit("regrid_nemo_to_atm",-1)
+      endif
+
+      !--- Conservative-fracarea remap from NEMO to AGCM grid with land values on
+      !--- the NEMO grid masked (ie: land does not take part in the remap calculation)
+      call regrid_Field(src_name, src_data, dst_name, dst_data, &
+                        method="conservative", norm_type="fracarea", &
+                        src_fld_name=trim(src_name), &
+                        src_mask_values=(/0/), missing_value=0.0_8)
+
+    end subroutine regrid_nemo_to_atm
 
     !***************************************************************************
     !--- Add a variable definition to the history file
@@ -566,12 +1263,12 @@ endif
     !***************************************************************************
     !--- Open or create a history file
     !***************************************************************************
-    subroutine history_open(hist_file, fid, cpl_start_time, cpl_stop_time)
+    subroutine history_open(hist_file, fid, cpl_ref_time, cpl_stop_time)
       character(*),    intent(in)  :: hist_file
       integer(kind=4), intent(out) :: fid
 
-      !--- Coupler start time as an ESMF time object
-      type(ESMF_Time), intent(in) :: cpl_start_time
+      !--- Coupler reference time as an ESMF time object
+      type(ESMF_Time), intent(in) :: cpl_ref_time
 
       !--- Coupler stop time as an ESMF time object
       type(ESMF_Time), intent(in) :: cpl_stop_time
@@ -637,7 +1334,7 @@ endif
 
       !--- Write global attributes
       time_string = " "
-      call ESMF_TimeGet(cpl_start_time, timeStringISOFrac=time_string)
+      call ESMF_TimeGet(cpl_ref_time, timeStringISOFrac=time_string)
       do idx1=1,len_trim(time_string)
         if ( time_string(idx1:idx1) .eq. "T" ) time_string(idx1:idx1) = " "
       enddo
@@ -761,8 +1458,12 @@ endif
       call nc_error_handler(fid, ncstat, 60, "Defining time")
       ncstat = nf90_put_att( fid, time_id, "long_name", "Time" )
       call nc_error_handler(fid, ncstat, 60, "Defining time long_name")
+
+      !--- Use reference time rather than start time to determine time origin
+      !--- Start time will be 1 coupling interval before the start of the month but
+      !--- the reference time will be the start of the coupling cycle (ie start of month)
       time_string = " "
-      call ESMF_TimeGet(cpl_start_time, timeStringISOFrac=time_string)
+      call ESMF_TimeGet(cpl_ref_time, timeStringISOFrac=time_string)
       do idx1=1,len_trim(time_string)
         if ( time_string(idx1:idx1) .eq. "T" ) time_string(idx1:idx1) = " "
       enddo
