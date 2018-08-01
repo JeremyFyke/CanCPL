@@ -606,9 +606,9 @@ call flush(6)
       !--- Receive fields from the coupler
       !******************************************************************
       subroutine coupler_in ( &
-      gtpal,gcpak,sicpak,sicnpak,snopat_iosic,respak,xsfxpak, &
+      gtpal,gcpak,sicpak,sicnpak,snopat_iosic,respak,fcoopak, &
       ntrac,ijpak,lon1,ilat,nlat,ntld,kount, &
-      ignd,ican,icanp1,ictem,ico2 &
+      ignd,ican,icanp1,ictem &
 #ifdef coupler_ctem
       ,cfcanpat,zolncpat,ailcpat,cmascpat,calvcpat,calicpat, &
       fcancpat,ailcgpat,slaipat,rmatcpat,rtctmpat, &
@@ -616,6 +616,8 @@ call flush(6)
 #endif
       )
 
+      !--- Apr 06, 2018 - M.Lazare.
+      !---   "xsfxpak" changed to "fcoopak" and "ico2" removed.
       !--- Feb 2017 - L.Solheim
       !---   Moved from updates to the current location in the coupler repo
       !---
@@ -629,9 +631,8 @@ call flush(6)
       implicit none
 
       !--- Fields sent from the ocean to the AGCM
-      real, dimension (ijpak,ntrac):: xsfxpak
       real, dimension (ijpak)      :: gtpal,gcpak,sicpak,sicnpak, &
-                                     snopat_iosic,respak
+                                     snopat_iosic,fcoopak,respak
 #ifdef coupler_ctem
       real, dimension (ijpak,ntld,icanp1) :: &
                                      cfcanpat,calvcpat,calicpat
@@ -646,7 +647,7 @@ call flush(6)
 
       !--- Array sizes etc
       integer :: ntrac,ijpak,lon1,ilat,nlat,ntld,kount
-      integer :: ignd,ican,icanp1,ictem,ico2
+      integer :: ignd,ican,icanp1,ictem
 
       !--- Local
       integer k,l,m,n,nam,idx,nc4to8
@@ -812,7 +813,7 @@ call flush(6)
 
             case ("CO2flx_atm")
               !--- CO2 flux from the ocean
-              CALL MPI_GETCPL2(XSFXPAK(1,ICO2),LON1,NLAT,1,atag)
+              CALL MPI_GETCPL2(FCOOPAK, LON1,NLAT,1,atag)
 
             case default
               write(6,'(2a)')'coupler_in: Unknown variable name ', &
@@ -872,8 +873,8 @@ call flush(6)
                                       hseapal,begopal,begipal,slimpal, &
                                       rainspal,snowspal,bwgopal,bwgipal
       real, dimension (ijpak)      :: SLIMPlw,SLIMPsh,SLIMPlh
-      real, dimension (ijpak,3)    :: GTPAX
-      real, dimension(lon1,nlat) :: RIVOGRD
+      real, dimension (ijpak)      :: GTPAX
+      real, dimension(lon1,nlat)   :: RIVOGRD
 
 #ifdef coupler_ctem
       real, dimension (ijpak,ntld) :: taptl,fsnowptl,tcanoptl,tcansptl
@@ -999,7 +1000,7 @@ call flush(6)
 
             case ("GTICE_atm")
               !--- Sea ice temperature
-              CALL MPI_PUTGGB2(GTPAX(1,3),LON1,ILAT,KHEM,NPGG,K,LUIA, &
+              CALL MPI_PUTGGB2(GTPAX,LON1,ILAT,KHEM,NPGG,K,LUIA, &
                               NC4TO8(" GTI"),1,GLL,WRKS,atag)
 
             case ("SIC_atm")

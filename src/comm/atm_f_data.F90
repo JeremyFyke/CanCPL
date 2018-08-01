@@ -134,6 +134,8 @@ module atm_f_data
 
       logical :: exists, found
 
+      nullify(wrk1)
+
       !--- Validate the integer flag indicating the type of boundary data
       if ( specified_bc < 1 .or. specified_bc > 4 ) then
         write(6,*)"read_atm_forcing_data: specified_bc=",specified_bc," is out of range."
@@ -2003,6 +2005,8 @@ call flush(6)
       real(kind=8), pointer :: wrk(:,:), wrk2(:,:)
       real(kind=8) :: gsize
       integer :: nx, ny
+
+      nullify(wrk,wrk2)
 
       if ( size(var1,dim=1) == size(var2,dim=1) .and. &
            size(var1,dim=2) == size(var2,dim=2) ) then
