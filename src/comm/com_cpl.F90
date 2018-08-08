@@ -860,88 +860,9 @@ module com_cpl
         d_msg  = (/ 900, 900, nwds_d /)
 
   !--- Records on the atm grid
-  integer(kind=8), parameter, dimension(3), public ::  &
-        a_data   = (/ 100, 100, nwds_a /), &
-        a_obeg   = (/ 101, 101, nwds_a /), &
-        a_gc     = (/ 102, 102, nwds_a /), &
-        a_ogt    = (/ 103, 103, nwds_a /), &
-        a_sic    = (/ 104, 104, nwds_a /), &
-        a_oufs   = (/ 105, 105, nwds_a /), &
-        a_ovfs   = (/ 106, 106, nwds_a /), &
-        a_obwg   = (/ 107, 107, nwds_a /), &
-        a_sno    = (/ 108, 108, nwds_a /), &
-        a_res    = (/ 109, 109, nwds_a /), &
-        a_uoc    = (/ 110, 110, nwds_a /), &
-        a_voc    = (/ 111, 111, nwds_a /), &
-        a_uice   = (/ 112, 112, nwds_a /), &
-        a_vice   = (/ 113, 113, nwds_a /), &
-        a_gtx    = (/ 114, 114, nwds_a /), &
-        a_sltx   = (/ 115, 115, nwds_a /), &
-        a_hadp   = (/ 116, 116, nwds_a /), &
-        a_madp   = (/ 117, 117, nwds_a /), &
-        a_ygwo   = (/ 118, 118, nwds_a /), &
-        a_ygws   = (/ 119, 119, nwds_a /), &
-        a_yswo   = (/ 120, 120, nwds_a /), &
-        a_ysws   = (/ 121, 121, nwds_a /), &
-        a_yswi   = (/ 122, 122, nwds_a /), &
-        a_ydep   = (/ 123, 123, nwds_a /), &
-        a_rofo   = (/ 124, 124, nwds_a /), &
-        a_sicn   = (/ 125, 125, nwds_a /), &
-        a_obei   = (/ 126, 126, nwds_a /), &
-        a_ofsg   = (/ 127, 127, nwds_a /), &
-        a_pmsl   = (/ 128, 128, nwds_a /), &
-        a_swmx   = (/ 129, 129, nwds_a /), &
-        a_xsrf   = (/ 130, 130, nwds_a /), &
-        a_xsfx   = (/ 131, 131, nwds_a /), &
-        a_tbar   = (/ 132, 132, nwds_a /), &
-        a_fsnow  = (/ 133, 133, nwds_a /), &
-        a_tcano  = (/ 134, 134, nwds_a /), &
-        a_tcans  = (/ 135, 135, nwds_a /), &
-        a_tbarc  = (/ 136, 136, nwds_a /), &
-        a_tbarcs = (/ 137, 137, nwds_a /), &
-        a_tbarg  = (/ 138, 138, nwds_a /), &
-        a_tbargs = (/ 139, 139, nwds_a /), &
-        a_thliqc = (/ 140, 140, nwds_a /), &
-        a_thliqg = (/ 141, 141, nwds_a /), &
-        a_ancs   = (/ 142, 142, nwds_a /), &
-        a_ancg   = (/ 143, 143, nwds_a /), &
-        a_rmlcs  = (/ 144, 144, nwds_a /), &
-        a_rmlcg  = (/ 145, 145, nwds_a /), &
-        a_fcanm  = (/ 146, 146, nwds_a /), &
-        a_zoln   = (/ 147, 147, nwds_a /), &
-        a_ail    = (/ 148, 148, nwds_a /), &
-        a_cmasv  = (/ 149, 149, nwds_a /), &
-        a_alvis  = (/ 150, 150, nwds_a /), &
-        a_alnir  = (/ 151, 151, nwds_a /), &
-        a_curf   = (/ 152, 152, nwds_a /), &
-        a_ailc   = (/ 153, 153, nwds_a /), &
-        a_slai   = (/ 154, 154, nwds_a /), &
-        a_rmat   = (/ 155, 155, nwds_a /), &
-        a_rmatct = (/ 156, 156, nwds_a /), &
-        a_ta     = (/ 157, 157, nwds_a /), &
-        a_thicec = (/ 158, 158, nwds_a /), &
-        a_naod   = (/ 159, 159, nwds_a /), &
-        a_paic   = (/ 160, 160, nwds_a /), &
-        a_slaic  = (/ 161, 161, nwds_a /), &
-        a_bego   = (/ 162, 162, nwds_a /), &
-        a_rain   = (/ 163, 163, nwds_a /), &
-        a_snow   = (/ 164, 164, nwds_a /), &
-        a_hfli   = (/ 165, 165, nwds_a /), &
-        a_bwgo   = (/ 166, 166, nwds_a /), &
-        a_hsea   = (/ 167, 167, nwds_a /), &
-        a_begi   = (/ 168, 168, nwds_a /), &
-        a_slim   = (/ 169, 169, nwds_a /), &
-        a_slimlw = (/ 6101, 6101, nwds_a /), &
-        a_slimsh = (/ 6102, 6102, nwds_a /), &
-        a_slimlh = (/ 6103, 6103, nwds_a /), &
+  integer(kind=8), parameter, dimension(3), public :: &
         a_mask   = (/ 170, 170, nwds_a /), &
-        a_flnd   = (/ 171, 171, nwds_a /), &
-        a_ufso   = (/ 172, 172, nwds_a /), &
-        a_vfso   = (/ 173, 173, nwds_a /), &
-        a_ufsi   = (/ 174, 174, nwds_a /), &
-        a_vfsi   = (/ 175, 175, nwds_a /), &
-        a_fsgo   = (/ 176, 176, nwds_a /), &
-        a_fsgi   = (/ 177, 177, nwds_a /)
+        a_flnd   = (/ 171, 171, nwds_a /)
 
   !--- Records on the CanOM ocean grid
   integer(kind=8), parameter, dimension(3), public :: &
@@ -1443,9 +1364,6 @@ module com_cpl
       gid = gid_in
 
       select case( trim(adjustl(name)) )
-        case("GC_atm")
-          !--- GC_atm will always be in the agcm group
-          gid = atm_gid
 
         case("GT_atm")
           if ( atm_forcing_from_file ) then
@@ -1605,13 +1523,11 @@ module com_cpl
         call flush(6)
       endif
 
-      n_atm_vars = 86
+      n_atm_vars = 54
       nullify(atm_var_list)
       allocate( atm_var_list(n_atm_vars) )
       atm_var_list = &
       (/ cpl_vinfo_t('DATA_atm',   'atm', 100, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "DATA", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBEG_atm',   'atm', 101, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "OBEG", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('GC_atm',     'atm', 102, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "  GC", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
@@ -1623,11 +1539,7 @@ module com_cpl
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('OVFS_atm',   'atm', 106, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "OVFS", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBWG_atm',   'atm', 107, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "OBWG", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('SNO_atm',    'atm', 108, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, " SNO", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('RES_atm',    'atm', 109, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, " RES", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('UOC_atm',    'atm', 110, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, " UOC", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
@@ -1673,65 +1585,7 @@ module com_cpl
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('XSFX_atm',   'atm', 131, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XSFX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('TBAR_atm',   'atm', 132, nwds_a, nlon_a, nlat_a, olap_a, ignd, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('FSNOW_atm',  'atm', 133, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('TCANO_atm',  'atm', 134, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('TCANS_atm',  'atm', 135, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('TBARC_atm',  'atm', 136, nwds_a, nlon_a, nlat_a, olap_a, ignd, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('TBARCS_atm', 'atm', 137, nwds_a, nlon_a, nlat_a, olap_a, ignd, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('TBARG_atm',  'atm', 138, nwds_a, nlon_a, nlat_a, olap_a, ignd, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('TBARGS_atm', 'atm', 139, nwds_a, nlon_a, nlat_a, olap_a, ignd, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('THLIQC_atm', 'atm', 140, nwds_a, nlon_a, nlat_a, olap_a, ignd, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('THLIQG_atm', 'atm', 141, nwds_a, nlon_a, nlat_a, olap_a, ignd, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('ANCS_atm',   'atm', 142, nwds_a, nlon_a, nlat_a, olap_a, ictem, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('ANCG_atm',   'atm', 143, nwds_a, nlon_a, nlat_a, olap_a, ictem, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('RMLCS_atm',  'atm', 144, nwds_a, nlon_a, nlat_a, olap_a, ictem, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('RMLCG_atm',  'atm', 145, nwds_a, nlon_a, nlat_a, olap_a, ictem, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('FCANM_atm',  'atm', 146, nwds_a, nlon_a, nlat_a, olap_a, ican+1, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('ZOLN_atm',   'atm', 147, nwds_a, nlon_a, nlat_a, olap_a, ican, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('AIL_atm',    'atm', 148, nwds_a, nlon_a, nlat_a, olap_a, ican, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('CMASV_atm',  'atm', 149, nwds_a, nlon_a, nlat_a, olap_a, ican, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('ALVIS_atm',  'atm', 150, nwds_a, nlon_a, nlat_a, olap_a, ican+1, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('ALNIR_atm',  'atm', 151, nwds_a, nlon_a, nlat_a, olap_a, ican+1, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('CURF_atm',   'atm', 152, nwds_a, nlon_a, nlat_a, olap_a, ictem, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('AILC_atm',   'atm', 153, nwds_a, nlon_a, nlat_a, olap_a, ictem, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SLAI_atm',   'atm', 154, nwds_a, nlon_a, nlat_a, olap_a, ictem, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('RMAT_atm',   'atm', 155, nwds_a, nlon_a, nlat_a, olap_a, ignd*ican, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('RMATCT_atm', 'atm', 156, nwds_a, nlon_a, nlat_a, olap_a, ignd*ictem, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('TA_atm',     'atm', 157, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('THICEC_atm', 'atm', 158, nwds_a, nlon_a, nlat_a, olap_a, ignd, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('NAOD_atm',   'atm', 159, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('PAIC_atm',   'atm', 160, nwds_a, nlon_a, nlat_a, olap_a, ican, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SLAIC_atm',  'atm', 161, nwds_a, nlon_a, nlat_a, olap_a, ican, -1, "XXXX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('BEGO_atm',   'atm', 162, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "BEGO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
