@@ -314,14 +314,14 @@ module cpl_agcm
       !--- the atm and the coupler
       !******************************************************************
       subroutine coupler_atm_init(nlon,nlat,ilat,ijpak,kstart,ksteps, &
-                  kount,kfinal,delt,maskpak,flndpak,earth_radius, &
+                  kount,kfinal,delt,flndpak,earth_radius, &
                   lon_coord,lat_coord,gauss_wgt,cell_area, &
                   cpl_carbon_in, cpl_river_runoff_in)
 
         integer, intent(in) :: nlon,nlat,ilat,ijpak
         integer, intent(in) :: kstart,ksteps,kount,kfinal
         real,    intent(in) :: delt
-        real :: maskpak(ijpak), flndpak(ijpak)
+        real :: flndpak(ijpak)
         real(kind=8), intent(in) :: earth_radius
         real(kind=8), intent(in) :: lon_coord(:)
         real(kind=8), intent(in) :: lat_coord(:)
@@ -411,27 +411,17 @@ module cpl_agcm
         !--- Initialize coupler variables, broadcast atm variables
         call cpl_initialize_events()
 
-        !--- Temporary space for the following transfers
+        !--- Temporary space for the following transfer
         allocate( gll((atm_nlon+1)*ilat) )
 
-        !--- Send the AGCM binary land mask to the coupler
-        CALL MPI_PUTGGB2( MASKPAK,atm_nlon+1,ILAT,0,0,1,0, &
-                         NC4TO8("MASK"),1,GLL,WRKS,a_mask)
-
-        !--- Send the AGCM fractional land mask to the coupler
-        CALL MPI_PUTGGB2( FLNDPAK,atm_nlon+1,ILAT,0,0,1,0, &
+       !--- Send the AGCM fractional land mask to the coupler
+        CALL MPI_PUTGGB2(FLNDPAK,atm_nlon+1,ILAT,0,0,1,0, &
                          NC4TO8("FLND"),1,GLL,WRKS,a_flnd)
 
         deallocate( gll )
 
-write(6,*)"coupler_atm_init: call bcastGroup(cpl_time_string,...  rank=",curr_task
-call flush(6)
-
         !--- Broadcast the initial date and time from the coupler to all tasks
         call bcastGroup(cpl_time_string, cpl_master, MPI_COMM_WORLD)
-
-write(6,*)"coupler_atm_init: AFTER call bcastGroup(cpl_time_string,...  rank=",curr_task
-call flush(6)
 
       end subroutine coupler_atm_init
 

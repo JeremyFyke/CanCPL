@@ -1639,14 +1639,14 @@ call dump_farray("GT_atm_after_regrid",wrk2,idx=cpl_elapsed_time_secs)
 !???                call  ReadRecord_agcm_err("GT_atm", -1)
 !???            end select
 
-          case ("GC_atm")
-            !--- Ground cover mask
-            !--- This is not used when coupled with NEMO
-
-            !--- Get the most recent GC_atm from internal storage
-            !--- No interpolation is done on GC_atm
-            nwrds = store_readRecord("GC_atm", atm_gid, wrk2, idx=-1)
-            call  ReadRecord_agcm_err("GC_atm", -1)
+!xxxCanOM4          case ("GC_atm")
+!xxxCanOM4            !--- Ground cover mask
+!xxxCanOM4            !--- This is not used when coupled with NEMO
+!xxxCanOM4
+!xxxCanOM4            !--- Get the most recent GC_atm from internal storage
+!xxxCanOM4            !--- No interpolation is done on GC_atm
+!xxxCanOM4            nwrds = store_readRecord("GC_atm", atm_gid, wrk2, idx=-1)
+!xxxCanOM4            call  ReadRecord_agcm_err("GC_atm", -1)
 
           case ("SICN_atm")
             !--- Sea ice fraction

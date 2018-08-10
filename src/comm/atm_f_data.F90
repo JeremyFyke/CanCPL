@@ -130,7 +130,7 @@ module atm_f_data
       integer :: year, day
 
       !--- Toggle to determine if we abort when fields are not found in storage
-      logical :: abort_if_missing=.false.
+      logical :: abort_if_missing=.true.
 
       logical :: exists, found
 
@@ -292,30 +292,18 @@ module atm_f_data
         call xit("read_atm_forcing_data",-5)
       endif
 
-      !--- Initialize FLND
-      nwrds = -1
-      if ( store_GetIndex("FLND_atm",anygid) > 0 ) then
-        !--- Get FLND from internal storage
-        !--- This will be the value sent from the AGCM
-        !--- NOTE store_readRecord will return nwrds=-1 if storage for FLND_atm is
-        !---      initialized but does not contain any records
-        nwrds = store_readRecord("FLND_atm", anygid, wrk1, idx=-1)
-      endif
-
-      if ( nwrds < 0 ) then
-        !--- The field was not found in storage
-        if ( abort_if_missing ) then
-          write(6,*)"read_atm_forcing_data: FLND_atm is missing from storage."
+      !--- Initialize FLND from atm_fland
+      if ( associated(atm_fland) ) then
+        if ( size(atm_fland) == lon*lat ) then
+          flnd(1:lon,1:lat) = reshape( atm_fland, (/lon,lat/) )
+        else
+          write(6,*)"read_atm_forcing_data: size mismatch for atm_fland"
+          write(6,*)"Expected size: ",lon*lat
+          write(6,*)"  Actual size: ",size(atm_fland)
           call xit("read_atm_forcing_data",-7)
         endif
-      endif
-
-      if ( nwrds == lon*lat ) then
-        flnd(1:lon,1:lat) = reshape( wrk1, (/lon,lat/) )
       else
-        write(6,*)"read_atm_forcing_data: Size of FLND_atm is incorrect."
-        write(6,*)"       expected size of FLND_atm = ",lon*lat
-        write(6,*)"          found size of FLND_atm = ",nwrds
+        write(6,*)"read_atm_forcing_data: atm_fland is not allocated."
         call xit("read_atm_forcing_data",-8)
       endif
 
@@ -350,11 +338,6 @@ module atm_f_data
       wrk1(1:lon*lat) = reshape( sno, (/lon*lat/) )
       gid = filter_group_ID("SNO_atm", atm_gid)
       call store_AppendRecord("SNO_atm", gid, wrk1, create=.true.)
-
-      !--- Ground cover mask
-!---  wrk1(1:lon*lat) = reshape( gc, (/lon*lat/) )
-!---  gid = filter_group_ID("GC_atm", atm_gid)
-!---  call store_AppendRecord("GC_atm", gid, wrk1, create=.true.)
 
       if (verbose.gt.10) then
         write(6,*)"read_atm_forcing_data: Fields to be saved on internal storage"
