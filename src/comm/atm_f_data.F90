@@ -130,7 +130,7 @@ module atm_f_data
       integer :: year, day
 
       !--- Toggle to determine if we abort when fields are not found in storage
-      logical :: abort_if_missing=.true.
+      logical :: abort_if_missing=.false.
 
       logical :: exists, found
 
