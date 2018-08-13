@@ -405,10 +405,9 @@ module atm_f_data
       integer :: ibuf(8),idat(maxx)
       common /icom/ ibuf,idat
 
-      !--- Extra variables required for calls to PHSIL7
+      !--- Extra variables required for calls to PHSIL8
       real :: gtrol(lon,lat), sicrol(lon,lat), sicnrol(lon,lat)
       real :: gtrom(lon,lat), sicrom(lon,lat), sicnrom(lon,lat)
-      real :: maskrow(lon,lat), dsicrow(lon,lat)
       integer :: ilg, il1, il2, ib2rom, ib2rol, iyear, iday, mday
       integer :: curr_mon
       real :: delt, gmt
@@ -443,7 +442,7 @@ module atm_f_data
          call xit("READ_SPEC_BC",-3)
       endif
 
-      !--- Initialize common blocks used by PHSIL7
+      !--- Initialize common blocks used by PHSIL8
       call spwcon11 (fvort,pii)
 
       if (verbose.gt.10) then
@@ -485,12 +484,12 @@ module atm_f_data
         !--- The current day of the year is iday
         iday=day
 
-        !--- Set delt and gmt such that phsil7 will interpolate to
+        !--- Set delt and gmt such that phsil8 will interpolate to
         !--- the middle of the current day
         delt=0.0
         gmt=43200.0  !--- seconds in the current day
 
-        !--- Define dimension sizes and array limits for PHSIL7
+        !--- Define dimension sizes and array limits for PHSIL8
         ilg=lon*lat
         il1=1
         il2=ilg
@@ -785,11 +784,11 @@ module atm_f_data
 
         !--- Interpolate GT to the current day so that input
         !--- points are defined with reasonable values
-        !--- Ocean points are overwritten in PHSIL7
+        !--- Ocean points are overwritten in PHSIL8
         gt(:,:) = w1*gtrom(:,:) + w2*gtrol(:,:)
 
         !--- Zero out SIC and SICN so that they will be zero over land
-        !--- Ocean point are overwritten in PHSIL7
+        !--- Ocean point are overwritten in PHSIL8
         sic(:,:)  = 0.0
         sicn(:,:) = 0.0
 
@@ -814,13 +813,10 @@ module atm_f_data
           call dbg_out(strng, caller_file_name, caller_line)
         endif
 
-        !--- Zero out dsicrow (not used) prior to the call to PHSIL7
-        dsicrow(:,:) = 0.0
-
         call phsil8 (  gt,   gtrol,   gtrom, &
                       sic,  sicrol,  sicrom, &
                      sicn, sicnrol, sicnrom, &
-                     dsicrow, flnd, &
+                     flnd,                   &
                      ilg,il1,il2,delt,gmt,iday,mday,sicn_crt)
 
         if (verbose.gt.5) then
@@ -1040,12 +1036,12 @@ call xit("READ_SPEC_BC",-90)
         endif
         iyear = year + year_offset - 1
 
-        !--- Set delt and gmt such that phsil7 will interpolate to
+        !--- Set delt and gmt such that phsil8 will interpolate to
         !--- the middle of the current day
         delt=0.0
         gmt=43200.0  !--- seconds in the current day
 
-        !--- Define dimension sizes and array limits for PHSIL7
+        !--- Define dimension sizes and array limits for PHSIL8
         ilg=lon*lat
         il1=1
         il2=ilg
@@ -1364,11 +1360,11 @@ call flush(6)
 
         !--- Interpolate GT to the current day so that input
         !--- points are defined with reasonable values
-        !--- Ocean points are overwritten in PHSIL7
+        !--- Ocean points are overwritten in PHSIL8
         gt(:,:) = w1*gtrom(:,:) + w2*gtrol(:,:)
 
         !--- Zero out SIC and SICN so that they will be zero over land
-        !--- Ocean point are overwritten in PHSIL7
+        !--- Ocean point are overwritten in PHSIL8
         sic(:,:)  = 0.0
         sicn(:,:) = 0.0
 
@@ -1393,13 +1389,10 @@ call flush(6)
           call dbg_out(strng, caller_file_name, caller_line)
         endif
 
-        !--- Zero out dsicrow (not used) prior to the call to PHSIL8
-        dsicrow(:,:) = 0.0
-
         call phsil8 (  gt,   gtrol,   gtrom, &
                       sic,  sicrol,  sicrom, &
                      sicn, sicnrol, sicnrom, &
-                     dsicrow, flnd, &
+                     flnd,                   &
                      ilg,il1,il2,delt,gmt,iday,mday,sicn_crt)
 
         if (verbose.gt.5) then
@@ -1911,9 +1904,10 @@ call flush(6)
     SUBROUTINE PHSIL8 (  GTROW,  GTROL,  GTROM, &
                         SICROW, SICROL, SICROM, &
                        SICNROW,SICNROL,SICNROM, &
-                       DSICROW,FLND,            &
+                       FLND,                    &
                        ILG,IL1,IL2,DELT,GMT,IDAY,MDAY,SICN_CRT)
 !
+!     * AUG 12/18 - M.LAZARE. - REMOVE UNUSED DSICROW.
 !     * APR 10/17 - S.KHARIN NEW VERSION FOR GCM18:
 !                             - REMOVE GC,MASK AND USE FLND INSTEAD
 !                             - SIMPLIFY LOGIC FOR SICN/SIC/GT
@@ -1944,9 +1938,6 @@ call flush(6)
 !     * SICNROW= SEA-ICE CONCENTRATION FOR PREVIOUS TIMESTEP.
 !     * SICNROL= SEA-ICE CONCENTRATION AT NEXT PHYSICS TIME.
 !     * SICNROM= SEA-ICE CONCENTRATION AT PREVIOUS PHYSICS TIME.
-!     * DSICROW= CHANGE IN SEA-ICE MASS OVER TIMESTEP, TO BE
-!     *          USED IN CALCULATION OF ENERGY BALANCE AT
-!     *          BOTTOM OF SEA-ICE IN ROUTINE OIFPST3.
 !     * FLND   = FRACTIONAL LAND MASK.
 !
 !     * ILG    = SIZE OF LONGITUDE SLICE.
@@ -1966,7 +1957,7 @@ call flush(6)
       REAL     GTROW(ILG),  GTROL(ILG),  GTROM(ILG)
       REAL    SICROW(ILG), SICROL(ILG), SICROM(ILG)
       REAL   SICNROW(ILG),SICNROL(ILG),SICNROM(ILG)
-      REAL   DSICROW(ILG),FLND(ILG)
+      REAL   FLND   (ILG)
 !
       INTEGER MMD(12)
 !
@@ -2002,7 +1993,6 @@ call flush(6)
        IF(FLND(I).EQ.1.0)THEN
         SICNROW(I)=0.
         SICROW(I)=0.
-        DSICROW(I)=0.
        ELSE
 !
 !       * INTERPOLATED SST
@@ -2036,7 +2026,6 @@ call flush(6)
 !
          SICROW(I)=(SIC_MIN/0.15)*SICNROW(I)
         ENDIF
-        DSICROW(I)=SICROW(I)-SICOLD
        ENDIF
       ENDDO
 !
