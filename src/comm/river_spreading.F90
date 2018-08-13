@@ -101,8 +101,8 @@ CONTAINS
       !call weighted_spread(runoff_modified, ocean_areas*tmask, (/310,362,207,291/), (/1,362,1,292/), runoff_modified)
 
       ! Case 12. Global spreading of one-half of the runoff north of ~40N
-      spr_frac = 0.25_dp
-      call weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,207,291/), (/1,362,1,292/), spr_frac, runoff_modified)
+      !pr_frac = 0.25_dp
+      !all weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,207,291/), (/1,362,1,292/), spr_frac, runoff_modified)
 
       ! Compute and print the global runoff integrals before and after spreading.
       glob_runoff_in = SUM(runoff_in * ocean_areas * tmask)
