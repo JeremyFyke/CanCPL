@@ -121,10 +121,10 @@ module atm_f_data
       integer :: lon, lat
 
       !--- Fields to be returned from read_spec_bc
-      real, allocatable :: gt(:,:), sic(:,:), sicn(:,:), res(:,:)
+      real, allocatable :: gt(:,:), sic(:,:), sicn(:,:)
 
       !--- Field to be input, possibly modified, and returned from read_spec_bc
-      real, allocatable :: sno(:,:), gc(:,:)
+      real, allocatable :: sno(:,:), flnd(:,:)
 
       !--- current year and day of year at which to interpolate
       integer :: year, day
@@ -253,13 +253,12 @@ module atm_f_data
 
       !--- Allocate arrays passed to read_spec_bc
       allocate( gt(lon,lat), sic(lon,lat), sicn(lon,lat), &
-               res(lon,lat), sno(lon,lat),   gc(lon,lat) )
+               sno(lon,lat), flnd(lon,lat) )
 
       !--- Initialize arrays passed to read_spec_bc
       gt   = 0.0
       sic  = 0.0
       sicn = 0.0
-      res  = 0.0
 
       !--- Initialize SNO
       nwrds = -1
@@ -293,52 +292,24 @@ module atm_f_data
         call xit("read_atm_forcing_data",-5)
       endif
 
-      !--- Initialize GC
-      nwrds = -1
-      if ( store_GetIndex("GC_atm",anygid) > 0 ) then
-        !--- Get GC from internal storage
-        !--- This will be the value sent from the AGCM on the previous time step
-        !--- NOTE store_readRecord will return nwrds=-1 if storage for GC_atm is
-        !---      initialized but does not contain any records
-        nwrds = store_readRecord("GC_atm", anygid, wrk1, idx=-1)
-      endif
-
-      if ( nwrds < 0 ) then
-        !--- The field was not found in storage
-        if ( abort_if_missing ) then
-          write(6,*)"read_atm_forcing_data: GC_atm is missing from storage."
-          call xit("read_atm_forcing_data",-7)
+      !--- Initialize FLND from atm_fland
+      if ( associated(atm_fland) ) then
+        if ( size(atm_fland) == lon*lat ) then
+          flnd(1:lon,1:lat) = reshape( atm_fland, (/lon,lat/) )
         else
-          nwrds = lon*lat
-          if ( associated(wrk1) ) deallocate(wrk1)
-          allocate( wrk1(nwrds) )
-          wrk1=0.0
-          if ( associated(atm_lmask) ) then
-            !--- Use the land mask broadcast by the AGCM to inialize GC land points
-            if ( size(atm_lmask) == size(wrk1) ) then
-              where (atm_lmask==1) wrk1=-1.0
-            else
-              write(6,*)"read_atm_forcing_data: Size mismatch between atm_lmask and GC"
-              write(6,*)"   size(atm_lmask) = ",size(atm_lmask)
-              write(6,*)"   size(GC)        = ",size(wrk1)
-              call xit("read_atm_forcing_data",-6)
-            endif
-          endif
+          write(6,*)"read_atm_forcing_data: size mismatch for atm_fland"
+          write(6,*)"Expected size: ",lon*lat
+          write(6,*)"  Actual size: ",size(atm_fland)
+          call xit("read_atm_forcing_data",-7)
         endif
-      endif
-
-      if ( nwrds == lon*lat ) then
-        gc(1:lon,1:lat) = reshape( wrk1, (/lon,lat/) )
       else
-        write(6,*)"read_atm_forcing_data: Size of GC_atm is incorrect."
-        write(6,*)"       expected size of GC_atm = ",lon*lat
-        write(6,*)"          found size of GC_atm = ",nwrds
+        write(6,*)"read_atm_forcing_data: atm_fland is not allocated."
         call xit("read_atm_forcing_data",-8)
       endif
 
       !--- Read the specified boundary conditions from a file and
       !--- interpolate to the current day
-      call read_spec_bc(gt,sic,sicn,res,sno,gc,lon,lat,year,day, &
+      call read_spec_bc(gt,sic,sicn,sno,flnd,lon,lat,year,day, &
                         specified_bc,specified_bc_file,verbose)
 
       !--- Write the fields returned from read_spec_bc to internal storage
@@ -368,18 +339,13 @@ module atm_f_data
       gid = filter_group_ID("SNO_atm", atm_gid)
       call store_AppendRecord("SNO_atm", gid, wrk1, create=.true.)
 
-      !--- Ground cover mask
-      wrk1(1:lon*lat) = reshape( gc, (/lon*lat/) )
-      gid = filter_group_ID("GC_atm", atm_gid)
-      call store_AppendRecord("GC_atm", gid, wrk1, create=.true.)
-
       if (verbose.gt.10) then
         write(6,*)"read_atm_forcing_data: Fields to be saved on internal storage"
         call store_ListStorage()
       endif
 
       !--- Clean up
-      deallocate( gt, sic, sicn, res, sno, gc )
+      deallocate( gt, sic, sicn, sno, flnd )
       if ( associated(wrk1) ) deallocate(wrk1)
 
     end subroutine read_atm_forcing_data
@@ -390,15 +356,15 @@ module atm_f_data
     !--- part of the CanESM4.2 ocean code
     !--- Larry Solheim ...Jun,2016
     !***********************************************************************
-    subroutine read_spec_bc(gt,sic,sicn,res,sno,gc,lon,lat,year,day, &
+    subroutine read_spec_bc(gt,sic,sicn,sno,flnd,lon,lat,year,day, &
                             specified_bc,specified_bc_file,verbose)
       !--- Input/Output
 
       !--- Fields to be returned
-      real :: gt(lon,lat), sic(lon,lat), sicn(lon,lat), res(lon,lat)
+      real :: gt(lon,lat), sic(lon,lat), sicn(lon,lat)
 
       !--- Field to be input, possibly modified, and returned
-      real :: sno(lon,lat), gc(lon,lat)
+      real :: sno(lon,lat), flnd(lon,lat)
 
       !--- first and second dimension of input arrays
       integer :: lon, lat
@@ -439,10 +405,9 @@ module atm_f_data
       integer :: ibuf(8),idat(maxx)
       common /icom/ ibuf,idat
 
-      !--- Extra variables required for calls to PHSIL7
+      !--- Extra variables required for calls to PHSIL8
       real :: gtrol(lon,lat), sicrol(lon,lat), sicnrol(lon,lat)
       real :: gtrom(lon,lat), sicrom(lon,lat), sicnrom(lon,lat)
-      real :: maskrow(lon,lat), dsicrow(lon,lat)
       integer :: ilg, il1, il2, ib2rom, ib2rol, iyear, iday, mday
       integer :: curr_mon
       real :: delt, gmt
@@ -477,7 +442,7 @@ module atm_f_data
          call xit("READ_SPEC_BC",-3)
       endif
 
-      !--- Initialize common blocks used by PHSIL7
+      !--- Initialize common blocks used by PHSIL8
       call spwcon11 (fvort,pii)
 
       if (verbose.gt.10) then
@@ -519,12 +484,12 @@ module atm_f_data
         !--- The current day of the year is iday
         iday=day
 
-        !--- Set delt and gmt such that phsil7 will interpolate to
+        !--- Set delt and gmt such that phsil8 will interpolate to
         !--- the middle of the current day
         delt=0.0
         gmt=43200.0  !--- seconds in the current day
 
-        !--- Define dimension sizes and array limits for PHSIL7
+        !--- Define dimension sizes and array limits for PHSIL8
         ilg=lon*lat
         il1=1
         il2=ilg
@@ -589,19 +554,6 @@ module atm_f_data
           call dbg_out(strng, caller_file_name , caller_line, &
                        year=year, mon=curr_mon)
         endif
-
-        !--- Define the land mask maskrow (-1=land, 0=ocean) from gc
-        do j=1,lat
-          do i=1,lon
-            if (gc(i,j) .lt. -0.5) then
-              !--- Land
-              maskrow(i,j) = -1.0
-            else
-              !--- Ocean or lake (with or without ice)
-              maskrow(i,j) = 0.0
-            endif
-          enddo
-        enddo
 
         !--- Get data from the monthly climatology file for GT, SIC and SICN
         !--- for the two months required for interpolation
@@ -832,11 +784,11 @@ module atm_f_data
 
         !--- Interpolate GT to the current day so that input
         !--- points are defined with reasonable values
-        !--- Ocean points are overwritten in PHSIL7
+        !--- Ocean points are overwritten in PHSIL8
         gt(:,:) = w1*gtrom(:,:) + w2*gtrol(:,:)
 
         !--- Zero out SIC and SICN so that they will be zero over land
-        !--- Ocean point are overwritten in PHSIL7
+        !--- Ocean point are overwritten in PHSIL8
         sic(:,:)  = 0.0
         sicn(:,:) = 0.0
 
@@ -861,35 +813,11 @@ module atm_f_data
           call dbg_out(strng, caller_file_name, caller_line)
         endif
 
-        !--- Zero out dsicrow (not used) prior to the call to PHSIL7
-        dsicrow(:,:) = 0.0
-
-        call phsil7 (  gt,   gtrol,   gtrom, &
+        call phsil8 (  gt,   gtrol,   gtrom, &
                       sic,  sicrol,  sicrom, &
                      sicn, sicnrol, sicnrom, &
-                     maskrow, gc, dsicrow, &
+                     flnd,                   &
                      ilg,il1,il2,delt,gmt,iday,mday,sicn_crt)
-
-        !--- phsil7 does not set gt over ocean ice points and so if the input
-        !--- gt is below the freezing point of ocean water it will remain there
-        !--- This is a problem because the value of gt returned to the atm should
-        !--- be SST (ie not ground temp over the ice but sst below the ice)
-        do j=1,lat
-          do i=1,lon
-            !--- Leave land points unmodified
-            if ( gc(i,j) .lt. -0.5 ) cycle
-
-            !--- Ensure that ocean surface temperature is not below the
-            !--- the freezing point of sea water (GTFSW) at any ocean point
-            gt(i,j) = max( gtfsw, gt(i,j) )
-
-            if(sicn(i,j).ge.sicn_crt) then
-              !--- Ice covered ocean grid cell
-              !--- Under ice GT must be exactly the freezing point of sea water
-              gt(i,j) = gtfsw
-            endif
-          enddo
-        enddo
 
         if (verbose.gt.5) then
           gavg = sum(gt)/size(gt)
@@ -919,8 +847,8 @@ module atm_f_data
           strng=' '
           write(strng,'(a,i4,a,i3,a,1p4g16.8)') &
            ' AFTER PHSIL: year=',year,'  day=',day, &
-           '  gc,gt,sic,sicn at (34,9): ', &
-           gc(34,9),gt(34,9),sic(34,9),sicn(34,9)
+           '  flnd,gt,sic,sicn at (34,9): ', &
+           flnd(34,9),gt(34,9),sic(34,9),sicn(34,9)
           caller_line      = __LINE__
           call dbg_out(strng, caller_file_name, caller_line, &
                        year=year, mon=curr_mon)
@@ -1028,28 +956,17 @@ module atm_f_data
         !--- "access"ed again (as long as the cwd exists).
         close(nf21)
 
-        !--- Adjust GC values over ocean points so that GC indicates
-        !--- open water (GC=0) when SICN =< SICN_CRT and indicates ice
-        !--- covered ocean (GC=1) when SICN > SICN_CRT
         do j=1,lat
           do i=1,lon
-            !--- Leave land and lake points unmodified
-            if ( (gc(i,j) .lt. -0.5) .or. (gc(i,j) .gt. 1.5) ) cycle
-            !--- Adjust GC to be consistent with SICN
-            if(sicn(i,j).ge.sicn_crt) then
-              !--- Ice covered ocean grid cell
-              gc(i,j) = 1.0
-            else
-              !--- Open water ocean grid cell
-              gc(i,j)  = 0.0
+            if(flnd(i,j).lt.1. .and. sicn(i,j).eq.0.) then
               !--- Force SNO to be zero over open water
               !--- This will avoid sporadic floating point errors in
               !--- class resulting from zero divides by rhosno
               sno(i,j) = 0.0
+              !--- Ensure that ocean surface temperature is not below the
+              !--- the freezing point of sea water (GTFSW) at any ocean point
+              gt(i,j) = max( gtfsw, gt(i,j) )
             endif
-            !--- Ensure that ocean surface temperature is not below the
-            !--- the freezing point of sea water (GTFSW) at any ocean point
-            gt(i,j) = max( gtfsw, gt(i,j) )
           enddo
         enddo
 
@@ -1119,12 +1036,12 @@ call xit("READ_SPEC_BC",-90)
         endif
         iyear = year + year_offset - 1
 
-        !--- Set delt and gmt such that phsil7 will interpolate to
+        !--- Set delt and gmt such that phsil8 will interpolate to
         !--- the middle of the current day
         delt=0.0
         gmt=43200.0  !--- seconds in the current day
 
-        !--- Define dimension sizes and array limits for PHSIL7
+        !--- Define dimension sizes and array limits for PHSIL8
         ilg=lon*lat
         il1=1
         il2=ilg
@@ -1197,19 +1114,6 @@ call flush(6)
           caller_line      = __LINE__
           call dbg_out(strng, caller_file_name, caller_line)
         endif
-
-        !--- Define the land mask maskrow (-1=land, 0=ocean) from gc
-        do j=1,lat
-          do i=1,lon
-            if (gc(i,j) .lt. -0.5) then
-              !--- Land
-              maskrow(i,j) = -1.0
-            else
-              !--- Ocean or lake (with or without ice)
-              maskrow(i,j) = 0.0
-            endif
-          enddo
-        enddo
 
         !--- Get data from the monthly climatology file for GT, SIC and SICN
         !--- for the two months required for interpolation
@@ -1456,11 +1360,11 @@ call flush(6)
 
         !--- Interpolate GT to the current day so that input
         !--- points are defined with reasonable values
-        !--- Ocean points are overwritten in PHSIL7
+        !--- Ocean points are overwritten in PHSIL8
         gt(:,:) = w1*gtrom(:,:) + w2*gtrol(:,:)
 
         !--- Zero out SIC and SICN so that they will be zero over land
-        !--- Ocean point are overwritten in PHSIL7
+        !--- Ocean point are overwritten in PHSIL8
         sic(:,:)  = 0.0
         sicn(:,:) = 0.0
 
@@ -1485,36 +1389,11 @@ call flush(6)
           call dbg_out(strng, caller_file_name, caller_line)
         endif
 
-        !--- Zero out dsicrow (not used) prior to the call to PHSIL7
-        dsicrow(:,:) = 0.0
-
-        !--- Note: GC is also modified inside phsil7
-        call phsil7 (  gt,   gtrol,   gtrom, &
+        call phsil8 (  gt,   gtrol,   gtrom, &
                       sic,  sicrol,  sicrom, &
                      sicn, sicnrol, sicnrom, &
-                     maskrow, gc, dsicrow, &
+                     flnd,                   &
                      ilg,il1,il2,delt,gmt,iday,mday,sicn_crt)
-
-        !--- phsil7 does not set gt over ocean ice points and so if the input
-        !--- gt is below the freezing point of ocean water it will remain there
-        !--- This is a problem because the value of gt returned to the atm should
-        !--- be SST (ie not ground temp over the ice but sst below the ice)
-        do j=1,lat
-          do i=1,lon
-            !--- Leave land points unmodified
-            if ( gc(i,j) .lt. -0.5 ) cycle
-
-            !--- Ensure that ocean surface temperature is not below the
-            !--- the freezing point of sea water (GTFSW) at any ocean point
-            gt(i,j) = max( gtfsw, gt(i,j) )
-
-            if(sicn(i,j).ge.sicn_crt) then
-              !--- Ice covered ocean grid cell
-              !--- Under ice GT must be exactly the freezing point of sea water
-              gt(i,j) = gtfsw
-            endif
-          enddo
-        enddo
 
         if (verbose.gt.5) then
           gavg = sum(gt)/size(gt)
@@ -1638,28 +1517,17 @@ call flush(6)
           call dbg_out(strng, caller_file_name, caller_line)
         endif
 
-        !--- Adjust GC values over ocean points so that GC indicates
-        !--- open water (GC=0) when SICN =< SICN_CRT and indicates ice
-        !--- covered ocean (GC=1) when SICN > SICN_CRT
         do j=1,lat
           do i=1,lon
-            !--- Leave land and lake points unmodified
-            if ( (gc(i,j) .lt. -0.5) .or. (gc(i,j) .gt. 1.5) ) cycle
-            !--- Adjust GC to be consistent with SICN
-            if(sicn(i,j).ge.sicn_crt) then
-              !--- Ice covered ocean grid cell
-              gc(i,j) = 1.0
-            else
-              !--- Open water ocean grid cell
-              gc(i,j)  = 0.0
+            if(flnd(i,j).lt.1. .and. sicn(i,j).eq.0.) then
               !--- Force SNO to be zero over open water
               !--- This will avoid sporadic floating point errors in
               !--- class resulting from zero divides by rhosno
               sno(i,j) = 0.0
+              !--- Ensure that ocean surface temperature is not below the
+              !--- the freezing point of sea water (GTFSW) at any ocean point
+              gt(i,j) = max( gtfsw, gt(i,j) )
             endif
-            !--- Ensure that ocean surface temperature is not below the
-            !--- the freezing point of sea water (GTFSW) at any ocean point
-            gt(i,j) = max( gtfsw, gt(i,j) )
           enddo
         enddo
 
@@ -1669,11 +1537,10 @@ call flush(6)
       !--- Force SNO to be zero over open water
       do j=1,lat
         do i=1,lon
-          !--- Leave land points and ocean ice points unmodified
-          if ( (gc(i,j) .lt. -0.5) .or. (gc(i,j) .gt. 0.5) ) cycle
-
-          !--- No ice, open water ocean grid cell
-          sno(i,j) = 0.0
+          if ( (flnd(i,j) .lt. 1.) .and. (sicn(i,j) .eq. 0.) ) then
+            !--- No ice, open water ocean grid cell
+            sno(i,j) = 0.0
+          endif
         enddo
       enddo
 
@@ -1684,7 +1551,7 @@ call flush(6)
         do i=1,lon
           do j=1,lat
 
-            if (gc(i,j) .lt. -0.5) then
+            if (flnd(i,j) .lt. 1.) then
               !--- Ensure both SIC and SICN are zero over land
               sic (i,j)=0.0
               sicn(i,j)=0.0 !--- also make inflated values consistent
@@ -1719,9 +1586,6 @@ call flush(6)
           enddo
         enddo
       endif
-
-      !--- Zero out the RES field
-      res(:,:)=0.0
 
     end subroutine read_spec_bc
 
@@ -2033,149 +1897,6 @@ call flush(6)
       endif
     end subroutine compare_2d_r8
 
-      SUBROUTINE PHSIL7 (  GTROW,  GTROL,  GTROM, &
-                          SICROW, SICROL, SICROM, &
-                         SICNROW,SICNROL,SICNROM, &
-                         MASKROW,  GCROW,DSICROW, &
-                         ILG,IL1,IL2,DELT,GMT,IDAY,MDAY,SICN_CRT)
-!
-!     * MAR 03/17 - S.KHARIN. NEW VERSION FOR GCM19 ONWARD:
-!     *                       - SIMPLIFIED TO REMOVE PREVIOUS TRACKING
-!     *                         OF SICN INTERSECTING SICN_CRT TO
-!     *                         ENSURE CONSISTENCIES IN FIELDS WHEN
-!     *                         GROUND COVER CHANGES (NO SUCH
-!     *                         CRITERIA IN NEW MODEL VERSION).
-!     *                       - RESTRICT SIC FROM ABOVE WHEN SICN<=0.15.
-!     * APR 23/10 - M.LAZARE. PREVIOUS VERSION PHSIL7 FOR GCM15I->GCM18:
-!     *                       - SET GTROW=GTROL WHEN END INTERPOLATION
-!     *                         TARGET DATE IS REACHED, FOR TRANSITION
-!     *                         FROM SEAICE TO WATER, TO AVOID ROUNDOFF
-!     *                         ERROR.
-!     * APR 02/08 - M.LAZARE. REVISED (COSMETIC) VERSION PHSIL5
-!     *                       FOR GCM15F/G/H:
-!     *                       - INITIALIZE DSICROW TO ZERO!
-!     * JUN 15/06 - M.LAZARE. PREVIOUS VERSION PHSIL5 FOR GCM15F:
-!     *                       - "ZERO","ONE" DATA CONSTANTS ADDED AND
-!     *                         USED IN CALLS TO INTRINSICS.
-!     * NOV 01/04 - M.LAZARE. PEVIOUS VERSION PHSIL4 UP TO AND INCL GCM15E.
-!     *                       -  COSMETIC CHANGE: FORCE SICN=0. OVER LAND.
-!     * JUN 10/03 - MLAZARE.  CHANGE 1,LON TO IL1,IL2 (PASSED IN).
-!     * MAR 17/99 - M.LAZARE. PREVIOUS VERSION PHSIL3.
-!
-!     * GTROW  = GROUND TEMPERATURE    FOR PREVIOUS TIMESTEP.
-!     * GTROL  = GROUND TEMPERATURE    AT NEXT PHYSICS TIME.
-!     * GTROM  = GROUND TEMPERATURE    AT PREVIOUS PHYSICS TIME.
-!     * SICROW = SEA-ICE MASS          FOR PREVIOUS TIMESTEP.
-!     * SICROL = SEA-ICE MASS          AT NEXT PHYSICS TIME.
-!     * SICROM = SEA-ICE MASS          AT PREVIOUS PHYSICS TIME.
-!     * SICNROW= SEA-ICE CONCENTRATION FOR PREVIOUS TIMESTEP.
-!     * SICNROL= SEA-ICE CONCENTRATION AT NEXT PHYSICS TIME.
-!     * SICNROM= SEA-ICE CONCENTRATION AT PREVIOUS PHYSICS TIME.
-!     * MASKROW= LAND MASK (INVARIANT; -1=LAND, 0 OTHERWISE).
-!     * GCROW  = GROUND COVER (-1.,0,+1.).
-!     * DSICROW= CHANGE IN SEA-ICE MASS OVER TIMESTEP, TO BE
-!     *          USED IN CALCULATION OF ENERGY BALANCE AT
-!     *          BOTTOM OF SEA-ICE IN ROUTINE OIFPST3.
-!
-!     * ILG    = SIZE OF LONGITUDE SLICE.
-!     * IL1    = START OF LONGITUDE SLICE.
-!     * IL2    = END OF LONGITUDE SLICE.
-!     * DELT   = MODEL TIMESTEP IN SECONDS.
-!     * GMT    = NUMBER OF SECONDS IN CURRENT DAY.
-!     * IDAY   = CURRENT JULIAN DAY.
-!     * DAY    = CURRENT TIME (IDAY PLUS TIME OF DAY).
-!     * MDAY   = DATE OF NEXT      MID-MONTH PHYSICS.
-!     * MDAYM  = DATE OF PREVIOUS  MID-MONTH PHYSICS.
-!     * SICN_CRT=THRESHOLD OF SEA-ICE FRACTION ABOVE WHICH POINT IS
-!     *          CONSIDERED TO BE ICE-COVERED.
-!
-      IMPLICIT REAL(A-H,O-Z), INTEGER(I-N)
-       
-      REAL     GTROW(ILG),  GTROL(ILG),  GTROM(ILG)
-      REAL    SICROW(ILG), SICROL(ILG), SICROM(ILG)
-      REAL   SICNROW(ILG),SICNROL(ILG),SICNROM(ILG)
-      REAL   MASKROW(ILG),  GCROW(ILG),DSICROW(ILG)
-!      
-      INTEGER MMD(12)
-!
-      COMMON /PARAM3/ CSNO,   CPACK, GTFSW,  RKHI, SBC,  SNOMAX
-      COMMON /PARAM5/ CONI,   DENI,  SIC_MIN,DFSIC,CONF
-!      
-      DATA  MMD/ 16, 46, 75,106,136,167,197,228,259,289,320,350/
-      DATA ZERO,ONE / 0., 1. /
-!--------------------------------------------------------------------
-      M=0
-      DO N=1,12
-       IF(MDAY.EQ.MMD(N))M=N
-      enddo
-      IF(M.EQ.0)CALL XIT('PHSIL7',-1)
-      MM1=M-1
-      IF(MM1.EQ.0)MM1=12
-      MDAYM=MMD(MM1)
-!      
-!     * COMPUTE THE TIME DIFFERENCES.
-!
-      DAY=REAL(IDAY)+(GMT+DELT)/86400.0
-      DT1=DAY-REAL(MDAYM)
-      DT2=REAL(MDAY)-DAY
-      DT3=REAL(MDAY-MDAYM)
-      IF(DT1.LT.0.0)DT1=DT1+365.0
-      IF(DT2.LT.0.0)DT2=DT2+365.0
-      IF(DT3.LT.0.0)DT3=DT3+365.0
-!      
-      DO I=IL1,IL2
-!
-!     * CASE 1: OVER LAND (NOTE: FORCE SEA-ICE CONCENTRATIONS TO ZERO)
-!
-       IF(MASKROW(I).LT.-0.5)THEN
-        GCROW(I)=-1.0
-        SICNROW(I)=0.
-        DSICROW(I)=0.
-       ELSE
-        IF(SICNROW(I).GT.SICN_CRT)THEN
-         GCROW(I)=1.0
-        ELSE
-         GCROW(I)=0.0
-        ENDIF
-!
-!       * INTERPOLATED SST
-!
-        GTROW(I)=GTROM(I)+(GTROL(I)-GTROM(I))*DT1/DT3
-!
-!       * CLIP AT FREEZING POINT
-!
-        GTROW(I)=MAX(GTROW(I),GTFSW)
-!
-!       * INTERPOLATED SICN
-!
-        SICNROW(I)=SICNROM(I)+(SICNROL(I)-SICNROM(I))*DT1/DT3
-!
-!       * CLIP AT (0...1)
-!
-        SICNROW(I)=MAX(ZERO,MIN(SICNROW(I),ONE))
-!
-!       * INTERPOLATED SIC
-!
-        SICOLD=SICROW(I)
-        SICROW(I)=SICROM(I)+(SICROL(I)-SICROM(I))*DT1/DT3
-        IF(SICNROW(I).GT.0.15)THEN
-!
-!       * RESTRICT FROM BELOW WHEN SICN>0.15
-!
-         SICROW(I)=MAX(SICROW(I),SIC_MIN)
-        ELSE
-!
-!       * RESTRICT FROM ABOVE WHEN SICN<=0.15
-!
-         SICROW(I)=(SIC_MIN/0.15)*SICNROW(I)
-        ENDIF
-        DSICROW(I)=SICROW(I)-SICOLD
-       ENDIF
-      enddo
-!
-      RETURN
-      END SUBROUTINE PHSIL7
-
     !***********************************************************************
     !--- Define PHSIL8 here
     !--- This is the only place that phsil8 should be used
@@ -2183,9 +1904,10 @@ call flush(6)
     SUBROUTINE PHSIL8 (  GTROW,  GTROL,  GTROM, &
                         SICROW, SICROL, SICROM, &
                        SICNROW,SICNROL,SICNROM, &
-                       DSICROW,FLND,            &
+                       FLND,                    &
                        ILG,IL1,IL2,DELT,GMT,IDAY,MDAY,SICN_CRT)
 !
+!     * AUG 12/18 - M.LAZARE. - REMOVE UNUSED DSICROW.
 !     * APR 10/17 - S.KHARIN NEW VERSION FOR GCM18:
 !                             - REMOVE GC,MASK AND USE FLND INSTEAD
 !                             - SIMPLIFY LOGIC FOR SICN/SIC/GT
@@ -2216,9 +1938,6 @@ call flush(6)
 !     * SICNROW= SEA-ICE CONCENTRATION FOR PREVIOUS TIMESTEP.
 !     * SICNROL= SEA-ICE CONCENTRATION AT NEXT PHYSICS TIME.
 !     * SICNROM= SEA-ICE CONCENTRATION AT PREVIOUS PHYSICS TIME.
-!     * DSICROW= CHANGE IN SEA-ICE MASS OVER TIMESTEP, TO BE
-!     *          USED IN CALCULATION OF ENERGY BALANCE AT
-!     *          BOTTOM OF SEA-ICE IN ROUTINE OIFPST3.
 !     * FLND   = FRACTIONAL LAND MASK.
 !
 !     * ILG    = SIZE OF LONGITUDE SLICE.
@@ -2238,7 +1957,7 @@ call flush(6)
       REAL     GTROW(ILG),  GTROL(ILG),  GTROM(ILG)
       REAL    SICROW(ILG), SICROL(ILG), SICROM(ILG)
       REAL   SICNROW(ILG),SICNROL(ILG),SICNROM(ILG)
-      REAL   DSICROW(ILG),FLND(ILG)
+      REAL   FLND   (ILG)
 !
       INTEGER MMD(12)
 !
@@ -2274,7 +1993,6 @@ call flush(6)
        IF(FLND(I).EQ.1.0)THEN
         SICNROW(I)=0.
         SICROW(I)=0.
-        DSICROW(I)=0.
        ELSE
 !
 !       * INTERPOLATED SST
@@ -2308,7 +2026,6 @@ call flush(6)
 !
          SICROW(I)=(SIC_MIN/0.15)*SICNROW(I)
         ENDIF
-        DSICROW(I)=SICROW(I)-SICOLD
        ENDIF
       ENDDO
 !

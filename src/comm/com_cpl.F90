@@ -719,11 +719,8 @@ module com_cpl
   !--- atm_delt is the time step in seconds that is used in the agcm
   integer(kind=8), public :: atm_delt = -1
 
-  !--- atm_lmask is the binary land mask used in the agcm (1=land, 0=ocean)
+  !--- atm_lmask is a binary land mask on the AGCM grid (1=some land, 0=no land)
   real(kind=8), pointer, public :: atm_lmask(:)
-
-  !--- atm_omask is the binary ocean mask used in the agcm (0=land, 1=ocean)
-  real(kind=8), pointer, public :: atm_omask(:)
 
   !--- atm_fland is the fractional land mask that is used in the agcm (0..1)
   real(kind=8), pointer, public :: atm_fland(:)
@@ -860,88 +857,9 @@ module com_cpl
         d_msg  = (/ 900, 900, nwds_d /)
 
   !--- Records on the atm grid
-  integer(kind=8), parameter, dimension(3), public ::  &
-        a_data   = (/ 100, 100, nwds_a /), &
-        a_obeg   = (/ 101, 101, nwds_a /), &
-        a_gc     = (/ 102, 102, nwds_a /), &
-        a_ogt    = (/ 103, 103, nwds_a /), &
-        a_sic    = (/ 104, 104, nwds_a /), &
-        a_oufs   = (/ 105, 105, nwds_a /), &
-        a_ovfs   = (/ 106, 106, nwds_a /), &
-        a_obwg   = (/ 107, 107, nwds_a /), &
-        a_sno    = (/ 108, 108, nwds_a /), &
-        a_res    = (/ 109, 109, nwds_a /), &
-        a_uoc    = (/ 110, 110, nwds_a /), &
-        a_voc    = (/ 111, 111, nwds_a /), &
-        a_uice   = (/ 112, 112, nwds_a /), &
-        a_vice   = (/ 113, 113, nwds_a /), &
-        a_gtx    = (/ 114, 114, nwds_a /), &
-        a_sltx   = (/ 115, 115, nwds_a /), &
-        a_hadp   = (/ 116, 116, nwds_a /), &
-        a_madp   = (/ 117, 117, nwds_a /), &
-        a_ygwo   = (/ 118, 118, nwds_a /), &
-        a_ygws   = (/ 119, 119, nwds_a /), &
-        a_yswo   = (/ 120, 120, nwds_a /), &
-        a_ysws   = (/ 121, 121, nwds_a /), &
-        a_yswi   = (/ 122, 122, nwds_a /), &
-        a_ydep   = (/ 123, 123, nwds_a /), &
-        a_rofo   = (/ 124, 124, nwds_a /), &
-        a_sicn   = (/ 125, 125, nwds_a /), &
-        a_obei   = (/ 126, 126, nwds_a /), &
-        a_ofsg   = (/ 127, 127, nwds_a /), &
-        a_pmsl   = (/ 128, 128, nwds_a /), &
-        a_swmx   = (/ 129, 129, nwds_a /), &
-        a_xsrf   = (/ 130, 130, nwds_a /), &
-        a_xsfx   = (/ 131, 131, nwds_a /), &
-        a_tbar   = (/ 132, 132, nwds_a /), &
-        a_fsnow  = (/ 133, 133, nwds_a /), &
-        a_tcano  = (/ 134, 134, nwds_a /), &
-        a_tcans  = (/ 135, 135, nwds_a /), &
-        a_tbarc  = (/ 136, 136, nwds_a /), &
-        a_tbarcs = (/ 137, 137, nwds_a /), &
-        a_tbarg  = (/ 138, 138, nwds_a /), &
-        a_tbargs = (/ 139, 139, nwds_a /), &
-        a_thliqc = (/ 140, 140, nwds_a /), &
-        a_thliqg = (/ 141, 141, nwds_a /), &
-        a_ancs   = (/ 142, 142, nwds_a /), &
-        a_ancg   = (/ 143, 143, nwds_a /), &
-        a_rmlcs  = (/ 144, 144, nwds_a /), &
-        a_rmlcg  = (/ 145, 145, nwds_a /), &
-        a_fcanm  = (/ 146, 146, nwds_a /), &
-        a_zoln   = (/ 147, 147, nwds_a /), &
-        a_ail    = (/ 148, 148, nwds_a /), &
-        a_cmasv  = (/ 149, 149, nwds_a /), &
-        a_alvis  = (/ 150, 150, nwds_a /), &
-        a_alnir  = (/ 151, 151, nwds_a /), &
-        a_curf   = (/ 152, 152, nwds_a /), &
-        a_ailc   = (/ 153, 153, nwds_a /), &
-        a_slai   = (/ 154, 154, nwds_a /), &
-        a_rmat   = (/ 155, 155, nwds_a /), &
-        a_rmatct = (/ 156, 156, nwds_a /), &
-        a_ta     = (/ 157, 157, nwds_a /), &
-        a_thicec = (/ 158, 158, nwds_a /), &
-        a_naod   = (/ 159, 159, nwds_a /), &
-        a_paic   = (/ 160, 160, nwds_a /), &
-        a_slaic  = (/ 161, 161, nwds_a /), &
-        a_bego   = (/ 162, 162, nwds_a /), &
-        a_rain   = (/ 163, 163, nwds_a /), &
-        a_snow   = (/ 164, 164, nwds_a /), &
-        a_hfli   = (/ 165, 165, nwds_a /), &
-        a_bwgo   = (/ 166, 166, nwds_a /), &
-        a_hsea   = (/ 167, 167, nwds_a /), &
-        a_begi   = (/ 168, 168, nwds_a /), &
-        a_slim   = (/ 169, 169, nwds_a /), &
-        a_slimlw = (/ 6101, 6101, nwds_a /), &
-        a_slimsh = (/ 6102, 6102, nwds_a /), &
-        a_slimlh = (/ 6103, 6103, nwds_a /), &
+  integer(kind=8), parameter, dimension(3), public :: &
         a_mask   = (/ 170, 170, nwds_a /), &
-        a_flnd   = (/ 171, 171, nwds_a /), &
-        a_ufso   = (/ 172, 172, nwds_a /), &
-        a_vfso   = (/ 173, 173, nwds_a /), &
-        a_ufsi   = (/ 174, 174, nwds_a /), &
-        a_vfsi   = (/ 175, 175, nwds_a /), &
-        a_fsgo   = (/ 176, 176, nwds_a /), &
-        a_fsgi   = (/ 177, 177, nwds_a /)
+        a_flnd   = (/ 171, 171, nwds_a /)
 
   !--- Records on the CanOM ocean grid
   integer(kind=8), parameter, dimension(3), public :: &
@@ -1443,9 +1361,6 @@ module com_cpl
       gid = gid_in
 
       select case( trim(adjustl(name)) )
-        case("GC_atm")
-          !--- GC_atm will always be in the agcm group
-          gid = atm_gid
 
         case("GT_atm")
           if ( atm_forcing_from_file ) then
@@ -1605,13 +1520,11 @@ module com_cpl
         call flush(6)
       endif
 
-      n_atm_vars = 86
+      n_atm_vars = 54
       nullify(atm_var_list)
       allocate( atm_var_list(n_atm_vars) )
       atm_var_list = &
       (/ cpl_vinfo_t('DATA_atm',   'atm', 100, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "DATA", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBEG_atm',   'atm', 101, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "OBEG", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('GC_atm',     'atm', 102, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "  GC", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
@@ -1623,11 +1536,7 @@ module com_cpl
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('OVFS_atm',   'atm', 106, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "OVFS", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBWG_atm',   'atm', 107, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "OBWG", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('SNO_atm',    'atm', 108, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, " SNO", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('RES_atm',    'atm', 109, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, " RES", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('UOC_atm',    'atm', 110, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, " UOC", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
@@ -1673,65 +1582,7 @@ module com_cpl
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('XSFX_atm',   'atm', 131, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XSFX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('TBAR_atm',   'atm', 132, nwds_a, nlon_a, nlat_a, olap_a, ignd, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('FSNOW_atm',  'atm', 133, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('TCANO_atm',  'atm', 134, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('TCANS_atm',  'atm', 135, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('TBARC_atm',  'atm', 136, nwds_a, nlon_a, nlat_a, olap_a, ignd, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('TBARCS_atm', 'atm', 137, nwds_a, nlon_a, nlat_a, olap_a, ignd, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('TBARG_atm',  'atm', 138, nwds_a, nlon_a, nlat_a, olap_a, ignd, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('TBARGS_atm', 'atm', 139, nwds_a, nlon_a, nlat_a, olap_a, ignd, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('THLIQC_atm', 'atm', 140, nwds_a, nlon_a, nlat_a, olap_a, ignd, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('THLIQG_atm', 'atm', 141, nwds_a, nlon_a, nlat_a, olap_a, ignd, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('ANCS_atm',   'atm', 142, nwds_a, nlon_a, nlat_a, olap_a, ictem, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('ANCG_atm',   'atm', 143, nwds_a, nlon_a, nlat_a, olap_a, ictem, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('RMLCS_atm',  'atm', 144, nwds_a, nlon_a, nlat_a, olap_a, ictem, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('RMLCG_atm',  'atm', 145, nwds_a, nlon_a, nlat_a, olap_a, ictem, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('FCANM_atm',  'atm', 146, nwds_a, nlon_a, nlat_a, olap_a, ican+1, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('ZOLN_atm',   'atm', 147, nwds_a, nlon_a, nlat_a, olap_a, ican, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('AIL_atm',    'atm', 148, nwds_a, nlon_a, nlat_a, olap_a, ican, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('CMASV_atm',  'atm', 149, nwds_a, nlon_a, nlat_a, olap_a, ican, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('ALVIS_atm',  'atm', 150, nwds_a, nlon_a, nlat_a, olap_a, ican+1, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('ALNIR_atm',  'atm', 151, nwds_a, nlon_a, nlat_a, olap_a, ican+1, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('CURF_atm',   'atm', 152, nwds_a, nlon_a, nlat_a, olap_a, ictem, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('AILC_atm',   'atm', 153, nwds_a, nlon_a, nlat_a, olap_a, ictem, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SLAI_atm',   'atm', 154, nwds_a, nlon_a, nlat_a, olap_a, ictem, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('RMAT_atm',   'atm', 155, nwds_a, nlon_a, nlat_a, olap_a, ignd*ican, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('RMATCT_atm', 'atm', 156, nwds_a, nlon_a, nlat_a, olap_a, ignd*ictem, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('TA_atm',     'atm', 157, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('THICEC_atm', 'atm', 158, nwds_a, nlon_a, nlat_a, olap_a, ignd, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('NAOD_atm',   'atm', 159, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('PAIC_atm',   'atm', 160, nwds_a, nlon_a, nlat_a, olap_a, ican, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SLAIC_atm',  'atm', 161, nwds_a, nlon_a, nlat_a, olap_a, ican, -1, "XXXX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('BEGO_atm',   'atm', 162, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "BEGO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
@@ -2340,319 +2191,319 @@ module com_cpl
       deallocate( tmp_vinfo )
     end subroutine define_cpl_var_by_name
 
-    !***************************************************************************
-    !--- Define the list of fields that are passed from the agcm to the ocean
-    !--- when the ocean is CanOM4
-    !***************************************************************************
-    subroutine define_atm_ocn_event_canom()
-      integer :: indx, nrec, i
-      type(cpl_vinfo_t) :: get_vinfo, put_vinfo
-
-      !--- Set defaults for certain elements (some may be reset below)
-      atm_ocn_event(:)%get_model = "atm"
-      atm_ocn_event(:)%put_model = "ocn"
-      atm_ocn_event(:)%regrid_method = "bilinear"
-      atm_ocn_event(:)%is_msg = .false.
-      atm_ocn_event(:)%freq = 86400
-
-      nrec = 0
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "OUFS_atm"
-      atm_ocn_event(nrec)%put_var = "OUFS_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "OVFS_atm"
-      atm_ocn_event(nrec)%put_var = "OVFS_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "OBEG_atm"
-      atm_ocn_event(nrec)%put_var = "OBEG_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "OBWG_atm"
-      atm_ocn_event(nrec)%put_var = "OBWG_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "ROFO_atm"
-      atm_ocn_event(nrec)%put_var = "ROFO_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "GC_atm"
-      atm_ocn_event(nrec)%put_var = "GC_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "GT_atm"
-      atm_ocn_event(nrec)%put_var = "GT_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "SIC_atm"
-      atm_ocn_event(nrec)%put_var = "SIC_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "SICN_atm"
-      atm_ocn_event(nrec)%put_var = "SICN_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "SNO_atm"
-      atm_ocn_event(nrec)%put_var = "SNO_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "OFSG_atm"
-      atm_ocn_event(nrec)%put_var = "OFSG_atm"
-
-#ifdef biogeochem
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "PMSL_atm"
-      atm_ocn_event(nrec)%put_var = "PMSL_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "SWMX_atm"
-      atm_ocn_event(nrec)%put_var = "SWMX_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "XSRF_atm"
-      atm_ocn_event(nrec)%put_var = "XSRF_atm"
-#endif
-
-#ifdef coupler_ctem
-      !--- CTEM fields to be transfered
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "TA_atm"
-      atm_ocn_event(nrec)%put_var = "TA_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "FSNOW_atm"
-      atm_ocn_event(nrec)%put_var = "FSNOW_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "TCANO_atm"
-      atm_ocn_event(nrec)%put_var = "TCANO_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "TCANS_atm"
-      atm_ocn_event(nrec)%put_var = "TCANS_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "TBAR_atm"
-      atm_ocn_event(nrec)%put_var = "TBAR_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "TBARC_atm"
-      atm_ocn_event(nrec)%put_var = "TBARC_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "TBARCS_atm"
-      atm_ocn_event(nrec)%put_var = "TBARCS_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "TBARG_atm"
-      atm_ocn_event(nrec)%put_var = "TBARG_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "TBARGS_atm"
-      atm_ocn_event(nrec)%put_var = "TBARGS_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "THLIQC_atm"
-      atm_ocn_event(nrec)%put_var = "THLIQC_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "THLIQG_atm"
-      atm_ocn_event(nrec)%put_var = "THLIQG_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "ANCS_atm"
-      atm_ocn_event(nrec)%put_var = "ANCS_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "ANCG_atm"
-      atm_ocn_event(nrec)%put_var = "ANCG_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "RMLCS_atm"
-      atm_ocn_event(nrec)%put_var = "RMLCS_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "RMLCG_atm"
-      atm_ocn_event(nrec)%put_var = "RMLCG_atm"
-
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "THICEC_atm"
-      atm_ocn_event(nrec)%put_var = "THICEC_atm"
-#endif
-
-      !--- The final atm to ocn transfer is a message
-      nrec = nrec + 1
-      atm_ocn_event(nrec)%get_var = "MSG_atm"
-      atm_ocn_event(nrec)%put_var = "MSG_atm"
-      atm_ocn_event(nrec)%is_msg = .true.
-
-      !--- Assign other elements that may be assigned here
-      !--- Certain elements (e.g. get_master, put_master, regrid_id, alarm_index)
-      !--- cannot be assigned until after commworlds, regrid operations and
-      !--- alarms have been defined
-      do i=1,nrec
-        !--- Ensure that both get_var and put_var appear in cpl_var_list and
-        !--- assign ncopy from get_var
-        get_vinfo = find_cpl_vinfo(name=trim(adjustl(atm_ocn_event(i)%get_var)), list_index=indx)
-
-        !--- Set the frequency for get_var in the master list (cpl_var_list)
-        cpl_var_list(indx)%freq =  atm_ocn_event(i)%freq
-
-        put_vinfo = find_cpl_vinfo(name=trim(adjustl(atm_ocn_event(i)%put_var)), list_index=indx)
-
-        !--- Set the frequency for put_var in the master list (cpl_var_list)
-        cpl_var_list(indx)%freq =  atm_ocn_event(i)%freq
-
-        atm_ocn_event(i)%ncopy  = get_vinfo % ncopy
-        atm_ocn_event(i)%action = " "
-        atm_ocn_event(i)%action = " Transfer "// &
-            trim(atm_ocn_event(i)%get_model)//":"//trim(atm_ocn_event(i)%get_var)//" to "// &
-            trim(atm_ocn_event(i)%put_model)//":"//trim(atm_ocn_event(i)%put_var)
-      enddo
-
-      !--- Set the total number of atm to ocn variable names
-      n_atm_ocn_event = nrec
-
-    end subroutine define_atm_ocn_event_canom
-
-    !***************************************************************************
-    !--- Define the list of fields that are passed from the ocean to the agcm
-    !--- when the ocean is CanOM4
-    !***************************************************************************
-    subroutine define_ocn_atm_event_canom()
-      integer :: indx, nrec, i
-      type(cpl_vinfo_t) :: get_vinfo, put_vinfo
-
-      !--- Set defaults for certain elements (some may be reset below)
-      ocn_atm_event(:)%get_model = "ocn"
-      ocn_atm_event(:)%put_model = "atm"
-      ocn_atm_event(:)%regrid_method = "bilinear"
-      ocn_atm_event(:)%is_msg = .false.
-      ocn_atm_event(:)%freq = 86400
-
-      nrec = 0
-
-      !--- The first ocn to atm transfer is a message
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "MSG_ocn"
-      ocn_atm_event(nrec)%put_var = "MSG_ocn"
-      ocn_atm_event(nrec)%is_msg = .true.
-
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "GT_atm"
-      ocn_atm_event(nrec)%put_var = "GT_atm"
-
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "GC_atm"
-      ocn_atm_event(nrec)%put_var = "GC_atm"
-
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "SIC_atm"
-      ocn_atm_event(nrec)%put_var = "SIC_atm"
-
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "SICN_atm"
-      ocn_atm_event(nrec)%put_var = "SICN_atm"
-
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "SNO_atm"
-      ocn_atm_event(nrec)%put_var = "SNO_atm"
-
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "RES_atm"
-      ocn_atm_event(nrec)%put_var = "RES_atm"
-
-#ifdef coupler_ctem
-      !--- CTEM fields to be transfered
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "FCANM_atm"
-      ocn_atm_event(nrec)%put_var = "FCANM_atm"
-
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "ZOLN_atm"
-      ocn_atm_event(nrec)%put_var = "ZOLN_atm"
-
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "AIL_atm"
-      ocn_atm_event(nrec)%put_var = "AIL_atm"
-
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "CMASV_atm"
-      ocn_atm_event(nrec)%put_var = "CMASV_atm"
-
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "ALVIS_atm"
-      ocn_atm_event(nrec)%put_var = "ALVIS_atm"
-
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "ALNIR_atm"
-      ocn_atm_event(nrec)%put_var = "ALNIR_atm"
-
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "CURF_atm"
-      ocn_atm_event(nrec)%put_var = "CURF_atm"
-
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "AILC_atm"
-      ocn_atm_event(nrec)%put_var = "AILC_atm"
-
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "SLAI_atm"
-      ocn_atm_event(nrec)%put_var = "SLAI_atm"
-
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "RMAT_atm"
-      ocn_atm_event(nrec)%put_var = "RMAT_atm"
-
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "RMATCT_atm"
-      ocn_atm_event(nrec)%put_var = "RMATCT_atm"
-
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "PAIC_atm"
-      ocn_atm_event(nrec)%put_var = "PAIC_atm"
-
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "SLAIC_atm"
-      ocn_atm_event(nrec)%put_var = "SLAIC_atm"
-#endif
-
-#if defined biogeochem || defined carbon
-      nrec = nrec + 1
-      ocn_atm_event(nrec)%get_var = "XSFX_atm"
-      ocn_atm_event(nrec)%put_var = "XSFX_atm"
-#endif
-
-      !--- Assign other elements that may be assigned here
-      !--- Certain elements (e.g. get_master, put_master, regrid_id, alarm_index)
-      !--- cannot be assigned until after commworlds, regrid operations and
-      !--- alarms have been defined
-      do i=1,nrec
-        !--- Ensure that both get_var and put_var appear in cpl_var_list and
-        !--- assign ncopy from get_var
-        get_vinfo = find_cpl_vinfo(name=trim(adjustl(ocn_atm_event(i)%get_var)), list_index=indx)
-
-        !--- Set the frequency for get_var in the master list (ie cpl_var_list)
-        cpl_var_list(indx)%freq =  ocn_atm_event(i)%freq
-
-        put_vinfo = find_cpl_vinfo(name=trim(adjustl(ocn_atm_event(i)%put_var)), list_index=indx)
-
-        !--- Set the frequency for put_var in the master list (ie cpl_var_list)
-        cpl_var_list(indx)%freq =  ocn_atm_event(i)%freq
-
-        ocn_atm_event(i)%ncopy  = get_vinfo % ncopy
-        ocn_atm_event(i)%action = " "
-        ocn_atm_event(i)%action = " Transfer "// &
-            trim(ocn_atm_event(i)%get_model)//":"//trim(ocn_atm_event(i)%get_var)//" to "// &
-            trim(ocn_atm_event(i)%put_model)//":"//trim(ocn_atm_event(i)%put_var)
-      enddo
-
-      !--- Set the total number of ocn to atm events
-      n_ocn_atm_event = nrec
-
-    end subroutine define_ocn_atm_event_canom
+!xxxCanOM4    !***************************************************************************
+!xxxCanOM4    !--- Define the list of fields that are passed from the agcm to the ocean
+!xxxCanOM4    !--- when the ocean is CanOM4
+!xxxCanOM4    !***************************************************************************
+!xxxCanOM4    subroutine define_atm_ocn_event_canom()
+!xxxCanOM4      integer :: indx, nrec, i
+!xxxCanOM4      type(cpl_vinfo_t) :: get_vinfo, put_vinfo
+!xxxCanOM4
+!xxxCanOM4      !--- Set defaults for certain elements (some may be reset below)
+!xxxCanOM4      atm_ocn_event(:)%get_model = "atm"
+!xxxCanOM4      atm_ocn_event(:)%put_model = "ocn"
+!xxxCanOM4      atm_ocn_event(:)%regrid_method = "bilinear"
+!xxxCanOM4      atm_ocn_event(:)%is_msg = .false.
+!xxxCanOM4      atm_ocn_event(:)%freq = 86400
+!xxxCanOM4
+!xxxCanOM4      nrec = 0
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "OUFS_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "OUFS_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "OVFS_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "OVFS_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "OBEG_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "OBEG_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "OBWG_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "OBWG_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "ROFO_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "ROFO_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "GC_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "GC_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "GT_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "GT_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "SIC_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "SIC_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "SICN_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "SICN_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "SNO_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "SNO_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "OFSG_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "OFSG_atm"
+!xxxCanOM4
+!xxxCanOM4#ifdef biogeochem
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "PMSL_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "PMSL_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "SWMX_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "SWMX_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "XSRF_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "XSRF_atm"
+!xxxCanOM4#endif
+!xxxCanOM4
+!xxxCanOM4#ifdef coupler_ctem
+!xxxCanOM4      !--- CTEM fields to be transfered
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "TA_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "TA_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "FSNOW_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "FSNOW_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "TCANO_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "TCANO_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "TCANS_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "TCANS_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "TBAR_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "TBAR_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "TBARC_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "TBARC_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "TBARCS_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "TBARCS_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "TBARG_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "TBARG_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "TBARGS_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "TBARGS_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "THLIQC_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "THLIQC_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "THLIQG_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "THLIQG_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "ANCS_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "ANCS_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "ANCG_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "ANCG_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "RMLCS_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "RMLCS_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "RMLCG_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "RMLCG_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "THICEC_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "THICEC_atm"
+!xxxCanOM4#endif
+!xxxCanOM4
+!xxxCanOM4      !--- The final atm to ocn transfer is a message
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      atm_ocn_event(nrec)%get_var = "MSG_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%put_var = "MSG_atm"
+!xxxCanOM4      atm_ocn_event(nrec)%is_msg = .true.
+!xxxCanOM4
+!xxxCanOM4      !--- Assign other elements that may be assigned here
+!xxxCanOM4      !--- Certain elements (e.g. get_master, put_master, regrid_id, alarm_index)
+!xxxCanOM4      !--- cannot be assigned until after commworlds, regrid operations and
+!xxxCanOM4      !--- alarms have been defined
+!xxxCanOM4      do i=1,nrec
+!xxxCanOM4        !--- Ensure that both get_var and put_var appear in cpl_var_list and
+!xxxCanOM4        !--- assign ncopy from get_var
+!xxxCanOM4        get_vinfo = find_cpl_vinfo(name=trim(adjustl(atm_ocn_event(i)%get_var)), list_idex=indx)
+!xxxCanOM4
+!xxxCanOM4        !--- Set the frequency for get_var in the master list (cpl_var_list)
+!xxxCanOM4        cpl_var_list(indx)%freq =  atm_ocn_event(i)%freq
+!xxxCanOM4
+!xxxCanOM4        put_vinfo = find_cpl_vinfo(name=trim(adjustl(atm_ocn_event(i)%put_var)), list_idex=indx)
+!xxxCanOM4
+!xxxCanOM4        !--- Set the frequency for put_var in the master list (cpl_var_list)
+!xxxCanOM4        cpl_var_list(indx)%freq =  atm_ocn_event(i)%freq
+!xxxCanOM4
+!xxxCanOM4        atm_ocn_event(i)%ncopy  = get_vinfo % ncopy
+!xxxCanOM4        atm_ocn_event(i)%action = " "
+!xxxCanOM4        atm_ocn_event(i)%action = " Transfer "// &
+!xxxCanOM4            trim(atm_ocn_event(i)%get_model)//":"//trim(atm_ocn_event(i)%get_var)//" to "// &
+!xxxCanOM4            trim(atm_ocn_event(i)%put_model)//":"//trim(atm_ocn_event(i)%put_var)
+!xxxCanOM4      enddo
+!xxxCanOM4
+!xxxCanOM4      !--- Set the total number of atm to ocn variable names
+!xxxCanOM4      n_atm_ocn_event = nrec
+!xxxCanOM4
+!xxxCanOM4    end subroutine define_atm_ocn_event_canom
+!xxxCanOM4
+!xxxCanOM4    !***************************************************************************
+!xxxCanOM4    !--- Define the list of fields that are passed from the ocean to the agcm
+!xxxCanOM4    !--- when the ocean is CanOM4
+!xxxCanOM4    !***************************************************************************
+!xxxCanOM4    subroutine define_ocn_atm_event_canom()
+!xxxCanOM4      integer :: indx, nrec, i
+!xxxCanOM4      type(cpl_vinfo_t) :: get_vinfo, put_vinfo
+!xxxCanOM4
+!xxxCanOM4      !--- Set defaults for certain elements (some may be reset below)
+!xxxCanOM4      ocn_atm_event(:)%get_model = "ocn"
+!xxxCanOM4      ocn_atm_event(:)%put_model = "atm"
+!xxxCanOM4      ocn_atm_event(:)%regrid_method = "bilinear"
+!xxxCanOM4      ocn_atm_event(:)%is_msg = .false.
+!xxxCanOM4      ocn_atm_event(:)%freq = 86400
+!xxxCanOM4
+!xxxCanOM4      nrec = 0
+!xxxCanOM4
+!xxxCanOM4      !--- The first ocn to atm transfer is a message
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "MSG_ocn"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "MSG_ocn"
+!xxxCanOM4      ocn_atm_event(nrec)%is_msg = .true.
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "GT_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "GT_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "GC_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "GC_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "SIC_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "SIC_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "SICN_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "SICN_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "SNO_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "SNO_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "RES_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "RES_atm"
+!xxxCanOM4
+!xxxCanOM4#ifdef coupler_ctem
+!xxxCanOM4      !--- CTEM fields to be transfered
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "FCANM_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "FCANM_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "ZOLN_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "ZOLN_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "AIL_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "AIL_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "CMASV_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "CMASV_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "ALVIS_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "ALVIS_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "ALNIR_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "ALNIR_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "CURF_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "CURF_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "AILC_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "AILC_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "SLAI_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "SLAI_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "RMAT_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "RMAT_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "RMATCT_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "RMATCT_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "PAIC_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "PAIC_atm"
+!xxxCanOM4
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "SLAIC_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "SLAIC_atm"
+!xxxCanOM4#endif
+!xxxCanOM4
+!xxxCanOM4#if defined biogeochem || defined carbon
+!xxxCanOM4      nrec = nrec + 1
+!xxxCanOM4      ocn_atm_event(nrec)%get_var = "XSFX_atm"
+!xxxCanOM4      ocn_atm_event(nrec)%put_var = "XSFX_atm"
+!xxxCanOM4#endif
+!xxxCanOM4
+!xxxCanOM4      !--- Assign other elements that may be assigned here
+!xxxCanOM4      !--- Certain elements (e.g. get_master, put_master, regrid_id, alarm_index)
+!xxxCanOM4      !--- cannot be assigned until after commworlds, regrid operations and
+!xxxCanOM4      !--- alarms have been defined
+!xxxCanOM4      do i=1,nrec
+!xxxCanOM4        !--- Ensure that both get_var and put_var appear in cpl_var_list and
+!xxxCanOM4        !--- assign ncopy from get_var
+!xxxCanOM4        get_vinfo = find_cpl_vinfo(name=trim(adjustl(ocn_atm_event(i)%get_var)), list_idex=indx)
+!xxxCanOM4
+!xxxCanOM4        !--- Set the frequency for get_var in the master list (ie cpl_var_list)
+!xxxCanOM4        cpl_var_list(indx)%freq =  ocn_atm_event(i)%freq
+!xxxCanOM4
+!xxxCanOM4        put_vinfo = find_cpl_vinfo(name=trim(adjustl(ocn_atm_event(i)%put_var)), list_index=indx)
+!xxxCanOM4
+!xxxCanOM4        !--- Set the frequency for put_var in the master list (ie cpl_var_list)
+!xxxCanOM4        cpl_var_list(indx)%freq =  ocn_atm_event(i)%freq
+!xxxCanOM4
+!xxxCanOM4        ocn_atm_event(i)%ncopy  = get_vinfo % ncopy
+!xxxCanOM4        ocn_atm_event(i)%action = " "
+!xxxCanOM4        ocn_atm_event(i)%action = " Transfer "// &
+!xxxCanOM4            trim(ocn_atm_event(i)%get_model)//":"//trim(ocn_atm_event(i)%get_var)//" to "// &
+!xxxCanOM4            trim(ocn_atm_event(i)%put_model)//":"//trim(ocn_atm_event(i)%put_var)
+!xxxCanOM4      enddo
+!xxxCanOM4
+!xxxCanOM4      !--- Set the total number of ocn to atm events
+!xxxCanOM4      n_ocn_atm_event = nrec
+!xxxCanOM4
+!xxxCanOM4    end subroutine define_ocn_atm_event_canom
 
     !***************************************************************************
     !--- Add fields to the event list that are sent coupler to NEMO
@@ -4416,30 +4267,6 @@ module com_cpl
 
         if ( associated(atm_lmask) ) deallocate(atm_lmask)
         allocate( atm_lmask((nlon_a+olap_a)*nlat_a) )
-        if ( associated(atm_omask) ) deallocate(atm_omask)
-        allocate( atm_omask(size(atm_lmask)) )
-        allocate( wrk(size(atm_lmask)) )
-        !--- Receive the binary land mask from the atm
-        call recv_data_rec(wrk, ibuf, atm_master, "MASK_atm", dbg=1)
-        !--- MASK_atm (aka maskpak) is -1 over a land point and 0 otherwise
-        !--- Make atm_lmask 1 over land and 0 elsewhere
-        atm_lmask = 1.0_8
-        !--- First set anything that is not land (mask=-1) to zero
-        where ( wrk > -0.5 ) atm_lmask = 0.0_8
-        !--- Then set lakes (mask=2) to land points since they are not ocean
-        where ( abs(wrk - 2.0_8) > 1e-12 ) atm_lmask = 1.0_8
-        atm_omask = 1.0_8 - atm_lmask
-        if ( verbose > 1 ) then
-          idx1 = count(atm_lmask == 0.0_8)
-          idx2 = count(atm_lmask == 1.0_8)
-          write(6,*)"cpl_define_global_parameters: atm_lmask shape = ",shape(atm_lmask)
-          write(6,*)"cpl_define_global_parameters: atm_lmask zeros = ",idx1
-          write(6,*)"cpl_define_global_parameters: atm_lmask  ones = ",idx2
-          write(6,*)"cpl_define_global_parameters: atm_lmask  NaNs = ",count(atm_lmask /= atm_lmask)
-          idx1 = idx1 + idx2
-          write(6,*)"cpl_define_global_parameters: atm_lmask zeros+ones = ",idx1
-          call flush(6)
-        endif
 
         !--- Receive the fractional land mask from the atm
         if ( associated(atm_fland) ) deallocate(atm_fland)
@@ -4452,13 +4279,18 @@ module com_cpl
           call flush(6)
         endif
 
+        !--- atm_lmask is zero in grid cells where there is no land
+        !--- and one in grid cells where there is some land
+        atm_lmask = 1.0_8
+        where (atm_fland <= 0.0_8) atm_lmask = 0.0_8
+
         !--- Assign atm_cv_lmask based on the fractional land mask recieved from the atm
         if ( associated(atm_cv_lmask) ) deallocate(atm_cv_lmask)
         allocate( atm_cv_lmask(size(atm_lmask)) )
         atm_cv_lmask = 0
         where ( atm_fland >= 1.0_8 ) atm_cv_lmask = 2
 
-        deallocate( wrk )
+!xxxCanOM4        deallocate( wrk )
       endif
 
       if ( verbose > 2 ) then
