@@ -4,12 +4,6 @@ module cpl_agcm
 
   public
 
-!--- Keep the option to use CanOM4 viable for the time being
-!--- This should be reviewed at some point
-!--- Hard code to not use CanOM4
-#undef use_CanOM4
-!--- Hard code to not use CTEM in CanOM4
-#undef coupler_ctem
 
   !--- Local flags to determine if carbon and/or river runoff fields are
   !--- passed though the coupler
@@ -36,10 +30,6 @@ module cpl_agcm
         if ( atm_forcing_from_file ) then
           !--- AGCM forcing data is being read from a file in the coupler
 
-          !--- Ground cover
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "GC_atm"
-
           !--- Ground temperature
           atm_n_recv_var = atm_n_recv_var + 1
           tmp_var(atm_n_recv_var) = "GT_atm"
@@ -58,13 +48,6 @@ module cpl_agcm
           atm_n_recv_var = atm_n_recv_var + 1
           tmp_var(atm_n_recv_var) = "GT_atm"
 
-#ifdef use_CanOM4
-          !--- GC is no longer used but is kept here
-          !--- for backward compability
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "GC_atm"
-#endif
-
           !--- Sea ice thickness
           atm_n_recv_var = atm_n_recv_var + 1
           tmp_var(atm_n_recv_var) = "SIC_atm"
@@ -77,53 +60,6 @@ module cpl_agcm
           atm_n_recv_var = atm_n_recv_var + 1
           tmp_var(atm_n_recv_var) = "SNO_atm"
 
-#ifdef use_CanOM4
-          !--- Residual over lakes
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "RES_atm"
-
-#  if defined coupler_ctem
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "FCANM_atm"
-
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "ZOLN_atm"
-
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "AIL_atm"
-
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "CMASV_atm"
-
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "ALVIS_atm"
-
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "ALNIR_atm"
-
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "CURF_atm"
-
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "AILC_atm"
-
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SLAI_atm"
-
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "RMAT_atm"
-
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "RMATCT_atm"
-
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "PAIC_atm"
-
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SLAIC_atm"
-
-#  endif
-#endif
           if ( cpl_carbon ) then
             atm_n_recv_var = atm_n_recv_var + 1
             tmp_var(atm_n_recv_var) = "CO2flx_atm"
@@ -175,42 +111,9 @@ module cpl_agcm
         atm_n_send_var = atm_n_send_var + 1
         tmp_var(atm_n_send_var) = "VFSI_atm"
 
-#ifdef use_CanOM4
-        !--- Mixed total heat flux
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "OBEG_atm"
-
-        !--- Mixed P-E
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "OBWG_atm"
-#endif
-
         !--- Runoff
         atm_n_send_var = atm_n_send_var + 1
         tmp_var(atm_n_send_var) = "RIVO_atm"
-
-#ifdef use_CanOM4
-        !--- GC is no longer used but is kept here for
-        !--- backward compability
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "GC_atm"
-
-        !--- Ground temperature
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "GT_atm"
-
-        !--- Sea ice thickness (IWE)
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "SIC_atm"
-
-        !--- Sea ice fraction
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "SICN_atm"
-
-        !--- Snow thickness (SWE)
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "SNO_atm"
-#endif
 
         !--- Solar heat flux over open ocean
         atm_n_send_var = atm_n_send_var + 1
@@ -236,7 +139,6 @@ module cpl_agcm
           tmp_var(atm_n_send_var) = "CO2_atm"
         endif
 
-#ifndef use_CanOM4
         !--- The folowing fields are required for NEMO
         !--- but are not used by the old ocean model (CanOM4)
 
@@ -275,75 +177,6 @@ module cpl_agcm
         !--- Surface temperature over sea ice
         atm_n_send_var = atm_n_send_var + 1
         tmp_var(atm_n_send_var) = "GTICE_atm"
-#endif
-
-#ifdef use_CanOM4
-#  if defined coupler_ctem
-        !--- CTEM
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "TA_atm"
-
-        !--- CTEM
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "FSNOW_atm"
-
-        !--- CTEM
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "TCANO_atm"
-
-        !--- CTEM
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "TCANS_atm"
-
-        !--- CTEM
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "TBAR_atm"
-
-        !--- CTEM
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "TBARC_atm"
-
-        !--- CTEM
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "TBARCS_atm"
-
-        !--- CTEM
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "TBARG_atm"
-
-        !--- CTEM
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "TBARGS_atm"
-
-        !--- CTEM
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "THLIQC_atm"
-
-        !--- CTEM
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "THLIQG_atm"
-
-        !--- CTEM
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "ANCS_atm"
-
-        !--- CTEM
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "ANCG_atm"
-
-        !--- CTEM
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "RMLCS_atm"
-
-        !--- CTEM
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "RMLCG_atm"
-
-        !--- CTEM
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "THICEC_atm"
-#  endif
-#endif
 
         if ( associated(atm_send_var) ) deallocate(atm_send_var)
         allocate( atm_send_var(atm_n_send_var) )
@@ -481,14 +314,14 @@ module cpl_agcm
       !--- the atm and the coupler
       !******************************************************************
       subroutine coupler_atm_init(nlon,nlat,ilat,ijpak,kstart,ksteps, &
-                  kount,kfinal,delt,maskpak,flndpak,earth_radius, &
+                  kount,kfinal,delt,flndpak,earth_radius, &
                   lon_coord,lat_coord,gauss_wgt,cell_area, &
                   cpl_carbon_in, cpl_river_runoff_in)
 
         integer, intent(in) :: nlon,nlat,ilat,ijpak
         integer, intent(in) :: kstart,ksteps,kount,kfinal
         real,    intent(in) :: delt
-        real :: maskpak(ijpak), flndpak(ijpak)
+        real :: flndpak(ijpak)
         real(kind=8), intent(in) :: earth_radius
         real(kind=8), intent(in) :: lon_coord(:)
         real(kind=8), intent(in) :: lat_coord(:)
@@ -578,27 +411,17 @@ module cpl_agcm
         !--- Initialize coupler variables, broadcast atm variables
         call cpl_initialize_events()
 
-        !--- Temporary space for the following transfers
+        !--- Temporary space for the following transfer
         allocate( gll((atm_nlon+1)*ilat) )
 
-        !--- Send the AGCM binary land mask to the coupler
-        CALL MPI_PUTGGB2( MASKPAK,atm_nlon+1,ILAT,0,0,1,0, &
-                         NC4TO8("MASK"),1,GLL,WRKS,a_mask)
-
-        !--- Send the AGCM fractional land mask to the coupler
-        CALL MPI_PUTGGB2( FLNDPAK,atm_nlon+1,ILAT,0,0,1,0, &
+       !--- Send the AGCM fractional land mask to the coupler
+        CALL MPI_PUTGGB2(FLNDPAK,atm_nlon+1,ILAT,0,0,1,0, &
                          NC4TO8("FLND"),1,GLL,WRKS,a_flnd)
 
         deallocate( gll )
 
-write(6,*)"coupler_atm_init: call bcastGroup(cpl_time_string,...  rank=",curr_task
-call flush(6)
-
         !--- Broadcast the initial date and time from the coupler to all tasks
         call bcastGroup(cpl_time_string, cpl_master, MPI_COMM_WORLD)
-
-write(6,*)"coupler_atm_init: AFTER call bcastGroup(cpl_time_string,...  rank=",curr_task
-call flush(6)
 
       end subroutine coupler_atm_init
 
@@ -606,16 +429,11 @@ call flush(6)
       !--- Receive fields from the coupler
       !******************************************************************
       subroutine coupler_in ( &
-      gtpal,gcpak,sicpak,sicnpak,snopat_iosic,respak,fcoopak, &
-      ntrac,ijpak,lon1,ilat,nlat,ntld,kount, &
-      ignd,ican,icanp1,ictem &
-#ifdef coupler_ctem
-      ,cfcanpat,zolncpat,ailcpat,cmascpat,calvcpat,calicpat, &
-      fcancpat,ailcgpat,slaipat,rmatcpat,rtctmpat, &
-      paicpat,slaicpat &
-#endif
-      )
+      gtpal,sicpak,sicnpak,snopat_iosic,fcoopak, &
+      ijpak,lon1,ilat,nlat)
 
+      !--- Oct 10, 2018 - M.Lazare.
+      !---   Unused old coupler fields, kount, CLASS/CTEM fields and "ntrac" removed.
       !--- Apr 06, 2018 - M.Lazare.
       !---   "xsfxpak" changed to "fcoopak" and "ico2" removed.
       !--- Feb 2017 - L.Solheim
@@ -631,23 +449,12 @@ call flush(6)
       implicit none
 
       !--- Fields sent from the ocean to the AGCM
-      real, dimension (ijpak)      :: gtpal,gcpak,sicpak,sicnpak, &
-                                     snopat_iosic,fcoopak,respak
-#ifdef coupler_ctem
-      real, dimension (ijpak,ntld,icanp1) :: &
-                                     cfcanpat,calvcpat,calicpat
-      real, dimension (ijpak,ntld,ictem) :: &
-                                     fcancpat,ailcgpat,slaipat
-      real, dimension (ijpak,ntld,ican,ignd)  :: rmatcpat
-      real, dimension (ijpak,ntld,ictem,ignd) :: rtctmpat
-      real, dimension (ijpak,ntld,ican) :: &
-                                     zolncpat,ailcpat,cmascpat, &
-                                     paicpat,slaicpat
-#endif
+
+      real, dimension (ijpak)      :: gtpal,sicpak,sicnpak, &
+                                      snopat_iosic,fcoopak
 
       !--- Array sizes etc
-      integer :: ntrac,ijpak,lon1,ilat,nlat,ntld,kount
-      integer :: ignd,ican,icanp1,ictem
+      integer :: ijpak,lon1,ilat,nlat
 
       !--- Local
       integer k,l,m,n,nam,idx,nc4to8
@@ -677,10 +484,6 @@ call flush(6)
               !--- Ground temperature
               CALL MPI_GETCPL2(GTPAL, LON1, NLAT, 1, atag)
 
-            case ("GC_atm")
-              !--- Ground cover mask
-              CALL MPI_GETCPL2(GCPAK, LON1,NLAT, 1, atag)
-
             case ("SIC_atm")
               !--- Sea ice thickness (IWE)
               CALL MPI_GETCPL2(SICPAK, LON1, NLAT, 1, atag)
@@ -692,124 +495,6 @@ call flush(6)
             case ("SNO_atm")
               !--- Snow mass per unit area over the sea ice fraction of the grid cell
               CALL MPI_GETCPL2(snopat_iosic, LON1, NLAT, 1, atag)
-
-#ifdef use_CanOM4
-            case ("RES_atm")
-              !--- Residual over lakes
-              CALL MPI_GETCPL2(RESPAK, LON1, NLAT, 1, atag)
-
-#  ifdef coupler_ctem
-            case ("FCANM_atm")
-              !--- CTEM
-              DO K = 1, ICANP1
-              DO M = 1, NTLD
-               CALL MPI_GETCPL2(CFCANPAT(1,M,K), LON1,NLAT,1,atag)
-              ENDDO
-              ENDDO
-
-            case ("ZOLN_atm")
-              !--- CTEM
-              DO K = 1, ICAN
-              DO M = 1, NTLD
-               CALL MPI_GETCPL2(ZOLNCPAT(1,M,K), LON1,NLAT,1,atag)
-              ENDDO
-              ENDDO
-
-            case ("AIL_atm")
-              !--- CTEM
-              DO K = 1, ICAN
-              DO M = 1, NTLD
-               CALL MPI_GETCPL2( AILCPAT(1,M,K), LON1,NLAT,1,atag)
-              ENDDO
-              ENDDO
-
-            case ("CMASV_atm")
-              !--- CTEM
-              DO K = 1, ICAN
-              DO M = 1, NTLD
-               CALL MPI_GETCPL2(CMASCPAT(1,M,K), LON1,NLAT,1,atag)
-              ENDDO
-              ENDDO
-
-            case ("ALVIS_atm")
-              !--- CTEM
-              DO K = 1, ICANP1
-              DO M = 1, NTLD
-               CALL MPI_GETCPL2(CALVCPAT(1,M,K), LON1,NLAT,1,atag)
-              ENDDO
-              ENDDO
-
-            case ("ALNIR_atm")
-              !--- CTEM
-              DO K = 1, ICANP1
-              DO M = 1, NTLD
-               CALL MPI_GETCPL2(CALICPAT(1,M,K), LON1,NLAT,1,atag)
-              ENDDO
-              ENDDO
-
-            case ("CURF_atm")
-              !--- CTEM
-              DO K = 1, ICTEM
-              DO M = 1, NTLD
-               CALL MPI_GETCPL2(FCANCPAT(1,M,K), LON1,NLAT,1,atag)
-              ENDDO
-              ENDDO
-
-            case ("AILC_atm")
-              !--- CTEM
-              DO K = 1, ICTEM
-              DO M = 1, NTLD
-               CALL MPI_GETCPL2(AILCGPAT(1,M,K), LON1,NLAT,1,atag)
-              ENDDO
-              ENDDO
-
-            case ("SLAI_atm")
-              !--- CTEM
-              DO K = 1, ICTEM
-              DO M = 1, NTLD
-               CALL MPI_GETCPL2(SLAIPAT(1,M,K), LON1,NLAT,1,atag)
-              ENDDO
-              ENDDO
-
-            case ("RMAT_atm")
-              !--- CTEM
-              DO L = 1, IGND
-              DO K = 1, ICAN
-              DO M = 1, NTLD
-                CALL MPI_GETCPL2(RMATCPAT(1,M,K,L), LON1,NLAT, &
-                                1,atag)
-              ENDDO
-              ENDDO
-              ENDDO
-
-            case ("RMATCT_atm")
-              !--- CTEM
-              DO L = 1, IGND
-              DO K = 1, ICTEM
-              DO M = 1, NTLD
-                CALL MPI_GETCPL2(RTCTMPAT(1,M,K,L), LON1,NLAT, &
-                                1,atag)
-              ENDDO
-              ENDDO
-              ENDDO
-
-            case ("PAIC_atm")
-              !--- CTEM
-              DO K = 1, ICAN
-              DO M = 1, NTLD
-                CALL MPI_GETCPL2(PAICPAT(1,M,K), LON1,NLAT,1,atag)
-              ENDDO
-              ENDDO
-
-            case ("SLAIC_atm")
-              !--- CTEM
-              DO K = 1, ICAN
-              DO M = 1, NTLD
-                CALL MPI_GETCPL2(SLAICPAT(1,M,K), LON1,NLAT,1,atag)
-              ENDDO
-              ENDDO
-#  endif
-#endif
 
             case ("CO2flx_atm")
               !--- CO2 flux from the ocean
@@ -835,21 +520,17 @@ call flush(6)
       !******************************************************************
       subroutine coupler_out ( &
       ufspal,vfspal,ufsopal,vfsopal,ufsipal,vfsipal, &
-      obegpal,obwgpal,rofopal,rivogrd, &
-      gtpal,gcpak,sicpak,sicnpak,snopako,ofsgpal,fsgopal,fsgipal, &
+      rofopal,rivogrd, &
+      gtpal,sicpak,sicnpak,snopako,ofsgpal,fsgopal,fsgipal, &
       pmslpal,swapal,xsrfpal,slimpal, &
       SLIMPlw,SLIMPsh,SLIMPlh,GTPAX, &
       hseapal,begopal,begipal,rainspal,snowspal,bwgopal,bwgipal, &
       ntrac,ijpak,lon1,ilat,nlat,mynode, &
-      luia,khem,npgg,k,ngll, &
-      ntld,ignd,ictem,ico2 &
-#ifdef coupler_ctem
-      ,taptl,fsnowptl,tcanoptl,tcansptl, &
-      tbarptl,tbarcptl,tbarcsptl,tbargptl,tbargsptl,thicecptl, &
-      thliqcptl,thliqgptl,ancsptl,ancgptl,rmlcsptl,rmlcgptl &
-#endif
+      luia,khem,npgg,k,ngll,ico2 &
       )
 
+      !--- Oct 10, 2018 - M.Lazare.
+      !---   Unused old coupler fields and CLASS/CTEM fields removed.
       !--- Feb 2017 - L.Solheim
       !---   Moved from updates to the current location in the coupler repo
       !--- April 22,2016 - L.Solheim
@@ -866,9 +547,9 @@ call flush(6)
       real, dimension (ijpak) :: ufsopal,vfsopal,ufsipal,vfsipal
 
       real, dimension (ijpak,ntrac):: xsrfpal
-      real, dimension (ijpak)      :: ufspal,vfspal,obegpal,obwgpal, &
+      real, dimension (ijpak)      :: ufspal,vfspal, &
                                       rofopal,pmslpal,swapal
-      real, dimension (ijpak)      :: gtpal,gcpak,sicpak,sicnpak, &
+      real, dimension (ijpak)      :: gtpal,sicpak,sicnpak, &
                                       snopako,ofsgpal,fsgopal,fsgipal, &
                                       hseapal,begopal,begipal,slimpal, &
                                       rainspal,snowspal,bwgopal,bwgipal
@@ -876,18 +557,8 @@ call flush(6)
       real, dimension (ijpak)      :: GTPAX
       real, dimension(lon1,nlat)   :: RIVOGRD
 
-#ifdef coupler_ctem
-      real, dimension (ijpak,ntld) :: taptl,fsnowptl,tcanoptl,tcansptl
-      real, dimension (ijpak,ntld,ignd)  :: &
-                                     tbarptl,tbarcptl,tbarcsptl, &
-                                     tbargptl,tbargsptl,thicecptl
-      real, dimension (ijpak,ntld,ictem) :: &
-                                     thliqcptl,thliqgptl, &
-                                     ancsptl,ancgptl,rmlcsptl,rmlcgptl
-#endif
-
       !--- Array sizes etc
-      integer   :: ntrac,ijpak,lon1,ilat,nlat,ntld,ignd,ictem
+      integer   :: ntrac,ijpak,lon1,ilat,nlat
       integer   :: luia,khem,npgg,k,ngll,ico2
       integer*4 :: mynode
 
@@ -958,18 +629,6 @@ call flush(6)
                               NC4TO8("VFSI"),1,GLL,WRKS,atag)
               vfsipal = 0.0
 
-            case ("OBEG_atm")
-              !--- Mixed total heat flux
-              CALL MPI_PUTGGB2(OBEGPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("OBEG"),1,GLL,WRKS,atag)
-              OBEGPAL = 0.0
-
-            case ("OBWG_atm")
-              !--- Mixed P-E
-              CALL MPI_PUTGGB2(OBWGPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("OBWG"),1,GLL,WRKS,atag)
-              OBWGPAL = 0.0
-
             case ("ROFO_atm")
               !--- Runoff over land
               CALL MPI_PUTGGB2(ROFOPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
@@ -987,11 +646,6 @@ call flush(6)
                 call send_data_rec(rivogrd, cpl_master, "RIVO_atm")
                 RIVOGRD = 0.0
               endif
-
-            case ("GC_atm")
-              !--- Ground cover mask
-              CALL MPI_PUTGGB2(GCPAK,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("  GC"),1,GLL,WRKS,atag)
 
             case ("GT_atm")
               !--- Ground temperature
@@ -1121,160 +775,6 @@ call flush(6)
                               K,LUIA,NAM,1,GLL,WRKS,atag)
               XSRFPAL = 0.0
 
-#ifdef coupler_ctem
-            case ("TA_atm")
-              !--- CTEM
-              DO M = 1, NTLD
-                CALL MPI_PUTGGB2(TAPTL(1,M),LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                                NC4TO8("CTEM"),1,GLL,WRKS,atag)
-              ENDDO
-              TAPTL = 0.0
-
-            case ("FSNOW_atm")
-              !--- CTEM
-              DO M = 1, NTLD
-                CALL MPI_PUTGGB2(FSNOWPTL(1,M),LON1,ILAT,KHEM,NPGG,K, &
-                              LUIA,NC4TO8("CTEM"),1,GLL,WRKS,atag)
-              ENDDO
-              FSNOWPTL = 0.0
-
-            case ("TCANO_atm")
-              !--- CTEM
-              DO M = 1, NTLD
-                CALL MPI_PUTGGB2(TCANOPTL(1,M),LON1,ILAT,KHEM,NPGG,K, &
-                              LUIA,NC4TO8("CTEM"),1,GLL,WRKS,atag)
-              ENDDO
-              TCANOPTL = 0.0
-
-            case ("TCANS_atm")
-              !--- CTEM
-              DO M = 1, NTLD
-                CALL MPI_PUTGGB2(TCANSPTL(1,M),LON1,ILAT,KHEM,NPGG,K, &
-                              LUIA,NC4TO8("CTEM"),1,GLL,WRKS,atag)
-              ENDDO
-              TCANSPTL = 0.0
-
-            case ("TBAR_atm")
-              !--- CTEM
-              DO L = 1, IGND
-              DO M = 1, NTLD
-                CALL MPI_PUTGGB2(TBARPTL(1,M,L),LON1,ILAT,KHEM,NPGG,K, &
-                                LUIA,NC4TO8("CTEM"),1,GLL,WRKS,atag)
-              ENDDO
-              ENDDO
-              TBARPTL = 0.0
-
-            case ("TBARC_atm")
-              !--- CTEM
-              DO L = 1, IGND
-              DO M = 1, NTLD
-                CALL MPI_PUTGGB2(TBARCPTL(1,M,L),LON1,ILAT,KHEM,NPGG,K, &
-                               LUIA,NC4TO8("CTEM"),1,GLL,WRKS,atag)
-              ENDDO
-              ENDDO
-              TBARCPTL = 0.0
-
-            case ("TBARCS_atm")
-              !--- CTEM
-              DO L = 1, IGND
-              DO M = 1, NTLD
-                CALL MPI_PUTGGB2(TBARCSPTL(1,M,L),LON1,ILAT,KHEM,NPGG, &
-                            K,LUIA,NC4TO8("CTEM"),1,GLL,WRKS,atag)
-              ENDDO
-              ENDDO
-              TBARCSPTL = 0.0
-
-            case ("TBARG_atm")
-              !--- CTEM
-              DO L = 1, IGND
-              DO M = 1, NTLD
-                CALL MPI_PUTGGB2(TBARGPTL(1,M,L),LON1,ILAT,KHEM,NPGG, &
-                            K,LUIA,NC4TO8("CTEM"),1,GLL,WRKS,atag)
-              ENDDO
-              ENDDO
-              TBARGPTL = 0.0
-
-            case ("TBARGS_atm")
-              !--- CTEM
-              DO L = 1, IGND
-              DO M = 1, NTLD
-                CALL MPI_PUTGGB2(TBARGSPTL(1,M,L),LON1,ILAT,KHEM,NPGG, &
-                            K,LUIA,NC4TO8("CTEM"),1,GLL,WRKS,atag)
-              ENDDO
-              ENDDO
-              TBARGSPTL = 0.0
-
-            case ("THLIQC_atm")
-              !--- CTEM
-              DO L = 1, IGND
-              DO M = 1, NTLD
-                CALL MPI_PUTGGB2(THLIQCPTL(1,M,L),LON1,ILAT,KHEM,NPGG, &
-                            K,LUIA,NC4TO8("CTEM"),1,GLL,WRKS,atag)
-              ENDDO
-              ENDDO
-              THLIQCPTL = 0.0
-
-            case ("THLIQG_atm")
-              !--- CTEM
-              DO L = 1, IGND
-              DO M = 1, NTLD
-                CALL MPI_PUTGGB2(THLIQGPTL(1,M,L),LON1,ILAT,KHEM,NPGG, &
-                            K,LUIA,NC4TO8("CTEM"),1,GLL,WRKS,atag)
-              ENDDO
-              ENDDO
-              THLIQGPTL = 0.0
-
-            case ("ANCS_atm")
-              !--- CTEM
-              DO L = 1, ICTEM
-              DO M = 1, NTLD
-                CALL MPI_PUTGGB2(ANCSPTL(1,M,L),LON1,ILAT,KHEM,NPGG, &
-                            K,LUIA,NC4TO8("CTEM"),1,GLL,WRKS,atag)
-              ENDDO
-              ENDDO
-              ANCSPTL = 0.0
-
-            case ("ANCG_atm")
-              !--- CTEM
-              DO L = 1, ICTEM
-              DO M = 1, NTLD
-                CALL MPI_PUTGGB2(ANCGPTL(1,M,L),LON1,ILAT,KHEM,NPGG, &
-                            K,LUIA,NC4TO8("CTEM"),1,GLL,WRKS,atag)
-              ENDDO
-              ENDDO
-              ANCGPTL = 0.0
-
-            case ("RMLCS_atm")
-              !--- CTEM
-              DO L = 1, ICTEM
-              DO M = 1, NTLD
-                CALL MPI_PUTGGB2(RMLCSPTL(1,M,L),LON1,ILAT,KHEM,NPGG, &
-                            K,LUIA,NC4TO8("CTEM"),1,GLL,WRKS,atag)
-              ENDDO
-              ENDDO
-              RMLCSPTL = 0.0
-
-            case ("RMLCG_atm")
-              !--- CTEM
-              DO L = 1, ICTEM
-              DO M = 1, NTLD
-                CALL MPI_PUTGGB2(RMLCGPTL(1,M,L),LON1,ILAT,KHEM,NPGG, &
-                            K,LUIA,NC4TO8("CTEM"),1,GLL,WRKS,atag)
-              ENDDO
-              ENDDO
-              RMLCGPTL = 0.0
-
-            case ("THICEC_atm")
-              !--- CTEM
-              DO L = 1, IGND
-              DO M = 1, NTLD
-                CALL MPI_PUTGGB2(THICECPTL(1,M,L),LON1,ILAT,KHEM,NPGG, &
-                            K,LUIA,NC4TO8("CTEM"),1,GLL,WRKS,atag)
-              ENDDO
-              ENDDO
-              THICECPTL = 0.0
-#endif
-
             case default
               write(6,'(2a)')'coupler_out: Unknown variable name ', &
                            trim(atm_send_var(idx))
@@ -1295,8 +795,6 @@ call flush(6)
       vfsopal  = 0.0
       ufsipal  = 0.0
       vfsipal  = 0.0
-      obegpal  = 0.0
-      obwgpal  = 0.0
       rofopal  = 0.0
       ofsgpal  = 0.0
       fsgopal  = 0.0
@@ -1316,36 +814,6 @@ call flush(6)
       snowspal = 0.0
       bwgopal  = 0.0
       bwgipal  = 0.0
-
-#ifdef coupler_ctem
-          TAPTL = 0.
-       FSNOWPTL = 0.
-       TCANOPTL = 0.
-       TCANSPTL = 0.
-        TBARPTL = 0.
-       TBARCPTL = 0.
-      TBARCSPTL = 0.
-       TBARGPTL = 0.
-      TBARGSPTL = 0.
-      THLIQCPTL = 0.
-      THLIQGPTL = 0.
-        ANCSPTL = 0.
-        ANCGPTL = 0.
-       RMLCSPTL = 0.
-       RMLCGPTL = 0.
-      THICECPTL = 0.
-
-       FSNOWPAT = 0.
-       TCANOPAT = 0.
-       TCANSPAT = 0.
-       TBARCPAT = 0.
-      TBARCSPAT = 0.
-       TBARGPAT = 0.
-      TBARGSPAT = 0.
-      THLIQCPAT = 0.
-      THLIQGPAT = 0.
-      THICECPAT = 0.
-#endif
 
         !--- Clean up
         deallocate( gll )
