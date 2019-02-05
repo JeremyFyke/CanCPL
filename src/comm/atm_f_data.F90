@@ -30,12 +30,12 @@ module atm_f_data
   integer, save :: specified_bc_start_day = -1
 
   !--- The names of netcdf file containing AGCM boundary condition data (GT,SIC,SICN)
-  character(len=256), save :: gt_file_name, sic_file_name, sicn_file_name
+  character(len=256), save :: gt_file_name, sic_file_name, sicn_file_name, gtano_file_name
   character(len=256), save :: clim_file_name
 
   !--- Used in calls to netcdf access routines
-  integer(kind=4), save :: fid_gt, fid_sic, fid_sicn, fid_clim, ncvid, ncstat
-  integer(kind=4), save :: vid_gt, vid_sic, vid_sicn, vid_clim
+  integer(kind=4), save :: fid_gt, fid_sic, fid_sicn, fid_clim, fid_gtano, ncvid, ncstat
+  integer(kind=4), save :: vid_gt, vid_sic, vid_sicn, vid_clim, vid_gtano
   real(kind=8), save, pointer :: vals_2dr8(:,:)
   real(kind=8), save :: gsize
 
@@ -58,6 +58,7 @@ module atm_f_data
   !--- CCCma binary data prior to execution.
   logical, save :: atm_bc_from_netcdf = .true.
   logical, save :: atm_bc_from_cccma = .false.
+  logical, save :: gtano_from_netcdf = .false.
 
   contains
 
@@ -163,6 +164,7 @@ module atm_f_data
       sic_file_name  = trim(specified_bc_file)//"_sic.nc"
       sicn_file_name = trim(specified_bc_file)//"_sicn.nc"
       clim_file_name = trim(specified_bc_file)//".nc"
+      gtano_file_name = trim(specified_bc_file)//"_gtano.nc"
 
       if ( atm_bc_from_netcdf ) then
         if ( specified_bc == 1 .or. specified_bc == 2 ) then
@@ -196,7 +198,7 @@ module atm_f_data
         if ( specified_bc == 3 .or. specified_bc == 4 ) then
           !--- Multi year data
 
-          !--- Ensure that the netcdf bc data files exist in the current working dir
+          !--- Ensure that the GT netcdf bc data file exists in the current working dir
           if ( .not. locate_file(gt_file_name) ) then
             write(6,*)"read_atm_forcing_data: ",trim(gt_file_name)," is missing."
             call xit("read_atm_forcing_data",-5)
@@ -205,6 +207,7 @@ module atm_f_data
           !--- Determine the variable ID for GT_atm in this file
           vid_gt = ncdf_get_varid(gt_file_name, "GT_atm")
 
+          !--- Ensure that the SIC netcdf bc data file exists in the current working dir
           if ( .not. locate_file(sic_file_name) ) then
             write(6,*)"read_atm_forcing_data: ",trim(sic_file_name)," is missing."
             call xit("read_atm_forcing_data",-6)
@@ -213,6 +216,7 @@ module atm_f_data
           !--- Determine the variable ID for SIC_atm in this file
           vid_sic = ncdf_get_varid(sic_file_name, "SIC_atm")
 
+          !--- Ensure that the SICN netcdf bc data file exists in the current working dir
           if ( .not. locate_file(sicn_file_name) ) then
             write(6,*)"read_atm_forcing_data: ",trim(sicn_file_name)," is missing."
             call xit("read_atm_forcing_data",-7)
@@ -220,6 +224,12 @@ module atm_f_data
 
           !--- Determine the variable ID for SICN_atm in this file
           vid_sicn = ncdf_get_varid(sicn_file_name, "SICN_atm")
+
+          !--- Determine the variable ID for GTano in this file
+          if ( locate_file(gtano_file_name) ) then
+            gtano_from_netcdf = .true.
+            vid_gtano = ncdf_get_varid(gtano_file_name, "GT_atm")
+          endif
 
           !--- Define an array containing time values found in the netcdf data files
           !--- Assume all three files contain the same time slices
@@ -408,6 +418,7 @@ module atm_f_data
       !--- Extra variables required for calls to PHSIL8
       real :: gtrol(lon,lat), sicrol(lon,lat), sicnrol(lon,lat)
       real :: gtrom(lon,lat), sicrom(lon,lat), sicnrom(lon,lat)
+      real :: gtano(lon,lat)
       integer :: ilg, il1, il2, ib2rom, ib2rol, iyear, iday, mday
       integer :: curr_mon
       real :: delt, gmt
@@ -813,7 +824,7 @@ module atm_f_data
           call dbg_out(strng, caller_file_name, caller_line)
         endif
 
-        call phsil8 (  gt,   gtrol,   gtrom, &
+        call phsil8 (  gt,   gtrol,   gtrom, gtano, &
                       sic,  sicrol,  sicrom, &
                      sicn, sicnrol, sicnrom, &
                      flnd,                   &
@@ -1001,6 +1012,11 @@ module atm_f_data
 
           !--- open the file containing monthly averaged multi-year SICN
           call ncdf_open(fid_sicn, sicn_file_name, mode="read")
+
+          !--- open the file containing GT anomaly (if file exists)
+          if ( gtano_from_netcdf ) then
+            call ncdf_open(fid_gtano, gtano_file_name, mode="read")
+         endif
         endif
 
         if ( atm_bc_from_cccma ) then
@@ -1018,6 +1034,26 @@ module atm_f_data
           strng=trim(adjustl(specified_bc_file))//"_sicn"
           call cc_open(nf23,strng,remote,verbose)
           rewind nf23
+        endif
+
+        !--- read GT anomaly to be added to GT after interpolation and clipping in PHSIL
+        if ( gtano_from_netcdf ) then
+          call ncdf_read_var(fid_gtano, vid_gtano, vals_2dr8, nt=1)
+          nx1 = size(gtano,dim=1)
+          ny1 = size(gtano,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            gtano = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in gtano"
+            write(6,*)"    shape(gtano)  =",nx1,ny1
+            write(6,*)"    shape(data)   =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
+        else
+          gtano(:,:) = 0.0
         endif
 
         !--- The current day of the year is iday
@@ -1350,6 +1386,9 @@ call flush(6)
           call ncdf_close(fid_gt)
           call ncdf_close(fid_sic)
           call ncdf_close(fid_sicn)
+          if (gtano_from_netcdf) then
+            call ncdf_close(fid_gtano)
+          endif
         endif
 
         if ( atm_bc_from_cccma ) then
@@ -1389,7 +1428,7 @@ call flush(6)
           call dbg_out(strng, caller_file_name, caller_line)
         endif
 
-        call phsil8 (  gt,   gtrol,   gtrom, &
+        call phsil8 (  gt,   gtrol,   gtrom, gtano, &
                       sic,  sicrol,  sicrom, &
                      sicn, sicnrol, sicnrom, &
                      flnd,                   &
@@ -1901,12 +1940,13 @@ call flush(6)
     !--- Define PHSIL8 here
     !--- This is the only place that phsil8 should be used
     !***********************************************************************
-    SUBROUTINE PHSIL8 (  GTROW,  GTROL,  GTROM, &
+    SUBROUTINE PHSIL8 (  GTROW,  GTROL,  GTROM, GTANO, &
                         SICROW, SICROL, SICROM, &
                        SICNROW,SICNROL,SICNROM, &
                        FLND,                    &
                        ILG,IL1,IL2,DELT,GMT,IDAY,MDAY,SICN_CRT)
 !
+!     * FEB 02/19 - S.KHARIN. - ADD GTANO.
 !     * AUG 12/18 - M.LAZARE. - REMOVE UNUSED DSICROW.
 !     * APR 10/17 - S.KHARIN NEW VERSION FOR GCM18:
 !                             - REMOVE GC,MASK AND USE FLND INSTEAD
@@ -1954,7 +1994,7 @@ call flush(6)
 !
       IMPLICIT REAL (A-H,O-Z), INTEGER (I-N)
 
-      REAL     GTROW(ILG),  GTROL(ILG),  GTROM(ILG)
+      REAL     GTROW(ILG),  GTROL(ILG),  GTROM(ILG), GTANO(ILG)
       REAL    SICROW(ILG), SICROL(ILG), SICROM(ILG)
       REAL   SICNROW(ILG),SICNROL(ILG),SICNROM(ILG)
       REAL   FLND   (ILG)
@@ -1999,9 +2039,9 @@ call flush(6)
 !
         GTROW(I)=GTROM(I)+(GTROL(I)-GTROM(I))*DT1/DT3
 !
-!       * CLIP AT FREEZING POINT
+!       * CLIP AT FREEZING POINT AND ADD ANOMALY
 !
-        GTROW(I)=MAX(GTROW(I),GTFSW)
+        GTROW(I)=MAX(GTROW(I),GTFSW)+GTANO(I)
 !
 !       * INTERPOLATED SICN
 !
