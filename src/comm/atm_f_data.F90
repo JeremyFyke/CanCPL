@@ -225,11 +225,18 @@ module atm_f_data
           !--- Determine the variable ID for SICN_atm in this file
           vid_sicn = ncdf_get_varid(sicn_file_name, "SICN_atm")
 
-          !--- Determine the variable ID for GTano in this file
-          if ( locate_file(gtano_file_name) ) then
+          !--- Check if the GTano netcdf data file exists in the current working dir
+          inquire(file=trim(gtano_file_name),exist=exists)
+          if ( exists ) then
+            write(6,*)"read_atm_forcing_data: GTANO file name is found",trim(gtano_file_name)
             gtano_from_netcdf = .true.
+            !--- Determine the variable ID for GTano in this file
             vid_gtano = ncdf_get_varid(gtano_file_name, "GT_atm")
+          else
+            write(6,*)"read_atm_forcing_data: GTANO file name is not found",trim(gtano_file_name)
+            gtano_from_netcdf = .false.
           endif
+
 
           !--- Define an array containing time values found in the netcdf data files
           !--- Assume all three files contain the same time slices
