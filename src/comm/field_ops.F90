@@ -1490,18 +1490,26 @@ call flush(6)
 
       contains
 
-        subroutine local_regrid_field(src_name, src_data, dst_name, dst_data)
+        subroutine local_regrid_field(src_name, src_data, dst_name, dst_data, methin)
           character(*) :: src_name, dst_name
+          character(*), optional :: methin
           real(kind=8), intent(inout), pointer :: src_data(:), dst_data(:)
 
           if ( len_trim(src_fld_name) < 1 ) then
             src_fld_name = trim(src_name)
           endif
 
+          if (present(methin)) then
+             rmmethod=methin
+          else
+             rmmethod="conservative"
+          endif
+
+
           !--- Conservative-fracarea remap from AGCM to NEMO grid with land values on
           !--- the NEMO grid masked (land does not take part in the remap calculation)
           call regrid_Field(src_name, src_data, dst_name, dst_data, &
-                            method="conservative", norm_type="fracarea", &
+                            method=rmmethod, norm_type="fracarea", &
                             src_fld_name=trim(src_fld_name), &
                             dst_mask_values=(/0/), missing_value=0.0_8)
 
@@ -1877,25 +1885,18 @@ call flush(6)
 
       contains
 
-        subroutine local_regrid_field(src_name, src_data, dst_name, dst_data, methin)
-          character(*) :: src_name, dst_name, rmmethod
-          character(*), optional :: methin
+        subroutine local_regrid_field(src_name, src_data, dst_name, dst_data)
+          character(*) :: src_name, dst_name
           real(kind=8), intent(inout), pointer :: src_data(:), dst_data(:)
 
           if ( len_trim(src_fld_name) < 1 ) then
             src_fld_name = trim(src_name)
           endif
 
-          if (present(methin)) then
-             rmmethod=methin
-          else
-             rmmethod="conservative"
-          endif
-
           !--- Conservative-fracarea remap from NEMO to AGCM grid with land values on
           !--- the NEMO grid masked (land does not take part in the remap calculation)
           call regrid_Field(src_name, src_data, dst_name, dst_data, &
-                            method=rmmethod, norm_type="fracarea", &
+                            method="conservative", norm_type="fracarea", &
                             src_fld_name=trim(src_fld_name), &
                             src_mask_values=(/0/), missing_value=0.0_8)
 
