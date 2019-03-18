@@ -503,6 +503,11 @@ module atm_f_data
         if ( atm_bc_from_netcdf ) then
           !--- open the netcdf file containing monthly climatologies
           call ncdf_open(fid_clim, clim_file_name, mode="read")
+
+          !--- open the file containing GT anomaly (if file exists)
+          if ( gtano_from_netcdf ) then
+            call ncdf_open(fid_gtano, gtano_file_name, mode="read")
+          endif
         endif
 
         if ( atm_bc_from_cccma ) then
@@ -1054,7 +1059,7 @@ module atm_f_data
           !--- open the file containing GT anomaly (if file exists)
           if ( gtano_from_netcdf ) then
             call ncdf_open(fid_gtano, gtano_file_name, mode="read")
-         endif
+          endif
         endif
 
         if ( atm_bc_from_cccma ) then
