@@ -926,6 +926,9 @@ module atm_f_data
 
         if ( atm_bc_from_netcdf ) then
           call ncdf_close(fid_clim)
+          if (gtano_from_netcdf) then
+            call ncdf_close(fid_gtano)
+          endif
         endif
 
         if (trim(adjustl(specified_bc_file)) .ne. "AN") then
