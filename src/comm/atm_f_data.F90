@@ -499,6 +499,26 @@ module atm_f_data
           call cc_open(nf21,specified_bc_file,remote,verbose)
         endif
 
+        !--- read GT anomaly to be added to GT after interpolation and clipping in PHSIL
+        if ( gtano_from_netcdf ) then
+          call ncdf_read_var(fid_gtano, vid_gtano, vals_2dr8, nt=1)
+          nx1 = size(gtano,dim=1)
+          ny1 = size(gtano,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            gtano = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in gtano"
+            write(6,*)"    shape(gtano)  =",nx1,ny1
+            write(6,*)"    shape(data)   =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
+        else
+          gtano(:,:) = 0.0
+        endif
+
         !--- The current day of the year is iday
         iday=day
 
@@ -1136,7 +1156,7 @@ call flush(6)
 
         !--- Determine the ibuf(2) values of the *rom and *rol records to be
         !--- read from the muti year GT, SIC and SICN data files
-        if (mon1.eq.12) then
+        if (mon1.eq.12.and.day.le.15) then
           !--- The first month is Dec of the previous year
           ib2rom = (iyear-1)*1000000 + mon1*10000 + 100
           year1 = iyear-1
@@ -1145,9 +1165,15 @@ call flush(6)
           ib2rom = iyear*1000000 + mon1*10000 + 100
           year1 = iyear
         endif
-        !--- The second month is always mon2 of the current year
-        ib2rol = iyear*1000000 + mon2*10000 + 100
-        year2 = iyear
+        if (mon1.eq.12.and.day.ge.350) then
+          !--- The second month is mon2 of the next year
+          ib2rol = (iyear+1)*1000000 + mon2*10000 + 100
+          year2 = iyear+1
+        else
+          !--- The second month is mon2 of the current year
+          ib2rol = iyear*1000000 + mon2*10000 + 100
+          year2 = iyear
+        endif
 
         if (verbose.gt.10) then
           strng=' '
