@@ -181,6 +181,18 @@ module atm_f_data
           vid_sic  = ncdf_get_varid(clim_file_name, "SIC_atm")
           vid_sicn = ncdf_get_varid(clim_file_name, "SICN_atm")
 
+          !--- Check if the GTano netcdf data file exists in the current working dir
+          inquire(file=trim(gtano_file_name),exist=exists)
+          if ( exists ) then
+            write(6,*)"read_atm_forcing_data: GTANO file name is found",trim(gtano_file_name)
+            gtano_from_netcdf = .true.
+            !--- Determine the variable ID for GTano in this file
+            vid_gtano = ncdf_get_varid(gtano_file_name, "GT_atm")
+          else
+            write(6,*)"read_atm_forcing_data: GTANO file name is not found",trim(gtano_file_name)
+            gtano_from_netcdf = .false.
+          endif
+
           !--- Define an array containing time values found in the netcdf data file
           if ( .not. associated(time_vals) ) then
             call ncdf_get_time(clim_file_name, time_vals, ntime=ntime, units=time_units)
@@ -236,7 +248,6 @@ module atm_f_data
             write(6,*)"read_atm_forcing_data: GTANO file name is not found",trim(gtano_file_name)
             gtano_from_netcdf = .false.
           endif
-
 
           !--- Define an array containing time values found in the netcdf data files
           !--- Assume all three files contain the same time slices
