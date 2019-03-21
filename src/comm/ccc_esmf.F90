@@ -2167,7 +2167,7 @@ module ccc_esmf
                     write(6,*)"find_regrid_id: Created CCCma binary file cpl_fland"
                     write(6,*)"  This file contains the value of fland calculated in the coupler"
                     call flush(6)
-                    call xit("find_regrid_id",-6)
+!                    call xit("find_regrid_id",-6)
                   endif
                 else
                   write(6,*)"find_regrid_id: Size mismatch between src_frac and atm_fland"

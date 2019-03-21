@@ -667,7 +667,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("UFSO_atm", wrk1, "O_OTaux1", wrk2, "bicubic")
+            call local_regrid_Field("UFSO_atm", wrk1, "O_OTaux1", wrk2, "bilinear")
 
           case ("O_OTauy1")
             !--- Atmosphere-Ocean wind stress (jpr_oty1)
@@ -681,7 +681,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("VFSO_atm", wrk1, "O_OTauy1", wrk2, "bicubic")
+            call local_regrid_Field("VFSO_atm", wrk1, "O_OTauy1", wrk2, "bilinear")
 
           case ("O_OTaux2")
             !--- Atmosphere-Ocean wind stress (jpr_otx2)
@@ -699,7 +699,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("OUFS_atm", wrk1, "O_OTaux2", wrk2, "bicubic")
+            call local_regrid_Field("OUFS_atm", wrk1, "O_OTaux2", wrk2, "bilinear")
 
           case ("O_OTauy2")
             !--- Atmosphere-Ocean wind stress (jpr_oty2)
@@ -717,7 +717,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("OVFS_atm", wrk1, "O_OTauy2", wrk2, "bicubic")
+            call local_regrid_Field("OVFS_atm", wrk1, "O_OTauy2", wrk2, "bilinear")
 
           case ("O_ITaux1")
             !--- Atmosphere-Ice wind stress (jpr_itx1)
@@ -731,7 +731,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("UFSI_atm", wrk1, "O_ITaux1", wrk2, "bicubic")
+            call local_regrid_Field("UFSI_atm", wrk1, "O_ITaux1", wrk2, "bilinear")
 
             if ( .false. .and. store_GetIndex("OIceFrc", ocn_gid) > 0 ) then
               !--- Get most recent sea ice fraction on the NEMO grid
@@ -754,7 +754,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("VFSI_atm", wrk1, "O_ITauy1", wrk2, "bicubic")
+            call local_regrid_Field("VFSI_atm", wrk1, "O_ITauy1", wrk2, "bilinear")
 
             if ( .false. .and. store_GetIndex("OIceFrc", ocn_gid) > 0 ) then
               !--- Get most recent sea ice fraction on the NEMO grid
@@ -781,7 +781,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("OUFS_atm", wrk1, "O_ITaux2", wrk2, "bicubic")
+            call local_regrid_Field("OUFS_atm", wrk1, "O_ITaux2", wrk2, "bilinear")
 
             if ( .false. .and. store_GetIndex("OIceFrc", ocn_gid) > 0 ) then
               !--- Get most recent sea ice fraction on the NEMO grid
@@ -808,7 +808,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("OVFS_atm", wrk1, "O_ITauy2", wrk2, "bicubic")
+            call local_regrid_Field("OVFS_atm", wrk1, "O_ITauy2", wrk2, "bilinear")
 
             if ( .false. .and. store_GetIndex("OIceFrc", ocn_gid) > 0 ) then
               !--- Get most recent sea ice fraction on the NEMO grid
@@ -1493,6 +1493,7 @@ call flush(6)
         subroutine local_regrid_field(src_name, src_data, dst_name, dst_data, methin)
           character(*) :: src_name, dst_name
           character(*), optional :: methin
+          character(len=32) :: rmmethod
           real(kind=8), intent(inout), pointer :: src_data(:), dst_data(:)
 
           if ( len_trim(src_fld_name) < 1 ) then
@@ -1500,7 +1501,7 @@ call flush(6)
           endif
 
           if (present(methin)) then
-             rmmethod=methin
+             rmmethod=trim(methin)
           else
              rmmethod="conservative"
           endif
@@ -1509,7 +1510,7 @@ call flush(6)
           !--- Conservative-fracarea remap from AGCM to NEMO grid with land values on
           !--- the NEMO grid masked (land does not take part in the remap calculation)
           call regrid_Field(src_name, src_data, dst_name, dst_data, &
-                            method=rmmethod, norm_type="fracarea", &
+                            method=trim(rmmethod), norm_type="fracarea", &
                             src_fld_name=trim(src_fld_name), &
                             dst_mask_values=(/0/), missing_value=0.0_8)
 
