@@ -827,6 +827,10 @@ module com_cpl
   !--- from a file in the subroutine read_spec_bc.
   !--- FIXME: NOT YET SUPPORTED
   integer(kind=8), public :: specified_bc_years_in_loop = 0
+  
+  ! Options used to reproduce the CMIP6 p2 or p1 variants of CanESM5
+  logical, public       :: landfrac_bug = .false.
+  character(32) , public :: windstress_remap = 'bilinear'
 
   public :: coupler_par
   namelist /coupler_par/ atm_grid_desc, ocn_grid_desc, ice_grid_desc, &
@@ -835,7 +839,8 @@ module com_cpl
         env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, atm_forcing_from_file, &
         specified_bc, specified_bc_file, couple_serial, coupler_parallel_type, &
-        specified_bc_year_offset, specified_bc_years_in_loop, cpl_hist_file_name_to_read
+        specified_bc_year_offset, specified_bc_years_in_loop, cpl_hist_file_name_to_read, &
+        landfrac_bug, windstress_remap
 
   !-----------------------------------------------------------------------------
   !--- Everything below this line is defined for backward compatibility with

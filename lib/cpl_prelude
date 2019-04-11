@@ -330,7 +330,8 @@ if [ -n "$model" -a -n "$start" ]; then
   fi
   cpl_mod_nl nl_coupler_par _char_env_start _char_env_model env_months \
              _char_agcm_grid_area_file _char_nemo_mesh_mask_file _char_ocn_grid_desc \
-             cpl_use_initial_conditions zero_runoff_sent_to_ocean
+             cpl_use_initial_conditions zero_runoff_sent_to_ocean _char_windstress_remap \
+             landfrac_bug
 
   echo "Modified coupler namelist:"
   cat nl_coupler_par

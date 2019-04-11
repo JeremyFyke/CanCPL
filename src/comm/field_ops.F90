@@ -667,7 +667,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("UFSO_atm", wrk1, "O_OTaux1", wrk2, "bilinear")
+            call local_regrid_Field("UFSO_atm", wrk1, "O_OTaux1", wrk2, windstress_remap)
 
           case ("O_OTauy1")
             !--- Atmosphere-Ocean wind stress (jpr_oty1)
@@ -681,7 +681,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("VFSO_atm", wrk1, "O_OTauy1", wrk2, "bilinear")
+            call local_regrid_Field("VFSO_atm", wrk1, "O_OTauy1", wrk2, windstress_remap)
 
           case ("O_OTaux2")
             !--- Atmosphere-Ocean wind stress (jpr_otx2)
@@ -699,7 +699,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("OUFS_atm", wrk1, "O_OTaux2", wrk2, "bilinear")
+            call local_regrid_Field("OUFS_atm", wrk1, "O_OTaux2", wrk2, windstress_remap)
 
           case ("O_OTauy2")
             !--- Atmosphere-Ocean wind stress (jpr_oty2)
@@ -717,7 +717,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("OVFS_atm", wrk1, "O_OTauy2", wrk2, "bilinear")
+            call local_regrid_Field("OVFS_atm", wrk1, "O_OTauy2", wrk2, windstress_remap)
 
           case ("O_ITaux1")
             !--- Atmosphere-Ice wind stress (jpr_itx1)
@@ -731,7 +731,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("UFSI_atm", wrk1, "O_ITaux1", wrk2, "bilinear")
+            call local_regrid_Field("UFSI_atm", wrk1, "O_ITaux1", wrk2, windstress_remap)
 
             if ( .false. .and. store_GetIndex("OIceFrc", ocn_gid) > 0 ) then
               !--- Get most recent sea ice fraction on the NEMO grid
@@ -754,7 +754,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("VFSI_atm", wrk1, "O_ITauy1", wrk2, "bilinear")
+            call local_regrid_Field("VFSI_atm", wrk1, "O_ITauy1", wrk2, windstress_remap)
 
             if ( .false. .and. store_GetIndex("OIceFrc", ocn_gid) > 0 ) then
               !--- Get most recent sea ice fraction on the NEMO grid
@@ -781,7 +781,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("OUFS_atm", wrk1, "O_ITaux2", wrk2, "bilinear")
+            call local_regrid_Field("OUFS_atm", wrk1, "O_ITaux2", wrk2, windstress_remap)
 
             if ( .false. .and. store_GetIndex("OIceFrc", ocn_gid) > 0 ) then
               !--- Get most recent sea ice fraction on the NEMO grid
@@ -808,7 +808,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("OVFS_atm", wrk1, "O_ITauy2", wrk2, "bilinear")
+            call local_regrid_Field("OVFS_atm", wrk1, "O_ITauy2", wrk2, windstress_remap)
 
             if ( .false. .and. store_GetIndex("OIceFrc", ocn_gid) > 0 ) then
               !--- Get most recent sea ice fraction on the NEMO grid
