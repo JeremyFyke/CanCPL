@@ -43,6 +43,7 @@ module atm_f_data
   !--- AGCM boundary condition netcdf data files
   real(kind=8), save, pointer :: time_vals(:)
   integer, save :: ntime = 0
+  integer, save :: ntime_gtano = 0
   character(len=64), save :: time_units
   integer, save :: time_origin_ymd_hms(6)
   integer, save :: time_idx
@@ -181,18 +182,6 @@ module atm_f_data
           vid_sic  = ncdf_get_varid(clim_file_name, "SIC_atm")
           vid_sicn = ncdf_get_varid(clim_file_name, "SICN_atm")
 
-          !--- Check if the GTano netcdf data file exists in the current working dir
-          inquire(file=trim(gtano_file_name),exist=exists)
-          if ( exists ) then
-            write(6,*)"read_atm_forcing_data: GTANO file name is found",trim(gtano_file_name)
-            gtano_from_netcdf = .true.
-            !--- Determine the variable ID for GTano in this file
-            vid_gtano = ncdf_get_varid(gtano_file_name, "GT_atm")
-          else
-            write(6,*)"read_atm_forcing_data: GTANO file name is not found",trim(gtano_file_name)
-            gtano_from_netcdf = .false.
-          endif
-
           !--- Define an array containing time values found in the netcdf data file
           if ( .not. associated(time_vals) ) then
             call ncdf_get_time(clim_file_name, time_vals, ntime=ntime, units=time_units)
@@ -237,18 +226,6 @@ module atm_f_data
           !--- Determine the variable ID for SICN_atm in this file
           vid_sicn = ncdf_get_varid(sicn_file_name, "SICN_atm")
 
-          !--- Check if the GTano netcdf data file exists in the current working dir
-          inquire(file=trim(gtano_file_name),exist=exists)
-          if ( exists ) then
-            write(6,*)"read_atm_forcing_data: GTANO file name is found",trim(gtano_file_name)
-            gtano_from_netcdf = .true.
-            !--- Determine the variable ID for GTano in this file
-            vid_gtano = ncdf_get_varid(gtano_file_name, "GT_atm")
-          else
-            write(6,*)"read_atm_forcing_data: GTANO file name is not found",trim(gtano_file_name)
-            gtano_from_netcdf = .false.
-          endif
-
           !--- Define an array containing time values found in the netcdf data files
           !--- Assume all three files contain the same time slices
           if ( .not. associated(time_vals) ) then
@@ -262,6 +239,20 @@ module atm_f_data
             !--- these values in the global array time_origin_ymd_hms
             call parse_time_units(time_units)
           endif
+        endif
+
+        !--- Check if the GTano netcdf data file exists in the current working dir
+        inquire(file=trim(gtano_file_name),exist=exists)
+        if ( exists ) then
+          write(6,*)"read_atm_forcing_data: GTANO file name is found",trim(gtano_file_name)
+          gtano_from_netcdf = .true.
+          !--- Determine the variable ID for GTano in this file
+          vid_gtano = ncdf_get_varid(gtano_file_name, "GT_atm")
+          call ncdf_get_time(gtano_file_name, time_vals, ntime=ntime_gtano, units=time_units)
+          write(6,*)'In read_atm_forcing_data: ntime_gtano=',ntime_gtano
+        else
+          write(6,*)"read_atm_forcing_data: GTANO file name is not found",trim(gtano_file_name)
+          gtano_from_netcdf = .false.
         endif
       endif
 
@@ -436,7 +427,7 @@ module atm_f_data
       !--- Extra variables required for calls to PHSIL8
       real :: gtrol(lon,lat), sicrol(lon,lat), sicnrol(lon,lat)
       real :: gtrom(lon,lat), sicrom(lon,lat), sicnrom(lon,lat)
-      real :: gtano(lon,lat)
+      real :: gtano(lon,lat), gtanom(lon,lat), gtanol(lon,lat)
       integer :: ilg, il1, il2, ib2rom, ib2rol, iyear, iday, mday
       integer :: curr_mon
       real :: delt, gmt
@@ -516,14 +507,19 @@ module atm_f_data
         endif
 
         !--- read GT anomaly to be added to GT after interpolation and clipping in PHSIL
+        !--- gtanom --- previous mid month value
         if ( gtano_from_netcdf ) then
-          call ncdf_read_var(fid_gtano, vid_gtano, vals_2dr8, nt=1)
+          time_idx = time_slice(1, mon1)
+          write(6,*)'In atm_f_data.F90: mon1,time_idx=',mon1,time_idx
+          time_idx = min(time_idx,ntime_gtano)
+          write(6,*)'In atm_f_data.F90: time_idx,ntime_gtano=',time_idx,ntime_gtano
+          call ncdf_read_var(fid_gtano, vid_gtano, vals_2dr8, nt=time_idx)
           nx1 = size(gtano,dim=1)
           ny1 = size(gtano,dim=2)
           nx2 = size(vals_2dr8,dim=1)
           ny2 = size(vals_2dr8,dim=2)
           if ( nx1 == nx2 .and. ny1 == ny2 ) then
-            gtano = vals_2dr8
+            gtanom = vals_2dr8
           else
             write(6,*)"read_spec_bc: shape mismatch in gtano"
             write(6,*)"    shape(gtano)  =",nx1,ny1
@@ -532,7 +528,31 @@ module atm_f_data
           endif
           deallocate(vals_2dr8)
         else
-          gtano(:,:) = 0.0
+          gtanom(:,:) = 0.0
+        endif
+
+        !--- gtanol --- next mid month value
+        if ( gtano_from_netcdf ) then
+          time_idx = time_slice(1, mon2)
+          write(6,*)'In atm_f_data.F90: mon2,time_idx=',mon2,time_idx
+          time_idx = min(time_idx,ntime_gtano)
+          write(6,*)'In atm_f_data.F90: time_idx,ntime_gtano=',time_idx,ntime_gtano
+          call ncdf_read_var(fid_gtano, vid_gtano, vals_2dr8, nt=time_idx)
+          nx1 = size(gtano,dim=1)
+          ny1 = size(gtano,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            gtanol = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in gtano"
+            write(6,*)"    shape(gtano)  =",nx1,ny1
+            write(6,*)"    shape(data)   =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
+        else
+          gtanol(:,:) = 0.0
         endif
 
         !--- The current day of the year is iday
@@ -846,6 +866,12 @@ module atm_f_data
         sic(:,:)  = 0.0
         sicn(:,:) = 0.0
 
+        !--- Interpolate GTano to the current day
+        gtano(:,:) = w1*gtanom(:,:) + w2*gtanol(:,:)
+        write(6,*)'In read_spec_bc: w1,w2=',w1,w2
+        write(6,*)'In read_spec_bc: gtanom,gtanol,gtano=', &
+             gtanom(64,32),gtanol(64,32),gtano(64,32)
+        
         if (verbose.gt.5) then
           gavg = sum(gt)/size(gt)
           strng=' '
