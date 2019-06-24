@@ -43,10 +43,15 @@ module atm_f_data
   !--- AGCM boundary condition netcdf data files
   real(kind=8), save, pointer :: time_vals(:)
   integer, save :: ntime = 0
-  integer, save :: ntime_gtano = 0
   character(len=64), save :: time_units
   integer, save :: time_origin_ymd_hms(6)
   integer, save :: time_idx
+  !--- Store the values of the time coordinate (record dimension) found in GTano file
+  real(kind=8), save, pointer :: time_vals_gtano(:)
+  integer, save :: ntime_gtano = 0
+  character(len=64), save :: time_units_gtano
+  integer, save :: time_origin_ymd_hms_gtano(6)
+  integer, save :: time_idx_gtano
 
   !--- These 2 logical variables control whether or not the AGCM boundary
   !--- condition data is in CCCma binary format or netcdf.
@@ -109,6 +114,40 @@ module atm_f_data
 
     end function time_slice
 
+    function time_slice_gtano(year, month) result(indx)
+      integer :: indx
+      integer, intent(in) :: year, month
+
+      !--- Local
+      real(kind=8) :: days
+      integer :: idx
+
+      indx = -1
+
+      !--- Determine the number of days since time origin that represents the
+      !--- current year and month
+
+      !--- This data has been converted from CCCma binary files that used an
+      !--- ibuf2 format of YYYYMMDDHH in which DDHH was always 0100
+      !--- Because of this, the day associated with any month is always the
+      !--- first day of that month
+      days = (year - time_origin_ymd_hms_gtano(1))*365 + som(month) - 1
+
+      do idx=1,size(time_vals_gtano)
+        if ( abs(time_vals_gtano(idx)-days) < 0.01 ) then
+          indx = idx
+          exit
+        endif
+      enddo
+
+      if ( indx < 0 ) then
+        write(6,*)"time_slice_gtano: Unable to determine time index for year, mon = ", &
+                  year,month
+        call xit("time_slice_gtano",-1)
+      endif
+
+    end function time_slice_gtano
+
     !***************************************************************************
     !--- Read atm forcing data from a file
     !***************************************************************************
@@ -168,6 +207,25 @@ module atm_f_data
       gtano_file_name = trim(specified_bc_file)//"_gtano.nc"
 
       if ( atm_bc_from_netcdf ) then
+
+        !--- Check if the GTano netcdf data file exists in the current working dir
+        inquire(file=trim(gtano_file_name),exist=exists)
+        if ( exists ) then
+          write(6,*)"read_atm_forcing_data: GTANO file name is found",trim(gtano_file_name)
+          gtano_from_netcdf = .true.
+          !--- Determine the variable ID for GTano in this file
+          vid_gtano = ncdf_get_varid(gtano_file_name, "GT_atm")
+          call ncdf_get_time(gtano_file_name, time_vals_gtano, ntime=ntime_gtano, units=time_units_gtano)
+          write(6,*)"read_atm_forcing_data: Time units found in ",trim(gtano_file_name)," are ",trim(time_units_gtano)
+          !--- Break these units down into year, month, day, hour, minute, second and store
+          !--- these values in the global array time_origin_ymd_hms
+          call parse_time_units(time_units_gtano)
+          time_origin_ymd_hms_gtano = time_origin_ymd_hms
+        else
+          write(6,*)"read_atm_forcing_data: GTANO file name is not found",trim(gtano_file_name)
+          gtano_from_netcdf = .false.
+        endif
+
         if ( specified_bc == 1 .or. specified_bc == 2 ) then
           !--- Climatological data
 
@@ -239,20 +297,6 @@ module atm_f_data
             !--- these values in the global array time_origin_ymd_hms
             call parse_time_units(time_units)
           endif
-        endif
-
-        !--- Check if the GTano netcdf data file exists in the current working dir
-        inquire(file=trim(gtano_file_name),exist=exists)
-        if ( exists ) then
-          write(6,*)"read_atm_forcing_data: GTANO file name is found",trim(gtano_file_name)
-          gtano_from_netcdf = .true.
-          !--- Determine the variable ID for GTano in this file
-          vid_gtano = ncdf_get_varid(gtano_file_name, "GT_atm")
-          call ncdf_get_time(gtano_file_name, time_vals, ntime=ntime_gtano, units=time_units)
-          write(6,*)'In read_atm_forcing_data: ntime_gtano=',ntime_gtano
-        else
-          write(6,*)"read_atm_forcing_data: GTANO file name is not found",trim(gtano_file_name)
-          gtano_from_netcdf = .false.
         endif
       endif
 
@@ -492,67 +536,18 @@ module atm_f_data
         endif
 
         if ( atm_bc_from_netcdf ) then
-          !--- open the netcdf file containing monthly climatologies
-          call ncdf_open(fid_clim, clim_file_name, mode="read")
-
           !--- open the file containing GT anomaly (if file exists)
           if ( gtano_from_netcdf ) then
             call ncdf_open(fid_gtano, gtano_file_name, mode="read")
           endif
+
+          !--- open the netcdf file containing monthly climatologies
+          call ncdf_open(fid_clim, clim_file_name, mode="read")
         endif
 
         if ( atm_bc_from_cccma ) then
           !--- open the file containing monthly averaged GT,SIC,SICN
           call cc_open(nf21,specified_bc_file,remote,verbose)
-        endif
-
-        !--- read GT anomaly to be added to GT after interpolation and clipping in PHSIL
-        !--- gtanom --- previous mid month value
-        if ( gtano_from_netcdf ) then
-          time_idx = time_slice(1, mon1)
-          write(6,*)'In atm_f_data.F90: mon1,time_idx=',mon1,time_idx
-          time_idx = min(time_idx,ntime_gtano)
-          write(6,*)'In atm_f_data.F90: time_idx,ntime_gtano=',time_idx,ntime_gtano
-          call ncdf_read_var(fid_gtano, vid_gtano, vals_2dr8, nt=time_idx)
-          nx1 = size(gtano,dim=1)
-          ny1 = size(gtano,dim=2)
-          nx2 = size(vals_2dr8,dim=1)
-          ny2 = size(vals_2dr8,dim=2)
-          if ( nx1 == nx2 .and. ny1 == ny2 ) then
-            gtanom = vals_2dr8
-          else
-            write(6,*)"read_spec_bc: shape mismatch in gtano"
-            write(6,*)"    shape(gtano)  =",nx1,ny1
-            write(6,*)"    shape(data)   =",nx2,ny2
-            call xit("read_spec_bc",-91)
-          endif
-          deallocate(vals_2dr8)
-        else
-          gtanom(:,:) = 0.0
-        endif
-
-        !--- gtanol --- next mid month value
-        if ( gtano_from_netcdf ) then
-          time_idx = time_slice(1, mon2)
-          write(6,*)'In atm_f_data.F90: mon2,time_idx=',mon2,time_idx
-          time_idx = min(time_idx,ntime_gtano)
-          write(6,*)'In atm_f_data.F90: time_idx,ntime_gtano=',time_idx,ntime_gtano
-          call ncdf_read_var(fid_gtano, vid_gtano, vals_2dr8, nt=time_idx)
-          nx1 = size(gtano,dim=1)
-          ny1 = size(gtano,dim=2)
-          nx2 = size(vals_2dr8,dim=1)
-          ny2 = size(vals_2dr8,dim=2)
-          if ( nx1 == nx2 .and. ny1 == ny2 ) then
-            gtanol = vals_2dr8
-          else
-            write(6,*)"read_spec_bc: shape mismatch in gtano"
-            write(6,*)"    shape(gtano)  =",nx1,ny1
-            write(6,*)"    shape(data)   =",nx2,ny2
-            call xit("read_spec_bc",-91)
-          endif
-          deallocate(vals_2dr8)
-        else
-          gtanol(:,:) = 0.0
         endif
 
         !--- The current day of the year is iday
@@ -866,12 +861,56 @@ module atm_f_data
         sic(:,:)  = 0.0
         sicn(:,:) = 0.0
 
+        !--- read GT anomaly to be added to GT after interpolation and clipping in PHSIL
+        !--- gtanom --- next mid month value
+        if ( gtano_from_netcdf ) then
+          time_idx_gtano = min(time_slice_gtano(1850, mon1),ntime_gtano)
+          call ncdf_read_var(fid_gtano, vid_gtano, vals_2dr8, nt=time_idx_gtano)
+          nx1 = size(gtano,dim=1)
+          ny1 = size(gtano,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            gtanom = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in gtano"
+            write(6,*)"    shape(gtano)  =",nx1,ny1
+            write(6,*)"    shape(data)   =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
+        else
+          gtanom(:,:) = 0.0
+        endif
+
+        !--- gtanol --- next mid month value
+        if ( gtano_from_netcdf ) then
+          time_idx_gtano = min(time_slice_gtano(1850, mon2),ntime_gtano)
+          call ncdf_read_var(fid_gtano, vid_gtano, vals_2dr8, nt=time_idx_gtano)
+          nx1 = size(gtano,dim=1)
+          ny1 = size(gtano,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            gtanol = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in gtano"
+            write(6,*)"    shape(gtano)  =",nx1,ny1
+            write(6,*)"    shape(data)   =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
+        else
+          gtanol(:,:) = 0.0
+        endif
+
         !--- Interpolate GTano to the current day
-        gtano(:,:) = w1*gtanom(:,:) + w2*gtanol(:,:)
-        write(6,*)'In read_spec_bc: w1,w2=',w1,w2
-        write(6,*)'In read_spec_bc: gtanom,gtanol,gtano=', &
-             gtanom(64,32),gtanol(64,32),gtano(64,32)
-        
+        if (ntime_gtano == 1) then
+          gtano(:,:) = gtanom(:,:)
+        else
+          gtano(:,:) = w1*gtanom(:,:) + w2*gtanol(:,:)
+        endif
+
         if (verbose.gt.5) then
           gavg = sum(gt)/size(gt)
           strng=' '
@@ -1076,6 +1115,11 @@ module atm_f_data
         endif
 
         if ( atm_bc_from_netcdf ) then
+          !--- open the file containing GT anomaly (if file exists)
+          if ( gtano_from_netcdf ) then
+            call ncdf_open(fid_gtano, gtano_file_name, mode="read")
+          endif
+
           !--- open the file containing monthly averaged multi-year SST
           call ncdf_open(fid_gt, gt_file_name, mode="read")
 
@@ -1084,11 +1128,6 @@ module atm_f_data
 
           !--- open the file containing monthly averaged multi-year SICN
           call ncdf_open(fid_sicn, sicn_file_name, mode="read")
-
-          !--- open the file containing GT anomaly (if file exists)
-          if ( gtano_from_netcdf ) then
-            call ncdf_open(fid_gtano, gtano_file_name, mode="read")
-          endif
         endif
 
         if ( atm_bc_from_cccma ) then
@@ -1106,26 +1145,6 @@ module atm_f_data
           strng=trim(adjustl(specified_bc_file))//"_sicn"
           call cc_open(nf23,strng,remote,verbose)
           rewind nf23
-        endif
-
-        !--- read GT anomaly to be added to GT after interpolation and clipping in PHSIL
-        if ( gtano_from_netcdf ) then
-          call ncdf_read_var(fid_gtano, vid_gtano, vals_2dr8, nt=1)
-          nx1 = size(gtano,dim=1)
-          ny1 = size(gtano,dim=2)
-          nx2 = size(vals_2dr8,dim=1)
-          ny2 = size(vals_2dr8,dim=2)
-          if ( nx1 == nx2 .and. ny1 == ny2 ) then
-            gtano = vals_2dr8
-          else
-            write(6,*)"read_spec_bc: shape mismatch in gtano"
-            write(6,*)"    shape(gtano)  =",nx1,ny1
-            write(6,*)"    shape(data)   =",nx2,ny2
-            call xit("read_spec_bc",-91)
-          endif
-          deallocate(vals_2dr8)
-        else
-          gtano(:,:) = 0.0
         endif
 
         !--- The current day of the year is iday
@@ -1456,25 +1475,6 @@ call flush(6)
           deallocate(vals_2dr8)
         endif
 
-        !--- Close the files containing specified boundary conditions
-        !--- If these files were "access"ed by cc_open above then the link
-        !--- (or copy) will remain in the cwd and they will not need to be
-        !--- "access"ed again (as long as the cwd exists).
-        if ( atm_bc_from_netcdf ) then
-          call ncdf_close(fid_gt)
-          call ncdf_close(fid_sic)
-          call ncdf_close(fid_sicn)
-          if (gtano_from_netcdf) then
-            call ncdf_close(fid_gtano)
-          endif
-        endif
-
-        if ( atm_bc_from_cccma ) then
-          close(nf21)
-          close(nf22)
-          close(nf23)
-        endif
-
         !--- Interpolate GT to the current day so that input
         !--- points are defined with reasonable values
         !--- Ocean points are overwritten in PHSIL8
@@ -1485,6 +1485,56 @@ call flush(6)
         sic(:,:)  = 0.0
         sicn(:,:) = 0.0
 
+        !--- read GT anomaly to be added to GT after interpolation and clipping in PHSIL
+        !--- gtanom --- previous mid month value
+        if ( gtano_from_netcdf ) then
+          time_idx_gtano = min(time_slice_gtano(1850, mon1),ntime_gtano)
+          call ncdf_read_var(fid_gtano, vid_gtano, vals_2dr8, nt=time_idx_gtano)
+          nx1 = size(gtano,dim=1)
+          ny1 = size(gtano,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            gtanom = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in gtano"
+            write(6,*)"    shape(gtano)  =",nx1,ny1
+            write(6,*)"    shape(data)   =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
+        else
+          gtanom(:,:) = 0.0
+        endif
+
+        !--- gtanol --- next mid month value
+        if ( gtano_from_netcdf ) then
+          time_idx_gtano = min(time_slice_gtano(1850, mon2),ntime_gtano)
+          call ncdf_read_var(fid_gtano, vid_gtano, vals_2dr8, nt=time_idx_gtano)
+          nx1 = size(gtano,dim=1)
+          ny1 = size(gtano,dim=2)
+          nx2 = size(vals_2dr8,dim=1)
+          ny2 = size(vals_2dr8,dim=2)
+          if ( nx1 == nx2 .and. ny1 == ny2 ) then
+            gtanol = vals_2dr8
+          else
+            write(6,*)"read_spec_bc: shape mismatch in gtano"
+            write(6,*)"    shape(gtano)  =",nx1,ny1
+            write(6,*)"    shape(data)   =",nx2,ny2
+            call xit("read_spec_bc",-91)
+          endif
+          deallocate(vals_2dr8)
+        else
+          gtanol(:,:) = 0.0
+        endif
+
+        !--- Interpolate GTano to the current day
+        if (ntime_gtano == 1) then
+          gtano(:,:) = gtanom(:,:)
+        else
+          gtano(:,:) = w1*gtanom(:,:) + w2*gtanol(:,:)
+        endif
+        
         if (verbose.gt.5) then
           gavg = sum(gt)/size(gt)
           strng=' '
@@ -1531,6 +1581,25 @@ call flush(6)
            ' AFTER PHSIL: year=',year,'  day=',day,'  avg SICN=',gavg
           caller_line      = __LINE__
           call dbg_out(strng, caller_file_name, caller_line)
+        endif
+
+        !--- Close the files containing specified boundary conditions
+        !--- If these files were "access"ed by cc_open above then the link
+        !--- (or copy) will remain in the cwd and they will not need to be
+        !--- "access"ed again (as long as the cwd exists).
+        if ( atm_bc_from_netcdf ) then
+          call ncdf_close(fid_gt)
+          call ncdf_close(fid_sic)
+          call ncdf_close(fid_sicn)
+          if (gtano_from_netcdf) then
+            call ncdf_close(fid_gtano)
+          endif
+        endif
+
+        if ( atm_bc_from_cccma ) then
+          close(nf21)
+          close(nf22)
+          close(nf23)
         endif
 
       endif  !--- Monthly multi-year boundary conditions
