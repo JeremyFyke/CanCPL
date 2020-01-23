@@ -849,7 +849,7 @@ module com_cpl
   !-----------------------------------------------------------------------------
 
   !--- member is defined here for compatability with recv_fld and send_fld
-  character(len=8) :: member(0:63)
+  character(len=8) :: member(0:255)
 
   !--- These arrays define integer tags associated with certain records
   !--- that are passed via MPI
@@ -1705,7 +1705,7 @@ module com_cpl
         call flush(6)
       endif
 
-      n_nemo_vars = 54
+      n_nemo_vars = 53
       nullify(nemo_var_list)
       allocate( nemo_var_list(n_nemo_vars) )
       nemo_var_list = &
@@ -3452,7 +3452,7 @@ module com_cpl
       !--- The mpi communicator that is assigned to this group
       integer(kind=impi), intent(inout) :: group_comm
 
-      character(len=8), intent(out), optional :: group_member(0:63)
+      character(len=8), intent(out), optional :: group_member(0:255)
 
       !--- local
       integer :: cpl_rank_min, cpl_rank_max
