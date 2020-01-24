@@ -78,7 +78,7 @@ module grid_comm
       ny = size(afld,dim=2)
 
       allocate( wrk2d(nx,ny) )
-      wrk2d(1:nx,1:ny) = afld(2:nx-1,1:ny)
+      wrk2d(1:nx,1:ny) = afld(2:nx+1,1:ny)
 
       deallocate( afld )
       allocate( afld(nx,ny) )
@@ -140,7 +140,7 @@ module grid_comm
       ny = size(afld,dim=2)
 
       allocate( wrk2d(nx,ny) )
-      wrk2d(1:nx,1:ny) = afld(2:nx-1,1:ny)
+      wrk2d(1:nx,1:ny) = afld(2:nx+1,1:ny)
 
       deallocate( afld )
       allocate( afld(nx,ny) )
@@ -202,7 +202,7 @@ module grid_comm
       ny = size(afld,dim=2)
 
       allocate( wrk2d(nx,ny) )
-      wrk2d(1:nx,1:ny) = afld(2:nx-1,1:ny)
+      wrk2d(1:nx,1:ny) = afld(2:nx+1,1:ny)
 
       deallocate( afld )
       allocate( afld(nx,ny) )
@@ -264,7 +264,7 @@ module grid_comm
       ny = size(afld,dim=2)
 
       allocate( wrk2d(nx,ny) )
-      wrk2d(1:nx,1:ny) = afld(2:nx-1,1:ny)
+      wrk2d(1:nx,1:ny) = afld(2:nx+1,1:ny)
 
       deallocate( afld )
       allocate( afld(nx,ny) )

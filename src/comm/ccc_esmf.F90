@@ -6683,7 +6683,7 @@ deallocate(rtmp2d)
 
       implicit none
 
-      type(store_record_t), pointer :: rec_ptr => null()
+      type(store_record_t), pointer :: rec_ptr
       type(ESMF_Array), pointer :: array_ptr
 
       !--- Local
@@ -6693,6 +6693,8 @@ deallocate(rtmp2d)
       type(ESMF_DistGrid)  :: distgrid
       type(ESMF_ArraySpec) :: arrayspec
       integer(ESMF_KIND_I) :: rank, regDecomp(2), min_index(2), max_index(2)
+
+      rec_ptr => null()
 
       !--- Access information about this field
       curr_vinfo = find_cpl_vinfo( name=trim(adjustl(rec_ptr%name)) )
