@@ -3494,7 +3494,7 @@ module com_cpl
       allocate( task_info(0:nproc-1) )
 
       if (verbose > 1) then
-        write(6,'(3a,3i4)') &
+        write(6,'(4a,3i4)') &
           'define_group: group_name=',group_name(1:3), &
           '  MPI_COMM_WORLD,rank,size ',MPI_COMM_WORLD,rank,nproc
         call flush(6)
