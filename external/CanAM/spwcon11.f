@@ -1,0 +1,1 @@
+../../../CanAM/lssub/model/agcm/gcm18/phys/spwcon11.f
