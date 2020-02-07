@@ -1,5 +1,5 @@
 !--- cpp defs common to all files
-#include "cpl_cppdefs"
+#include "cppdef_config.h"
 
 module ccc_esmf
   !***************************************************************
