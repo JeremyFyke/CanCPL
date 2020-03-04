@@ -4255,12 +4255,12 @@ module com_cpl
             "  atm_n_send_var=",atm_n_send_var,"  atm_n_recv_var=",atm_n_recv_var
         if ( atm_n_send_var > 0 ) then
           write(6,*) "cpl_define_global_parameters: atm_send_var"
-          write(6,'(5(2x,a))')atm_send_var(1:atm_n_send_var)
+          write(6,'(5(2x,a))')(atm_send_var(idx1),idx1=1,atm_n_send_var)
           call flush(6)
         endif
         if ( atm_n_recv_var > 0 ) then
           write(6,*) "cpl_define_global_parameters: atm_recv_var"
-          write(6,'(5(2x,a))')atm_recv_var(1:atm_n_recv_var)
+          write(6,'(5(2x,a))')(atm_recv_var(idx1),idx1=1,atm_n_recv_var)
           call flush(6)
         endif
       endif
