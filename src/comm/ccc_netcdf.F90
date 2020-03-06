@@ -1,3 +1,4 @@
+#include "cppdef_config.h"
 module ccc_netcdf
   !***************************************************************
   ! Common netcdf related routines

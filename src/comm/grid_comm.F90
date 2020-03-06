@@ -1,3 +1,4 @@
+#include "cppdef_config.h"
 module grid_comm
   !***************************************************************
   !--- Grid related routines used by multiple modules

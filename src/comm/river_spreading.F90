@@ -1,3 +1,4 @@
+#include "cppdef_config.h"
 ! Test runoff spreading for NEMO_ORCA1 coupled to AGCM
 !
 ! NCS, 04/2017

@@ -1,3 +1,4 @@
+#include "cppdef_config.h"
 module restart
   !--- Restart related procedures for CanCPL
 

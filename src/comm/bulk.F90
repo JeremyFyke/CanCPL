@@ -1,3 +1,4 @@
+#include "cppdef_config.h"
 MODULE bulk
 
   use com_cpl

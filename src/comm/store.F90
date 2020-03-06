@@ -1,3 +1,4 @@
+#include "cppdef_config.h"
 module store
 !*******************************************************************************
 !--- Define data structures and methods to handle temporary internal storage

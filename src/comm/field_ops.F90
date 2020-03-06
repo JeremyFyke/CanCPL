@@ -1,3 +1,4 @@
+#include "cppdef_config.h"
 module field_ops
   !***************************************************************************
   !--- Perform operations on fields found in storage (interpolation, linear
