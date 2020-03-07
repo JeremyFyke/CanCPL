@@ -392,19 +392,6 @@ module field_ops
               call read_atm_forcing_data()
             endif
 
-!DBG_bfb #define DBG_bfb
-!DBG_bfb #ifdef DBG_bfb
-!DBG_bfb strnga = " "
-!DBG_bfb strngb = " "
-!DBG_bfb write(strngb,'(i8.8)')cpl_elapsed_time_secs
-!DBG_bfb if ( len_trim(env_runid) > 0 ) then
-!DBG_bfb   strnga = "cplrs-before-cpl-to-atm_"//trim(strngb)//"_"//trim(env_runid)//".nc"
-!DBG_bfb else
-!DBG_bfb   strnga = "cplrs-before-cpl-to-atm_"//trim(strngb)//".nc"
-!DBG_bfb endif
-!DBG_bfb call restart_write(strnga, cpl_time_string)
-!DBG_bfb #endif
-
           endif
 
         case ('stop_cpl2atm')
@@ -446,18 +433,6 @@ module field_ops
               call bcast_inter(cpl_elapsed_time_secs, cpl_master, "ocn")
             endif
 
-!DBG_bfb #ifdef DBG_bfb
-!DBG_bfb strnga = " "
-!DBG_bfb strngb = " "
-!DBG_bfb write(strngb,'(i8.8)')cpl_elapsed_time_secs
-!DBG_bfb if ( len_trim(env_runid) > 0 ) then
-!DBG_bfb   strnga = "cplrs-before-cpl-to-ocn_"//trim(strngb)//"_"//trim(env_runid)//".nc"
-!DBG_bfb else
-!DBG_bfb   strnga = "cplrs-before-cpl-to-ocn_"//trim(strngb)//".nc"
-!DBG_bfb endif
-!DBG_bfb call restart_write(strnga, cpl_time_string)
-!DBG_bfb #endif
-
           endif
 
         case ('stop_cpl2ocn')
@@ -493,18 +468,6 @@ module field_ops
         case ('stop_atm2cpl')
           !--- The transfer from the AGCM to the coupler has just completed
           if ( comm_with_atm ) then
-
-!DBG_bfb #ifdef DBG_bfb
-!DBG_bfb strnga = " "
-!DBG_bfb strngb = " "
-!DBG_bfb write(strngb,'(i8.8)')cpl_elapsed_time_secs
-!DBG_bfb if ( len_trim(env_runid) > 0 ) then
-!DBG_bfb   strnga = "cplrs-after-atm-to-cpl_"//trim(strngb)//"_"//trim(env_runid)//".nc"
-!DBG_bfb else
-!DBG_bfb   strnga = "cplrs-after-atm-to-cpl_"//trim(strngb)//".nc"
-!DBG_bfb endif
-!DBG_bfb call restart_write(strnga, cpl_time_string)
-!DBG_bfb #endif
 
             !--- Stop timing one AGCM coupling step
             call wall_time("ATM coupling step", verbose=0)
@@ -552,18 +515,6 @@ module field_ops
         case ('stop_ocn2cpl')
           !--- The transfer from the ocean to the coupler has just completed
           if ( comm_with_ocn ) then
-
-!DBG_bfb #ifdef DBG_bfb
-!DBG_bfb strnga = " "
-!DBG_bfb strngb = " "
-!DBG_bfb write(strngb,'(i8.8)')cpl_elapsed_time_secs
-!DBG_bfb if ( len_trim(env_runid) > 0 ) then
-!DBG_bfb   strnga = "cplrs-after-ocn-to-cpl_"//trim(strngb)//"_"//trim(env_runid)//".nc"
-!DBG_bfb else
-!DBG_bfb   strnga = "cplrs-after-ocn-to-cpl_"//trim(strngb)//".nc"
-!DBG_bfb endif
-!DBG_bfb call restart_write(strnga, cpl_time_string)
-!DBG_bfb #endif
 
             !--- Stop timing one NEMO coupling step
             call wall_time("OCN coupling step", verbose=0)
@@ -1617,46 +1568,8 @@ call flush(6)
 
             end select
 
-
-#undef DBG_bfb
-#ifdef DBG_bfb
-call dump_farray("O_SSTSST_before_regrid",wrk1,idx=cpl_elapsed_time_secs)
-#endif
-
             !--- Interpolate this onto the ATM grid
             call local_regrid_Field("O_SSTSST", wrk1, "GT_atm", wrk2)
-
-
-#ifdef DBG_bfb
-call dump_farray("GT_atm_after_regrid",wrk2,idx=cpl_elapsed_time_secs)
-#endif
-
-!???            !--- Post process GT_atm after interpolation in certain cases
-!???            select case ( trim(adjustl(nemo_namsbc_cpl_cldes(1))) )
-!???              case ("weighted oce and ice", "mixed oce-ice")
-!???                !--- GT_atm will contain a mixed SST and sea ice temperature
-!???                !--- Untangle this so that GT_atm contains only SST
-!???!---TODO---
-!???!--- Maybe it is better to do before interpolation in the case statement above
-!???                write(6,*)"prepare_agcm_fields: Invalid description for O_SSTSST --> ", &
-!???                          trim(nemo_namsbc_cpl_cldes(1)),' <--  Not yet implimented.'
-!???                call flush(6)
-!???                call xit("prepare_agcm_fields",-1)
-!???
-!???                !--- Get the value of GT_atm from the previous time step
-!???                nwrds = store_readRecord("GT_atm", atm_gid, wrk1, &
-!???                                         time=store_time-cpl_time_step_secs)
-!???                call  ReadRecord_agcm_err("GT_atm", -1)
-!???            end select
-
-!xxxCanOM4          case ("GC_atm")
-!xxxCanOM4            !--- Ground cover mask
-!xxxCanOM4            !--- This is not used when coupled with NEMO
-!xxxCanOM4
-!xxxCanOM4            !--- Get the most recent GC_atm from internal storage
-!xxxCanOM4            !--- No interpolation is done on GC_atm
-!xxxCanOM4            nwrds = store_readRecord("GC_atm", atm_gid, wrk2, idx=-1)
-!xxxCanOM4            call  ReadRecord_agcm_err("GC_atm", -1)
 
           case ("SICN_atm")
             !--- Sea ice fraction
@@ -1669,16 +1582,8 @@ call dump_farray("GT_atm_after_regrid",wrk2,idx=cpl_elapsed_time_secs)
               nwrds = store_readRecord("OIceFrc", ocn_gid, wrk1, idx=-1)
               call  ReadRecord_agcm_err("OIceFrc", -1)
 
-#ifdef DBG_bfb
-call dump_farray("OIceFrc_before_regrid",wrk1,idx=cpl_elapsed_time_secs)
-#endif
-
               !--- Interpolate this onto the ATM grid
               call local_regrid_Field("OIceFrc", wrk1, "SICN_atm", wrk2)
-
-#ifdef DBG_bfb
-call dump_farray("SICN_atm_after_regrid",wrk2,idx=cpl_elapsed_time_secs)
-#endif
 
             else
               !--- Sea ice is not used in NEMO
@@ -1743,16 +1648,8 @@ call dump_farray("SICN_atm_after_regrid",wrk2,idx=cpl_elapsed_time_secs)
 
             src_fld_name = "OIceTck-IWE"
 
-#ifdef DBG_bfb
-call dump_farray("OIceTck_before_regrid",wrk1,idx=cpl_elapsed_time_secs)
-#endif
-
             !--- Interpolate this onto the ATM grid
             call local_regrid_Field("OIceTck", wrk1, "SIC_atm", wrk2)
-
-#ifdef DBG_bfb
-call dump_farray("SIC_atm_after_regrid",wrk2,idx=cpl_elapsed_time_secs)
-#endif
 
             !--- Interpolation can lead to small negative values
             where ( wrk2 < 0.0 ) wrk2 = 0.0

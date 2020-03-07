@@ -395,17 +395,6 @@ program cpl_main
   cpl_elapsed_time_secs = 0
   call history_write(cpl_hist_file_name, cpl_clock)
 
-#undef DBGbfb
-#ifdef DBGbfb
-strng = " "
-if ( len_trim(env_runid) > 0 ) then
-  strng = trim(cpl_rs_file_name_out)//"_"//trim(env_runid)//"_after_initial_read"
-else
-  strng = trim(cpl_rs_file_name_out)//"_after_initial_read"
-endif
-call restart_write(strng, time_string)
-#endif
-
   call wall_time("start-up")
 
   !--- Loop over time

@@ -3900,13 +3900,6 @@ module ccc_esmf
                           line_type=local_line_type,     &
                           create=.true. )
 
-#undef DBG_bfb
-#ifdef DBG_bfb
-strng1 = " "
-write(strng1,'(2a)')trim(src_name),"_before_regrid_FieldById"
-call dump_farray(trim(strng1),src_data(1:src_vinfo%size),idx=cpl_elapsed_time_secs)
-#endif
-
       !--- Allocate space to hold temporary field values
       !--- This must be large enough to hold either src_data or dst_data
       allocate( tmp_data( max(src_vinfo%size,dst_vinfo%size) ) )
@@ -3932,12 +3925,6 @@ call dump_farray(trim(strng1),src_data(1:src_vinfo%size),idx=cpl_elapsed_time_se
       if ( associated(dst_data) ) deallocate(dst_data)
       allocate( dst_data(dst_vinfo%size) )
       dst_data(1:dst_vinfo%size) = tmp_data(1:dst_vinfo%size)
-
-#ifdef DBG_bfb
-strng1 = " "
-write(strng1,'(2a)')trim(dst_name),"_after_regrid_FieldById"
-call dump_farray(trim(strng1),dst_data(1:dst_vinfo%size),idx=cpl_elapsed_time_secs)
-#endif
 
       if ( associated(tmp_data) ) nullify( tmp_data )
       if ( associated(local_src_mask_values) ) deallocate(local_src_mask_values)
@@ -4058,16 +4045,6 @@ call dump_farray(trim(strng1),dst_data(1:dst_vinfo%size),idx=cpl_elapsed_time_se
         ny = size(a2d_ptr,dim=2)
         sz_in = (nx + src_olap) * ny
 
-#ifdef DBG_bfb
-strng = " "
-if ( present(src_fld_name) ) then
-  write(strng,'(2a)')trim(src_fld_name),"_before_ESMF_FieldRegrid"
-else
-  write(strng,'(2a)')"srcField","_before_ESMF_FieldRegrid"
-endif
-call dump_farray(trim(strng),wrk(1:sz_in),idx=cpl_elapsed_time_secs)
-#endif
-
         if ( sz_in > size(wrk) ) then
           write(6,*)"regrid_FieldById: Requesting ",sz_in, &
               " words from input data array of size ",size(wrk)
@@ -4185,20 +4162,6 @@ call dump_farray(trim(strng),wrk(1:sz_in),idx=cpl_elapsed_time_secs)
         nx = size(a2d_ptr,dim=1)
         ny = size(a2d_ptr,dim=2)
         sz_out = (nx + dst_olap) * ny
-
-#ifdef DBG_bfb
-strng = " "
-if ( present(dst_fld_name) ) then
-  write(strng,'(2a)')trim(dst_fld_name),"_after_ESMF_FieldRegrid"
-else
-  write(strng,'(2a)')"dstField","_after_ESMF_FieldRegrid"
-endif
-if (associated(rtmp2d)) deallocate(rtmp2d)
-allocate( rtmp2d(nx,ny) )
-rtmp2d(1:nx,1:ny) = a2d_ptr(1:nx,1:ny)
-call dump_farray(trim(strng),rtmp2d,idx=cpl_elapsed_time_secs)
-deallocate(rtmp2d)
-#endif
 
         !--- For weights generated using destination area normalization, the values of the
         !--- destination cells which extend partway outside the unmasked source field

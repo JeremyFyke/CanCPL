@@ -332,13 +332,6 @@ module restart
           endif
           !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 
-#undef DBG_bfb
-#ifdef DBG_bfb
-strng = " "
-write(strng,'(2a)')"restart_var_",trim(cpl_rs_var_name_atm(idx1))
-call dump_farray(trim(strng),vals(1:nwrds),idx=cpl_elapsed_time_secs)
-#endif
-
           !--- Add this field to internal storage
           call store_AppendRecord(cpl_rs_var_name_atm(idx1), cpl_rs_var_gid_atm(idx1), &
                                   vals, create=.true.)
@@ -391,12 +384,6 @@ call dump_farray(trim(strng),vals(1:nwrds),idx=cpl_elapsed_time_secs)
             !--- Copy the values read from the netcdf file to a 1d array
             vals(1:nwrds) = reshape( vals2d(1:nlon_ocn,1:nlat_ocn), (/ nwrds /) )
           endif
-
-#ifdef DBG_bfb
-strng = " "
-write(strng,'(2a)')"restart_var_",trim(cpl_rs_var_name_ocn(idx1))
-call dump_farray(trim(strng),vals(1:nwrds),idx=cpl_elapsed_time_secs)
-#endif
 
           !--- Add this field to internal storage
           call store_AppendRecord(cpl_rs_var_name_ocn(idx1), cpl_rs_var_gid_ocn(idx1), &
@@ -1115,12 +1102,6 @@ call dump_farray(trim(strng),vals(1:nwrds),idx=cpl_elapsed_time_secs)
               !--- Interpolate tn, read from the NEMO restart file, onto the agcm grid
               call regrid_field_cv("O_SSTSST", src_data, "GT_atm", dst_data)
 
-#ifdef DBG_bfb
-strng = " "
-write(strng,'(2a)')"restart_var_interp_",trim(name)
-call dump_farray(trim(strng),dst_data,idx=cpl_elapsed_time_secs)
-#endif
-
               !--- Store the interpolated field
               call store_AppendRecord("GT_atm", gid, dst_data, create=.true.)
             else
@@ -1198,21 +1179,9 @@ call dump_farray(trim(strng),dst_data,idx=cpl_elapsed_time_secs)
               !--- Interpolate 1-frld, read from the NEMO restart file, onto the agcm grid
               call regrid_field_cv("OIceFrc", src_data, "SICN_atm", dst_data)
 
-#ifdef DBG_bfb
-strng = " "
-write(strng,'(2a)')"restart_var_interp_",trim(name)
-call dump_farray(trim(strng),dst_data,idx=cpl_elapsed_time_secs)
-#endif
-
               !--- The interpolation can result in values outside the range 0-1
               where (dst_data<0.0_8) dst_data = 0.0_8
               where (dst_data>1.0_8) dst_data = 1.0_8
-
-#ifdef DBG_bfb
-strng = " "
-write(strng,'(2a)')"restart_var_interp2_",trim(name)
-call dump_farray(trim(strng),dst_data,idx=cpl_elapsed_time_secs)
-#endif
 
               !--- Store the interpolated field
               call store_AppendRecord("SICN_atm", gid, dst_data, create=.true.)
@@ -1269,12 +1238,6 @@ call dump_farray(trim(strng),dst_data,idx=cpl_elapsed_time_secs)
               !--- Interpolate 1-frld, read from the NEMO restart file, onto the agcm grid
               call regrid_field_cv("OIceTck", src_data, "SIC_atm", dst_data)
 
-#ifdef DBG_bfb
-strng = " "
-write(strng,'(2a)')"restart_var_interp_",trim(name)
-call dump_farray(trim(strng),dst_data,idx=cpl_elapsed_time_secs)
-#endif
-
               !--- Store the interpolated field
               call store_AppendRecord("SIC_atm", gid, dst_data, create=.true.)
             else
@@ -1330,12 +1293,6 @@ call dump_farray(trim(strng),dst_data,idx=cpl_elapsed_time_secs)
               !--- Interpolate data read from the NEMO restart file, onto the agcm grid
               call regrid_field_cv("OSnwTck", src_data, "SNO_atm", dst_data)
 
-#ifdef DBG_bfb
-strng = " "
-write(strng,'(2a)')"restart_var_interp_",trim(name)
-call dump_farray(trim(strng),dst_data,idx=cpl_elapsed_time_secs)
-#endif
-
               !--- Store the interpolated field
               call store_AppendRecord("SNO_atm", gid, dst_data, create=.true.)
             else
@@ -1349,14 +1306,6 @@ call dump_farray(trim(strng),dst_data,idx=cpl_elapsed_time_secs)
           endif
 
       end select
-
-#ifdef DBG_bfb
-if ( found) then
-  strng = " "
-  write(strng,'(2a)')"restart_var_nemo_",trim(name)
-  call dump_farray(trim(strng),src_data,idx=cpl_elapsed_time_secs)
-endif
-#endif
 
       !--- Clean up
       if ( associated(src_data) ) deallocate(src_data)
