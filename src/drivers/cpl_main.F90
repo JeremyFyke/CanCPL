@@ -226,11 +226,6 @@ program cpl_main
   endif
   atm_run_time_secs = (atm_kfinal-atm_kount)*atm_delt
 
-#ifdef use_CanOM4
-  !--- This will cause an error below ---FIXME---
-  ocn_run_time_secs = -1
-  !???? ocn_run_time_secs = atm_run_time_secs
-#else
   if ( nemo_nn_itend < nemo_nn_it000 ) then
     write(6,'(a)')'=== cpl_main: nn_itend is less that nn_it000.'
     write(6,'(a,i12)')' nn_it000 = ',nemo_nn_it000
@@ -238,7 +233,6 @@ program cpl_main
     call xit("cpl_main",-1)
   endif
   ocn_run_time_secs = (nemo_nn_itend - nemo_nn_it000 + 1) * nemo_rn_rdt
-#endif
   if ( verbose > -5 ) then
     write(6,'(a,i10)')"=== cpl_main:    atm_kstart=",atm_kstart
     write(6,'(a,i10)')"=== cpl_main:    atm_ksteps=",atm_ksteps
