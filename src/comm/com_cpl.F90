@@ -1,5 +1,6 @@
-!--- cpp defs common to all files
+!--- cpp defs (set via a combination of canesm.cfg, jobfile, and set_sizes)
 #include "cppdef_config.h"
+#include "cppdef_sizes.h"
 
 module com_cpl
   !***************************************************************
@@ -248,43 +249,39 @@ module com_cpl
 
   !--- Define the horizontal resolution (nx,ny) for all component models
   !--- These dimension sizes DO NOT include any overlap or cyclic longitude
-#ifndef _NLON_A_
-#  define _NLON_A_ 128
+#ifndef _PAR_NLON_A
+#  define _PAR_NLON_A 128
 #endif
 
-#ifndef _NLAT_A_
-#  define _NLAT_A_  64
+#ifndef _PAR_NLAT_A
+#  define _PAR_NLAT_A  64
 #endif
 
-#ifndef _NLON_O_
-#  ifdef use_NEMO
-  !--- Using ORCA1 dimension sizes nlon_o = 360
-#    define _NLON_O_ 360
-#  endif
+#ifndef _PAR_NLON_O
+    !--- Using ORCA1 dimension sizes nlon_o = 360
+#  define _PAR_NLON_O 360
 #endif
 
-#ifndef _NLAT_O_
-#  ifdef use_NEMO
+#ifndef _PAR_NLAT_O
   !--- Using ORCA1 dimension sizes nlat_o = 292
-#    define _NLAT_O_ 292
-#  endif
+#  define _PAR_NLAT_O 292
 #endif
 
-#ifndef _NLON_I_
-#  define _NLON_I_ 360
+#ifndef _PAR_NLON_I
+#  define _PAR_NLON_I 360
 #endif
-#ifndef _NLAT_I_
-#  define _NLAT_I_ 292
+#ifndef _PAR_NLAT_I
+#  define _PAR_NLAT_I 292
 #endif
 
-  integer, parameter :: nlon_a = _NLON_A_
-  integer, parameter :: nlat_a = _NLAT_A_
+  integer, parameter :: nlon_a = _PAR_NLON_A
+  integer, parameter :: nlat_a = _PAR_NLAT_A
   integer, parameter :: olap_a = 1
-  integer, parameter :: nlon_o = _NLON_O_
-  integer, parameter :: nlat_o = _NLAT_O_
+  integer, parameter :: nlon_o = _PAR_NLON_O
+  integer, parameter :: nlat_o = _PAR_NLAT_O
   integer, parameter :: olap_o = 2
-  integer, parameter :: nlon_i = _NLON_I_
-  integer, parameter :: nlat_i = _NLAT_I_
+  integer, parameter :: nlon_i = _PAR_NLON_I
+  integer, parameter :: nlat_i = _PAR_NLAT_I
   integer, parameter :: olap_i = 0
 
   !--- Temporary definitions

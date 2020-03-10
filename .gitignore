@@ -13,3 +13,4 @@ build/Makefile.AGCMdeps
 build/Makefile.CanDIAG
 build/CPL
 build/cppdef_config.h
+build/cppdef_sizes.h
