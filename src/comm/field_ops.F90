@@ -74,8 +74,6 @@ module field_ops
       character(128) :: fname
       real(kind=8), pointer :: snow_tmp(:,:) => null()
 
-      nullify(snow, snow_tmp)
-
       if ( store_GetIndex("SNOW_atm", other_gid) > 0 ) then
         !--- Read SNOW_atm from storage
         nwrds = store_readRecord("SNOW_atm", other_gid, snow, idx=1)
@@ -90,6 +88,8 @@ module field_ops
         !--- Read SNOW_atm from the file
         call ncdf_read_var(fid, "SNOW_atm", snow_tmp)
         snow = reshape(snow_tmp, (/129*64/))
+
+        if ( associated(snow_tmp) ) deallocate(snow_tmp)
 
         call ncdf_close(fid)
 
@@ -164,7 +164,7 @@ module field_ops
 
         if ( verbose > 0 ) then
           write(6,'(a,i3)')'field_ops_init: n_cpl2ocn = ',n_cpl2ocn
-          if ( n_cpl2ocn > 0 ) write(6,'(10a10)')cpl2ocn_name
+          if ( n_cpl2ocn > 0 ) write(6,'(10a10)')(cpl2ocn_name(idx1),idx1=1,n_cpl2ocn)
           call flush(6)
         endif
 
@@ -218,7 +218,7 @@ module field_ops
 
         if ( verbose > 0 ) then
           write(6,'(a,i3)')'field_ops_init: n_ocn2cpl = ',n_ocn2cpl
-          if ( n_ocn2cpl > 0 ) write(6,'(10a10)')ocn2cpl_name
+          if ( n_ocn2cpl > 0 ) write(6,'(10a10)')(ocn2cpl_name(idx1),idx1=1,n_ocn2cpl)
           call flush(6)
         endif
 
@@ -272,7 +272,7 @@ module field_ops
 
         if ( verbose > 0 ) then
           write(6,'(a,i3)')'field_ops_init: n_cpl2atm = ',n_cpl2atm
-          if ( n_cpl2atm > 0 ) write(6,'(10a10)')cpl2atm_name
+          if ( n_cpl2atm > 0 ) write(6,'(10a10)')(cpl2atm_name(idx1),idx1=1,n_cpl2atm)
           call flush(6)
         endif
 
@@ -326,7 +326,7 @@ module field_ops
 
         if ( verbose > 0 ) then
           write(6,'(a,i3)')'field_ops_init: n_atm2cpl = ',n_atm2cpl
-          if ( n_atm2cpl > 0 ) write(6,'(10a10)')atm2cpl_name
+          if ( n_atm2cpl > 0 ) write(6,'(10a10)')(atm2cpl_name(idx1),idx1=1,n_atm2cpl)
           call flush(6)
         endif
 
@@ -405,7 +405,7 @@ module field_ops
             !--- These fields will be associated with the ocn group because they
             !--- were interpolated using data from the ocean
             do idx=1,n_cpl2atm
-              !--- Retain a maximum of 20 records in each list
+              !--- Retain a maximum of 2 records in each list
               !--- Reset the group ID for certain variables
               gid = filter_group_ID(cpl2atm_name(idx), ocn_gid)
               call store_ShiftRecord( cpl2atm_name(idx), gid, max_size=2 )
@@ -446,7 +446,7 @@ module field_ops
             !--- These fields will be associated with the atm group because they
             !--- were interpolated using data from the agcm
             do idx=1,n_cpl2ocn
-              !--- Retain a maximum of 20 records in each list
+              !--- Retain a maximum of 2 records in each list
               gid = filter_group_ID(cpl2ocn_name(idx), atm_gid)
               call store_ShiftRecord( cpl2ocn_name(idx), gid, max_size=2 )
             enddo
@@ -566,11 +566,18 @@ module field_ops
       !--- Local
       integer :: idx1, idx2, ix, iy, nx, ny, nwrds, gid, grid_id, verbose=1
       real(kind=8) :: avalr8, bvalr8, cvalr8, rofo_val
-      real(kind=8), pointer :: wrk1(:), wrk2(:), wrk3(:), wrk4(:), wrk5(:)
+      real(kind=8), pointer :: wrk1(:) => null()
+      real(kind=8), pointer :: wrk2(:) => null()
+      real(kind=8), pointer :: wrk3(:) => null()
+      real(kind=8), pointer :: wrk4(:) => null()
+      real(kind=8), pointer :: wrk5(:) => null()
       character(64) :: src_fld_name
       integer(kind=8) :: store_time
 
-      real(kind=8), dimension(:,:), pointer :: rnf_in, rnf_out, rnf_tmask, rnf_area
+      real(kind=8), dimension(:,:), pointer :: rnf_in    => null()
+      real(kind=8), dimension(:,:), pointer :: rnf_out   => null()
+      real(kind=8), dimension(:,:), pointer :: rnf_tmask => null()
+      real(kind=8), dimension(:,:), pointer :: rnf_area  => null()
 
       !--- ESMF error string
       character(64) :: curr_method = "prepare_nemo_fields"
@@ -1238,13 +1245,13 @@ endif
             rnf_tmask = nemo_tmask
             rnf_area  = nemo_e1t * nemo_e2t
 
-write(6,*)"O_Runoff: Before runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
+write(6,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
 
             rnf_in = reshape(wrk2, (/nemo_jpiglo,nemo_jpjglo/) )
             call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
             wrk2 = reshape(rnf_out, (/nemo_jpiglo*nemo_jpjglo/) )
 
-write(6,*)"O_Runoff: After runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
+write(6,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
 call flush(6)
 
             !--- Clean up
@@ -1333,7 +1340,7 @@ call flush(6)
             nwrds = store_readRecord("CO2_atm", atm_gid, wrk1, idx=-1)
             call  ReadRecord_nemo_err("CO2_atm", -1)
 
-write(6,*)"CO2_atm: Received from AGCM  min=",minval(wrk1),"  max=",maxval(wrk1)
+write(6,'(2(a,g18.8))')"CO2_atm: Received from AGCM  min=",minval(wrk1),"  max=",maxval(wrk1)
 
             !--- Convert from mass mixing ratio to ppm
             wrk1 = co2_mmr2ppm * wrk1
@@ -1341,7 +1348,7 @@ write(6,*)"CO2_atm: Received from AGCM  min=",minval(wrk1),"  max=",maxval(wrk1)
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("CO2_atm", wrk1, "O_AtmCO2", wrk2)
 
-write(6,*)"O_AtmCO2: Sent to NEMO  min=",minval(wrk2),"  max=",maxval(wrk2)
+write(6,'(2(a,g18.8))')"O_AtmCO2: Sent to NEMO  min=",minval(wrk2),"  max=",maxval(wrk2)
 call flush(6)
 
           case ("O_MSLP")
@@ -1351,7 +1358,7 @@ call flush(6)
             nwrds = store_readRecord("PMSL_atm", atm_gid, wrk1, idx=-1)
             call  ReadRecord_nemo_err("PMSL_atm", -1)
 
-write(6,*)"PMSL_atm: Received from AGCM  min=",minval(wrk1),"  max=",maxval(wrk1)
+write(6,'(2(a,g18.8))')"PMSL_atm: Received from AGCM  min=",minval(wrk1),"  max=",maxval(wrk1)
 
             !--- Convert from hPa to atmospheres
             wrk1 = wrk1/1013.25_8
@@ -1359,7 +1366,7 @@ write(6,*)"PMSL_atm: Received from AGCM  min=",minval(wrk1),"  max=",maxval(wrk1
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("PMSL_atm", wrk1, "O_MSLP", wrk2)
 
-write(6,*)"O_MSLP: Sent to NEMO  min=",minval(wrk2),"  max=",maxval(wrk2)
+write(6,'(2(a,g18.8))')"O_MSLP: Sent to NEMO  min=",minval(wrk2),"  max=",maxval(wrk2)
 call flush(6)
 
           case ("OTopMlt")
@@ -1431,14 +1438,13 @@ call flush(6)
         gid = filter_group_ID(cpl2ocn_name(idx1), atm_gid)
         call store_AppendRecord(cpl2ocn_name(idx1), gid, wrk2, create=.true.)
 
+        !--- Clean up
+        if ( associated(wrk1) ) deallocate(wrk1)
+        if ( associated(wrk2) ) deallocate(wrk2)
+        if ( associated(wrk3) ) deallocate(wrk3)
+        if ( associated(wrk4) ) deallocate(wrk4)
+        if ( associated(wrk5) ) deallocate(wrk5)
       enddo
-
-      !--- Clean up
-      if ( associated(wrk1) ) deallocate(wrk1)
-      if ( associated(wrk2) ) deallocate(wrk2)
-      if ( associated(wrk3) ) deallocate(wrk3)
-      if ( associated(wrk4) ) deallocate(wrk4)
-      if ( associated(wrk5) ) deallocate(wrk5)
 
       contains
 
@@ -1492,12 +1498,13 @@ call flush(6)
       integer :: idx1, nwrds, gid, verbose=1
       integer :: nx_hist, ny_hist
       integer(kind=8) :: store_time
-      real(kind=8), pointer :: wrk1(:), wrk2(:), wrk3(:), wrk4(:)
+      real(kind=8), pointer :: wrk1(:) => null()
+      real(kind=8), pointer :: wrk2(:) => null()
+      real(kind=8), pointer :: wrk3(:) => null()
+      real(kind=8), pointer :: wrk4(:) => null()
       real(kind=8) :: sea_ice_density, snow_density
       character(64) :: src_fld_name
       character(256) :: strnga, strngb
-
-      nullify(wrk1, wrk2, wrk3, wrk4)
 
       store_time = cpl_elapsed_time_secs
 
@@ -1667,7 +1674,7 @@ call flush(6)
             !xxx nwrds = store_readRecord("OSnwTck", ocn_gid, wrk1, time=store_time)
             nwrds = store_readRecord("OSnwTck", ocn_gid, wrk1, idx=-1)
             call  ReadRecord_agcm_err("OSnwTck", -1)
-write(6,*)"SNO_atm: Received OSnwTck from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
+write(6,'(2(a,g18.8))')"SNO_atm: Received OSnwTck from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
 write(6,*)"SNO_atm: desc = ",trim(adjustl(nemo_namsbc_cpl_cldes(3)))
 
             !--- nemo_namsbc_cpl_cldes(3) is sn_snd_thick%cldes sent from NEMO
@@ -1726,7 +1733,7 @@ write(6,*)"SNO_atm: desc = ",trim(adjustl(nemo_namsbc_cpl_cldes(3)))
 
             !--- Interpolation can lead to small negative values
             where ( wrk2 < 0.0 ) wrk2 = 0.0
-write(6,*)"SNO_atm: Sending SNO_atm to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
+write(6,'(2(a,g18.8))')"SNO_atm: Sending SNO_atm to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
 
           case ("CO2flx_atm")
             !--- CO2 flux received from NEMO and sent to the AGCM
@@ -1734,7 +1741,7 @@ write(6,*)"SNO_atm: Sending SNO_atm to AGCM  min=",minval(wrk2),"  max=",maxval(
             nwrds = store_readRecord("O_CO2FLX", ocn_gid, wrk1, idx=-1)
             call  ReadRecord_agcm_err("O_CO2FLX", -1)
 
-write(6,*)"O_CO2FLX: Received from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
+write(6,'(2(a,g18.8))')"O_CO2FLX: Received from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
 
             !--- Convert from (mol C m-2 s-1) to (kg CO2 m-2 s-1), and switch to +ve up (*-1)
             wrk1 = wrk1*0.044011*-1.0
@@ -1742,7 +1749,7 @@ write(6,*)"O_CO2FLX: Received from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1
             !--- Interpolate this onto the ATM grid
             call local_regrid_Field("O_CO2FLX", wrk1, "CO2flx_atm", wrk2)
 
-write(6,*)"CO2flx_atm: Sent to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
+write(6,'(2(a,g18.8))')"CO2flx_atm: Sent to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
 call flush(6)
 
           case ("RES_atm")
@@ -1774,13 +1781,13 @@ call flush(6)
         gid = filter_group_ID(cpl2atm_name(idx1), ocn_gid)
         call store_AppendRecord(cpl2atm_name(idx1), gid, wrk2, create=.true.)
 
-      enddo
+        !--- Clean up
+        if ( associated(wrk1) ) deallocate(wrk1)
+        if ( associated(wrk2) ) deallocate(wrk2)
+        if ( associated(wrk3) ) deallocate(wrk3)
+        if ( associated(wrk4) ) deallocate(wrk4)
 
-      !--- Clean up
-      if ( associated(wrk1) ) deallocate(wrk1)
-      if ( associated(wrk2) ) deallocate(wrk2)
-      if ( associated(wrk3) ) deallocate(wrk3)
-      if ( associated(wrk4) ) deallocate(wrk4)
+      enddo
 
       contains
 
@@ -1822,10 +1829,8 @@ call flush(6)
       !--- Local
       integer(kind=4) :: fid_hist = -1
       integer :: nx_hist, ny_hist
-      real(kind=8), pointer :: hist_data(:,:)
+      real(kind=8), pointer :: hist_data(:,:) => null()
       character(256) :: hist_file
-
-      nullify(hist_data)
 
       write(6,*)"replace_field: ",trim(name),"   nt=",nt," cpl_elapsed_time_secs=", &
                   cpl_elapsed_time_secs

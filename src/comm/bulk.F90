@@ -38,10 +38,8 @@ CONTAINS
       real(wp), dimension(jpi, jpj, jpl) :: p_dqsb   ! sensible  heat sensitivity over ice
 
       integer :: nwrds, sz
-      real(kind=8), pointer :: wrk1(:), wrk2(:)
+      real(kind=8), pointer :: wrk1(:) => null()
       integer(kind=8) :: store_time, cpl_time
-
-      nullify(wrk1,wrk2)
 
       if ( jpi /= nlon_o+olap_o .or. jpj /= nlat_o ) then
         write(6,*)"bulk_dqnsdt: Dimension size mismatch."
@@ -96,6 +94,9 @@ where (pst<10.0) pst=10.0
       if ( associated(dqsb) ) deallocate(dqsb)
       allocate( dqsb(sz) )
       dqsb(1:sz) = reshape( p_dqsb, (/ sz /) )
+
+      !--- Clean up
+      if ( associated(wrk1) ) deallocate(wrk1)
 
     end subroutine bulk_dqnsdt
 
