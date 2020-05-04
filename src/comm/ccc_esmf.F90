@@ -3926,7 +3926,7 @@ module ccc_esmf
       allocate( dst_data(dst_vinfo%size) )
       dst_data(1:dst_vinfo%size) = tmp_data(1:dst_vinfo%size)
 
-      if ( associated(tmp_data) ) nullify( tmp_data )
+      if ( associated(tmp_data) ) deallocate( tmp_data )
       if ( associated(local_src_mask_values) ) deallocate(local_src_mask_values)
       if ( associated(local_dst_mask_values) ) deallocate(local_dst_mask_values)
 
@@ -6075,7 +6075,7 @@ module ccc_esmf
               write(6,'("   lat index: ",i5)')idx1
               write(6,'(" cell center: left boundary ",2f12.6," right boundary ",2f12.6)') &
                   mid_lon(1,idx1),mid_lat(1,idx1),mid_lon(nxc-1,idx1),mid_lat(nxc-1,idx1)
-              write(6,'("integer mask: left boundary ",f12.6,12x," right boundary ",f12.6)') &
+              write(6,'("integer mask: left boundary ",i12,12x," right boundary ",i12)') &
                   imask(1,idx1),imask(nxc-1,idx1)
               write(6,'("   SW corner: left boundary ",2f12.6," right boundary ",2f12.6)') &
                   corn_lon(1,idx1),corn_lat(1,idx1),corn_lon(nxc-1,idx1),corn_lat(nxc-1,idx1)

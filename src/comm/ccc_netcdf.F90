@@ -157,9 +157,7 @@ module ccc_netcdf
       real(kind=8), allocatable :: grid_center_lat(:)
       real(kind=8), allocatable :: grid_corner_lon(:,:)
       real(kind=8), allocatable :: grid_corner_lat(:,:)
-      real(kind=8), allocatable :: corn_lon1d(:), corn_lat1d(:)
       real(kind=8), allocatable :: corn_lon_tmp(:,:), corn_lat_tmp(:,:)
-      integer :: idx, nxc, nyc, rc
       integer,      allocatable :: itmp2d(:,:)
       real(kind=8), allocatable :: rtmp2d(:,:)
       character(128) :: msg=" "
@@ -655,22 +653,16 @@ module ccc_netcdf
 
       !--- Local
       logical :: exists, resize
-      integer(kind=4) :: ncstat, fid, varid
-      integer(kind=4) :: ndims, dimids(7), vstart(7), vcount(7)
-      character(256) :: strng
-      character(128) :: msg=" "
+      integer(kind=4) :: fid
       character(32)  :: lon_name="glamt", lat_name="gphit"
       character(32)  :: lon_corn_name="glamf", lat_corn_name="gphif"
       character(32)  :: e1_name="e1t", e2_name="e2t", mask_name="tmask"
       character(1)   :: gtype="T"
-      real(kind=8)   :: gsize
-      real(kind=8), pointer :: awrk2d(:,:), bwrk2d(:,:)
-      integer,      pointer :: iwrk2d(:,:)
       real(kind=8), pointer, dimension(:,:)   :: clon=>null(), clat=>null()
       real(kind=8), pointer, dimension(:,:)   :: e1=>null(), e2=>null()
       real(kind=8), pointer, dimension(:,:,:) :: xmask=>null()
       integer     , pointer, dimension(:,:,:) :: ximask=>null()
-      integer :: nx, ny, idx, ic, jc
+      integer :: nx, ny, idx
       integer :: offset(2)
       character(64),   pointer :: dim_names(:)
       integer,         pointer :: dim_sizes(:)
@@ -1009,9 +1001,8 @@ call xit("read_NEMO_mesh_mask_file",-99)
       real(kind=8), intent(out), pointer :: corn_lon(:,:)
 
       !--- Local
-      real(kind=8), pointer, dimension(:,:,:) :: corner_lon=>null()
       real(kind=8), parameter :: circle = 360.0_8 ! assumes corn_lon is in degrees
-      integer :: nx, ny, idx, n, i, j, ic, jc, imid, isame
+      integer :: nx, ny, i, j, ic, jc, imid
 
       if ( .not. associated(clon) ) then
         write(6,*)"mm_corner_lon: Input clon array is not allocated"
@@ -1104,8 +1095,7 @@ call xit("read_NEMO_mesh_mask_file",-99)
       real(kind=8), intent(out), pointer :: corn_lat(:,:)
 
       !--- Local
-      real(kind=8), pointer, dimension(:,:,:) :: corner_lat=>null()
-      integer :: nx, ny, idx, n, i, j, ic, jc, imid, isame
+      integer :: nx, ny, i, j, ic, jc, imid
 
       if ( .not. associated(clat) ) then
         write(6,*)"mm_corner_lat: Input clat array is not allocated"

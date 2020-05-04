@@ -822,7 +822,7 @@ module com_cpl
   !-----------------------------------------------------------------------------
 
   !--- member is defined here for compatability with recv_fld and send_fld
-  character(len=8) :: member(0:255)
+  character(len=8) :: member(0:1000)
 
   !--- These arrays define integer tags associated with certain records
   !--- that are passed via MPI
@@ -1124,7 +1124,7 @@ module com_cpl
       logical :: avg_only_non_zero = .false.
       logical :: add_min_max_index
       integer :: spval_count, nan_count, zero_count, navg, ic1
-      integer :: vmin_idx(1), vmax_idx(1), nx, ny, ix, iy, status
+      integer :: vmin_idx(1), vmax_idx(1), nx, ix, iy, status
       integer :: verbose=1
 
       !--- add_min_max_index = T means add min and max array index values to the output
@@ -1257,20 +1257,20 @@ module com_cpl
             if ( nx > 0 ) then
               !--- The grid shape is known
               call idx2d_from_1d(ix, iy, vmin_idx(1), nx)
-              write(vmin_idx_str,'(" (",i3,",",i3,")")') ix,iy
+              write(vmin_idx_str,'(" (",i4,",",i4,")")') ix,iy
               call idx2d_from_1d(ix, iy, vmax_idx(1), nx)
-              write(vmax_idx_str,'(" (",i3,",",i3,")")') ix,iy
+              write(vmax_idx_str,'(" (",i4,",",i4,")")') ix,iy
             else
-              write(vmin_idx_str,'(a,i7,a)') ' (',vmin_idx(1),')'
-              write(vmax_idx_str,'(a,i7,a)') ' (',vmax_idx(1),')'
+              write(vmin_idx_str,'(a,i9,a)') ' (',vmin_idx(1),')'
+              write(vmax_idx_str,'(a,i9,a)') ' (',vmax_idx(1),')'
             endif
           else
-            write(vmin_idx_str,'(a,i7,a)') ' (',vmin_idx(1),')'
-            write(vmax_idx_str,'(a,i7,a)') ' (',vmax_idx(1),')'
+            write(vmin_idx_str,'(a,i9,a)') ' (',vmin_idx(1),')'
+            write(vmax_idx_str,'(a,i9,a)') ' (',vmax_idx(1),')'
           endif
         else
-          write(vmin_idx_str,'(a,i7,a)') ' (',vmin_idx(1),')'
-          write(vmax_idx_str,'(a,i7,a)') ' (',vmax_idx(1),')'
+          write(vmin_idx_str,'(a,i9,a)') ' (',vmin_idx(1),')'
+          write(vmax_idx_str,'(a,i9,a)') ' (',vmax_idx(1),')'
         endif
       endif
 
@@ -2466,7 +2466,6 @@ module com_cpl
       integer :: indx, nrec, iev, iev_prev, tag
       integer(kind=impi) :: rank, ierr
       type(event_t), pointer :: tmp_event(:)
-      type(event_t) :: this_event
       type(cpl_vinfo_t) :: get_vinfo, put_vinfo
       integer :: verbose=0
 
@@ -2845,11 +2844,11 @@ module com_cpl
       if ( len_trim(cckind) <= 0 .and. len_trim(ccname) <= 0 ) then
         write(fmt_ibuf,'(i10,1x,i10,1x,i10,5i10)')ibuf(1:8)
       else if ( len_trim(cckind) <= 0 ) then
-        write(fmt_ibuf,'(i10,1x,i10,1x,a4,5i10)')ibuf(1),ibuf(2),ccname,ibuf(4:8)
+        write(fmt_ibuf,'(i10,1x,i10,1x,6x,a4,5i10)')ibuf(1),ibuf(2),ccname,ibuf(4:8)
       else if ( len_trim(ccname) <= 0 ) then
-        write(fmt_ibuf,'(a4,1x,i10,1x,i10,5i10)')cckind,ibuf(2),ibuf(3),ibuf(4:8)
+        write(fmt_ibuf,'(6x,a4,1x,i10,1x,i10,5i10)')cckind,ibuf(2),ibuf(3),ibuf(4:8)
       else
-        write(fmt_ibuf,'(a4,1x,i10,1x,a4,5i10)')cckind,ibuf(2),ccname,ibuf(4:8)
+        write(fmt_ibuf,'(6x,a4,1x,i10,1x,6x,a4,5i10)')cckind,ibuf(2),ccname,ibuf(4:8)
       endif
     end function format_ibuf
 
@@ -2938,10 +2937,8 @@ module com_cpl
     !***************************************************************************
     subroutine com_mpi_init()
       integer(kind=impi) :: myrank, ierr
-      integer :: nrec, idx1, idx2
       integer :: verbose=0
       logical(kind=impi) :: mpi_init_was_called
-      type(cpl_vinfo_t) :: cpl_vinfo
 
       !--- Do nothing if already initialized
       if ( com_mpi_initialized ) return
@@ -3086,7 +3083,7 @@ module com_cpl
       if (verbose > 0) then
         call mpi_comm_rank ( MPI_COMM_WORLD, myrank, ierr )
         do idx1=1,nevents
-          write(6,'(a,i3,8a,a,i8,a,i3,a)')' com_mpi_init: event ',idx1, &
+          write(6,'(a,i3,8a,a,i8,a,i4,a)')' com_mpi_init: event ',idx1, &
               '  transfer ',trim(event(idx1)%get_model),":",trim(event(idx1)%get_var), &
               ' to ',trim(event(idx1)%put_model),":",trim(event(idx1)%put_var), &
               " freq=",event(idx1)%freq," (on task ",myrank,")"
@@ -3111,7 +3108,7 @@ module com_cpl
       !--- The mpi communicator that is assigned to this group
       integer(kind=impi), intent(inout) :: group_comm
 
-      character(len=8), intent(out), optional :: group_member(0:255)
+      character(len=8), intent(out), optional :: group_member(0:1000)
 
       !--- local
       integer :: cpl_rank_min, cpl_rank_max
@@ -3122,12 +3119,6 @@ module com_cpl
       integer :: verbose=0
       character(len=3) :: name
       integer(kind=impi) :: rank, nproc, proc, color, key
-      integer(kind=impi) :: group_rank, group_size
-      integer(kind=impi) :: tag, local_leader, remote_leader
-      logical :: is_inter
-
-      integer(kind=4) :: i4val
-      character(32) :: chval
 
       if ( .not. com_mpi_initialized ) call com_mpi_init()
       call mpi_barrier(MPI_COMM_WORLD, ierr)
@@ -3447,10 +3438,10 @@ module com_cpl
     subroutine cpl_define_global_parameters()
       integer(kind=impi) :: rank, ierr
       integer :: verbose = 2
-      integer :: idx1, idx2
       integer(kind=8) :: ibuf(8)
-      real(kind=8), pointer :: wrk(:)
-      real(kind=8) :: dx, cfac
+
+      !--- Local
+      integer :: idx1
 
       call mpi_comm_rank ( MPI_COMM_WORLD, rank, ierr )
 
@@ -3840,10 +3831,10 @@ module com_cpl
           write(6,*)"cpl_define_global_parameters: atm_grid_cell_area   max = ",maxval(atm_grid_cell_area)
           write(6,*)"cpl_define_global_parameters: atm_grid_cell_area  NaNs = ", &
                     count(atm_grid_cell_area /= atm_grid_cell_area)
-          write(6,*)"cpl_define_global_parameters: atm_grid_cell_area row 1 = "
-          write(6,'(5g24.16)')atm_grid_cell_area(1,:)
           write(6,*)"cpl_define_global_parameters: atm_grid_cell_area column 1 = "
-          write(6,'(5g24.16)')atm_grid_cell_area(:,1)
+          write(6,'(5g24.16)')(atm_grid_cell_area(1,idx1),idx1=1,atm_nlat)
+          write(6,*)"cpl_define_global_parameters: atm_grid_cell_area row 1 = "
+          write(6,'(5g24.16)')(atm_grid_cell_area(idx1,1),idx1=1,atm_nlon)
         endif
 
         if ( trim(adjustl(lowerc(task_info(rank)%group_name))) .eq. "cpl" ) then
@@ -3914,12 +3905,12 @@ module com_cpl
             "  atm_n_send_var=",atm_n_send_var,"  atm_n_recv_var=",atm_n_recv_var
         if ( atm_n_send_var > 0 ) then
           write(6,*) "cpl_define_global_parameters: atm_send_var"
-          write(6,'(5(2x,a))')atm_send_var(1:atm_n_send_var)
+          write(6,'(5(2x,a))')(atm_send_var(idx1),idx1=1,atm_n_send_var)
           call flush(6)
         endif
         if ( atm_n_recv_var > 0 ) then
           write(6,*) "cpl_define_global_parameters: atm_recv_var"
-          write(6,'(5(2x,a))')atm_recv_var(1:atm_n_recv_var)
+          write(6,'(5(2x,a))')(atm_recv_var(idx1),idx1=1,atm_n_recv_var)
           call flush(6)
         endif
       endif
@@ -4115,7 +4106,7 @@ module com_cpl
       integer,             intent(in), optional :: dbg
       !--- Local
       type(cpl_vinfo_t)         :: cpl_vinfo
-      integer                   :: curr_size, dims(2)
+      integer                   :: curr_size
       real(kind=8), allocatable :: wrk(:)
       !-------------------------------------------------------------------------
       cpl_vinfo = find_cpl_vinfo( name=trim(adjustl(rec_name)) )
@@ -4148,7 +4139,7 @@ module com_cpl
       !--- Local
       integer(kind=8)           :: ibuf(8)
       type(cpl_vinfo_t)         :: cpl_vinfo
-      integer                   :: curr_size, dims(2), nc
+      integer                   :: curr_size, nc
       character(4)              :: recv_name
       real(kind=8), allocatable :: wrk(:)
       !-------------------------------------------------------------------------
@@ -4276,7 +4267,7 @@ module com_cpl
       integer,             intent(in), optional :: dbg
       !--- Local
       type(cpl_vinfo_t) :: cpl_vinfo
-      integer           :: curr_size, dims(2)
+      integer           :: curr_size
       real(kind=8), allocatable :: wrk(:)
       !-------------------------------------------------------------------------
       cpl_vinfo = find_cpl_vinfo( name=trim(adjustl(rec_name)) )
@@ -4309,7 +4300,7 @@ module com_cpl
       !--- Local
       integer(kind=8)   :: ibuf(8)
       type(cpl_vinfo_t) :: curr_vinfo
-      integer           :: curr_size, dims(2), nc, nolap
+      integer           :: curr_size, nc
       character(len=4)  :: send_name
       real(kind=8), allocatable :: wrk(:)
       !-------------------------------------------------------------------------
@@ -4623,7 +4614,7 @@ module com_cpl
       !--- Local
       integer(kind=8)   :: ibuf(8)
       type(cpl_vinfo_t) :: curr_vinfo
-      integer           :: nolap, nc
+      integer           :: nc
       character(len=4)  :: send_name
       !-------------------------------------------------------------------------
 
@@ -4691,7 +4682,6 @@ module com_cpl
       integer :: verbose
       character(len=512) :: strnga, strngb
       integer (kind=impi) :: send_size
-      integer (kind=impi) :: status(MPI_status_size)
       character(len=16) :: recvid, sendid
 
       !-----------------------------------------------------------
@@ -4828,7 +4818,7 @@ module com_cpl
 
       !--- Local
       type(cpl_vinfo_t) :: cpl_vinfo
-      integer :: tag, dims(2)
+      integer :: tag
       character(len=32) :: rec_name
       !-------------------------------------------------------------------------
       tag = info_arr(1)
@@ -4862,7 +4852,7 @@ module com_cpl
 
       !--- Local
       type(cpl_vinfo_t) :: cpl_vinfo
-      integer :: tag, data_size
+      integer :: tag
       character(len=32) :: rec_name
       !-------------------------------------------------------------------------
       tag = info_arr(1)
@@ -4926,7 +4916,7 @@ module com_cpl
 
       !--- Local
       type(cpl_vinfo_t) :: cpl_vinfo
-      integer :: tag, dims(2)
+      integer :: tag
       character(len=32) :: rec_name
       !-------------------------------------------------------------------------
       tag = info_arr(1)
@@ -4958,7 +4948,7 @@ module com_cpl
 
       !--- Local
       type(cpl_vinfo_t) :: cpl_vinfo
-      integer :: tag, data_size
+      integer :: tag
       character(len=32) :: rec_name
       !-------------------------------------------------------------------------
       tag = info_arr(1)
@@ -5081,7 +5071,6 @@ module com_cpl
       !--- Local
       integer :: lb1, ub1, lb2, ub2
       integer :: ix(2), iy(2)
-      integer :: nx, ny
       integer(impi) :: send_size, ierr
 
       lb1 = lbound(val, dim=1)
@@ -5295,7 +5284,7 @@ module com_cpl
  
       !--- Local
       integer(impi), parameter :: one=1
-      integer(impi) :: csize, ierr, myrank
+      integer(impi) :: csize, ierr
  
       csize = len(val)
       call mpi_bcast(val, csize, MPI_CHARACTER, root, comm_world, ierr)
