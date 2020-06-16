@@ -1159,7 +1159,7 @@ contains
           strng = " "
           write(strng,'(3a)')trim(get_name),"_recv_from_",trim(get_prog)
           nwrds = put_vinfo%size
-          call dump_farray(trim(strng),wrk(1:nwrds),idx=cpl_elapsed_time_secs)
+!          call dump_farray(trim(strng),wrk(1:nwrds),idx=cpl_elapsed_time_secs)
         endif
 
         nwrds = put_vinfo%size
@@ -1272,7 +1272,7 @@ contains
           strng = " "
           write(strng,'(3a)')trim(local_put_name),"_sent_to_",trim(put_prog)
           nwrds = put_vinfo%size
-          call dump_farray(trim(strng),wrk(1:nwrds),idx=cpl_elapsed_time_secs)
+!          call dump_farray(trim(strng),wrk(1:nwrds),idx=cpl_elapsed_time_secs)
         endif
 
         nwrds = put_vinfo%size
