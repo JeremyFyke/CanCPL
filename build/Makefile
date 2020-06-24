@@ -2,7 +2,7 @@
 MKMFDIR := ../../CCCma_tools/mkmf/
 MKMF := $(MKMFDIR)/bin/mkmf -v
 JOBS := 16
-MKMF_TEMPLATE := mkmf.ifort
+MKMF_TEMPLATE := mkmf.gcc
 CPL_EXE := CPL
 
 .DEFAULT_GOAL := CPL
