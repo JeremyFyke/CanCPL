@@ -590,14 +590,14 @@ module com_cpl
   !---  16) sn_rcv_co2 % cldes
   character(32), public ::  nemo_namsbc_cpl_cldes(16)
 
-  !--- nemo_glamt, nemo_glamu, nemo_glamv, nemo_glamf are cell center longitudes 
+  !--- nemo_glamt, nemo_glamu, nemo_glamv, nemo_glamf are cell center longitudes
   !--- (in degrees) on the global NEMO T,U,V,F grids respectively
   real(kind=8), pointer, public :: nemo_glamt(:,:)
   real(kind=8), pointer, public :: nemo_glamu(:,:)
   real(kind=8), pointer, public :: nemo_glamv(:,:)
   real(kind=8), pointer, public :: nemo_glamf(:,:)
 
-  !--- nemo_gphit, nemo_gphiu, nemo_gphiv, nemo_gphif are cell center latitudes 
+  !--- nemo_gphit, nemo_gphiu, nemo_gphiv, nemo_gphif are cell center latitudes
   !--- (in degrees) on the global NEMO T,U,V,F grids respectively
   real(kind=8), pointer, public :: nemo_gphit(:,:)
   real(kind=8), pointer, public :: nemo_gphiu(:,:)
@@ -800,7 +800,7 @@ module com_cpl
   !--- from a file in the subroutine read_spec_bc.
   !--- FIXME: NOT YET SUPPORTED
   integer(kind=8), public :: specified_bc_years_in_loop = 0
-  
+
   ! Options used to reproduce the CMIP6 p2 or p1 variants of CanESM5
   logical, public       :: landfrac_bug = .false.
   character(32) , public :: windstress_remap = 'bilinear'
@@ -891,7 +891,7 @@ module com_cpl
       if (myrank.eq.0 .or. (n.lt.0 .and. n.ge.-100) ) then
         lename=len_trim(name)
         if (lename.lt.1) lename=1
-  
+
         if(n.ge.0) write(6,'(a,"  END  ",a,1x,a,i8)') &
           dash(1:8),name(1:lename),dash(1:81-lename),n
 
@@ -917,7 +917,7 @@ module com_cpl
         print *, '0got to after mpi_finalize'
         call flush(6)
 #endif
-        stop 
+        stop
       else
 #ifdef use_mpi
         n4=n
@@ -926,7 +926,7 @@ module com_cpl
 #endif
         call abort
       endif
-    end subroutine err_exit  
+    end subroutine err_exit
 
     !***************************************************************************
     !--- Convert all upper case A-Z characters in the input string to lower case
@@ -4034,7 +4034,7 @@ module com_cpl
         call flush(6)
         call err_exit("VERIFY_NAME",-3)
       endif
- 
+
       !--- Verify that we are not receiving from self
       call mpi_comm_rank( MPI_COMM_WORLD, myrank, ierr )
       if (myrank == rem_proc) call err_exit('VERIFY_NAME',-4)
@@ -4742,7 +4742,7 @@ module com_cpl
                       tag_impi, MPI_COMM_WORLD, ierr )
 
       !--- Clean up
-      deallocate(send_buf) 
+      deallocate(send_buf)
 
       if ( verbose > -10 ) then
         !--- Write diagnostic info to stdout
@@ -4968,10 +4968,10 @@ module com_cpl
     !--- Broadcast a single integer(4) value to all tasks in a given comm world
     !--- from a specified task
     !--- If comm_world is an intra-communicator then it must be MPI_COMM_WORLD
-    !--- If 
+    !--- If
     !-----------------------------------------------------------------------------
     subroutine bcastGroup_Scalar_i4(val, root, comm_world)
- 
+
       !--- The integer to be broadcast
       integer(kind=4), intent(inout) :: val
 
@@ -4980,11 +4980,11 @@ module com_cpl
 
       !--- The comm world to broadcast to
       integer(impi), intent(in) :: comm_world
- 
+
       !--- Local
       integer(impi), parameter :: one=1
       integer(impi) :: ierr
- 
+
       call mpi_bcast(val, one, MPI_INTEGER4, root, comm_world, ierr)
       call mpi_barrier(comm_world, ierr)
 
@@ -4995,7 +4995,7 @@ module com_cpl
     !--- from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcastGroup_1d_Array_i4(val, root, comm_world, start, count)
- 
+
       !--- The integer array to be broadcast
       integer(kind=4), intent(inout) :: val(:)
 
@@ -5010,7 +5010,7 @@ module com_cpl
 
       !--- The number of elements to send (default is the entire array)
       integer(kind=8), intent(in), optional :: count
- 
+
       !--- Local
       integer :: lb1, ub1, idx1, idx2
       integer(impi) :: send_size, ierr
@@ -5052,7 +5052,7 @@ module com_cpl
     !--- from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcastGroup_2d_Array_i4(val, root, comm_world, start, count)
- 
+
       !--- The integer array to be broadcast
       integer(kind=4), intent(inout) :: val(:,:)
 
@@ -5067,7 +5067,7 @@ module com_cpl
 
       !--- The number of elements to send (default is the entire array)
       integer(kind=8), intent(in), optional :: count(:)
- 
+
       !--- Local
       integer :: lb1, ub1, lb2, ub2
       integer :: ix(2), iy(2)
@@ -5131,7 +5131,7 @@ module com_cpl
     !--- from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcastGroup_Scalar_i8(val, root, comm_world)
- 
+
       !--- The integer to be broadcast
       integer(kind=8), intent(inout) :: val
 
@@ -5140,11 +5140,11 @@ module com_cpl
 
       !--- The comm world to broadcast to
       integer(impi), intent(in) :: comm_world
- 
+
       !--- Local
       integer(impi), parameter :: one=1
       integer(impi) :: ierr
- 
+
       call mpi_bcast(val, one, MPI_INTEGER8, root, comm_world, ierr)
       call mpi_barrier(comm_world, ierr)
 
@@ -5155,7 +5155,7 @@ module com_cpl
     !--- comm world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcastGroup_1d_Array_i8(val, root, comm_world, start, count)
- 
+
       !--- The integer to be broadcast
       integer(kind=8), intent(inout) :: val(:)
 
@@ -5170,7 +5170,7 @@ module com_cpl
 
       !--- The number of elements to send (default is the entire array)
       integer(kind=8), intent(in), optional :: count
- 
+
       !--- Local
       integer :: lb1, ub1, idx1, idx2
       integer(impi) :: send_size, ierr
@@ -5201,7 +5201,7 @@ module com_cpl
         write(6,*)'   Valid bounds: ',lb1,ub1,'  Send size=',send_size
         call err_exit("bcastGroup_1d_Array_i8",-2)
       endif
- 
+
       call mpi_bcast(val(idx1:idx2), send_size, MPI_INTEGER8, root, comm_world, ierr)
       call mpi_barrier(comm_world, ierr)
 
@@ -5216,7 +5216,7 @@ module com_cpl
     !--- from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcastGroup_Scalar_r4(val, root, comm_world)
- 
+
       !--- The real variable to be broadcast
       real(kind=4), intent(inout) :: val
 
@@ -5225,11 +5225,11 @@ module com_cpl
 
       !--- The comm world to broadcast to
       integer(impi), intent(in) :: comm_world
- 
+
       !--- Local
       integer(impi), parameter :: one=1
       integer(impi) :: ierr
- 
+
       call MPI_BCAST(val, one, MPI_REAL4, root, comm_world, ierr)
       call MPI_BARRIER(comm_world, ierr)
 
@@ -5244,7 +5244,7 @@ module com_cpl
     !--- from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcastGroup_Scalar_r8(val, root, comm_world)
- 
+
       !--- The real variable to be broadcast
       real(kind=8), intent(inout) :: val
 
@@ -5253,11 +5253,11 @@ module com_cpl
 
       !--- The comm world to broadcast to
       integer(impi), intent(in) :: comm_world
- 
+
       !--- Local
       integer(impi), parameter :: one=1
       integer(impi) :: ierr
- 
+
       call MPI_BCAST(val, one, MPI_REAL8, root, comm_world, ierr)
       call MPI_BARRIER(comm_world, ierr)
 
@@ -5272,7 +5272,7 @@ module com_cpl
     !--- from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcastGroup_Scalar_char(val, root, comm_world)
- 
+
       !--- The character variable to be broadcast
       character(*), intent(inout) :: val
 
@@ -5281,11 +5281,11 @@ module com_cpl
 
       !--- The comm world to broadcast to
       integer(impi), intent(in) :: comm_world
- 
+
       !--- Local
       integer(impi), parameter :: one=1
       integer(impi) :: csize, ierr
- 
+
       csize = len(val)
       call mpi_bcast(val, csize, MPI_CHARACTER, root, comm_world, ierr)
 
@@ -5298,7 +5298,7 @@ module com_cpl
     !--- comm world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcastGroup_1d_Array_char(val, root, comm_world)
- 
+
       !--- The character array to be broadcast
       character(*), intent(inout) :: val(:)
 
@@ -5307,7 +5307,7 @@ module com_cpl
 
       !--- The comm world to broadcast to
       integer(impi), intent(in) :: comm_world
- 
+
       !--- Local
       integer(impi), parameter :: one=1
       integer(impi) :: csize, ierr, idx
@@ -5331,7 +5331,7 @@ module com_cpl
     !--- from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcastGroup_Scalar_logical(val, root, comm_world)
- 
+
       !--- The logical variable to be broadcast
       logical, intent(inout) :: val
 
@@ -5340,12 +5340,12 @@ module com_cpl
 
       !--- The comm world to broadcast to
       integer(impi), intent(in) :: comm_world
- 
+
       !--- Local
       integer(impi), parameter :: one=1
       integer(impi) :: ierr
       integer(kind=4) :: i4val
- 
+
       if (val) then
         i4val = 1
       else
@@ -5408,7 +5408,7 @@ module com_cpl
     !--- from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_Scalar_char(val, src_rank, remote_group)
- 
+
       !--- The character variable to be broadcast
       character(*), intent(inout) :: val
 
@@ -5428,7 +5428,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_1D_Array_char(val, src_rank, remote_group)
- 
+
       !--- The character variable to be broadcast
       character(*), intent(inout) :: val(:)
 
@@ -5448,7 +5448,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_3D_Array_char(val, src_rank, remote_group)
- 
+
       !--- The character variable to be broadcast
       character(*), intent(inout) :: val(:,:,:)
 
@@ -5468,7 +5468,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_2D_Array_char(val, src_rank, remote_group)
- 
+
       !--- The character variable to be broadcast
       character(*), intent(inout) :: val(:,:)
 
@@ -5488,7 +5488,7 @@ module com_cpl
     !--- from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_Scalar_logical(val, src_rank, remote_group)
- 
+
       !--- The logical variable to be broadcast
       logical, intent(inout) :: val
 
@@ -5508,7 +5508,7 @@ module com_cpl
     !--- from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_1d_Array_logical(val, src_rank, remote_group)
- 
+
       !--- The logical variable to be broadcast
       logical, intent(inout) :: val(:)
 
@@ -5528,7 +5528,7 @@ module com_cpl
     !--- from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_2d_Array_logical(val, src_rank, remote_group)
- 
+
       !--- The logical variable to be broadcast
       logical, intent(inout) :: val(:,:)
 
@@ -5548,7 +5548,7 @@ module com_cpl
     !--- from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_3d_Array_logical(val, src_rank, remote_group)
- 
+
       !--- The logical variable to be broadcast
       logical, intent(inout) :: val(:,:,:)
 
@@ -5568,7 +5568,7 @@ module com_cpl
     !--- from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_Scalar_i4(val, src_rank, remote_group)
- 
+
       !--- The integer variable to be broadcast
       integer(4), intent(inout) :: val
 
@@ -5588,7 +5588,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_1D_Array_i4(val, src_rank, remote_group)
- 
+
       !--- The integer variable to be broadcast
       integer(4), intent(inout) :: val(:)
 
@@ -5608,7 +5608,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_2D_Array_i4(val, src_rank, remote_group)
- 
+
       !--- The integer variable to be broadcast
       integer(4), intent(inout) :: val(:,:)
 
@@ -5629,7 +5629,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_3D_Array_i4(val, src_rank, remote_group)
- 
+
       !--- The integer variable to be broadcast
       integer(4), intent(inout) :: val(:,:,:)
 
@@ -5649,7 +5649,7 @@ module com_cpl
     !--- from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_Scalar_i8(val, src_rank, remote_group)
- 
+
       !--- The integer variable to be broadcast
       integer(8), intent(inout) :: val
 
@@ -5669,7 +5669,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_1D_Array_i8(val, src_rank, remote_group)
- 
+
       !--- The integer variable to be broadcast
       integer(8), intent(inout) :: val(:)
 
@@ -5689,7 +5689,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_2D_Array_i8(val, src_rank, remote_group)
- 
+
       !--- The integer variable to be broadcast
       integer(8), intent(inout) :: val(:,:)
 
@@ -5709,7 +5709,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_3D_Array_i8(val, src_rank, remote_group)
- 
+
       !--- The integer variable to be broadcast
       integer(8), intent(inout) :: val(:,:,:)
 
@@ -5729,7 +5729,7 @@ module com_cpl
     !--- from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_Scalar_r4(val, src_rank, remote_group)
- 
+
       !--- The real variable to be broadcast
       real(4), intent(inout) :: val
 
@@ -5749,7 +5749,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_1D_Array_r4(val, src_rank, remote_group)
- 
+
       !--- The real variable to be broadcast
       real(4), intent(inout) :: val(:)
 
@@ -5769,7 +5769,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_2D_Array_r4(val, src_rank, remote_group)
- 
+
       !--- The real variable to be broadcast
       real(4), intent(inout) :: val(:,:)
 
@@ -5789,7 +5789,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_3D_Array_r4(val, src_rank, remote_group)
- 
+
       !--- The real variable to be broadcast
       real(4), intent(inout) :: val(:,:,:)
 
@@ -5809,7 +5809,7 @@ module com_cpl
     !--- from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_Scalar_r8(val, src_rank, remote_group)
- 
+
       !--- The real variable to be broadcast
       real(8), intent(inout) :: val
 
@@ -5829,7 +5829,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_1D_Array_r8(val, src_rank, remote_group)
- 
+
       !--- The real variable to be broadcast
       real(8), intent(inout) :: val(:)
 
@@ -5849,7 +5849,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_2D_Array_r8(val, src_rank, remote_group)
- 
+
       !--- The real variable to be broadcast
       real(8), intent(inout) :: val(:,:)
 
@@ -5869,7 +5869,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_3D_Array_r8(val, src_rank, remote_group)
- 
+
       !--- The real variable to be broadcast
       real(8), intent(inout) :: val(:,:,:)
 
@@ -5899,7 +5899,7 @@ module com_cpl
 
       !--- The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
- 
+
       !--- The variable to be broadcast (only one type allowed per call)
       character(*), intent(inout), optional :: val_schar
       logical,      intent(inout), optional :: val_sbool
@@ -5925,7 +5925,7 @@ module com_cpl
       integer(8),   intent(inout), optional :: val_a3i8(:,:,:)
       real(4),      intent(inout), optional :: val_a3r4(:,:,:)
       real(8),      intent(inout), optional :: val_a3r8(:,:,:)
- 
+
       !--- Local
       integer(impi) :: root, send_size, rank, ierr, i4val
       integer(impi) :: remote_leader, remote_comm_world, tag
@@ -6274,7 +6274,7 @@ module com_cpl
               call err_exit("bcast_inter_Any",-7)
           end select
         endif
- 
+
         !--- Broadcast the data within the remote group
         root = 0   !--- root is the master task in the destination group comm world
 

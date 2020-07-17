@@ -1353,7 +1353,7 @@ module ccc_esmf
       call mpi_initialized( mpi_init_was_called, ierr )
       if ( .not. mpi_init_was_called ) then
         write(6,*)"init_esmf: MPI has not been initialized."
-        call xit("init_esmf",-1)        
+        call xit("init_esmf",-1)
       endif
 
       !--- Initialize ESMF
@@ -3623,7 +3623,7 @@ module ccc_esmf
       !--- Always mask the NEMO land points, whether interpolating atm->ocn or ocn->atm
       !--- Cells that do not take part in the remap are assigned a zero value
       if ( trim(adjustl(src_grid)) .eq. "atm" .and. &
-           trim(adjustl(dst_grid)) .eq. "ocn") then 
+           trim(adjustl(dst_grid)) .eq. "ocn") then
         !--- Conservative-fracarea remap from AGCM to NEMO grid with land values on
         !--- the NEMO grid masked (land does not take part in the remap calculation)
         call regrid_Field(src_name, src_data, dst_name, dst_data, &
@@ -3632,7 +3632,7 @@ module ccc_esmf
                           dst_mask_values=(/0/), missing_value=0.0_8)
 
       else if ( trim(adjustl(src_grid)) .eq. "ocn" .and. &
-                trim(adjustl(dst_grid)) .eq. "atm") then 
+                trim(adjustl(dst_grid)) .eq. "atm") then
         !--- Conservative-fracarea remap from NEMO to AGCM grid with land values on
         !--- the NEMO grid masked (land does not take part in the remap calculation)
         call regrid_Field(src_name, src_data, dst_name, dst_data, &
@@ -4122,7 +4122,7 @@ module ccc_esmf
       !---                           the sparse matrix multiplication and results will be
       !---                           added to the incoming element values.
       !---     ESMF_REGION_SELECT ...will only zero out those elements in the destination Array
-      !---                           that will be updated by the sparse matrix multiplication. 
+      !---                           that will be updated by the sparse matrix multiplication.
 
       !--- termorderflag ---
       !--- Specifies the order of the source side terms in all of the destination sums.
@@ -5854,7 +5854,7 @@ module ccc_esmf
     !--- at runtime. If it is not then this information is read from a file
     !--- named cplrs_ocn_grid.nc which is saved in the coupler restart.
     !--- The following required variables are found in the module cpl_com
-    !---    nemo_glamt, nemo_gphit, nemo_glamf, nemo_gphif, nemo_tmask, 
+    !---    nemo_glamt, nemo_gphit, nemo_glamf, nemo_gphif, nemo_tmask,
     !---    nemo_e1t, nemo_e2t
     !***************************************************************************
     function nemo_coords_available() result(valid)

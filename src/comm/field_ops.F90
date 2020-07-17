@@ -553,7 +553,7 @@ module field_ops
           found = .false.
 
       end select
-    
+
     end function special_ops
 
     !***************************************************************************

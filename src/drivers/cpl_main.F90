@@ -638,7 +638,7 @@ contains
     !--- Determine the greatest common divisor of 2 positive integers
     integer :: gcd
     integer, intent(in) :: p,q
- 
+
     if (mod(p,q) /= 0) then
         gcd = gcd_rec(q, modulo(p,q))
     else
@@ -900,7 +900,7 @@ contains
 
     !--- Assign a time for this event
     call wall_time(trim(event(event_id)%action), verbose=0)
-                                
+
     call flush(6)
 
   end subroutine execute_event

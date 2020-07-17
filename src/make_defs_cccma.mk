@@ -593,7 +593,7 @@ ifeq ($(strip $(FCTYPE)),gnu)
   # GNU fortran compiler
   FIXED := -ffixed-form
   FREE  := -ffree-form
-  #??? LIST_SRC := 
+  #??? LIST_SRC :=
 
   # TODO set this properly for gfortran
   ifdef COUPLER_COMMIT_ID

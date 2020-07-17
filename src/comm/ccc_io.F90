@@ -125,7 +125,7 @@ contains
           fmt = "RAW"
         endif
       endif
-          
+
     else if ( digits.ge.3 .and. digits.le.4 ) then
       !--- This will be either YYYY, YYYYMM  or MODEL
       yy = ibuf2/100_8
