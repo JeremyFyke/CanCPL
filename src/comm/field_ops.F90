@@ -20,7 +20,7 @@ module field_ops
   use restart
   use spreading
 
-  private
+  implicit none; private
 
   public :: special_ops
 

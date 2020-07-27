@@ -1,6 +1,4 @@
 module cpl_agcm
-
-  implicit none
   
   use mpi
   use com_cpl, only : atm_forcing_from_file, atm_n_recv_var, atm_recv_var
@@ -10,6 +8,8 @@ module cpl_agcm
   use com_cpl, only : cpl_initialize_events, cpl_master, cpl_time_string
   use com_cpl, only : cpl_elapsed_time_secs, find_cpl_vinfo, atm_master, cpl_vinfo_t
   use com_cpl, only : define_group, send_data_rec, recv_data_rec, bcastGroup, bcast_inter
+
+  implicit none
 
   public
 
@@ -346,6 +346,7 @@ module cpl_agcm
         !--- and transfer via send_fld done in MPI_PUTGGB2 is depreciated.
         real :: wrks(1)
         real, pointer :: gll(:)
+        integer :: nc4to8
 
         !--- Define switches that determine if carbon and/or river runoff
         !--- fields are to be passed through the coupler
