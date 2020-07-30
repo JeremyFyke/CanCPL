@@ -1900,20 +1900,20 @@ contains
 
 
 !xxx module create_nemo_orca
-!xxx 
+!xxx
 !xxx   use netcdf
-!xxx 
+!xxx
 !xxx   use SCRIP_KindsMod
 !xxx   use constants
 !xxx   use SCRIP_IOUnitsMod
 !xxx   use SCRIP_NetcdfMod
 !xxx   use SCRIP_ErrorMod
-!xxx 
+!xxx
 !xxx   IMPLICIT none
-!xxx 
+!xxx
 !xxx   !-----------------------------------------------------------------------
 !xxx   !     module variables that describe the grid
-!xxx 
+!xxx
 !xxx   INTEGER (kind=SCRIP_i4), parameter :: &
 !xxx        grid_rank = 2,         &
 !xxx        grid_corners = 4
@@ -1933,55 +1933,55 @@ contains
 !xxx        corner_lon, &
 !xxx        corner_lat
 !xxx   REAL (kind=SCRIP_r8), PARAMETER :: circle = 360.0
-!xxx 
+!xxx
 !xxx   INTEGER (kind=SCRIP_i4), dimension(4) :: start, count
-!xxx 
+!xxx
 !xxx   !-----------------------------------------------------------------------
 !xxx   !     module variables that describe the netcdf file
-!xxx 
+!xxx
 !xxx   INTEGER (kind=SCRIP_i4) :: &
 !xxx        ncstat,           &   ! general netCDF status variable
 !xxx        ncid_in
-!xxx 
+!xxx
 !xxx   !-----------------------------------------------------------------------
 !xxx   !     module variables that describe the grid
-!xxx 
+!xxx
 !xxx   CHARACTER(SCRIP_charLength) :: grid_name_out = 'Remapped NEMO grid for SCRIP'
-!xxx 
+!xxx
 !xxx   !-----------------------------------------------------------------------
 !xxx   !--- land/ocean mask related variables
 !xxx   REAL (kind=SCRIP_r4), ALLOCATABLE, DIMENSION(:,:) :: land_mask
 !xxx   INTEGER (kind=SCRIP_i4) :: ncid_mask, varid_mask, ndims_mask, nx_mask, ny_mask
-!xxx 
+!xxx
 !xxx contains
-!xxx 
+!xxx
 !xxx   ! ==============================================================================
-!xxx   
+!xxx
 !xxx   SUBROUTINE convert(nm_in)
-!xxx   
+!xxx
 !xxx     ! -----------------------------------------------------------------------------
 !xxx     ! - input variables
-!xxx   
+!xxx
 !xxx     CHARACTER(SCRIP_charLength), INTENT(in) ::  &
 !xxx       nm_in
-!xxx   
+!xxx
 !xxx     ! -----------------------------------------------------------------------------
 !xxx     ! - local variables
-!xxx 
+!xxx
 !xxx     CHARACTER(SCRIP_charLength) :: nemo_coord_file_in, nemo_scrip_file_out, &
 !xxx         nemo_lon, nemo_lat, corn_lon, corn_lat, grid_name, &
 !xxx         nemo_mask_file, nemo_mask_vname
 !xxx     INTEGER (kind=SCRIP_i4), dimension(2) :: offset
 !xxx     INTEGER (kind=SCRIP_i4) :: iunit
-!xxx 
+!xxx
 !xxx     namelist /grid_inputs/ nemo_coord_file_in, nemo_scrip_file_out, &
 !xxx       nemo_lon, nemo_lat, nemo_mask_file, nemo_mask_vname, grid_name
-!xxx   
+!xxx
 !xxx     !-----------------------------------------------------------------------
 !xxx     ! - namelist describing the processing
 !xxx     !   note that mask_value is the minimum good value,
 !xxx     !   so that where the mask is less than the value is masked
-!xxx 
+!xxx
 !xxx     nemo_coord_file_in = "orca1_mesh_mask.nc"
 !xxx     nemo_lon = "glamt"
 !xxx     nemo_lat = "gphit"
@@ -1989,27 +1989,27 @@ contains
 !xxx     nemo_mask_vname = "tmask"
 !xxx     nemo_scrip_file_out = 'scrip_input_grid_nemo_orca1.nc'
 !xxx     grid_name = "NEMO ORCA1 T grid -- 362x292"
-!xxx 
+!xxx
 !xxx     !--- Read the namelist file
 !xxx     call SCRIP_IOUnitsGet(iunit)
 !xxx     open(iunit, file=nm_in, status='old', form='formatted')
-!xxx     read(iunit, nml=grid_inputs) 
+!xxx     read(iunit, nml=grid_inputs)
 !xxx     call SCRIP_IOUnitsRelease(iunit)
-!xxx 
+!xxx
 !xxx     if (nemo_lon(1:4) .ne. 'glam' .or. nemo_lat(1:4) .ne. 'gphi') then
 !xxx       write(6,*) 'lon name does not start with "glam" or lat name does not start with "gphi"'
 !xxx       stop
 !xxx     endif
-!xxx 
+!xxx
 !xxx     if ( trim(adjustl(nemo_mask_vname)) == "none" ) then
 !xxx       grid_name_out = 'NEMO ORCA1 T grid -- 362x292 nomask'
 !xxx     else
 !xxx       grid_name_out = 'NEMO ORCA1 T grid -- 362x292'
 !xxx     endif
 !xxx     if (len_trim(grid_name) > 0) grid_name_out = grid_name
-!xxx 
+!xxx
 !xxx     ! set up the names of the corner variables for a given input
-!xxx     ! the offset represents what needs to be added to (i,j) to get to the correct 
+!xxx     ! the offset represents what needs to be added to (i,j) to get to the correct
 !xxx     ! element in the corner arrays to correspond to the point northeast of the center
 !xxx     if (nemo_lon(5:5) == "t") then
 !xxx       corn_lon = "glamf"
@@ -2027,11 +2027,11 @@ contains
 !xxx       write(6,*) 'unknown nemo_lon name'
 !xxx       stop
 !xxx     endif
-!xxx 
+!xxx
 !xxx     write(6,'(a)') "Processing " // trim(nemo_coord_file_in)
 !xxx     call convertNEMO(nemo_coord_file_in, nemo_lon, nemo_lat, corn_lon, corn_lat, &
 !xxx                      offset, nemo_mask_file, nemo_mask_vname, nemo_scrip_file_out)
-!xxx 
+!xxx
 !xxx   END SUBROUTINE convert
 
   !***********************************************************************
@@ -2072,7 +2072,7 @@ contains
     nemo_grid_type = 't'
 
     !--- Define names of the corner and mask variables consistent with cent_(lon|lat)
-    !--- The offset represents what needs to be added to (i,j) to get to the correct 
+    !--- The offset represents what needs to be added to (i,j) to get to the correct
     !--- element in the corner arrays to correspond to the point northeast of the center
     select case ( trim(adjustl(nemo_grid_type)) )
       case ('t', 'T')
@@ -2389,10 +2389,10 @@ contains
       close(97)
       write(6,*)'Created nemo_edge_coords.txt'
     endif
-    
+
     !-----------------------------------------------------------------------
     !--- Define the land/ocean mask (land=0, ocean=1)
-  
+
     !--- initialize mask as all ocean
     grid_imask(:) = 1
 
@@ -2476,7 +2476,7 @@ contains
     !--- Close the nemo coordinates file
     ncstat = nf90_close(ncid_in)
     call handle_nc_err(ncstat, ncid_in)
-  
+
     !-----------------------------------------------------------------------
     ! Corners must be ordered as follows:
     !     4 3
@@ -2484,7 +2484,7 @@ contains
     !
     ! Create a pair of arrays for the corners where expand_clon(1,1) corresponds
     ! to the south west corner of a box centered at (glam(1,1),gphi(1,1))
-  
+
     allocate ( expand_clon(nx+1,ny+1), expand_clat(nx+1,ny+1) )
 
     expand_clon(:,:) = spval
@@ -2595,15 +2595,15 @@ contains
     ! top-right corner
     corner_lon(3,:,:) = expand_clon(2:nx+1,2:ny+1)
     corner_lat(3,:,:) = expand_clat(2:nx+1,2:ny+1)
-  
+
     ! top-left corner
     corner_lon(4,:,:) = expand_clon(1:nx,2:ny+1)
     corner_lat(4,:,:) = expand_clat(1:nx,2:ny+1)
-  
-    ! bottom-right corner 
+
+    ! bottom-right corner
     corner_lon(2,:,:) = expand_clon(2:nx+1,1:ny)
     corner_lat(2,:,:) = expand_clat(2:nx+1,1:ny)
-  
+
     ! bottom-left corner
     corner_lon(1,:,:) = expand_clon(1:nx,1:ny)
     corner_lat(1,:,:) = expand_clat(1:nx,1:ny)
@@ -2713,7 +2713,7 @@ contains
         write(6,'(i8,2x,"lon,lat = ","(",f11.6,",",f11.6,")  corners =",4(1x,"(",f11.6,",",f11.6,")"))') &
         n,grid_center_lon(n),grid_center_lat(n),(grid_corner_lon(i,n),grid_corner_lat(i,n),i=1,4)
       end subroutine print_cell_coords
-  
+
   end subroutine convertNEMO
 
 
@@ -3214,7 +3214,7 @@ contains
   end subroutine handle_nc_err
 
   !***********************************************************************
-  !--- This subroutine finds the roots (in theta) and gaussian weights 
+  !--- This subroutine finds the roots (in theta) and gaussian weights
   !--- associated with the legendre polynomial of degree l > 1.
   !***********************************************************************
   subroutine gquad(l,root,w)
@@ -3446,7 +3446,7 @@ contains
     implicit none
 
     real :: beta(*), betau(*)
-    integer :: imc,jmc,imcm1,jmcm1,ij,i,j,j1,jm1 
+    integer :: imc,jmc,imcm1,jmcm1,ij,i,j,j1,jm1
 
     !--- Modified to use in this module Larry Solheim, May, 2014
     !--- Created WGL July 14, 2010
@@ -3455,31 +3455,31 @@ contains
     !          and output BETAU(IJ) = BUV(IJ) in this figure, where
     !          IJ = I+(J-1)*IMC
     !
-    !          |              |              |              | 
+    !          |              |              |              |
     !      ----+--------------+--------------+--------------+-----------
-    !          |              |              |              | 
-    !          |              |              |              | 
-    !          |              |              |              | 
-    !          |              |              |              | 
-    !          |              |              |              | 
-    !          |              |              |              | 
-    !          |                                            | 
+    !          |              |              |              |
+    !          |              |              |              |
+    !          |              |              |              |
+    !          |              |              |              |
+    !          |              |              |              |
+    !          |              |              |              |
+    !          |                                            |
     !      ----+--------  BUV(IJ-1) ----  BUV(IJ)  ---------+-----------
-    !          |                                            | 
-    !          |              |              |              | 
-    !          |              |              |              | 
-    !          |              |    B(IJ)     |   B(IJ+1)    | 
-    !          |              |              |              | 
-    !          |              |              |              | 
-    !          |                                            | 
+    !          |                                            |
+    !          |              |              |              |
+    !          |              |              |              |
+    !          |              |    B(IJ)     |   B(IJ+1)    |
+    !          |              |              |              |
+    !          |              |              |              |
+    !          |                                            |
     !      ----+-------  BUV(IJ-IMC-1)   BUV(IJ-IMC)   -----+-----------
-    !          |                                            | 
-    !          |              |              |              | 
-    !          |              |              |              | 
-    !          |              |  B(IJ-IMC)   | B(IJ-IMC+1)  | 
-    !          |              |              |              | 
-    !          |              |              |              | 
-    !          |              |              |              | 
+    !          |                                            |
+    !          |              |              |              |
+    !          |              |              |              |
+    !          |              |  B(IJ-IMC)   | B(IJ-IMC+1)  |
+    !          |              |              |              |
+    !          |              |              |              |
+    !          |              |              |              |
     !      ----+--------------+--------------+--------------+-----------
 
     IMCM1 = IMC - 1

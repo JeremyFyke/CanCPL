@@ -40,7 +40,7 @@ module ccc_netcdf
       !--- Local
       character(64), pointer :: var_names(:)
       integer :: idx1, idx2
-      
+
       !--- Set SCRIP format to be the default grid type
       file_type=1
 
@@ -1018,7 +1018,7 @@ call xit("read_NEMO_mesh_mask_file",-99)
       if ( associated(corn_lon) ) deallocate(corn_lon)
       allocate ( corn_lon(nx+1,ny+1) )
       corn_lon = 0.0_8
-  
+
       !-----------------------------------------------------------------------
       ! Corners must be ordered as follows:
       !     4 3
@@ -1111,7 +1111,7 @@ call xit("read_NEMO_mesh_mask_file",-99)
       if ( associated(corn_lat) ) deallocate(corn_lat)
       allocate ( corn_lat(nx+1,ny+1) )
       corn_lat = 0.0_8
-  
+
       !-----------------------------------------------------------------------
       ! Corners must be ordered as follows:
       !     4 3
@@ -1119,7 +1119,7 @@ call xit("read_NEMO_mesh_mask_file",-99)
       !
       ! Create a pair of arrays for the corners where corn_lat(1,1) corresponds
       ! to the south west corner of a box centered at (glam(1,1),gphi(1,1))
- 
+
       !--- Assign the internal points
       do j = 2,ny
         do i = 2,nx
@@ -1583,7 +1583,7 @@ call xit("read_NEMO_mesh_mask_file",-99)
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("OBEG_atm")
-          !--- 
+          !---
           strng = "Net Heat Flux"
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
@@ -2121,17 +2121,17 @@ call xit("read_NEMO_mesh_mask_file",-99)
               ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
               call nc_error_handler(fid, ncstat, 60, trim(strng2))
           end select
-          
+
       end select
 
     end subroutine nc_add_var_meta_data
 
 !KEEP_FOR_NOW    This is more general than convert_corners but is not completely debugged
 !KEEP_FOR_NOW    and is less efficient
-!KEEP_FOR_NOW  
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW    !***************************************************************************
 !KEEP_FOR_NOW    !--- Convert 2D corner coordinate arrays dimensioned (4, grid_size)
-!KEEP_FOR_NOW    !--- into a 1D Array without any repeating corner values 
+!KEEP_FOR_NOW    !--- into a 1D Array without any repeating corner values
 !KEEP_FOR_NOW    !--- This assumes that there are exactly 4 corners per grid cell and all
 !KEEP_FOR_NOW    !--- corners are ordered the same (counterclockwise) around each cell center
 !KEEP_FOR_NOW    !***************************************************************************
@@ -2154,49 +2154,49 @@ call xit("read_NEMO_mesh_mask_file",-99)
 !KEEP_FOR_NOW      integer :: count,inPos,outPos
 !KEEP_FOR_NOW      integer :: ip1,im1
 !KEEP_FOR_NOW      logical :: matches
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW      ! make sure no dimensions are 0
 !KEEP_FOR_NOW      if ((dim1 < 1) .or. (dim2 <1)) then
 !KEEP_FOR_NOW        write(6,*)"convert_corner_arrays_to_1D: Currently can't handle a grid of width <1 in a dim."
 !KEEP_FOR_NOW        call xit("convert_corner_arrays_to_1D",-1)
 !KEEP_FOR_NOW      endif
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW      ! Handle 1 width cases
 !KEEP_FOR_NOW      if ((dim1 == 1) .and. (dim2 == 1)) then
 !KEEP_FOR_NOW        ! Put corner array into Grid in an order
-!KEEP_FOR_NOW        ! so that it'll be recoverted to a 
+!KEEP_FOR_NOW        ! so that it'll be recoverted to a
 !KEEP_FOR_NOW        ! Mesh element in the same order
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         cornerX(1)=cornerX2D(1,1)
-!KEEP_FOR_NOW         cornerY(1)=cornerY2D(1,1)    
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW         cornerY(1)=cornerY2D(1,1)
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         cornerX(2)=cornerX2D(2,1)
-!KEEP_FOR_NOW         cornerY(2)=cornerY2D(2,1)    
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW         cornerY(2)=cornerY2D(2,1)
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         cornerX(3)=cornerX2D(4,1)
-!KEEP_FOR_NOW         cornerY(3)=cornerY2D(4,1)    
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW         cornerY(3)=cornerY2D(4,1)
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         cornerX(4)=cornerX2D(3,1)
-!KEEP_FOR_NOW         cornerY(4)=cornerY2D(3,1)    
+!KEEP_FOR_NOW         cornerY(4)=cornerY2D(3,1)
 !KEEP_FOR_NOW         return
 !KEEP_FOR_NOW      endif
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW      if (dim1 == 1) then
 !KEEP_FOR_NOW        write(6,*)"convert_corner_arrays_to_1D: Currently can't handle a grid thats width 1 in only 1st dim"
 !KEEP_FOR_NOW        call xit("convert_corner_arrays_to_1D",-2)
 !KEEP_FOR_NOW      endif
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW      if (dim2 == 1) then
 !KEEP_FOR_NOW        write(6,*)"convert_corner_arrays_to_1D: Currently can't handle a grid thats width 1 in only 2nd dim"
 !KEEP_FOR_NOW        call xit("convert_corner_arrays_to_1D",-3)
 !KEEP_FOR_NOW      endif
-!KEEP_FOR_NOW     
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW      ! Figure out which corner indice is the top row of corners
 !KEEP_FOR_NOW      ! It won't match any of the neighbors corners
 !KEEP_FOR_NOW      TopCorner=-1
 !KEEP_FOR_NOW      do i=1,4
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         ! See if it matches nbr to the right
 !KEEP_FOR_NOW         matches=.false.
 !KEEP_FOR_NOW         do j=1,4
@@ -2206,8 +2206,8 @@ call xit("read_NEMO_mesh_mask_file",-99)
 !KEEP_FOR_NOW               exit
 !KEEP_FOR_NOW            endif
 !KEEP_FOR_NOW         enddo
-!KEEP_FOR_NOW         if (matches) cycle 
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW         if (matches) cycle
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         ! See if it matches nbr to the below
 !KEEP_FOR_NOW         matches=.false.
 !KEEP_FOR_NOW         do j=1,4
@@ -2217,8 +2217,8 @@ call xit("read_NEMO_mesh_mask_file",-99)
 !KEEP_FOR_NOW               exit
 !KEEP_FOR_NOW            endif
 !KEEP_FOR_NOW         enddo
-!KEEP_FOR_NOW         if (matches) cycle 
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW         if (matches) cycle
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW        ! See if it matches nbr to the below and to the right
 !KEEP_FOR_NOW         matches=.false.
 !KEEP_FOR_NOW         do j=1,4
@@ -2228,27 +2228,27 @@ call xit("read_NEMO_mesh_mask_file",-99)
 !KEEP_FOR_NOW               exit
 !KEEP_FOR_NOW            endif
 !KEEP_FOR_NOW         enddo
-!KEEP_FOR_NOW         if (matches) cycle 
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW         if (matches) cycle
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         ! Doesn't match anyone
 !KEEP_FOR_NOW         TopCorner=i
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         ! Exit the loop
 !KEEP_FOR_NOW         exit
 !KEEP_FOR_NOW      enddo
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW      ! Make sure we found a corner
 !KEEP_FOR_NOW      if (TopCorner == -1) then
 !KEEP_FOR_NOW        write(6,*)"convert_corner_arrays_to_1D: Bad corner array in SCRIP file"
 !KEEP_FOR_NOW        call xit("convert_corner_arrays_to_1D",-4)
 !KEEP_FOR_NOW      endif
-!KEEP_FOR_NOW     
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW      ! Figure out which corner indice is the top right row of corners
 !KEEP_FOR_NOW      ! It will match the top right, but not the bottom right
 !KEEP_FOR_NOW      TopRightCorner=-1
 !KEEP_FOR_NOW      do i=1,4
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         ! See if it matches nbr to the right
 !KEEP_FOR_NOW         matches=.false.
 !KEEP_FOR_NOW         do j=1,4
@@ -2258,8 +2258,8 @@ call xit("read_NEMO_mesh_mask_file",-99)
 !KEEP_FOR_NOW               exit
 !KEEP_FOR_NOW            endif
 !KEEP_FOR_NOW         enddo
-!KEEP_FOR_NOW         if (.not. matches) cycle 
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW         if (.not. matches) cycle
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         ! See if it matches nbr to the below right
 !KEEP_FOR_NOW         matches=.false.
 !KEEP_FOR_NOW         do j=1,4
@@ -2269,25 +2269,25 @@ call xit("read_NEMO_mesh_mask_file",-99)
 !KEEP_FOR_NOW               exit
 !KEEP_FOR_NOW            endif
 !KEEP_FOR_NOW         enddo
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         ! correct matching so should be BtmCorner
-!KEEP_FOR_NOW         if (.not. matches) then 
+!KEEP_FOR_NOW         if (.not. matches) then
 !KEEP_FOR_NOW            TopRightCorner=i
 !KEEP_FOR_NOW            exit
 !KEEP_FOR_NOW         endif
 !KEEP_FOR_NOW      enddo
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW      ! Make sure we found a corner
 !KEEP_FOR_NOW      if (TopRightCorner == -1) then
 !KEEP_FOR_NOW        write(6,*)"convert_corner_arrays_to_1D: Bad corner array in SCRIP file"
 !KEEP_FOR_NOW        call xit("convert_corner_arrays_to_1D",-5)
 !KEEP_FOR_NOW      endif
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW      ! Figure out which corner indice is the bottom row of corners
 !KEEP_FOR_NOW      ! It will match the one below , but not the one to the right
 !KEEP_FOR_NOW      BtmCorner=-1
 !KEEP_FOR_NOW      do i=1,4
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         ! See if it matches nbr to the right
 !KEEP_FOR_NOW         matches=.false.
 !KEEP_FOR_NOW         do j=1,4
@@ -2297,8 +2297,8 @@ call xit("read_NEMO_mesh_mask_file",-99)
 !KEEP_FOR_NOW               exit
 !KEEP_FOR_NOW            endif
 !KEEP_FOR_NOW         enddo
-!KEEP_FOR_NOW         if (matches) cycle 
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW         if (matches) cycle
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         ! See if it matches nbr to the below
 !KEEP_FOR_NOW         matches=.false.
 !KEEP_FOR_NOW         do j=1,4
@@ -2308,52 +2308,52 @@ call xit("read_NEMO_mesh_mask_file",-99)
 !KEEP_FOR_NOW               exit
 !KEEP_FOR_NOW            endif
 !KEEP_FOR_NOW         enddo
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         ! correct matching so should be BtmCorner
-!KEEP_FOR_NOW         if (matches) then 
+!KEEP_FOR_NOW         if (matches) then
 !KEEP_FOR_NOW            BtmCorner=i
 !KEEP_FOR_NOW            exit
 !KEEP_FOR_NOW         endif
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW      enddo
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW      ! Make sure we found a corner
 !KEEP_FOR_NOW      if (BtmCorner == -1) then
 !KEEP_FOR_NOW        write(6,*)"convert_corner_arrays_to_1D: Bad corner array in SCRIP file"
 !KEEP_FOR_NOW        call xit("convert_corner_arrays_to_1D",-6)
 !KEEP_FOR_NOW      endif
-!KEEP_FOR_NOW     
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW      ! Figure out which corner indice is the bottom right row of corners
 !KEEP_FOR_NOW      ! It will match the bottom right, but not the top right
 !KEEP_FOR_NOW      BtmRightCorner=-1
 !KEEP_FOR_NOW      do i=1,4
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         ! eliminate all other possibilities
 !KEEP_FOR_NOW         if (i == TopCorner) cycle
 !KEEP_FOR_NOW         if (i == TopRightCorner) cycle
 !KEEP_FOR_NOW         if (i == BtmCorner) cycle
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         BtmRightCorner=i
 !KEEP_FOR_NOW      enddo
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW      ! Make sure we found a corner
 !KEEP_FOR_NOW      if (BtmRightCorner == -1) then
 !KEEP_FOR_NOW        write(6,*)"convert_corner_arrays_to_1D: Bad corner array in SCRIP file"
 !KEEP_FOR_NOW        call xit("convert_corner_arrays_to_1D",-7)
 !KEEP_FOR_NOW      endif
-!KEEP_FOR_NOW     
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
+!KEEP_FOR_NOW
 !KEEP_FOR_NOWif ( .false. ) then ! DBG1
 !KEEP_FOR_NOW
 !KEEP_FOR_NOW      ! Error check corner info from file to make sure corners are consistent throughout file
 !KEEP_FOR_NOW      if (isSphere) then
-!KEEP_FOR_NOW        write(*,*) 
+!KEEP_FOR_NOW        write(*,*)
 !KEEP_FOR_NOW        write(*,*) "Error checking spherical Grid..."
-!KEEP_FOR_NOW        
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW        ! Init to starting pos
 !KEEP_FOR_NOW        inPos=0
-!KEEP_FOR_NOW        
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW        ! Check rows up to btm row
 !KEEP_FOR_NOW        do i=1,dim2-1
 !KEEP_FOR_NOW           do j=1,dim1-1
@@ -2365,55 +2365,55 @@ call xit("read_NEMO_mesh_mask_file",-99)
 !KEEP_FOR_NOW                            cornerX2D(TopCorner,inPos+1),cornerY2D(TopCorner,inPos+1)
 !KEEP_FOR_NOW                 !              stop
 !KEEP_FOR_NOW              endif
-!KEEP_FOR_NOW              
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW              if ((cornerX2D(BtmRightCorner,inPos) .ne. cornerX2D(BtmCorner,inPos+1)) .and. &
 !KEEP_FOR_NOW                   (cornerY2D(BtmRightCorner,inPos) .ne. cornerY2D(BtmCorner,inPos+1))) then
 !KEEP_FOR_NOW                 write(*,*) "BtmRightCorner of ",inPos," doesn't match BtmCorner of ",inPos+1
 !KEEP_FOR_NOW                 !           stop
 !KEEP_FOR_NOW              endif
-!KEEP_FOR_NOW              
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW              if ((cornerX2D(BtmCorner,inPos) .ne. cornerX2D(TopCorner,inPos+dim1)) .and. &
 !KEEP_FOR_NOW                   (cornerY2D(BtmCorner,inPos) .ne. cornerY2D(TopCorner,inPos+dim1))) then
 !KEEP_FOR_NOW                 write(*,*) "BtmCorner of ",inPos," doesn't match TopCorner of ",inPos+dim1
 !KEEP_FOR_NOW                 !           stop
 !KEEP_FOR_NOW              endif
-!KEEP_FOR_NOW              
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW              if ((cornerX2D(BtmRightCorner,inPos) .ne. cornerX2D(TopRightCorner,inPos+dim1)) .and. &
 !KEEP_FOR_NOW                   (cornerY2D(BtmRightCorner,inPos) .ne. cornerY2D(TopRightCorner,inPos+dim1))) then
 !KEEP_FOR_NOW                 write(*,*) "BtmRightCorner of ",inPos," doesn't match TopRightCorner of ",inPos+dim1
 !KEEP_FOR_NOW                 !           stop
 !KEEP_FOR_NOW              endif
 !KEEP_FOR_NOW           enddo
-!KEEP_FOR_NOW           
-!KEEP_FOR_NOW           ! Check last point in row with beginning of row 
+!KEEP_FOR_NOW
+!KEEP_FOR_NOW           ! Check last point in row with beginning of row
 !KEEP_FOR_NOW           inPos=inPos+1
 !KEEP_FOR_NOW           if ((cornerX2D(TopRightCorner,inPos) .ne. cornerX2D(TopCorner,inPos-dim1+1)) .and. &
 !KEEP_FOR_NOW                (cornerY2D(TopRightCorner,inPos) .ne. cornerY2D(TopCorner,inPos-dim1+1))) then
 !KEEP_FOR_NOW              write(*,*) "TopRightCorner of ",inPos," doesn't match TopCorner of ",inPos-dim1+1
 !KEEP_FOR_NOW              !        stop
 !KEEP_FOR_NOW           endif
-!KEEP_FOR_NOW           
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW           if ((cornerX2D(BtmRightCorner,inPos) .ne. cornerX2D(BtmCorner,inPos-dim1+1)) .and. &
 !KEEP_FOR_NOW                (cornerY2D(BtmRightCorner,inPos) .ne. cornerY2D(BtmCorner,inPos-dim1+1))) then
 !KEEP_FOR_NOW              write(*,*) "BtmRightCorner of ",inPos," doesn't match BtmCorner of ",inPos-dim1+1
 !KEEP_FOR_NOW              stop
 !KEEP_FOR_NOW           endif
-!KEEP_FOR_NOW           
-!KEEP_FOR_NOW           
+!KEEP_FOR_NOW
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW           if ((cornerX2D(BtmCorner,inPos) .ne. cornerX2D(TopCorner,inPos+dim1)) .and. &
 !KEEP_FOR_NOW                (cornerY2D(BtmCorner,inPos) .ne. cornerY2D(TopCorner,inPos+dim1))) then
 !KEEP_FOR_NOW              write(*,*) "BtmCorner of ",inPos," doesn't match TopCorner of ",inPos+dim1
 !KEEP_FOR_NOW              !        stop
 !KEEP_FOR_NOW           endif
-!KEEP_FOR_NOW           
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW           if ((cornerX2D(BtmRightCorner,inPos) .ne. cornerX2D(TopRightCorner,inPos+dim1)) .and. &
 !KEEP_FOR_NOW                (cornerY2D(BtmRightCorner,inPos) .ne. cornerY2D(TopRightCorner,inPos+dim1))) then
 !KEEP_FOR_NOW              write(*,*) "BtmRightCorner of ",inPos," doesn't match TopRightCorner of ",inPos+dim1
 !KEEP_FOR_NOW              !        stop
 !KEEP_FOR_NOW           endif
 !KEEP_FOR_NOW        enddo
-!KEEP_FOR_NOW     
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW        ! Check bottom row
 !KEEP_FOR_NOW        do j=1,dim1-1
 !KEEP_FOR_NOW           inPos=inPos+1
@@ -2422,23 +2422,23 @@ call xit("read_NEMO_mesh_mask_file",-99)
 !KEEP_FOR_NOW              write(*,*) "TopRightCorner of ",inPos," doesn't match TopCorner of ",inPos+1
 !KEEP_FOR_NOW              !              stop
 !KEEP_FOR_NOW           endif
-!KEEP_FOR_NOW           
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW           if ((cornerX2D(BtmRightCorner,inPos) .ne. cornerX2D(BtmCorner,inPos+1)) .and. &
 !KEEP_FOR_NOW                (cornerY2D(BtmRightCorner,inPos) .ne. cornerY2D(BtmCorner,inPos+1))) then
 !KEEP_FOR_NOW              write(*,*) "BtmRightCorner of ",inPos," doesn't match BtmCorner of ",inPos+1
 !KEEP_FOR_NOW              !           stop
 !KEEP_FOR_NOW           endif
 !KEEP_FOR_NOW        enddo
-!KEEP_FOR_NOW     
-!KEEP_FOR_NOW     
-!KEEP_FOR_NOW        ! Check last point in row with beginning of row 
+!KEEP_FOR_NOW
+!KEEP_FOR_NOW
+!KEEP_FOR_NOW        ! Check last point in row with beginning of row
 !KEEP_FOR_NOW        inPos=inPos+1
 !KEEP_FOR_NOW        if ((cornerX2D(TopRightCorner,inPos) .ne. cornerX2D(TopCorner,inPos-dim1+1)) .and. &
 !KEEP_FOR_NOW             (cornerY2D(TopRightCorner,inPos) .ne. cornerY2D(TopCorner,inPos-dim1+1))) then
 !KEEP_FOR_NOW           write(*,*) "TopRightCorner of ",inPos," doesn't match TopCorner of ",inPos-dim1+1
 !KEEP_FOR_NOW           !        stop
 !KEEP_FOR_NOW        endif
-!KEEP_FOR_NOW        
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW        if ((cornerX2D(BtmRightCorner,inPos) .ne. cornerX2D(BtmCorner,inPos-dim1+1)) .and. &
 !KEEP_FOR_NOW             (cornerY2D(BtmRightCorner,inPos) .ne. cornerY2D(BtmCorner,inPos-dim1+1))) then
 !KEEP_FOR_NOW           write(*,*) "BtmRightCorner of ",inPos," doesn't match BtmCorner of ",inPos-dim1+1
@@ -2446,12 +2446,12 @@ call xit("read_NEMO_mesh_mask_file",-99)
 !KEEP_FOR_NOW        endif
 !KEEP_FOR_NOW     else
 !KEEP_FOR_NOW        ! TODO: Check regional grid
-!KEEP_FOR_NOW           
-!KEEP_FOR_NOW           
+!KEEP_FOR_NOW
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW     endif
 !KEEP_FOR_NOW
 !KEEP_FOR_NOWendif ! DBG1
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW      ! Set Corner info
 !KEEP_FOR_NOW      if (isSphere) then
 !KEEP_FOR_NOW         count=size(cornerX2D,2)
@@ -2459,7 +2459,7 @@ call xit("read_NEMO_mesh_mask_file",-99)
 !KEEP_FOR_NOW            cornerX(i)=cornerX2D(TopCorner,i)
 !KEEP_FOR_NOW            cornerY(i)=cornerY2D(TopCorner,i)
 !KEEP_FOR_NOW         enddo
-!KEEP_FOR_NOW          
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         do i=1,dim1
 !KEEP_FOR_NOW            cornerX(i+count)=cornerX2D(BtmCorner,count-dim1+i)
 !KEEP_FOR_NOW            cornerY(i+count)=cornerY2D(BtmCorner,count-dim1+i)
@@ -2479,7 +2479,7 @@ call xit("read_NEMO_mesh_mask_file",-99)
 !KEEP_FOR_NOW            cornerX(outPos)=cornerX2D(TopRightCorner,inPos)
 !KEEP_FOR_NOW            cornerY(outPos)=cornerY2D(TopRightCorner,inPos)
 !KEEP_FOR_NOW         enddo
-!KEEP_FOR_NOW          
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         inPos=inPos-dim1
 !KEEP_FOR_NOW         do i=1,dim1
 !KEEP_FOR_NOW            inPos=inPos+1
@@ -2487,15 +2487,15 @@ call xit("read_NEMO_mesh_mask_file",-99)
 !KEEP_FOR_NOW            cornerX(outPos)=cornerX2D(BtmCorner,inPos)
 !KEEP_FOR_NOW            cornerY(outPos)=cornerY2D(BtmCorner,inPos)
 !KEEP_FOR_NOW         enddo
-!KEEP_FOR_NOW          
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW         outPos=outPos+1
 !KEEP_FOR_NOW         cornerX(outPos)=cornerX2D(BtmRightCorner,inPos)
 !KEEP_FOR_NOW         cornerY(outPos)=cornerY2D(BtmRightCorner,inPos)
 !KEEP_FOR_NOW      endif
-!KEEP_FOR_NOW       
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW      ! return success
 !KEEP_FOR_NOW      rc=1
-!KEEP_FOR_NOW     
+!KEEP_FOR_NOW
 !KEEP_FOR_NOW    end subroutine convert_corner_arrays_to_1D
 
 end module ccc_netcdf
