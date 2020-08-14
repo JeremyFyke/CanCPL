@@ -638,7 +638,7 @@ contains
     !--- Determine the greatest common divisor of 2 positive integers
     integer :: gcd
     integer, intent(in) :: p,q
- 
+
     if (mod(p,q) /= 0) then
         gcd = gcd_rec(q, modulo(p,q))
     else
@@ -729,6 +729,18 @@ contains
     !--- Read namelist, process grid description files, etc
     implicit none
 
+    ! Set default values for each of the general categories of fields
+    character(len=24) ::  momentum_flux_method = 'bilinear'
+    character(len=24) ::  windspeed_method     = 'conservative'
+    character(len=24) ::  water_flux_method    = 'conservative'
+    character(len=24) ::  heat_flux_method     = 'conservative'
+    character(len=24) ::  ice_melt_method      = 'conservative'
+    character(len=24) ::  pressure_method      = 'conservative'
+    character(len=24) ::  tracer_method        = 'conservative'
+
+    namelist / ocean_regrid / momentum_flux_method, water_flux_method, heat_flux_method, windspeed_method, &
+                              ice_melt_method, pressure_method, tracer_method
+
     !--- Read the coupler_par namelist file.
     !--- The coupler_par namelist is defined in com_cpl
     !--- This must be done prior to the call to define_group
@@ -742,7 +754,16 @@ contains
     endif
     open(95,file='nl_coupler_par',form='formatted')
     read(95,coupler_par)
+    read(95,ocean_regrid)
     close(95)
+
+    ocean_regrid_methods%momentum_flux = momentum_flux_method
+    ocean_regrid_methods%water_flux    = water_flux_method
+    ocean_regrid_methods%heat_flux     = heat_flux_method
+    ocean_regrid_methods%windspeed     = windspeed_method
+    ocean_regrid_methods%ice_melt      = ice_melt_method
+    ocean_regrid_methods%pressure      = pressure_method
+    ocean_regrid_methods%tracer        = tracer_method
 
     !--- Do not use atm_grid_desc or ocn_grid_desc files
     !--- Reading these files may be required again in the future but for now
@@ -900,7 +921,7 @@ contains
 
     !--- Assign a time for this event
     call wall_time(trim(event(event_id)%action), verbose=0)
-                                
+
     call flush(6)
 
   end subroutine execute_event
