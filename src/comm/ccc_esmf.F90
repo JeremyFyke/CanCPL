@@ -40,6 +40,12 @@ module ccc_esmf
   private :: get_grid_coord_2dr4
   private :: get_grid_coord_2dr8
 
+#ifndef ESMF_V8
+  !> In the case that ESMF_V8 is not being used, then
+  !! assume that only the first-order conservative scheme is available
+  type(ESMF_RegridMethod_Flag), parameter :: ESMF_REGRIDMETHOD_CONSERVE_2ND = ESMF_REGRIDMETHOD_CONSERVE
+#endif
+
   !--- regrid_field_cv is a wrapper for a conservative fracarea remap
   public :: regrid_field_cv
 
@@ -1353,7 +1359,7 @@ module ccc_esmf
       call mpi_initialized( mpi_init_was_called, ierr )
       if ( .not. mpi_init_was_called ) then
         write(6,*)"init_esmf: MPI has not been initialized."
-        call xit("init_esmf",-1)        
+        call xit("init_esmf",-1)
       endif
 
       !--- Initialize ESMF
@@ -2527,6 +2533,10 @@ module ccc_esmf
         regrid_method = ESMF_REGRIDMETHOD_CONSERVE
         pole_method = ESMF_POLEMETHOD_NONE
         pole_npts   = 0
+      case ('conserve_2nd')
+        regrid_method = ESMF_REGRIDMETHOD_CONSERVE_2ND
+        pole_method = ESMF_POLEMETHOD_NONE
+        pole_npts   = 0
       case ('bilinear', 'bl')
         regrid_method = ESMF_REGRIDMETHOD_BILINEAR
         pole_method = ESMF_POLEMETHOD_ALLAVG
@@ -2771,7 +2781,7 @@ module ccc_esmf
         call xit("define_regrid",-1)
       endif
 
-      if ( regrid_method == ESMF_REGRIDMETHOD_CONSERVE ) then
+      if ( is_conservative(regrid_method) ) then
         !--- This is a conservative remap
         !--- Create dst_frac for this element of regrid list and copy data from dst_fracfield
         !--- Extract the 2D dst_frac array from dst_fracfield
@@ -3210,7 +3220,7 @@ module ccc_esmf
       !--- Reformat source and destination grid area and grid fraction as 1D arrays
       !--- that are then placed in internal storage. These same arrays are written
       !--- to the weights file if it is created below.
-      if ( regrid_method == ESMF_REGRIDMETHOD_CONSERVE ) then
+      if ( is_conservative(regrid_method) ) then
         !--- This is a conservative remap
 
         !--- Compute src grid cell areas and store them in the src_field object
@@ -3456,7 +3466,7 @@ module ccc_esmf
         end select
 
         wgt_title = " "
-        if ( regrid_method == ESMF_REGRIDMETHOD_CONSERVE ) then
+        if ( is_conservative(regrid_method) ) then
           write(wgt_title,'(4a)')"Weights for conservative remap from ", &
               trim(src_grid_title)," to ",trim(dst_grid_title)
         else if ( regrid_method == ESMF_REGRIDMETHOD_BILINEAR ) then
@@ -3481,7 +3491,7 @@ module ccc_esmf
           call flush(6)
         endif
 
-        if ( regrid_method == ESMF_REGRIDMETHOD_CONSERVE ) then
+        if ( is_conservative(regrid_method) ) then
           !--- This is a conservative remap
 
           !--- Create the external weights file
@@ -3623,7 +3633,7 @@ module ccc_esmf
       !--- Always mask the NEMO land points, whether interpolating atm->ocn or ocn->atm
       !--- Cells that do not take part in the remap are assigned a zero value
       if ( trim(adjustl(src_grid)) .eq. "atm" .and. &
-           trim(adjustl(dst_grid)) .eq. "ocn") then 
+           trim(adjustl(dst_grid)) .eq. "ocn") then
         !--- Conservative-fracarea remap from AGCM to NEMO grid with land values on
         !--- the NEMO grid masked (land does not take part in the remap calculation)
         call regrid_Field(src_name, src_data, dst_name, dst_data, &
@@ -3632,7 +3642,7 @@ module ccc_esmf
                           dst_mask_values=(/0/), missing_value=0.0_8)
 
       else if ( trim(adjustl(src_grid)) .eq. "ocn" .and. &
-                trim(adjustl(dst_grid)) .eq. "atm") then 
+                trim(adjustl(dst_grid)) .eq. "atm") then
         !--- Conservative-fracarea remap from NEMO to AGCM grid with land values on
         !--- the NEMO grid masked (land does not take part in the remap calculation)
         call regrid_Field(src_name, src_data, dst_name, dst_data, &
@@ -4122,7 +4132,7 @@ module ccc_esmf
       !---                           the sparse matrix multiplication and results will be
       !---                           added to the incoming element values.
       !---     ESMF_REGION_SELECT ...will only zero out those elements in the destination Array
-      !---                           that will be updated by the sparse matrix multiplication. 
+      !---                           that will be updated by the sparse matrix multiplication.
 
       !--- termorderflag ---
       !--- Specifies the order of the source side terms in all of the destination sums.
@@ -5854,7 +5864,7 @@ module ccc_esmf
     !--- at runtime. If it is not then this information is read from a file
     !--- named cplrs_ocn_grid.nc which is saved in the coupler restart.
     !--- The following required variables are found in the module cpl_com
-    !---    nemo_glamt, nemo_gphit, nemo_glamf, nemo_gphif, nemo_tmask, 
+    !---    nemo_glamt, nemo_gphit, nemo_glamf, nemo_gphif, nemo_tmask,
     !---    nemo_e1t, nemo_e2t
     !***************************************************************************
     function nemo_coords_available() result(valid)
@@ -6684,4 +6694,14 @@ module ccc_esmf
 
     end function store2Array
 
+    logical function is_conservative(esmf_regrid_method)
+      type(ESMF_RegridMethod_Flag) :: esmf_regrid_method !< The regrid method to be requested in ESMF
+
+      is_conservative = .false.
+      if (esmf_regrid_method == ESMF_REGRIDMETHOD_CONSERVE) &
+        is_conservative = is_conservative .or. .true.
+      if (esmf_regrid_method == ESMF_REGRIDMETHOD_CONSERVE_2ND) &
+        is_conservative = is_conservative .or. .true.
+
+    end function is_conservative
 end module ccc_esmf
