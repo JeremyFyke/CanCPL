@@ -24,7 +24,7 @@ program cpl_main
   use com_cpl,  only : find_cpl_vinfo, format_ibuf, ice_master, msg_gid, ocn_gid, ocn_master
   use com_cpl,  only : impi, cpl_vinfo_t, send_data_rec, recv_data_rec, coupler_par, bcastGroup
 
-  use ccc_io, only : dump_farray 
+  use ccc_io, only : dump_farray
   use store
   use restart
   use history
@@ -742,17 +742,32 @@ contains
     !--- Read namelist, process grid description files, etc
     implicit none
 
-    ! Set default values for each of the general categories of fields
-    character(len=24) ::  momentum_flux_method = 'bilinear'
-    character(len=24) ::  windspeed_method     = 'conservative'
-    character(len=24) ::  water_flux_method    = 'conservative'
-    character(len=24) ::  heat_flux_method     = 'conservative'
-    character(len=24) ::  ice_melt_method      = 'conservative'
-    character(len=24) ::  pressure_method      = 'conservative'
-    character(len=24) ::  tracer_method        = 'conservative'
+    character(len=24) :: momentum_flux, &
+                         water_flux,    &
+                         heat_flux,     &
+                         windspeed,     &
+                         ice_melt,      &
+                         pressure,      &
+                         tracer
 
-    namelist / ocean_regrid / momentum_flux_method, water_flux_method, heat_flux_method, windspeed_method, &
-                              ice_melt_method, pressure_method, tracer_method
+    ! Note that the sequencing cannot currently do type assignments in the namelist
+    ! Otherwise, it would be simpler to just have the namelist by ocean_regrid%momentum_flux, etc.
+    namelist /ocean_regrid/ momentum_flux, &
+                            water_flux,    &
+                            heat_flux,     &
+                            windspeed,     &
+                            ice_melt,      &
+                            pressure,      &
+                            tracer
+
+    ! Set default options for the ocean regridding options
+    momentum_flux = "bilinear"
+    water_flux    = "conservative"
+    heat_flux     = "conservative"
+    windspeed     = "conservative"
+    ice_melt      = "conservative"
+    pressure      = "conservative"
+    tracer        = "conservative"
 
     !--- Read the coupler_par namelist file.
     !--- The coupler_par namelist is defined in com_cpl
@@ -770,13 +785,13 @@ contains
     read(95,ocean_regrid)
     close(95)
 
-    ocean_regrid_methods%momentum_flux = momentum_flux_method
-    ocean_regrid_methods%water_flux    = water_flux_method
-    ocean_regrid_methods%heat_flux     = heat_flux_method
-    ocean_regrid_methods%windspeed     = windspeed_method
-    ocean_regrid_methods%ice_melt      = ice_melt_method
-    ocean_regrid_methods%pressure      = pressure_method
-    ocean_regrid_methods%tracer        = tracer_method
+    ocean_regrid_methods%momentum_flux = momentum_flux
+    ocean_regrid_methods%water_flux    = water_flux
+    ocean_regrid_methods%heat_flux     = heat_flux
+    ocean_regrid_methods%windspeed     = windspeed
+    ocean_regrid_methods%ice_melt      = ice_melt
+    ocean_regrid_methods%pressure      = pressure
+    ocean_regrid_methods%tracer        = tracer
 
     !--- Do not use atm_grid_desc or ocn_grid_desc files
     !--- Reading these files may be required again in the future but for now
@@ -786,7 +801,10 @@ contains
     ice_grid_desc = " "
     canom4_grid_desc = " "
 
-    if ( verbose > -10 ) write(6,coupler_par)
+    if ( verbose > -10 ) then
+      write(6,coupler_par)
+      write(6,ocean_regrid)
+    endif
 
   end subroutine cpl_init
 
