@@ -1,12 +1,8 @@
 !--- cpp defs common to all files
 #include "cppdef_config.h"
-
+!> CCCma specific routines that use ESMF procedures
 module ccc_esmf
-  !***************************************************************
-  !--- CCCma specific routines that use ESMF procedures
-  !---
-  !--- Larry Solheim  ...Sep,2015
-  !***************************************************************
+  
 
   use ESMF
 
@@ -21,14 +17,14 @@ module ccc_esmf
 
   public
 
-  !--- Generic interface for the various flavors of regrid_Field
+  !> Generic interface for the various flavors of regrid_Field
   interface regrid_Field
     module procedure regrid_FieldById
     module procedure regrid_FieldByName
   end interface
 
-  !--- Generic interface for a routine that will extract grid coordinate
-  !--- data from a grid that is defined in grid_list(:)
+  !> Generic interface for a routine that will extract grid coordinate data from a grid that is defined in
+  !! grid_list(:)
   interface get_grid_coord
     module procedure get_grid_coord_2di4
     module procedure get_grid_coord_2di8
@@ -40,29 +36,23 @@ module ccc_esmf
   private :: get_grid_coord_2dr4
   private :: get_grid_coord_2dr8
 
-#ifndef ESMF_V8
-  !> In the case that ESMF_V8 is not being used, then
-  !! assume that only the first-order conservative scheme is available
-  type(ESMF_RegridMethod_Flag), parameter :: ESMF_REGRIDMETHOD_CONSERVE_2ND = ESMF_REGRIDMETHOD_CONSERVE
-#endif
-
-  !--- regrid_field_cv is a wrapper for a conservative fracarea remap
+  !> regrid_field_cv is a wrapper for a conservative fracarea remap
   public :: regrid_field_cv
 
-  !--- Local verbosity flag (a larger value for verbose means more output)
+  !> Local verbosity flag (a larger value for verbose means more output)
   integer, private :: verbose=1
 
-  !--- Keep track of the number of MPI tasks used by the coupler
+  !> Keep track of the number of MPI tasks used by the coupler
   integer(ESMF_KIND_I), save :: cpl_PetCount=1
 
-  !--- Default log files will have names of the form PET0.default_log_file
+  !> Default log files will have names of the form PET0.default_log_file
   character(128) :: default_log_file = " "
 
-  !--- A list of alarms to use with the coupler clock
-  !--- Once allocated, this must have the same size as the event array since
-  !--- these alarms are to be associated, one to one, with each event
+  !! A list of alarms to use with the coupler clock Once allocated, this must have the same size as the event array
+  !! since these alarms are to be associated, one to one, with each event
   type(ESMF_Alarm), pointer, save :: alarm(:) => null()
 
+  !> Define the grid of the coupler 
   type cpl_grid_t
     character(128) ::     title = " "
     character(128) :: file_name = " "
@@ -74,17 +64,20 @@ module ccc_esmf
     type(ESMF_Grid), pointer :: grid => null()
   end type cpl_grid_t
 
-  !--- A list of all grids used by component models
+  !> A list of all grids used by component models
   integer(ESMF_KIND_I), parameter :: max_grid_list = 100
   integer(ESMF_KIND_I), save :: n_grid_list = 0
   type(ESMF_Grid),  pointer, save :: grid_list(:) => null()
   type(cpl_grid_t), pointer, save :: cpl_grid(:) => null()
 
-  !--- The default grid for each component model is assigned an index in this
+  !> The default grid for each component model is assigned an index in this
   !--- list (currently id_atm_grid, id_ocn_grid, id_ice_grid).
-  !--- Additional grids may be defined and added to this list as needed.
-  integer, save :: id_atm_grid=-1, id_ocn_grid=-1, id_ice_grid=-1, id_canom4_grid=-1
+  integer, save :: id_atm_grid=-1    !< Default grid identifier for the atmosphere 
+  integer, save :: id_ocn_grid=-1    !< Default grid identifier for NEMO
+  integer, save :: id_ice_grid=-1    !< Default grid identifier for the ice model 
+  integer, save :: id_canom4_grid=-1 !< Default grid identifier for CanOM 
 
+  !> Hold all values needed to define a transformation from one grid to another
   type regrid_t
     integer ::   regrid_id  = -1
     integer :: src_grid_id  = -1
@@ -108,10 +101,11 @@ module ccc_esmf
     type(ESMF_RouteHandle), pointer :: rh => null()
   end type regrid_t
 
-  integer, save :: n_regrid_list = 0
-  integer, parameter :: max_regrid_list = 20
-  type(regrid_t), save :: regrid_list(max_regrid_list)
-  type(ESMF_RouteHandle), save, target :: regrid_rh_list(max_regrid_list)
+  integer, save :: n_regrid_list = 0 !< The number of regrid operations defined 
+  integer, parameter :: max_regrid_list = 20 !< Define the maximum number of regrid operations
+  type(regrid_t), save :: regrid_list(max_regrid_list) !< Allocate the maximum number of regrid operation types
+  type(ESMF_RouteHandle), save, target :: regrid_rh_list(max_regrid_list) !< Hold the ESMF route handles that calculate
+                                                                          !! the regrid weights
 
   !--- Logical variables passed into ESMF routines need to be of the same kind
   !--- as the default logical variable that was compiled into the ESMF library
@@ -130,20 +124,18 @@ module ccc_esmf
   logical(ESMF_KIND_L), private, parameter :: T_esmf=.true., F_esmf=.false.
 
   !--- Define some local parameters
-  integer(ESMF_KIND_I), private, parameter :: zero=0
-  integer(ESMF_KIND_I), private, parameter ::  one=1
-  integer(ESMF_KIND_I), private, parameter ::  two=2
+  integer(ESMF_KIND_I), private, parameter :: zero = 0
+  integer(ESMF_KIND_I), private, parameter :: one = 1
+  integer(ESMF_KIND_I), private, parameter :: two = 2
   real(ESMF_KIND_R8), private, parameter   :: pi = 3.141592653589793_8
   real(ESMF_KIND_R8), private, parameter   :: rad2deg = 180.0_8/pi
 
   contains
 
-    !***************************************************************************
-    !--- Extract 1D lon coordinate values from the atm grid definition
-    !***************************************************************************
+    !> Extract 1D lon coordinate values from the atm grid definition
     subroutine get_atm_lon_1d(atm_lon, overlap)
-      real(kind=8), pointer :: atm_lon(:)
-      logical, intent(in), optional :: overlap
+      real(kind=8),      pointer       :: atm_lon(:) !< Atmospheric longitudes at the T-point
+      logical, optional, intent(in   ) :: overlap    !< How many cells overlap in the zonal directions
 
       !--- Local
       logical :: add_overlap
@@ -188,9 +180,7 @@ module ccc_esmf
 
     end subroutine get_atm_lon_1d
 
-    !***************************************************************************
-    !--- Extract 1D lat coordinate values from the atm grid definition
-    !***************************************************************************
+    !> Extract 1D lat coordinate values from the atm grid definition
     subroutine get_atm_lat_1d(atm_lat)
       real(kind=8), pointer, intent(inout) :: atm_lat(:)
 
@@ -212,9 +202,7 @@ module ccc_esmf
 
     end subroutine get_atm_lat_1d
 
-    !***************************************************************************
-    !--- Extract the 2D lon coordinate values from the atm grid definition
-    !***************************************************************************
+    !> Extract the 2D lon coordinate values from the atm grid definition
     subroutine get_atm_lon(atm_lon, overlap)
       real(kind=8), pointer :: atm_lon(:,:)
       logical, intent(in), optional :: overlap
@@ -262,9 +250,7 @@ module ccc_esmf
 
     end subroutine get_atm_lon
 
-    !***************************************************************************
-    !--- Extract the 2D lat coordinate values from the atm grid definition
-    !***************************************************************************
+    !> Extract the 2D lat coordinate values from the atm grid definition
     subroutine get_atm_lat(atm_lat, overlap)
       real(kind=8), pointer, intent(inout) :: atm_lat(:,:)
       logical, intent(in), optional :: overlap
@@ -308,9 +294,7 @@ module ccc_esmf
 
     end subroutine get_atm_lat
 
-    !***************************************************************************
-    !--- Extract the 2D lon coordinate values from the ocn grid definition
-    !***************************************************************************
+    !> Extract the 2D lon coordinate values from the ocn grid definition
     subroutine get_ocn_lon(ocn_lon, overlap)
       real(kind=8), pointer :: ocn_lon(:,:)
       logical, intent(in), optional :: overlap
@@ -357,9 +341,7 @@ module ccc_esmf
 
     end subroutine get_ocn_lon
 
-    !***************************************************************************
-    !--- Extract the 2D lat coordinate values from the ocn grid definition
-    !***************************************************************************
+    !> Extract the 2D lat coordinate values from the ocn grid definition
     subroutine get_ocn_lat(ocn_lat, overlap)
       real(kind=8), pointer, intent(inout) :: ocn_lat(:,:)
       logical, intent(in), optional :: overlap
@@ -406,9 +388,7 @@ module ccc_esmf
 
     end subroutine get_ocn_lat
 
-    !***************************************************************************
-    !--- Extract the 2D mask values from the ocn grid definition
-    !***************************************************************************
+    !> Extract the 2D mask values from the ocn grid definition
     subroutine get_ocn_mask(ocn_mask, overlap)
       integer, pointer, intent(inout) :: ocn_mask(:,:)
       logical, intent(in), optional :: overlap
@@ -455,9 +435,7 @@ module ccc_esmf
 
     end subroutine get_ocn_mask
 
-    !***************************************************************************
-    !--- Extract the 2D area values from the ocn grid definition
-    !***************************************************************************
+    !> Extract the 2D area values from the ocn grid definition
     subroutine get_ocn_area(ocn_area, overlap)
       real(kind=8), pointer, intent(inout) :: ocn_area(:,:)
       logical, intent(in), optional :: overlap
@@ -504,9 +482,7 @@ module ccc_esmf
 
     end subroutine get_ocn_area
 
-    !***************************************************************************
-    !--- Extract 2D integer*4 coordinate values from a defined grid
-    !***************************************************************************
+    !> Extract 2D integer*4 coordinate values from a defined grid
     subroutine get_grid_coord_2di4(coord, gridID, stagger, cdim)
       !--- The coordinate values are returned in coord
       !--- coord will be destroyed and recreated below
@@ -537,9 +513,7 @@ module ccc_esmf
 
     end subroutine get_grid_coord_2di4
 
-    !***************************************************************************
-    !--- Extract 2D integer*4 coordinate values from a defined grid
-    !***************************************************************************
+    !> Extract 2D integer*4 coordinate values from a defined grid
     subroutine get_grid_coord_2di8(coord, gridID, stagger, cdim)
       !--- The coordinate values are returned in coord
       !--- coord will be destroyed and recreated below
@@ -570,9 +544,7 @@ module ccc_esmf
 
     end subroutine get_grid_coord_2di8
 
-    !***************************************************************************
-    !--- Extract 2D real*4 coordinate values from a defined grid
-    !***************************************************************************
+    !> Extract 2D real*4 coordinate values from a defined grid
     subroutine get_grid_coord_2dr4(coord, gridID, stagger, cdim)
       !--- The coordinate values are returned in coord
       !--- coord will be destroyed and recreated below
@@ -603,9 +575,7 @@ module ccc_esmf
 
     end subroutine get_grid_coord_2dr4
 
-    !***************************************************************************
-    !--- Extract 2D real*8 coordinate values from a defined grid
-    !***************************************************************************
+    !> Extract 2D real*8 coordinate values from a defined grid
     subroutine get_grid_coord_2dr8(coord, gridID, stagger, cdim)
       !--- The coordinate values are returned in coord
       !--- coord will be destroyed and recreated below
@@ -670,9 +640,7 @@ module ccc_esmf
 
     end subroutine get_grid_coord_2dr8
 
-    !***************************************************************************
-    !--- Extract mask or area values from a defined grid
-    !***************************************************************************
+    !> Extract mask or area values from a defined grid
     subroutine get_grid_item(item_data, gridID, stagger, item)
       !--- The item values are returned in item_data
       !--- item_data will be destroyed and recreated below
@@ -817,11 +785,8 @@ module ccc_esmf
 
     end subroutine get_grid_item
 
-    !***************************************************************************
-    !--- Create a netcd file containing AGCM grid information
-    !--- This will contain the coordinate, fractional land mask and cell area
-    !--- data that is available at run time
-    !***************************************************************************
+    !> Create a netcdf file containing AGCM grid information. This will contain the coordinate, fractional land mask
+    !! and cell area data that is available at run time
     subroutine create_atm_grid_file(fname)
       character(*), intent(in) :: fname
 
@@ -977,11 +942,8 @@ module ccc_esmf
 
     end subroutine create_atm_grid_file
 
-    !***************************************************************************
-    !--- Create a netcd file containing NEMO grid information
-    !--- This will contain the coordinate, mask and cell area data that is
-    !--- available at run time
-    !***************************************************************************
+    !> Create a netcd file containing NEMO grid information This will contain the coordinate, mask and cell area
+    !! data that is available at run time
     subroutine create_ocn_grid_file(fname)
       character(*), intent(in) :: fname
 
@@ -1116,10 +1078,8 @@ module ccc_esmf
 
     end subroutine create_ocn_grid_file
 
-    !***************************************************************************
-    !--- Read coordinate information from a netcd file containing AGCM grid
-    !--- data that was created by create_atm_grid_file
-    !***************************************************************************
+    !> Read coordinate information from a netcdf file containing AGCM grid data that was created by 
+    !! create_atm_grid_file
     subroutine read_atm_grid_file(fname)
       character(*), intent(in) :: fname
 
@@ -1159,10 +1119,8 @@ module ccc_esmf
 
     end subroutine read_atm_grid_file
 
-    !***************************************************************************
-    !--- Read coordinate information from a netcd file containing NEMO grid
-    !--- data that was created by create_ocn_grid_file
-    !***************************************************************************
+    !> Read coordinate information from a netcd file containing NEMO grid data that was created by
+    !! create_ocn_grid_file
     subroutine read_ocn_grid_file(fname)
       character(*), intent(in) :: fname
 
@@ -1207,9 +1165,7 @@ module ccc_esmf
 
     end subroutine read_ocn_grid_file
 
-    !***************************************************************************
-    !--- Copy one cpl_grid_t variable to another cpl_grid_t variable
-    !***************************************************************************
+    !> Copy one cpl_grid_t variable to another cpl_grid_t variable
     subroutine copy_cpl_grid_t(in, out)
       type(cpl_grid_t), intent( in) :: in
       type(cpl_grid_t), intent(out) :: out
@@ -1234,9 +1190,7 @@ module ccc_esmf
       endif
     end subroutine copy_cpl_grid_t
 
-    !***************************************************************************
-    !--- Error handling for ESMF routines
-    !***************************************************************************
+    !> Error handling for ESMF routines
     subroutine handle_ESMF_err(rc, txt, line, method)
 
       integer(ESMF_KIND_I), intent(in) :: rc
@@ -1276,9 +1230,7 @@ module ccc_esmf
 
     end subroutine handle_ESMF_err
 
-    !***************************************************************************
-    !--- Return a string containing time on a given clock
-    !***************************************************************************
+    !> Return a string containing time on a given clock
     function get_time_string(this_clock, time_type) result(time_string)
 
       !--- The clock to read the current time from
@@ -1338,9 +1290,7 @@ module ccc_esmf
 
     end function get_time_string
 
-    !***************************************************************************
-    !--- Initialize ESMF
-    !***************************************************************************
+    !> Initialize ESMF
     subroutine init_esmf(mpi_group, logname)
 
       !--- The mpi communicator assigned to the group of the invoking routine
@@ -1404,10 +1354,7 @@ module ccc_esmf
 
     end subroutine init_esmf
 
-    !***************************************************************************
-    !--- Allocate and assign the global event array
-    !--- This will define the set of events the coupler will handle
-    !***************************************************************************
+    !> Allocate and assign the global event array. This will define the set of events the coupler will handle
     subroutine define_events()
 
       integer :: idx1, idx2, nvars
@@ -1603,10 +1550,7 @@ module ccc_esmf
 
     end subroutine define_events
 
-    !***************************************************************************
-    !--- Allocate and assign the global alarm array
-    !--- Associate alarms with events
-    !***************************************************************************
+    !> Allocate and assign the global alarm array. Associate alarms with events
     subroutine set_alarms(this_clock, start_time)
 
       !--- The clock to be associated with these alarms
@@ -1667,9 +1611,7 @@ module ccc_esmf
 
     end subroutine set_alarms
 
-    !***************************************************************************
-    !--- Append an entry to regrid_list
-    !***************************************************************************
+    !> Append an entry to regrid_list
     function append_regrid_list(new_regrid) result(new_id)
       type(regrid_t), pointer, intent(in) :: new_regrid
       integer :: new_id
@@ -1691,9 +1633,7 @@ module ccc_esmf
 
     end function append_regrid_list
 
-    !***************************************************************************
-    !--- Copy one regrid_t to another
-    !***************************************************************************
+    !> Copy one regrid_t to another
     subroutine copy_regrid_t(regrid_in, regrid_out)
       type(regrid_t), intent(in)  :: regrid_in
       type(regrid_t), intent(out) :: regrid_out
@@ -1758,9 +1698,7 @@ module ccc_esmf
       endif
     end subroutine copy_regrid_t
 
-    !***************************************************************************
-    !--- Print elements of regrid_t
-    !***************************************************************************
+    !> Print elements of regrid_t
     subroutine print_regrid_t(rid)
       type(regrid_t), intent(in)  :: rid
       write(6,*)"            Regrid ID: ",rid % regrid_id
@@ -1810,11 +1748,8 @@ module ccc_esmf
       call flush(6)
     end subroutine print_regrid_t
 
-    !***************************************************************************
-    !--- Find the first regrid ID in regrid_list that matches the input
-    !--- Optionally generate weights for a new regrid ID if an existing regrid
-    !--- ID is not found
-    !***************************************************************************
+    !> Find the first regrid ID in regrid_list that matches the input. Optionally generate weights for a new regrid
+    !! ID if an existing regrid ID is not found
     subroutine find_regrid_id(id, src_grid_name, dst_grid_name, regrid_method, &
                  use_src_mask, use_dst_mask, src_mask_values, dst_mask_values, &
                  src_grid_id, dst_grid_id, norm_type, line_type, create)
@@ -2210,9 +2145,7 @@ module ccc_esmf
 
     end subroutine find_regrid_id
 
-    !***************************************************************************
-    !--- Evaluate source and destination global areas for this regrid operation
-    !***************************************************************************
+    !> Evaluate source and destination global areas for this regrid operation
     subroutine check_remap_global_sum(regridID)
       integer, intent(in) :: regridID
 
@@ -2331,10 +2264,8 @@ module ccc_esmf
 
     end subroutine check_remap_global_sum
 
-    !***************************************************************************
-    !--- Create a route handle for a particular regrid operation
-    !--- This route handle will be associated with the id_regrid index of the
-    !--- global array regrid_rh_list(:)
+    !> Create a route handle for a particular regrid operation. This route handle will be associated with the
+    !! id_regrid index of the global array regrid_rh_list(:)
     !***************************************************************************
     subroutine define_regrid(id_regrid, use_src_mask, use_dst_mask, ignore_unmapped)
 #undef save_regrid_weights
@@ -3584,9 +3515,7 @@ module ccc_esmf
 
     end subroutine define_regrid
 
-    !***************************************************************************
-    !--- Wrapper for a conservative, fracarea remap
-    !***************************************************************************
+    !> Wrapper for a conservative, fracarea remap
     subroutine regrid_field_cv(src_name, src_data, dst_name, dst_data, alt_name)
       character(*), intent(in) :: src_name, dst_name
       real(kind=8), intent(in) :: src_data(:)
@@ -3662,10 +3591,7 @@ module ccc_esmf
 
     end subroutine regrid_field_cv
 
-    !***************************************************************************
-    !--- Regrid one field onto another field
-    !--- NOTE: dst_field will always be reallocated to be the size of dst_name
-    !***************************************************************************
+    !> Regrid one field onto another field NOTE: dst_field will always be reallocated to be the size of dst_name
     subroutine regrid_FieldByName(src_name, src_data, dst_name, dst_data, &
                                   regridID, src_gavg, dst_gavg, &
                                   src_grid_id, dst_grid_id, &
@@ -3962,9 +3888,7 @@ module ccc_esmf
 
     end subroutine regrid_FieldByName
 
-    !***************************************************************************
-    !--- Regrid one field onto another field using the specifed route handle
-    !***************************************************************************
+    !> Regrid one field onto another field using the specifed route handle
     subroutine regrid_FieldById(id_regrid, src_olap, dst_olap, wrk, &
                                 missing_value, renormalize_destarea, &
                                 src_fld_name, dst_fld_name, &
@@ -4281,10 +4205,8 @@ module ccc_esmf
 
     end subroutine regrid_FieldById
 
-    !***************************************************************************
-    !--- Calculate the global integral and average for field given the regrid ID
-    !--- Note that ESMF_Field contains a pointer to an ESMF_FieldType class so
-    !--- that passing an ESMF_Field effectively passes a pointer (ie not data)
+    !> Calculate the global integral and average for field given the regrid ID Note that ESMF_Field contains a 
+    !! pointer to an ESMF_FieldType class so that passing an ESMF_Field effectively passes a pointer (ie not data)
     !***************************************************************************
     function calc_global_integral(field_in, regridID, src_or_dst, mode, gsum) result(gavg)
       !--- A field containing the data for which the global average is required
@@ -4426,11 +4348,8 @@ module ccc_esmf
 
     end function calc_global_integral
 
-    !***************************************************************************
-    !--- Find the grid ID given a grid name and, optionally, a mask
-    !--- If no initialized grid is found then return grid ID = 0 unless the
-    !--- grid name is one of atm, ocn, canom (in which case we abort)
-    !***************************************************************************
+    !> Find the grid ID given a grid name and, optionally, a mask If no initialized grid is found then return grid ID
+    !! = 0 unless the grid name is one of atm, ocn, canom (in which case we abort)
     function find_grid_id(grid_name, imask) result(grid_id)
       !--- The name associated with this grid
       character(*) :: grid_name
@@ -4520,9 +4439,7 @@ module ccc_esmf
 
     end function find_grid_id
 
-    !***************************************************************************
-    !--- Given a grid ID return the associated grid description file name
-    !***************************************************************************
+    !> Given a grid ID return the associated grid description file name
     function grid_desc_file_name(grid_id, sfx, fid) result(file_name)
       integer, intent(in) :: grid_id
       character(*), intent(out), optional :: sfx
@@ -4588,9 +4505,7 @@ module ccc_esmf
 
     end function grid_desc_file_name
 
-    !***************************************************************************
-    !--- Create grid objects from SCRIP format grid description files
-    !***************************************************************************
+    !> Create grid objects from SCRIP format grid description files
     subroutine init_grids()
 
       !--- Local
@@ -4701,9 +4616,7 @@ module ccc_esmf
 
     end subroutine init_grids
 
-    !***************************************************************************
-    !--- Add a grid object using info from a grid description file
-    !***************************************************************************
+    !> Add a grid object using info from a grid description file
     subroutine add_grid(grid_id, grid_desc_file, imask, overlap, cartesian, &
                         grid_dims, grid_edges, grid_size)
       !--- The index in grid_list and cpl_grid of this grid
@@ -4824,9 +4737,7 @@ module ccc_esmf
 
     end subroutine add_grid
 
-    !***************************************************************************
-    !--- Define a grid object using data read from a grid description file
-    !***************************************************************************
+    !> Define a grid object using data read from a grid description file
     subroutine define_grid_from_file(grid_id, file_name, imask, use_mask, overlap, &
                                      grid_dims, grid_edges, grid_size, cartesian)
       !--- The index in grid_list and cpl_grid of this grid
@@ -5398,10 +5309,8 @@ module ccc_esmf
 
     end subroutine define_grid_from_file
 
-    !***************************************************************************
-    !--- Compute grid cell area using ESMF_FieldRegridGetArea
-    !--- Given a grid ID (ie index into the global grid_list array) compute
-    !--- grid cell area for the grid defined at that index
+    !> Compute grid cell area using ESMF_FieldRegridGetArea. Given a grid ID (ie index into the global grid_list
+    !! (rray) compute grid cell area for the grid defined at that index
     !***************************************************************************
     subroutine compute_grid_area(gridID, area)
       !--- The index in grid_list of the grid for which the area is requested
@@ -5443,14 +5352,10 @@ module ccc_esmf
 
     end subroutine compute_grid_area
 
-    !***************************************************************************
-    !--- Determine if all relevant AGCM grid information is available in memory.
-    !--- If the AGCM is coupled, this infomation is passed from the AGCM to
-    !--- the coupler at runtime. If it is not then this information is read from
-    !--- a file named cplrs_atm_grid.nc which is saved in the coupler restart.
-    !--- The following required variables are found in the module cpl_com
-    !---    atm_lon, atm_lat, atm_gwt, atm_grid_cell_area, atm_nlon, atm_nlat
-    !---    atm_earth_radius
+    !> Determine if all relevant AGCM grid information is available in memory. If the AGCM is coupled, this 
+    !! infomation is passed from the AGCM to the coupler at runtime. If it is not then this information is read from a
+    !! file named cplrs_atm_grid.nc which is saved in the coupler restart. The following required variables are found
+    !! in the module cpl_com atm_lon, atm_lat, atm_gwt, atm_grid_cell_area, atm_nlon, atm_nlat atm_earth_radius
     !***************************************************************************
     function agcm_coords_available() result(valid)
       logical :: valid
@@ -5517,10 +5422,8 @@ module ccc_esmf
 
     end function agcm_coords_available
 
-    !***************************************************************************
-    !--- Define a grid object using internal AGCM coordinate and mask data
-    !--- This information is passed to the coupler from the AGCM at run time
-    !***************************************************************************
+    !> Define a grid object using internal AGCM coordinate and mask data. 
+    !! This information is passed to the coupler from the AGCM at run time
     subroutine define_grid_from_agcm_coords(grid_id)
       !--- The index in grid_list and cpl_grid of this grid
       integer, intent(in) :: grid_id
@@ -5858,14 +5761,10 @@ module ccc_esmf
 
     end subroutine define_grid_from_agcm_coords
 
-    !***************************************************************************
-    !--- Determine if all relevant NEMO grid information is available in memory.
-    !--- If NEMO is coupled, this infomation is passed from NEMO to the coupler
-    !--- at runtime. If it is not then this information is read from a file
-    !--- named cplrs_ocn_grid.nc which is saved in the coupler restart.
-    !--- The following required variables are found in the module cpl_com
-    !---    nemo_glamt, nemo_gphit, nemo_glamf, nemo_gphif, nemo_tmask,
-    !---    nemo_e1t, nemo_e2t
+    !> Determine if all relevant NEMO grid information is available in memory. If NEMO is coupled, this infomation is
+    !! passed from NEMO to the coupler at runtime. If it is not then this information is read from a file named
+    !! cplrs_ocn_grid.nc which is saved in the coupler restart. The following required variables are found in the
+    !!module cpl_com nemo_glamt, nemo_gphit, nemo_glamf, nemo_gphif, nemo_tmask, nemo_e1t, nemo_e2t
     !***************************************************************************
     function nemo_coords_available() result(valid)
       logical :: valid
@@ -5926,10 +5825,8 @@ module ccc_esmf
 
     end function nemo_coords_available
 
-    !***************************************************************************
-    !--- Define a grid object using internal NEMO coordinate and mask data
-    !--- This information is passed to the coupler from NEMO at run time
-    !***************************************************************************
+    !> Define a grid object using internal NEMO coordinate and mask data. This information is passed to the coupler
+    !! from NEMO at run time
     subroutine define_grid_from_nemo_coords(grid_id)
       !--- The index in grid_list and cpl_grid of this grid
       integer, intent(in) :: grid_id
@@ -6476,9 +6373,7 @@ module ccc_esmf
 
     end subroutine define_grid_from_nemo_coords
 
-    !***************************************************************************
-    !--- Print info about a particular grid
-    !***************************************************************************
+    !> Print info about a particular grid
     subroutine print_grid_info(this_grid)
       type(ESMF_Grid), intent(in) :: this_grid
 
@@ -6648,10 +6543,7 @@ module ccc_esmf
 
     end subroutine print_grid_info
 
-    !***************************************************************************
-    !--- Given a storage record, return a pointer to an ESMF array containing
-    !--- data from the storage record
-    !***************************************************************************
+    !> Given a storage record, return a pointer to an ESMF array containing data from the storage record
     function store2Array(rec_ptr) result(array_ptr)
 
       implicit none

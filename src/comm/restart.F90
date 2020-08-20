@@ -703,7 +703,7 @@ module restart
 
       !--- Clean up
       if ( associated(vals1d)   ) deallocate( vals1d )
-      
+
     end subroutine restart_get_initial_values
 
     !***************************************************************************

@@ -1535,7 +1535,7 @@ call flush(6)
         else
           gtano(:,:) = w1*gtanom(:,:) + w2*gtanol(:,:)
         endif
-        
+
         if (verbose.gt.5) then
           gavg = sum(gt)/size(gt)
           strng=' '

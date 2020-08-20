@@ -4,14 +4,27 @@
 program cpl_main
   !****************************************************************
   !--- Driver for the CCCma climate model coupler
-  !---
-  !--- Larry Solheim ...Jul,2014
   !****************************************************************
 
   use mpi
-  use ccc_esmf
-  use com_cpl
-  use ccc_io
+
+  use ESMF
+  use ccc_esmf, only : alarm, cpl_petcount, create_atm_grid_file, create_ocn_grid_file, set_alarms
+  use ccc_esmf, only : define_events, get_time_string, handle_ESMF_err, init_esmf, init_grids, regrid_field
+
+  use com_cpl,  only : atm_grid_desc, canom4_grid_desc, ocn_grid_desc, ice_grid_desc
+  use com_cpl,  only : atm_delt, atm_forcing_from_file, atm_kfinal, atm_kount, atm_kount2
+  use com_cpl,  only : atm_kstart, atm_ksteps, atm_master, cpl_day_of_year
+  use com_cpl,  only : cpl_hist_file_name, cpl_initialize_events, cpl_master, cpl_rs_file_name_in
+  use com_cpl,  only : cpl_start_time_secs, cpl_rs_file_name_out, cpl_start_time_secs, cpl_time_step_iter
+  use com_cpl,  only : cpl_time_step_secs, cpl_time_string, cpl_use_initial_conditions, cpl_year, define_group
+  use com_cpl,  only : env_model, env_run_start_month, env_run_start_year, env_run_stop_month, env_run_stop_year
+  use com_cpl,  only : env_runid, env_start, event, nemo_nn_date0, nemo_nn_it000, nemo_nn_itend, nemo_rn_rdt
+  use com_cpl,  only : nevents, specified_bc_year_offset, atm_gid, atm_kstartc, cpl_elapsed_time_secs, filter_group_ID
+  use com_cpl,  only : find_cpl_vinfo, format_ibuf, ice_master, msg_gid, ocn_gid, ocn_master
+  use com_cpl,  only : impi, cpl_vinfo_t, send_data_rec, recv_data_rec, coupler_par, bcastGroup
+
+  use ccc_io, only : dump_farray 
   use store
   use restart
   use history

@@ -14,7 +14,7 @@
 !
 ! Added Case 7. Global spreading of runoff north of ~40N
 ! D. Yang, 10/Nov/2017
-! 
+!
 ! Added Case 8. Global spreading of runoff south of ~40N
 ! D. Yang, 10/Nov/2017
 !
@@ -27,7 +27,7 @@
 ! Added Case 11. Global spreading of runoff in part of Arctic Ocean, Black and part of Caspian Seas.
 ! D. Yang, 22/Nov/2017
 !
-! Added spread_fraction and Case 12. Global spreading of one-half of the runoff north of ~40N 
+! Added spread_fraction and Case 12. Global spreading of one-half of the runoff north of ~40N
 ! D. Yang, 15/Dec/2017
 
 
@@ -46,7 +46,7 @@ CONTAINS
       ! Spreads CanAM river runoff to prevent negative salinities in CanNEMO.
       !
       ! Brute force manual spreading with hard coded cell indices. Global
-      ! integral runoff is preserved. 
+      ! integral runoff is preserved.
       !
       ! ** NOTE ** Only valid for ORCA1.
       !
@@ -61,10 +61,10 @@ CONTAINS
 
       ! Verify this is ORCA1 sized grid.
       IF ((SIZE(runoff_in,1) /= 362) .OR. (SIZE(runoff_in,2) /=292)) THEN
-          write(6,*)"runoff_spreading: O_Runoff NOT ORCA1 shaped. Exiting." 
+          write(6,*)"runoff_spreading: O_Runoff NOT ORCA1 shaped. Exiting."
           STOP 1
       ENDIF
-      
+
       runoff_modified = runoff_in
 
       ! Trouble grid-points for runoff
@@ -114,9 +114,9 @@ CONTAINS
 
   subroutine weighted_spread(field, weights, sidx, tidx, spr_frac, field_out)
       !
-      ! Do a weighted spread, or redistribution, of a field from a source to target 
+      ! Do a weighted spread, or redistribution, of a field from a source to target
       ! region.
-      ! 
+      !
       ! Weights are equivalent to grid-cell areas (that have been masked as appropriate)
       !
       IMPLICIT NONE
