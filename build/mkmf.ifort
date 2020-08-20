@@ -1,4 +1,4 @@
 FC := ftn
-FFLAGS := -fpp -D_IMPI_=4 -D_Cray_XC30 -Qoption,link,--noinhibit-exec -openmp -list -traceback -O2 -mp1 -static-intel -assume buffered_stdout,protect_parens -convert big_endian -threads -axSKYLAKE-AVX512 -align array64byte -DIntelFTN -r8 -i8 -I./ -I /home/scrd102/package/esmf/linux64-hare-esmf-7.0.1-intel-ftn/mod -I/home/scrd102/package/esmf/linux64-hare-esmf-7.0.1-intel-ftn/include
-LDFLAGS := -L/home/scrd102/package/esmf/linux64-hare-esmf-7.0.1-intel-ftn/lib -lesmf -openmp -lstdc++
+FFLAGS := -fpp -D_IMPI_=4 -D_Cray_XC30 -Qoption,link,--noinhibit-exec -openmp -list -traceback -O2 -mp1 -static-intel -assume buffered_stdout,protect_parens -convert big_endian -threads -axSKYLAKE-AVX512 -align array64byte -DIntelFTN -r8 -i8 -I./ -I/home/ras003/dev/esmf/mod/modO/Unicos.intel.64.mpi.default/ -DESMF_V8
+LDFLAGS :=  -L/home/ras003/dev/esmf/lib/libO/Unicos.intel.64.mpi.default/ -lesmf -openmp -lstdc++
 LD := ftn 
