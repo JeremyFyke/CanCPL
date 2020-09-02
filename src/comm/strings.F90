@@ -496,7 +496,7 @@ contains
             case default
               !--- Replace everything else with a dash
               name_out(idx:idx)='-'
-          end select 
+          end select
         case (48:57) ALL  !--- integers 0-9
           !--- Leave integers "as is"
         case (58:64) ALL  !--- chars --> : ; < = > ? @ <--
@@ -511,7 +511,7 @@ contains
             case default
               !--- Replace everything else with a dash
               name_out(idx:idx)='-'
-          end select 
+          end select
         case (97:122) ALL  !--- a-z
           !--- Leave a-z "as is"
         case (123:) ALL  !--- ascii values >= 123
