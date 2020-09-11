@@ -2,10 +2,8 @@
 #include "cppdef_config.h"
 #include "cppdef_sizes.h"
 
+!> Common MPI initialization and communication routines and data
 module com_cpl
-  !***************************************************************
-  ! Common MPI initialization and communication routines and data
-  !***************************************************************
 
 #ifdef use_mpi
   use mpi
@@ -50,8 +48,7 @@ module com_cpl
   public :: bcastGroup
   public :: bcast_inter
 
-  !--- Define generic interfaces for recv_data_rec and send_data_rec
-  !--- to accomodate various input data array types and shapes
+  !> Receive an array from a given rank by record name
   interface recv_data_rec
     module procedure recv_data_rec_r1d
     module procedure recv_data_rec_r2d
@@ -60,6 +57,7 @@ module com_cpl
     module procedure recv_data_rec_i1d_noibuf
   end interface
 
+  !> Send an array to a given rank by record name
   interface send_data_rec
     module procedure send_data_rec_r1d
     module procedure send_data_rec_r1d_noibuf
@@ -70,20 +68,21 @@ module com_cpl
     module procedure send_data_rec_i1d_noibuf
   end interface
 
-  !--- Define generic interfaces for recv_fld and send_fld
-  !--- to accomodate various input data array types and shapes
+  !> Receive an array from a given rank by field id 
   interface recv_fld
     module procedure recv_fld_r1d
     module procedure recv_fld_r2d
     module procedure recv_fld_i1d
   end interface
 
+  !> Send an array to a given rank by field id 
   interface send_fld
     module procedure send_fld_r1d
     module procedure send_fld_r2d
     module procedure send_fld_i1d
   end interface
 
+  !> Broadcast the given field from a single task to all tasks in an MPI_COMM_WORLD 
   interface bcastGroup
     module procedure bcastGroup_Scalar_i4
     module procedure bcastGroup_1d_Array_i4
@@ -97,6 +96,7 @@ module com_cpl
     module procedure bcastGroup_1d_Array_char
   end interface
 
+  !> Broadcast the field from single task to a named communicator
   interface bcast_inter
     module procedure bcast_inter_Scalar_char
     module procedure bcast_inter_1d_Array_char
@@ -124,12 +124,13 @@ module com_cpl
     module procedure bcast_inter_3d_Array_r8
   end interface
 #endif
-
+  !> Print summary statistics of the given variable to stdout
   interface print_var_stats
     module procedure print_var_stats_data_nwrds
     module procedure print_var_stats_data
   end interface
-
+  
+  !> Return summary statistics of the given variable as a string
   interface sprint_var_stats
     module procedure sprint_var_stats_data_nwrds
     module procedure sprint_var_stats_data
@@ -274,15 +275,15 @@ module com_cpl
 #  define _PAR_NLAT_I 292
 #endif
 
-  integer, parameter :: nlon_a = _PAR_NLON_A
-  integer, parameter :: nlat_a = _PAR_NLAT_A
-  integer, parameter :: olap_a = 1
-  integer, parameter :: nlon_o = _PAR_NLON_O
-  integer, parameter :: nlat_o = _PAR_NLAT_O
-  integer, parameter :: olap_o = 2
-  integer, parameter :: nlon_i = _PAR_NLON_I
-  integer, parameter :: nlat_i = _PAR_NLAT_I
-  integer, parameter :: olap_i = 0
+  integer, parameter :: nlon_a = _PAR_NLON_A !< Number of points in the zonal direction for the atmosphere
+  integer, parameter :: nlat_a = _PAR_NLAT_A !< Number of points in the meridional direction for the atmosphere
+  integer, parameter :: olap_a = 1           !< Number of points that overlap in the zonal direction for the atmosphere 
+  integer, parameter :: nlon_o = _PAR_NLON_O !< Number of points in the zonal direction for the ocean 
+  integer, parameter :: nlat_o = _PAR_NLAT_O !< Number of points in the meridional direction for the ocean 
+  integer, parameter :: olap_o = 2           !< Number of points that overlap in the zonal direction for the ocean 
+  integer, parameter :: nlon_i = _PAR_NLON_I !< Number of points in the zonal direction for the ice  
+  integer, parameter :: nlat_i = _PAR_NLAT_I !< Number of points in the meridional direction for the ice  
+  integer, parameter :: olap_i = 0           !< Number of points in the halo region for the ice  
 
   !--- Temporary definitions
   integer, parameter :: nlon_canom = 256
@@ -290,49 +291,49 @@ module com_cpl
   integer, parameter :: olap_canom = 1
   integer, parameter :: nwds_canom = (nlon_canom+olap_canom) * nlat_canom
 
-  !--- nwrds_a is the number of elements on the agcm grid
-  !--- that will be passed in a single mpi send or receive
-  !--- This includes any overlap longitude
-  integer, parameter :: nwds_a = (nlon_a+olap_a) * nlat_a
+  !> nwrds_a is the number of elements on the agcm grid
+  !! that will be passed in a single mpi send or receive
+  !! This includes any overlap longitude
+  integer, parameter :: nwds_a = (nlon_a+olap_a) * nlat_a !< Total number of points in a 2D array for the atmosphere                                                          
 
-  !--- nwrds_o is the number of elements on the ocean grid
-  !--- that will be passed in a single mpi send or receive
-  !--- This includes any overlap longitudes
-  integer, parameter :: nwds_o = (nlon_o+olap_o) * nlat_o
+  !> nwrds_o is the number of elements on the ocean grid
+  !! that will be passed in a single mpi send or receive
+  !! This includes any overlap longitudes
+  integer, parameter :: nwds_o = (nlon_o+olap_o) * nlat_o !< 
 
-  !--- nwrds_i is the number of elements on the ice grid
-  !--- that will be passed in a single mpi send or receive
-  !--- This includes any overlap longitudes
+  !> nwrds_i is the number of elements on the ice grid
+  !! that will be passed in a single mpi send or receive
+  !! This includes any overlap longitudes
   integer, parameter :: nwds_i = (nlon_i+olap_i) * nlat_i
 
-  !--- nwrds_d is the number of words that will be passed in a
-  !--- single mpi send or receive when using the MSG array
+  !> nwrds_d is the number of words that will be passed in a
+  !! single mpi send or receive when using the MSG array
   integer, parameter :: nwds_d = 8
 
-  !--- Default coupling frequencies (in seconds) for each component model
+  !> Coupling frequencies (in seconds) for each component model
   integer(8), save, public :: cpl_atm_freq = -1 !---  3hrs
   integer(8), save, public :: cpl_ocn_freq = -1 !---  3hrs
   integer(8), save, public :: cpl_ice_freq = -1 !--- 24hrs
 
   !--- Group IDs for each component model and other misc groups
-  integer, parameter, public :: cpl_gid = 1
-  integer, parameter, public :: ocn_gid = 2
-  integer, parameter, public :: atm_gid = 3
-  integer, parameter, public :: ice_gid = 4
-  integer, parameter, public :: msg_gid = 5
-  integer, parameter, public :: canom_gid = 6
-  integer, parameter, public :: other_gid = 7
+  integer, parameter, public :: cpl_gid = 1    !> Group id for the coupler
+  integer, parameter, public :: ocn_gid = 2    !> Group id for the ocean component 
+  integer, parameter, public :: atm_gid = 3    !> Group id for the atmospheric component 
+  integer, parameter, public :: ice_gid = 4    !> Group id for the ice model 
+  integer, parameter, public :: msg_gid = 5    !> Group id for the msg??? 
+  integer, parameter, public :: canom_gid = 6    !> Group id for the CanOM ocean component
+  integer, parameter, public :: other_gid = 7    !> Group id for another, unknown component 
 
   !--- CTEM dimension sizes
-  integer, parameter :: ictem=9 ! number of CTEM PFTs
-  integer, parameter ::  ignd=3 ! number of SOIL LAYERS
-  integer, parameter ::  ican=4 ! number of CLASS PFTs
+  integer, parameter :: ictem=9 !> number of CTEM plant functional types 
+  integer, parameter ::  ignd=3 !> number of SOIL layers 
+  integer, parameter ::  ican=4 !> number of CLASS plant functional types 
 
   !--- Avoid extra calls to mpi_comm_rank
   integer, public, save :: curr_task = 0
 
-  !--- A derived type used to hold details of a data transfer between
-  !--- two component modules, sent through the coupler
+  !> A derived type used to hold details of a data transfer between
+  !! two component modules, sent through the coupler
   type event_t
     character(32) ::        get_model = " "
     character(32) ::        put_model = " "
@@ -351,404 +352,410 @@ module com_cpl
     logical       :: is_msg = .false.
   end type event_t
 
-  !--- A list of data transfer events between component models
-  integer, save :: nevents = 0
+  integer, save :: nevents = 0 !< The number of events that occur between components
+  !> A list of data transfer events between component models
   type(event_t), pointer, save :: event(:)
 
-  !--- A list of all field names that take part in inter-model transfers
+  !> Specifies the properties of a 'field'
   type uniq_names_t
     character(32) :: name
     character(128) :: grid
   end type uniq_names_t
+  !> A list of all field names that take part in inter-model transfers
   type(uniq_names_t), pointer, save :: uniq_names(:)
 
-  !--- A derived type used to hold information about the type of remapping
-  !--- that should be done for a particular variable
+  !> Hold information about the type of remapping
+  !! that should be done for a particular variable
   type regrid_info_t
-    !--- The type of interpolation to be done
-    !--- Possible values are:
-    !---     cv, conservative
-    !---     bl, bilinear
-    !---     bc, bicubic
-    !---     nn, distwgt
+    !> The type of interpolation to be done
+    !! Possible values are:
+    !!     cv, conservative
+    !!     bl, bilinear
+    !!     bc, bicubic
+    !!     nn, distwgt
     character(64) :: method = 'conservative'
 
-    !--- The type of normalization to be done for a conservative remap
-    !--- Possible values are (case insensitive):
-    !---     fracArea
-    !---     destArea
+    !> The type of normalization to be done for a conservative remap
+    !! Possible values are (case insensitive):
+    !!     fracArea
+    !!     destArea
     character(64) :: norm_opt = 'fracarea'
 
-    !--- Logical flag to indicate whether or not land/ocean masks supplied
-    !--- in the grid description file will be used during the creation
-    !--- of interpolation weights and associated map info
-    !--- masked = T means mask found in the grid desc file will be used
-    !--- masked = F means mask will not be used (ie all grid points will
-    !---            participate in the weights calculation)
+    !> Logical flag to indicate whether or not land/ocean masks supplied
+    !! in the grid description file will be used during the creation
+    !! of interpolation weights and associated map info
+    !! masked = T means mask found in the grid desc file will be used
+    !! masked = F means mask will not be used (ie all grid points will
+    !!            participate in the weights calculation)
     logical :: masked = .false.
 
   end type regrid_info_t
 
+  !> Define the default options used for regridding
   type(regrid_info_t), save :: &
     default_regrid = regrid_info_t('conservative', 'fracarea', .false.)
 
-  !--- A derived type used to hold information associated with a variable
-  !--- that is passed via MPI at run time
+  !> A derived type used to hold information associated with a variable
+  !! that is passed via MPI at run time
   type cpl_vinfo_t
-    !--- A unique name used to identify this record
+    !> A unique name used to identify this record
     character(len=32) :: name = " "
 
-    !--- A string to identify the horizontal grid associated with this variable
+    !> A string to identify the horizontal grid associated with this variable
     character(len=128) :: grid = " "
 
-    !--- Integer tag used in mpi calls (tags must be unique for all records)
+    !> Integer tag used in mpi calls (tags must be unique for all records)
     integer(kind=impi) :: tag = -1
 
-    !--- The number of words passed during each MPI send or receive
-    !--- The size is defined in terms of nlon, nlat and olap as follows
-    !---    size == (nlon+olap) * nlat
+    !> The number of words passed during each MPI send or receive
+    !! The size is defined in terms of nlon, nlat and olap as follows
+    !!    size == (nlon+olap) * nlat
     integer :: size = -1
 
-    !--- The number of longitudes in the associated grid
-    !--- This will NOT include any overlap (cyclic) longitude
+    !> The number of longitudes in the associated grid
+    !! This will NOT include any overlap (cyclic) longitude
     integer :: nlon = -1
 
-    !--- The number of latitudes in the associated grid
+    !> The number of latitudes in the associated grid
     integer :: nlat = -1
 
-    !--- The number of overlapping longitudes
+    !> The number of overlapping longitudes
     integer :: olap = 0
 
-    !--- The number of instances of this field to be passed sequentially
+    !> The number of instances of this field to be passed sequentially
     integer :: ncopy = -1
 
-    !--- The coupling frequency in seconds
+    !> The coupling frequency in seconds
     integer :: freq = -1
 
-    !--- The 4 character CCCma variable name (ie ibuf3 as char)
+    !> The 4 character CCCma variable name (ie ibuf3 as char)
     character(len=4) :: ccc_name = " "
 
-    !--- Infomation about regridding this variable
+    !> Infomation about regridding this variable
     type(regrid_info_t) :: regrid = regrid_info_t('conservative', 'fracarea', .false.)
 
   end type cpl_vinfo_t
 
   type(regrid_info_t), pointer, save :: null_regrid => null()
 
-  !--- An array of type cpl_vinfo_t to contain info about all known variables.
-  !--- This information was originally based on info found in the taginfo.h file
-  !--- but extra elements have been added to improve functionality.
-  !--- NOTE: Every "name" (ie the first entry of each cpl_vinfo_t type assignment)
-  !---       as well as every "tag" found in cpl_var_list MUST be unique.
+  !> An array of type cpl_vinfo_t to contain info about all known variables.
+  !! This information was originally based on info found in the taginfo.h file
+  !! but extra elements have been added to improve functionality.
+  !! NOTE: Every "name" (ie the first entry of each cpl_vinfo_t type assignment)
+  !!       as well as every "tag" found in cpl_var_list MUST be unique.
   type(cpl_vinfo_t), pointer, save :: cpl_var_list(:)
 
-  !--- The list of variables that will be sent from the agcm to the ocean
-  !--- through the coupler
   integer :: n_atm_ocn_event = 0
+  !> The list of variables that will be sent from the agcm to the ocean
+  !! through the coupler
   type(event_t), save :: atm_ocn_event(100)
 
-  !--- The list of variables that will be sent from the ocean to the agcm
-  !--- through the coupler
   integer :: n_ocn_atm_event = 0
+  !> The list of variables that will be sent from the ocean to the agcm
+  !! through the coupler
   type(event_t), save :: ocn_atm_event(100)
 
-  !--- The list of variables that will be sent from the ice model to the agcm
-  !--- through the coupler
   integer :: n_ice_atm_event = 0
+  !> The list of variables that will be sent from the ice model to the agcm
+  !! through the coupler
   type(event_t), save :: ice_atm_event(100)
 
-  !--- The list of variables that will be sent from the agcm to the ice model
-  !--- through the coupler
   integer :: n_atm_ice_event = 0
+  !> The list of variables that will be sent from the agcm to the ice model
+  !! through the coupler
   type(event_t), save :: atm_ice_event(100)
 
-  !--- The list of variables that will be sent from the ice model to the ocean
-  !--- through the coupler
   integer :: n_ice_ocn_event = 0
+  !> The list of variables that will be sent from the ice model to the ocean
+  !! through the coupler
   type(event_t), save :: ice_ocn_event(100)
 
-  !--- The list of variables that will be sent from the ocean to the ice model
-  !--- through the coupler
   integer :: n_ocn_ice_event = 0
+  !> The list of variables that will be sent from the ocean to the ice model
+  !! through the coupler
   type(event_t), save :: ocn_ice_event(100)
 
   integer(kind=impi) :: ierr
   integer(kind=impi) :: curr_real_type = -1
 
-  !--- nbuf is the size of the integer array that is prepended
-  !--- to every MPI data transmission done below
-  !--- In the past this has always been the 8 word ibuf array
-  !--- but this could change in the future
+  !> nbuf is the size of the integer array that is prepended
+  !! to every MPI data transmission done below
+  !! In the past this has always been the 8 word ibuf array
+  !! but this could change in the future
   integer(kind=impi), parameter :: nbuf=8
 
-  !--- The master task associated with each component model
-  !--- The *_master variables indicate the rank in MPI_COMM_WORLD not the group rank
-  integer(kind=impi), public, save :: cpl_master=-1
-  integer(kind=impi), public, save :: atm_master=-1
-  integer(kind=impi), public, save :: ocn_master=-1
-  integer(kind=impi), public, save :: ice_master=-1
+  ! The master task associated with each component model
+  ! The *_master variables indicate the rank in MPI_COMM_WORLD not the group rank
+  integer(kind=impi), public, save :: cpl_master=-1 !< Master rank in the MPI_COMM_WORLD for the coupler 
+  integer(kind=impi), public, save :: atm_master=-1 !< Master rank in the MPI_COMM_WORLD for the atmosphere 
+  integer(kind=impi), public, save :: ocn_master=-1 !< Master rank in the MPI_COMM_WORLD for the ocean 
+  integer(kind=impi), public, save :: ice_master=-1 !< Master rank in the MPI_COMM_WORLD for the ice model 
 
+  !> Define the task group properties 
   type task_info_t
-    integer(kind=4) :: master
-    character(32)   :: group_name
-    integer(kind=4) :: group_min_rank
-    integer(kind=4) :: group_max_rank
+    integer(kind=4) :: master !< Rank rank within this group
+    character(32)   :: group_name !< The name of the group
+    integer(kind=4) :: group_min_rank !< The smallest rank id in the group
+    integer(kind=4) :: group_max_rank !< The largest rank id in the group
   end type task_info_t
 
+  !> A list of all groups defined in the coupler
   type(task_info_t), pointer, save :: task_info(:)
 
-  !--- model_group_comm is the group intra-communicator returned by mpi_comm_split
+  !> model_group_comm is the group intra-communicator returned by mpi_comm_split
   integer(kind=impi), public, save :: model_group_comm = -1
 
-  !--- Inter-communicators used for group to group exchanges
-  integer(kind=impi), public, save :: intercomm_cpl_atm = -1
-  integer(kind=impi), public, save :: intercomm_cpl_ocn = -1
-  integer(kind=impi), public, save :: intercomm_atm_ocn = -1
+  ! Inter-communicators used for group to group exchanges
+  integer(kind=impi), public, save :: intercomm_cpl_atm = -1 !< Communicator between coupler and atmosphere groups
+  integer(kind=impi), public, save :: intercomm_cpl_ocn = -1 !< Communicator between coupler and ocean groups
+  integer(kind=impi), public, save :: intercomm_atm_ocn = -1 !< Communicator between atmosphere and ocean groups
 
+  !> True if the MPI communicator has been initialized
   logical, save :: com_mpi_initialized = .false.
 
+  !> Default value to set as a fill value
   real(kind=8), parameter, public :: fillvalue = 1e38
   real(kind=8), parameter, public :: pi_r8 = 3.141592653589793_8
-  !--- The current coupler time as a string
+  !> The current coupler time as a string
   character(20), public, save :: cpl_time_string = " "
 
-  !--- The total coupler elasped time in seconds
+  !> The total coupler elasped time in seconds
   integer(8), public, save :: cpl_elapsed_time_secs = 0_8
 
-  !--- The coupler start time in seconds
+  !> The coupler start time in seconds
   integer(8), public, save :: cpl_start_time_secs = 0_8
 
-  !--- The coupler time step in seconds
+  !> The coupler time step in seconds
   integer(8), public, save :: cpl_time_step_secs = 0_8
 
-  !--- The current iteration of the coupler time step
+  !> The current iteration of the coupler time step
   integer(8), public, save :: cpl_time_step_iter = 0_8
 
-  !--- The current coupler year
+  !> The current coupler year
   integer(4), public, save :: cpl_year = 1
 
-  !--- The current coupler day of the year
+  !> The current coupler day of the year
   integer(4), public, save :: cpl_day_of_year = 1
 
-  !--- nemo_nn_ice identifies the ice model used in NEMO
-  !--- nemo_nn_ice = 0 ...no ice boundary condition
-  !---             = 1 ...use observed ice-cover
-  !---             = 2 ...lim2 ice-model used
-  !---             = 3 ...lim3 ice-model used
-  !---             = 4 ...cice ice-model used
-  !--- nemo_nn_ice = nn_ice (a namelist parameter read in nemo)
-  !--- It is defined in the nemo subroutine cpl_cancpl_init and broadcast to all
-  !--- of MPI_COMM_WORLD when the subroutine define_group (defined below) is
-  !--- called by component models
-  !--- This variable must be typed with a specific size (it cannot be default integer)
-  !--- since default integer could be of a different size on different mpi processes
-  !--- and this causes problems when communicating between tasks (e.g. broadcasting)
+  !> nemo_nn_ice identifies the ice model used in NEMO
+  !! nemo_nn_ice = 0 ...no ice boundary condition
+  !!             = 1 ...use observed ice-cover
+  !!             = 2 ...lim2 ice-model used
+  !!             = 3 ...lim3 ice-model used
+  !!             = 4 ...cice ice-model used
+  !! nemo_nn_ice = nn_ice (a namelist parameter read in nemo)
+  !! It is defined in the nemo subroutine cpl_cancpl_init and broadcast to all
+  !! of MPI_COMM_WORLD when the subroutine define_group (defined below) is
+  !! called by component models
+  !! This variable must be typed with a specific size (it cannot be default integer)
+  !! since default integer could be of a different size on different mpi processes
+  !! and this causes problems when communicating between tasks (e.g. broadcasting)
   integer(kind=4), public :: nemo_nn_ice = -1
 
-  !--- nemo_ncat is the number of ice catagories used by CICE
+  !> nemo_ncat is the number of ice catagories used by CICE
   integer(kind=4), public :: nemo_ncat = -1
 
-  !--- nemo_rtd is the NEMO dynamics time step in seconds
+  !> nemo_rtd is the NEMO dynamics time step in seconds
   integer(kind=8), public :: nemo_rn_rdt = -1
 
-  !--- nemo_nn_fsbc is the number of NEMO time steps between calls to the surface boundary
-  !--- condition routines, including the sea ice model and coupling with the atmosphere
+  !> nemo_nn_fsbc is the number of NEMO time steps between calls to the surface boundary
+  !! condition routines, including the sea ice model and coupling with the atmosphere
   integer(kind=8), public :: nemo_nn_fsbc = -1
 
-  !--- nemo_nn_it000 is the index of the initial time step used by nemo
+  !> nemo_nn_it000 is the index of the initial time step used by nemo
   integer(kind=8), public :: nemo_nn_it000 = -1
 
-  !--- nemo_nn_itend is the index of the final time step used by nemo
+  !> nemo_nn_itend is the index of the final time step used by nemo
   integer(kind=8), public :: nemo_nn_itend = -1
 
-  !--- nemo_nn_date0 is the initial calendar date used by nemo
+  !> nemo_nn_date0 is the initial calendar date used by nemo
   integer(kind=8), public :: nemo_nn_date0 = -1
 
-  !--- (nemo_jpiglo, nemo_jpjglo) is the shape of the NEMO global domain
+  !> (nemo_jpiglo, nemo_jpjglo) is the shape of the NEMO global domain
   integer(kind=8), public :: nemo_jpiglo = -1
   integer(kind=8), public :: nemo_jpjglo = -1
 
-  !--- nemo_namsbc_cpl_cldes will contain the description (aka cldes) associated
-  !--- with variables that are sent/received by NEMO. These descriptions are
-  !--- read from the namelist namsbc_cpl in the subroutine sbc_cpl_init
-  !--- Currently the elements of nemo_namsbc_cpl_cldes are as follows
-  !---   1) sn_snd_temp % cldes
-  !---   2) sn_snd_alb % cldes
-  !---   3) sn_snd_thick % cldes
-  !---   4) sn_snd_crt % cldes
-  !---   5) sn_snd_co2 % cldes
-  !---   6) sn_rcv_w10m % cldes
-  !---   7) sn_rcv_taumod % cldes
-  !---   8) sn_rcv_tau % cldes
-  !---   9) sn_rcv_dqnsdt % cldes
-  !---  10) sn_rcv_qsr % cldes
-  !---  11) sn_rcv_qns % cldes
-  !---  12) sn_rcv_emp % cldes
-  !---  13) sn_rcv_rnf % cldes
-  !---  14) sn_rcv_cal % cldes
-  !---  15) sn_rcv_iceflx % cldes
-  !---  16) sn_rcv_co2 % cldes
+  !> nemo_namsbc_cpl_cldes will contain the description (aka cldes) associated
+  !! with variables that are sent/received by NEMO. These descriptions are
+  !! read from the namelist namsbc_cpl in the subroutine sbc_cpl_init
+  !! Currently the elements of nemo_namsbc_cpl_cldes are as follows
+  !!   1) sn_snd_temp % cldes
+  !!   2) sn_snd_alb % cldes
+  !!   3) sn_snd_thick % cldes
+  !!   4) sn_snd_crt % cldes
+  !!   5) sn_snd_co2 % cldes
+  !!   6) sn_rcv_w10m % cldes
+  !!   7) sn_rcv_taumod % cldes
+  !!   8) sn_rcv_tau % cldes
+  !!   9) sn_rcv_dqnsdt % cldes
+  !!  10) sn_rcv_qsr % cldes
+  !!  11) sn_rcv_qns % cldes
+  !!  12) sn_rcv_emp % cldes
+  !!  13) sn_rcv_rnf % cldes
+  !!  14) sn_rcv_cal % cldes
+  !!  15) sn_rcv_iceflx % cldes
+  !!  16) sn_rcv_co2 % cldes
   character(32), public ::  nemo_namsbc_cpl_cldes(16)
 
-  !--- nemo_glamt, nemo_glamu, nemo_glamv, nemo_glamf are cell center longitudes 
+  !--- nemo_glamt, nemo_glamu, nemo_glamv, nemo_glamf are cell center longitudes
   !--- (in degrees) on the global NEMO T,U,V,F grids respectively
-  real(kind=8), pointer, public :: nemo_glamt(:,:)
-  real(kind=8), pointer, public :: nemo_glamu(:,:)
-  real(kind=8), pointer, public :: nemo_glamv(:,:)
-  real(kind=8), pointer, public :: nemo_glamf(:,:)
+  real(kind=8), pointer, public :: nemo_glamt(:,:) !< Longitudes at the T-point of the NEMO grid
+  real(kind=8), pointer, public :: nemo_glamu(:,:) !< Longitudes at the U-point of the NEMO grid
+  real(kind=8), pointer, public :: nemo_glamv(:,:) !< Longitudes at the V-point of the NEMO grid
+  real(kind=8), pointer, public :: nemo_glamf(:,:) !< Longitudes at the F-point of the NEMO grid
 
-  !--- nemo_gphit, nemo_gphiu, nemo_gphiv, nemo_gphif are cell center latitudes 
+  !--- nemo_gphit, nemo_gphiu, nemo_gphiv, nemo_gphif are cell center latitudes
   !--- (in degrees) on the global NEMO T,U,V,F grids respectively
-  real(kind=8), pointer, public :: nemo_gphit(:,:)
-  real(kind=8), pointer, public :: nemo_gphiu(:,:)
-  real(kind=8), pointer, public :: nemo_gphiv(:,:)
-  real(kind=8), pointer, public :: nemo_gphif(:,:)
+  real(kind=8), pointer, public :: nemo_gphit(:,:) !< Latitudes at the T-point of the NEMO grid
+  real(kind=8), pointer, public :: nemo_gphiu(:,:) !< Latitudes at the U-point of the NEMO grid
+  real(kind=8), pointer, public :: nemo_gphiv(:,:) !< Latitudes at the V-point of the NEMO grid
+  real(kind=8), pointer, public :: nemo_gphif(:,:) !< Latitudes at the F-point of the NEMO grid
 
   !--- nemo_e1t, nemo_e1u, nemo_e1v, nemo_e1f
   !--- nemo_e2t, nemo_e2u, nemo_e2v, nemo_e2f
   !--- are horizontal scale factors on the global NEMO T,U,V,F grids respectively
-  real(kind=8), pointer, public :: nemo_e1t(:,:)
-  real(kind=8), pointer, public :: nemo_e1u(:,:)
-  real(kind=8), pointer, public :: nemo_e1v(:,:)
-  real(kind=8), pointer, public :: nemo_e1f(:,:)
-  real(kind=8), pointer, public :: nemo_e2t(:,:)
-  real(kind=8), pointer, public :: nemo_e2u(:,:)
-  real(kind=8), pointer, public :: nemo_e2v(:,:)
-  real(kind=8), pointer, public :: nemo_e2f(:,:)
+  real(kind=8), pointer, public :: nemo_e1t(:,:) !< Distance (in meters) along the zonal direction between T points
+  real(kind=8), pointer, public :: nemo_e1u(:,:) !< Distance (in meters) along the zonal direction between U points
+  real(kind=8), pointer, public :: nemo_e1v(:,:) !< Distance (in meters) along the zonal direction between V points
+  real(kind=8), pointer, public :: nemo_e1f(:,:) !< Distance (in meters) along the zonal direction between F points
+  real(kind=8), pointer, public :: nemo_e2t(:,:) !< Distance (in meters) along the meridional direction between T points
+  real(kind=8), pointer, public :: nemo_e2u(:,:) !< Distance (in meters) along the meridional direction between U points
+  real(kind=8), pointer, public :: nemo_e2v(:,:) !< Distance (in meters) along the meridional direction between V points
+  real(kind=8), pointer, public :: nemo_e2f(:,:) !< Distance (in meters) along the meridional direction between F points
 
   !--- nemo_tmask, nemo_umask, nemo_vmask, nemo_fmask
   !--- are the global ocean/land mask on the NEMO T,U,V,F grids respectively
-  real(kind=8), pointer, public :: nemo_tmask(:,:)
-  real(kind=8), pointer, public :: nemo_umask(:,:)
-  real(kind=8), pointer, public :: nemo_vmask(:,:)
-  real(kind=8), pointer, public :: nemo_fmask(:,:)
+  real(kind=8), pointer, public :: nemo_tmask(:,:) !< Ocean/land mask on the T grid
+  real(kind=8), pointer, public :: nemo_umask(:,:) !< Ocean/land mask on the U grid
+  real(kind=8), pointer, public :: nemo_vmask(:,:) !< Ocean/land mask on the V grid
+  real(kind=8), pointer, public :: nemo_fmask(:,:) !< Ocean/land mask on the F grid
 
-  !--- A list of variable names sent from NEMO to the coupler
-  !--- This list is defined at run time in nemo subroutine cpl_cancpl_define
   integer(kind=4), save, public :: nemo_n_send_var=0
-  character(32),   pointer, public :: nemo_send_var(:)
-
-  !--- A list of variable names sent from the coupler to NEMO
-  !--- This list is defined at run time in nemo subroutine cpl_cancpl_define
+  character(32),   pointer, public :: nemo_send_var(:) !< A list of variable names sent from NEMO to the coupler
+                                                       !! This list is defined at run time in nemo subroutine
+                                                       !! cpl_cancpl_define
   integer(kind=4), save, public :: nemo_n_recv_var=0
-  character(32),   pointer, public :: nemo_recv_var(:)
+  character(32),   pointer, public :: nemo_recv_var(:) !< A list of variable names sent from the coupler to NEMO
+                                                       !! This list is defined at run time in nemo subroutine
+                                                       !! cpl_cancpl_define
 
-  !--- A list of variable names sent from the AGCM to the coupler
-  !--- This list is defined at run time in the subroutine define_atm_send_var
+
   integer(kind=4), save, public :: atm_n_send_var=0
-  character(32),   pointer, public :: atm_send_var(:)
+  character(32),   pointer, public :: atm_send_var(:) !< A list of variable names sent from the AGCM to the coupler
+                                                      !! This list is defined at run time in the subroutine 
+                                                      !! define_atm_send_var
 
   !--- A list of variable names sent from the coupler to AGCM
   !--- This list is defined at run time in the subroutine define_atm_recv_var
   integer(kind=4), save, public :: atm_n_recv_var=0
-  character(32),   pointer, public :: atm_recv_var(:)
+  character(32),   pointer, public :: atm_recv_var(:) !< A list of variable names sent from the coupler to the AGCM
+                                                      !! This list is defined at run time in the subroutine 
+                                                      !! define_atm_send_var
 
-  !--- Ocean grid cell area
-  real(kind=8), pointer, public :: ocn_grid_cell_area(:,:)
 
-  !--- Atmosphere grid cell area
+  !> Ocean grid cell area
+  real(kind=8), pointer, public :: ocn_grid_cell_area(:,:) 
+
+  !> Atmosphere grid cell area
   real(kind=8), pointer, public :: atm_grid_cell_area(:,:)
 
-  !--- The radius of the earth (meters) according to the agcm
+  !> The radius of the earth (meters) according to the agcm
   real(kind=8), public :: atm_earth_radius = -1.0_8
 
-  !--- Number of atm longitudes as calculated in the AGCM at runtime
-  !--- atm_nlon must be identical to nlon_a defined above
+  !> Number of atm longitudes as calculated in the AGCM at runtime
+  !! atm_nlon must be identical to nlon_a defined above
   integer(kind=8), public :: atm_nlon = -1
 
-  !--- Number of atm latitudes as calculated in the AGCM at runtime
-  !--- atm_nlat must be identical to nlat_a defined above
+  !> Number of atm latitudes as calculated in the AGCM at runtime
+  !! atm_nlat must be identical to nlat_a defined above
   integer(kind=8), public :: atm_nlat = -1
 
-  !--- atm longitudes (degrees east)
+  !> atm longitudes (degrees east)
   real(kind=8), pointer, public :: atm_lon(:)
 
-  !--- atm latitudes (degrees north)
+  !> atm latitudes (degrees north)
   real(kind=8), pointer, public :: atm_lat(:)
 
-  !--- atm Gaussian weights
+  !> atm Gaussian weights
   real(kind=8), pointer, public :: atm_gwt(:)
 
-  !--- atm_kount is the time step index used in the AGCM
+  !> atm_kount is the time step index used in the AGCM
   integer(kind=8), public :: atm_kount = -1
 
-  !--- atm_kstartc is the variable KSTARTC used in the AGCM and sent to the coupler
-  !--- at the end of each iteration of the ICOUNT loop in the AGCM driver via MSG
+  !> atm_kstartc is the variable KSTARTC used in the AGCM and sent to the coupler
+  !at the end of each iteration of the ICOUNT loop in the AGCM driver via MSG
   integer(kind=8), public :: atm_kstartc = -1
 
-  !--- atm_kount2 is the time step index used in the AGCM and sent to the coupler
-  !--- at the end of each iteration of the ICOUNT loop in the AGCM driver via MSG
+  !> atm_kount2 is the time step index used in the AGCM and sent to the coupler
+  !! at the end of each iteration of the ICOUNT loop in the AGCM driver via MSG
   integer(kind=8), public :: atm_kount2 = -1
 
-  !--- atm_kstart is the initial time step index used in the AGCM
+  !> atm_kstart is the initial time step index used in the AGCM
   integer(kind=8), public :: atm_kstart = -1
 
-  !--- atm_ksteps is the number of AGCM time steps in each coupling interval
+  !> atm_ksteps is the number of AGCM time steps in each coupling interval
   integer(kind=8), public :: atm_ksteps = -1
 
-  !--- atm_kfinal is the last time step index used in the AGCM
+  !> atm_kfinal is the last time step index used in the AGCM
   integer(kind=8), public :: atm_kfinal = -1
 
-  !--- atm_delt is the time step in seconds that is used in the agcm
+  !> atm_delt is the time step in seconds that is used in the agcm
   integer(kind=8), public :: atm_delt = -1
 
-  !--- atm_lmask is a binary land mask on the AGCM grid (1=some land, 0=no land)
+  !> atm_lmask is a binary land mask on the AGCM grid (1=some land, 0=no land)
   real(kind=8), pointer, public :: atm_lmask(:)
 
-  !--- atm_fland is the fractional land mask that is used in the agcm (0..1)
+  !> atm_fland is the fractional land mask that is used in the agcm (0..1)
   real(kind=8), pointer, public :: atm_fland(:)
 
-  !--- atm_cv_lmask is a "conservative" land mask the is 0 over cells that are
-  !--- all or partial water and 2 over cells that are land only, determined
-  !--- using the fractional land mask found in atm_fland
+  !> atm_cv_lmask is a "conservative" land mask the is 0 over cells that are
+  !! all or partial water and 2 over cells that are land only, determined
+  !! using the fractional land mask found in atm_fland
   real(kind=8), pointer, public :: atm_cv_lmask(:)
 
-  !--- Define the coupler_par namelist
+  character(128), public :: cpl_rs_file_name_in   = "cpl_restart.nc" !< Filename of the restart file to be read in
+  character(128), public :: cpl_rs_file_name_out  = "cpl_restart_out.nc" !< Filename of the restart file to be output
 
-  !--- The coupler restart file names
-  character(128), public :: cpl_rs_file_name_in   = "cpl_restart.nc"
-  character(128), public :: cpl_rs_file_name_out  = "cpl_restart_out.nc"
-
-  !--- The coupler history file name
+  !> The coupler history file name
   character(128), public :: cpl_hist_file_name  = "cpl_history.nc"
 
-  !--- The name of an existing file containing coupler history data
-  !--- This data may be used to overwrite fields that are sent to a component model
-  !--- (ie ocean or agcm) ...currently only used for debugging
+  !> The name of an existing file containing coupler history data
+  !! This data may be used to overwrite fields that are sent to a component model
+  !! (ie ocean or agcm) ...currently only used for debugging
   character(128), public :: cpl_hist_file_name_to_read  = " "
 
-  !--- Abort, or not, if the input coupler resart file is missing a field
-  !--- If cpl_rs_abort_if_missing_field is false then a field of zeros will be supplied
-  !--- when a missing field is encountered
+  !> Abort, or not, if the input coupler resart file is missing a field
+  !! If cpl_rs_abort_if_missing_field is false then a field of zeros will be supplied
+  !! when a missing field is encountered
   logical, public :: cpl_rs_abort_if_missing_field = .true.
 
-  !--- When cpl_use_initial_conditions is true create an initial coupler restart file
-  !--- if the initial restart file does not exist
-  !--- Only do this at the start of a run
+  !> When cpl_use_initial_conditions is true create an initial coupler restart file
+  !! if the initial restart file does not exist
+  !! Only do this at the start of a run
   logical, public :: cpl_use_initial_conditions = .false.
 
-  !--- ..._grid_desc variables define names of files that contain the grid
-  !--- description for individual component model
-  character(128), public :: atm_grid_desc = " "
-  character(128), public :: ocn_grid_desc = " "
-  character(128), public :: ice_grid_desc = " "
-  character(128), public :: canom4_grid_desc = " "
+  !> ..._grid_desc variables define names of files that contain the grid
+  !> description for individual component model
+  character(128), public :: atm_grid_desc = " "    !< File describing the grid of the atmosphere
+  character(128), public :: ocn_grid_desc = " "    !< File describing the grid of the ocean 
+  character(128), public :: ice_grid_desc = " "    !< File describing the grid of the ice model 
+  character(128), public :: canom4_grid_desc = " " !< File describing the grid of the old ocean model 
 
-  !--- The name of a file containing NEMO "mesh_mask" data
-  character(128), public :: nemo_mesh_mask_file = " "
+  !> The name of a file containing NEMO "mesh_mask" data
+  character(128), public :: nemo_mesh_mask_file = " " 
 
-  !--- The name of a file containing AGCM grid cell area data
-  character(128), public :: agcm_grid_area_file = " "
+  !> The name of a file containing AGCM grid cell area data
+  character(128), public :: agcm_grid_area_file = " " 
 
-  !--- ..._grid_idx variables, if > 0, are the index in grid_desc_list (defined
-  !--- in module grid_desc) that contains grid information for each component
+  !> ..._grid_idx variables, if > 0, are the index in grid_desc_list (defined
+  !! in module grid_desc) that contains grid information for each component
   integer(kind=4), public :: atm_grid_idx   = -1
   integer(kind=4), public :: ocn_grid_idx   = -1
   integer(kind=4), public :: ice_grid_idx   = -1
   integer(kind=4), public :: canom4_grid_idx = -1
 
-  !--- The name of a CanESM4 coupler restart file that may be used to bootstrap
-  !--- creation of a CanCPL restart file (used for development only)
+  !> The name of a CanESM4 coupler restart file that may be used to bootstrap
+  !!  creation of a CanCPL restart file (used for development only)
   character(128), public :: canesm4_cpl_restart = " "
 
   !--- If the following variables are defined in the environment at run time
@@ -757,8 +764,8 @@ module com_cpl
   character(128), public :: env_start = " "
   character(128), public :: env_runid = " "
 
-  !--- env_months will contain the value of the parmsub parameter "months" if it is
-  !--- defined in the environment at run time
+  !> env_months will contain the value of the parmsub parameter "months" if it is
+  !! defined in the environment at run time
   integer(kind=4), public :: env_months = 1
 
   integer(kind=4), public :: env_run_start_year  = -1
@@ -766,44 +773,44 @@ module com_cpl
   integer(kind=4), public :: env_run_stop_year   = -1
   integer(kind=4), public :: env_run_stop_month  = -1
 
-  !--- Is a bulk formulation used in the coupler to define NEMO fields
+  !> Is a bulk formulation used in the coupler to define NEMO fields
   logical, public :: bulk_in_cpl = .false.
 
-  !--- Should O_Runoff be zeroed out before it is sent to NEMO
+  !> If true, O_Runoff be zeroed out before it is sent to NEMO
   logical, public :: zero_runoff_sent_to_ocean = .false.
 
-  !--- couple_serial = T means run in serial mode, otherwise run in parallel mode
-  !--- When coupled to an ocean and an atmosphere we run in serial mode where the
-  !--- order of communication is
-  !---     send to atm, recv from atm, send to ocn, recv from ocn
-  !--- or in parallel mode, in which case the order of communication is determined
-  !--- by the parameter coupler_parallel_type
+  !> couple_serial = T means run in serial mode, otherwise run in parallel mode
+  !! When coupled to an ocean and an atmosphere we run in serial mode where the
+  !! order of communication is
+  !!     send to atm, recv from atm, send to ocn, recv from ocn
+  !! or in parallel mode, in which case the order of communication is determined
+  !! by the parameter coupler_parallel_type
   logical, public :: couple_serial = .false.
 
-  !--- When coupled in parallel mode coupler_parallel_type determines the order
-  !--- of communication between the coupler and component models
-  !---   coupler_parallel_type = 1
-  !---      ... send to atm, send to ocn, recv from atm, recv from ocn
-  !---   coupler_parallel_type = 2
-  !---      ... send to atm, send to ocn, recv from ocn, recv from atm
+  !> When coupled in parallel mode coupler_parallel_type determines the order
+  !! of communication between the coupler and component models
+  !!   coupler_parallel_type = 1
+  !!      ... send to atm, send to ocn, recv from atm, recv from ocn
+  !!   coupler_parallel_type = 2
+  !!      ... send to atm, send to ocn, recv from ocn, recv from atm
   integer(kind=4), public :: coupler_parallel_type = 2
 
-  !--- A value to add to the year when reading AGCM specified boundary conditions
-  !--- (GT, SIC, SICN) from a file using the subroutine read_spec_bc.
-  !--- This is only used when reading multi-year boundary conditions and is required to
-  !--- read files with data for years different from coupler time.
-  !--- specified_bc_year_offset is added to the current year, as determined by the coupler,
-  !--- so a negative value will be subtracted
+  !> A value to add to the year when reading AGCM specified boundary conditions
+  !! (GT, SIC, SICN) from a file using the subroutine read_spec_bc.
+  !! This is only used when reading multi-year boundary conditions and is required to
+  !! read files with data for years different from coupler time.
+  !! specified_bc_year_offset is added to the current year, as determined by the coupler,
+  !! so a negative value will be subtracted
   integer(kind=8), public :: specified_bc_year_offset = 0
 
-  !--- The number of years to loop multi-year specified boundary conditions that are read
-  !--- from a file in the subroutine read_spec_bc.
-  !--- FIXME: NOT YET SUPPORTED
+  !> The number of years to loop multi-year specified boundary conditions that are read
+  !! from a file in the subroutine read_spec_bc.
+  !! FIXME: NOT YET SUPPORTED
   integer(kind=8), public :: specified_bc_years_in_loop = 0
-  
+
   ! Options used to reproduce the CMIP6 p2 or p1 variants of CanESM5
-  logical, public       :: landfrac_bug = .false.
-  character(32) , public :: windstress_remap = 'bilinear'
+  logical, public       :: landfrac_bug = .false. !< If true, retain bug in atmospheric land mask
+  character(32) , public :: windstress_remap = 'bilinear' !< Method used to remap stress from atmosphere to ocean
 
   public :: coupler_par
   namelist /coupler_par/ atm_grid_desc, ocn_grid_desc, ice_grid_desc, &
@@ -891,7 +898,7 @@ module com_cpl
       if (myrank.eq.0 .or. (n.lt.0 .and. n.ge.-100) ) then
         lename=len_trim(name)
         if (lename.lt.1) lename=1
-  
+
         if(n.ge.0) write(6,'(a,"  END  ",a,1x,a,i8)') &
           dash(1:8),name(1:lename),dash(1:81-lename),n
 
@@ -917,7 +924,7 @@ module com_cpl
         print *, '0got to after mpi_finalize'
         call flush(6)
 #endif
-        stop 
+        stop
       else
 #ifdef use_mpi
         n4=n
@@ -926,13 +933,11 @@ module com_cpl
 #endif
         call abort
       endif
-    end subroutine err_exit  
+    end subroutine err_exit
 
-    !***************************************************************************
-    !--- Convert all upper case A-Z characters in the input string to lower case
-    !--- This function is also in the strings module but is included here
-    !--- to minimize dependencies for this module
-    !***************************************************************************
+    !> Convert all upper case A-Z characters in the input string to lower case
+    !! This function is also in the strings module but is included here
+    !! to minimize dependencies for this module
     function lowerc(strng) result(lc)
       character(*), intent(in) :: strng
       character( len=1024 ) :: lc
@@ -957,11 +962,9 @@ module com_cpl
 
     end function lowerc
 
-    !***************************************************************************
-    !--- Convert all lower case a-z characters in the input string to upper case
-    !--- This function is also in the strings module but is included here
-    !--- to minimize dependencies for this module
-    !***************************************************************************
+    !> Convert all lower case a-z characters in the input string to upper case
+    !! This function is also in the strings module but is included here
+    !! to minimize dependencies for this module
     function upperc(strng) result(uc)
       character(*), intent(in) :: strng
       character( len=1024 ) :: uc
@@ -986,10 +989,8 @@ module com_cpl
 
     end function upperc
 
-    !***************************************************************************
-    !--- Determine the number of overlap longitudes given the x and y grid
-    !--- dimension (nx,ny) sizes as well as the total size of the transfer (sz)
-    !***************************************************************************
+    !> Determine the number of overlap longitudes given the x and y grid
+    !! dimension (nx,ny) sizes as well as the total size of the transfer (sz)
     function overlap(nx,ny,sz) result(nolap)
       integer :: nx, ny, sz
       integer :: nolap
@@ -1010,13 +1011,11 @@ module com_cpl
 
     end function overlap
 
-    !***********************************************************************
-    !--- Calculate the x and y indicies of a 2D array in column-major order
-    !--- using
-    !---   nx   ...the size of the first dimension of the 2D array
-    !---   addr ...the index in a 1D array corresponding with the sequential
-    !---           layout in memory of the 2D array
-    !***********************************************************************
+    !> Calculate the x and y indicies of a 2D array in column-major order
+    !! using
+    !!   nx   ...the size of the first dimension of the 2D array
+    !!   addr ...the index in a 1D array corresponding with the sequential
+    !!           layout in memory of the 2D array
     subroutine idx2d_from_1d(ix, iy, addr, nx)
       implicit none
       integer, intent(out) :: ix, iy
@@ -1026,15 +1025,13 @@ module com_cpl
       iy = (addr-1)/nx + 1
     end subroutine idx2d_from_1d
 
-    !***************************************************************************
-    !--- Print min,max,avg (and possibly other stats) for a given data array
-    !***************************************************************************
+    !> Return a string with min,max,avg (and possibly other stats) for a subset of an array
     function sprint_var_stats_data_nwrds(var_data, nwrds, name, pfx) result(str)
-      real(kind=8), intent(in) :: var_data(:)
-      integer, intent(in) :: nwrds
-      character(*), intent(in), optional :: name
-      character(*), intent(in), optional :: pfx
-      character(512) :: str
+      real(kind=8)           :: var_data(:) !< Variable data to operate on
+      integer                :: nwrds       !< Number of elements to operate over
+      character(*), optional :: name        !< The name of the variable
+      character(*), optional :: pfx         !< String to prefix the output
+      character(512)         :: str         !< Output string with statistics
 
       if ( present(name) .and. present(pfx) ) then
         call print_var_stats_data_nwrds(var_data, nwrds, name=trim(name), pfx=trim(pfx), str_out=str)
@@ -1048,11 +1045,12 @@ module com_cpl
 
     end function sprint_var_stats_data_nwrds
 
+    !> Return a string with min,max,avg (and possibly other stats) over the entire array
     function sprint_var_stats_data(var_data, name, pfx) result(str)
-      real(kind=8), intent(in) :: var_data(:)
-      character(*), intent(in), optional :: name
-      character(*), intent(in), optional :: pfx
-      character(512) :: str
+      real(kind=8)           :: var_data(:) !< Variable data to operate on
+      character(*), optional :: name        !< The name of the variable
+      character(*), optional :: pfx         !< String to prefix the output
+      character(512)         :: str         !< Output string with statistics
 
       !--- Local
       integer :: nwrds
@@ -1072,12 +1070,13 @@ module com_cpl
       endif
 
     end function sprint_var_stats_data
-
+    
+    !> Print min, max, and avg of an entire array to standard out
     subroutine print_var_stats_data(var_data, name, pfx, gavg)
-      real(kind=8), intent(in) :: var_data(:)
-      character(*), intent(in), optional :: name
-      character(*), intent(in), optional :: pfx
-      real(kind=8), intent(in), optional :: gavg
+      real(kind=8)           :: var_data(:)
+      character(*), optional :: name
+      character(*), optional :: pfx
+      real(kind=8), optional :: gavg
 
       !--- Local
       integer :: nwrds
@@ -1105,7 +1104,8 @@ module com_cpl
       endif
 
     end subroutine print_var_stats_data
-
+    
+    !> Print min, max, and avg over a subset of an array to standard out
     subroutine print_var_stats_data_nwrds(var_data, nwrds, name, pfx, gavg, str_out)
       real(kind=8), intent(in) :: var_data(:)
       integer, intent(in) :: nwrds
@@ -1298,9 +1298,7 @@ module com_cpl
 
     end subroutine print_var_stats_data_nwrds
 
-    !***************************************************************************
-    !--- Identify non-transfer events by their name
-    !***************************************************************************
+    !> Identify non-transfer events by their name
     function is_special_op(name) result(found)
       character(*), intent(in) :: name
       logical :: found
@@ -1327,10 +1325,8 @@ module com_cpl
 
     end function is_special_op
 
-    !***************************************************************************
-    !--- Reset the group ID for certain variable names that must always belong
-    !--- to a particular group
-    !***************************************************************************
+    !> Reset the group ID for certain variable names that must always belong
+    !! to a particular group
     function filter_group_ID(name, gid_in) result(gid)
       character(*), intent(in) :: name
       integer, intent(in) :: gid_in
@@ -1371,9 +1367,8 @@ module com_cpl
 
     end function filter_group_ID
 
-    !***************************************************************************
-    !--- Copy data between 2 event_t data types
-    !***************************************************************************
+    
+    !> Copy data between 2 event_t data types
     subroutine copy_event_t(from, to)
       type(event_t) :: from, to
       to%get_model       = from%get_model
@@ -1393,9 +1388,7 @@ module com_cpl
       to%is_msg          = from%is_msg
     end subroutine copy_event_t
 
-    !***************************************************************************
-    !--- Print data from an event_t data type
-    !***************************************************************************
+    !> Print data from an event_t data type
     subroutine print_event_t(event)
       type(event_t) :: event
       write(6,'(2a)')  '       get_model = ',trim(event%get_model)
@@ -1416,9 +1409,8 @@ module com_cpl
       call flush(6)
     end subroutine print_event_t
 
-    !***************************************************************************
-    !--- Copy data between 2 cpl_vinfo_t data types
-    !***************************************************************************
+    
+    !> Copy data between 2 cpl_vinfo_t data types
     subroutine copy_cpl_vinfo_t(from, to)
       type(cpl_vinfo_t) :: from, to
       to%name     = from%name
@@ -1436,9 +1428,8 @@ module com_cpl
       to%regrid%masked   = from%regrid%masked
     end subroutine copy_cpl_vinfo_t
 
-    !***************************************************************************
-    !--- Print data from a cpl_vinfo_t data type
-    !***************************************************************************
+    
+    !> Print data from a cpl_vinfo_t data type
     subroutine print_cpl_vinfo_t(vinfo)
       type(cpl_vinfo_t) :: vinfo
       write(6,'(2a)')  '    name = ',trim(vinfo%name)
@@ -1457,9 +1448,7 @@ module com_cpl
       call flush(6)
     end subroutine print_cpl_vinfo_t
 
-    !***************************************************************************
-    !--- Define the list of all fields that may be coupled
-    !***************************************************************************
+    !> Define the list of all fields that may be coupled
     subroutine define_cpl_var_list()
       !--- cpl_var_list is an array containing info about all known variables.
       !--- NOTE: Every "name" (ie the first entry of each cpl_vinfo_t type assignment)
@@ -1911,19 +1900,16 @@ module com_cpl
 
     end subroutine define_cpl_var_list
 
-    !***************************************************************************
-    !--- Add an new entry to cpl_var_list
-    !***************************************************************************
+    !> Add an new entry to cpl_var_list
     subroutine add_cpl_var(new_var, exists)
 
-      !--- new_var must be completely defined by the user
+      !> The new variable to be added; must be completely defined by the user
       type(cpl_vinfo_t), pointer, intent(in) :: new_var
 
-      !--- If the input variable name is the same as an existing variable then
-      !--- exists provides the user control over whether the existing
-      !--- variable info is used (exists=0), overwritten with info supplied
-      !--- by the user (exists=1) or the program aborts when there
-      !--- is a name conflict (exists=2)
+      !> Provides the user control over whether the existing
+      !! variable info is used (exists=0), overwritten with info supplied
+      !! by the user (exists=1) or the program aborts when there
+      !! is a name conflict (exists=2)
       integer, intent(in), optional :: exists
 
       !--- Local
@@ -2047,9 +2033,7 @@ module com_cpl
 
     end subroutine add_cpl_var
 
-    !***************************************************************************
-    !--- Determine if a given variable name exists in cpl_var_list
-    !***************************************************************************
+    !> Determine if a given variable name exists in cpl_var_list
     function cpl_var_name_exists(name) result(exists)
       !--- The name to find
       character(*), intent(in) :: name
@@ -2075,9 +2059,7 @@ module com_cpl
 
     end function cpl_var_name_exists
 
-    !***************************************************************************
-    !--- Find a tag value that is not currently used in cpl_var_list
-    !***************************************************************************
+    !> Find a tag value that is not currently used in cpl_var_list
     function cpl_var_new_tag(start_tag) result(new_tag)
       !--- start_tag is the minimum tag value that will be returned
       integer, intent(in) :: start_tag
@@ -2116,12 +2098,11 @@ module com_cpl
 
     end function cpl_var_new_tag
 
-    !***************************************************************************
-    !--- Define a cpl_vinfo_t variable on a particular grid given the name of
-    !--- the field and the name of the grid
-    !***************************************************************************
+    !> Define a cpl_vinfo_t variable on a particular grid given the name of
+    !! the field and the name of the grid
     subroutine define_cpl_var_by_name(name, grid)
-      character(*), intent(in) :: name, grid
+      character(*), intent(in) :: name !< Name of the field
+      character(*), intent(in) :: grid !< Name of the grid associated with the field
 
       !--- A temporary variable used to create new entries in cpl_var_list
       type(cpl_vinfo_t), pointer :: tmp_vinfo
@@ -2169,17 +2150,15 @@ module com_cpl
       deallocate( tmp_vinfo )
     end subroutine define_cpl_var_by_name
 
-    !***************************************************************************
-    !--- Add fields to the event list that are sent coupler to NEMO
-    !***************************************************************************
+    !> Add fields to the event list that are sent coupler to NEMO
     subroutine add_events_cpl_to_nemo(nrec, tmp_event)
-      !--- nrec is the current number of variables defined in tmp_event
+      !> nrec is the current number of variables defined in tmp_event
       integer :: nrec
 
-      !--- The event list to be appended with cpl_to_nemo variables
+      !> The event list to be appended with cpl_to_nemo variables
       type(event_t), pointer :: tmp_event(:)
 
-      !--- Local
+      !> Local
       type(event_t) :: this_event
       integer :: indx
 
@@ -2231,14 +2210,12 @@ module com_cpl
 
     end subroutine add_events_cpl_to_nemo
 
-    !***************************************************************************
-    !--- Add fields to the event list that are sent coupler to AGCM
-    !***************************************************************************
+    !> Add fields to the event list that are sent coupler to AGCM
     subroutine add_events_cpl_to_agcm(nrec, tmp_event)
-      !--- nrec is the current number of variables defined in tmp_event
+      !> nrec is the current number of variables defined in tmp_event
       integer :: nrec
 
-      !--- The event list to be appended with cpl_to_agcm variables
+      !> The event list to be appended with cpl_to_agcm variables
       type(event_t), pointer :: tmp_event(:)
 
       !--- Local
@@ -2302,14 +2279,12 @@ module com_cpl
 
     end subroutine add_events_cpl_to_agcm
 
-    !***************************************************************************
-    !--- Add fields to the event list that are sent NEMO to coupler
-    !***************************************************************************
+    !> Add fields to the event list that are sent NEMO to coupler
     subroutine add_events_nemo_to_cpl(nrec, tmp_event)
-      !--- nrec is the current number of variables defined in tmp_event
+      !> The current number of variables defined in tmp_event
       integer :: nrec
 
-      !--- The event list to be appended with nemo to cpl variables
+      !> The event list to be appended with nemo to cpl variables
       type(event_t), pointer :: tmp_event(:)
 
       !--- Local
@@ -2364,14 +2339,12 @@ module com_cpl
 
     end subroutine add_events_nemo_to_cpl
 
-    !***************************************************************************
-    !--- Add fields to the event list that are sent AGCM to coupler
-    !***************************************************************************
+    !> Add fields to the event list that are sent AGCM to coupler
     subroutine add_events_agcm_to_cpl(nrec, tmp_event)
-      !--- nrec is the current number of variables defined in tmp_event
+      !> nrec is the current number of variables defined in tmp_event
       integer :: nrec
 
-      !--- The event list to be appended with agcm to cpl variables
+      !> The event list to be appended with agcm to cpl variables
       type(event_t), pointer :: tmp_event(:)
 
       !--- Local
@@ -2459,9 +2432,7 @@ module com_cpl
 
     end subroutine add_events_agcm_to_cpl
 
-    !***************************************************************************
-    !--- Initialize the default event list
-    !***************************************************************************
+    !> Initialize the default event list
     subroutine init_events_part1()
       integer :: indx, nrec, iev, iev_prev, tag
       integer(kind=impi) :: rank, ierr
@@ -2671,11 +2642,9 @@ module com_cpl
 
     end subroutine init_events_part1
 
-    !***************************************************************************
-    !--- Determine if a given name is to be coupled (ie is on the event stack)
-    !***************************************************************************
+    !> Determine if a given name is to be coupled (ie is on the event stack)
     logical function is_coupled(name)
-      !--- The name of the variable (this name must be known to the coupler)
+      !> The name of the variable (this name must be known to the coupler)
       character(*), intent(in) :: name
 
       !--- Local
@@ -2709,10 +2678,8 @@ module com_cpl
 
     end function is_coupled
 
-    !***************************************************************************
-    !--- Return a cpl_vinfo_t record from cpl_var_list that matches either
-    !--- the "name" or the "tag" element
-    !***************************************************************************
+    !> Return a cpl_vinfo_t record from cpl_var_list that matches either
+    !! the "name" or the "tag" element
     function find_cpl_vinfo( name, tag, list_index, status ) result(vinfo)
       character(len=*), intent(in),  optional :: name
       integer,          intent(in),  optional :: tag
@@ -2799,9 +2766,7 @@ module com_cpl
 
     end function find_cpl_vinfo
 
-    !***************************************************************************
-    !--- Return a character string containing a formatted version of ibuf(1:8)
-    !***************************************************************************
+    !> Return a character string containing a formatted version of ibuf(1:8)
     function format_ibuf(ibuf) result(fmt_ibuf)
       integer(kind=8), intent(in) :: ibuf(8)
       character(len=82) :: fmt_ibuf
@@ -2930,11 +2895,8 @@ module com_cpl
 #ifdef use_mpi
     !--- Everthing below this line requires mpi
 
-    !***************************************************************************
-    !--- Initialize certain variables
-    !--- This subroutine must be called prior to using any variables, procedures
-    !--- etc from com_cpl
-    !***************************************************************************
+    !> Initialize MPI-related variables. This subroutine must be called prior to using any variables, procedures
+    !! etc from com_cpl
     subroutine com_mpi_init()
       integer(kind=impi) :: myrank, ierr
       integer :: verbose=0
@@ -3043,10 +3005,7 @@ module com_cpl
 
     end subroutine com_mpi_init
 
-    !***************************************************************************
-    !--- Initialize the event array
-    !--- A complete definition of each event will be done later
-    !***************************************************************************
+    !> Initialize the event array. A complete definition of each event will be done later
     subroutine cpl_initialize_events()
       integer(kind=impi) :: myrank, ierr
       integer :: idx1, verbose=1
@@ -3093,10 +3052,9 @@ module com_cpl
 
     end subroutine cpl_initialize_events
 
-    !***************************************************************************
-    !--- Define groups for coupler, atm, ocn, ice
-    !--- For each group assign/determine the master task and group communicator
-    !--- This will define: cpl_master, atm_master, ocn_master, ice_master
+    !> Define groups for coupler, atm, ocn, ice
+    !! For each group assign/determine the master task and group communicator
+    !! This will define: cpl_master, atm_master, ocn_master, ice_master
     !***************************************************************************
     subroutine define_group(group_name, group_comm, group_member)
 
@@ -3432,9 +3390,7 @@ module com_cpl
 
     end subroutine define_group
 
-    !***************************************************************************
-    !--- Broadcast values of certain variables to all mpi tasks
-    !***************************************************************************
+    !> Broadcast values of certain variables to all mpi tasks
     subroutine cpl_define_global_parameters()
       integer(kind=impi) :: rank, ierr
       integer :: verbose = 2
@@ -3975,31 +3931,29 @@ module com_cpl
 
     end subroutine cpl_define_global_parameters
 
-    !***************************************************************************
-    !--- Determine data record size and tag, given the record name
-    !--- Run some sanity checks and define task ID strings
-    !***************************************************************************
+    !> Determine data record size and tag, given the record name
+    !! Run some sanity checks and define task ID strings
     subroutine verify_name(rec_name, rem_proc, curr_size, curr_tag, my_taskid, rem_taskid)
 
       implicit none
 
-      !--- The name associated with the record to be transferred
-      !--- This name must exist in cpl_var_list (defined in this module)
+      !> The name associated with the record to be transferred
+      !! This name must exist in cpl_var_list (defined in this module)
       character(*), intent(in) :: rec_name
 
-      !--- Rank of the remote MPI process from or to which data will be transferred
+      !> Rank of the remote MPI process from or to which data will be transferred
       integer(kind=impi), intent(in)  :: rem_proc
 
-      !--- Length of the data record to be transferred (this does not include ibuf)
+      !> Length of the data record to be transferred (this does not include ibuf)
       integer, intent(out) :: curr_size
 
-      !--- The MPI message tag associated with this record
+      !> The MPI message tag associated with this record
       integer, intent(out) :: curr_tag
 
-      !--- A string to contain a task ID for the current process
+      !> A string to contain a task ID for the current process
       character(*), intent(out) :: my_taskid
 
-      !--- A string to contain a task ID for the remote process
+      !> A string to contain a task ID for the remote process
       character(*), intent(out) :: rem_taskid
 
       !--- Local
@@ -4034,7 +3988,7 @@ module com_cpl
         call flush(6)
         call err_exit("VERIFY_NAME",-3)
       endif
- 
+
       !--- Verify that we are not receiving from self
       call mpi_comm_rank( MPI_COMM_WORLD, myrank, ierr )
       if (myrank == rem_proc) call err_exit('VERIFY_NAME',-4)
@@ -4090,20 +4044,17 @@ module com_cpl
 
     end subroutine verify_name
 
-    !***************************************************************************
-    !--- Define interface routines for generic recv_data_rec and send_data_rec
-    !--- Each interface will do what is required to get the user supplied data
-    !--- array as real and call recv_data_rec_r1d or send_data_rec_r1d
-    !***************************************************************************
+    !! Define interface routines for generic recv_data_rec and send_data_rec
+    !! Each interface will do what is required to get the user supplied data
+    !! array as real and call recv_data_rec_r1d or send_data_rec_r1d
+
+    !> Receive 1D integer data array
     subroutine recv_data_rec_i1d (i_data, ibuf, origin, rec_name, dbg)
-      !-------------------------------------------------------------------------
-      !--- Receive 1D integer data array
-      !-------------------------------------------------------------------------
-      integer(kind=8),     intent(out) :: i_data(:)
-      integer(kind=8),     intent(out) :: ibuf(:)
-      integer (kind=impi), intent(in)  :: origin
-      character(*),        intent(in)  :: rec_name
-      integer,             intent(in), optional :: dbg
+      integer(kind=8),     intent(out) :: i_data(:) !< Data received (1D integer)
+      integer(kind=8),     intent(out) :: ibuf(:)   !< An integer array with information about the data array
+      integer (kind=impi), intent(in)  :: origin    !< The communicator ID of the incoming component
+      character(*),        intent(in)  :: rec_name  !< Name of the field
+      integer,             intent(in), optional :: dbg !< Set the debugging level
       !--- Local
       type(cpl_vinfo_t)         :: cpl_vinfo
       integer                   :: curr_size
@@ -4128,14 +4079,13 @@ module com_cpl
       deallocate( wrk )
     end subroutine recv_data_rec_i1d
 
+    !> Receive 1D integer data array without an informational buffer
     subroutine recv_data_rec_i1d_noibuf (i_data, origin, rec_name, dbg)
-      !-------------------------------------------------------------------------
-      !--- Receive 1D integer data array
-      !-------------------------------------------------------------------------
-      integer(kind=8),     intent(out) :: i_data(:)
-      integer (kind=impi), intent(in)  :: origin
-      character(*),        intent(in)  :: rec_name
-      integer,             intent(in), optional :: dbg
+
+      integer(kind=8),     intent(out) :: i_data(:) !< Data received (1D integer)
+      integer (kind=impi), intent(in)  :: origin    !< The communicator ID of the incoming component
+      character(*),        intent(in)  :: rec_name  !< Name of the field
+      integer,             intent(in), optional :: dbg !< Set the debugging level
       !--- Local
       integer(kind=8)           :: ibuf(8)
       type(cpl_vinfo_t)         :: cpl_vinfo
@@ -4185,14 +4135,12 @@ module com_cpl
 
     end subroutine recv_data_rec_i1d_noibuf
 
+    !> Receive 2D real data array with an informational buffer
     subroutine recv_data_rec_r2d (r_data, ibuf, origin, rec_name, dbg)
-      !-------------------------------------------------------------------------
-      !--- Receive 2D real data array
-      !-------------------------------------------------------------------------
-      real(kind=8),        intent(out) :: r_data(:,:)
-      integer(kind=8),     intent(out) :: ibuf(:)
-      integer (kind=impi), intent(in)  :: origin
-      character(*),        intent(in)  :: rec_name
+      real(kind=8),        intent(out) :: r_data(:,:) !< Data array to be received (real)
+      integer(kind=8),     intent(out) :: ibuf(:)     !< Integer array containing metadata
+      integer (kind=impi), intent(in)  :: origin      !< Originating communicator id
+      character(*),        intent(in)  :: rec_name    !< Name of the field to receive
       integer,             intent(in), optional :: dbg
       !--- Local
       type(cpl_vinfo_t) :: cpl_vinfo
@@ -4220,8 +4168,8 @@ module com_cpl
       deallocate( wrk )
     end subroutine recv_data_rec_r2d
 
+    !> Receive a 3D real data array, not used currently
     subroutine recv_data_rec_r3d (r_data, ibuf, origin, rec_name, dbg)
-!!! recv_data_rec_r3d is Untested !!!
       !-------------------------------------------------------------------------
       !--- Receive 3D real data array
       !-------------------------------------------------------------------------
@@ -4256,15 +4204,14 @@ module com_cpl
       deallocate( wrk )
     end subroutine recv_data_rec_r3d
 
+    
+    !> Send 1D integer data array
     subroutine send_data_rec_i1d (i_data, ibuf, dest, rec_name, dbg)
-      !-------------------------------------------------------------------------
-      !--- Send 1D integer data array
-      !-------------------------------------------------------------------------
-      integer(kind=8),     intent(in) :: i_data(:)
-      integer(kind=8),     intent(in) :: ibuf(:)
-      integer (kind=impi), intent(in) :: dest
-      character(*),        intent(in) :: rec_name
-      integer,             intent(in), optional :: dbg
+      integer(kind=8),     intent(in) :: i_data(:) !< Data array to be sent
+      integer(kind=8),     intent(in) :: ibuf(:)   !< Metadata array
+      integer (kind=impi), intent(in) :: dest      !< Receiving communicator ID
+      character(*),        intent(in) :: rec_name  !< Name of the record
+      integer,             intent(in), optional :: dbg !< Debugging level
       !--- Local
       type(cpl_vinfo_t) :: cpl_vinfo
       integer           :: curr_size
@@ -4289,14 +4236,15 @@ module com_cpl
       deallocate( wrk )
     end subroutine send_data_rec_i1d
 
+    !> Send a 1D integer array and infer the array metadata
     subroutine send_data_rec_i1d_noibuf (i_data, dest, rec_name, dbg)
       !-------------------------------------------------------------------------
       !--- Send 1D integer data array --- No user supplied ibuf
       !-------------------------------------------------------------------------
-      integer(kind=8),     intent(in) :: i_data(:)
-      integer (kind=impi), intent(in) :: dest
-      character(*),        intent(in) :: rec_name
-      integer,             intent(in), optional :: dbg
+      integer(kind=8),     intent(in) :: i_data(:) !< Data array to be sent
+      integer (kind=impi), intent(in) :: dest      !< Receiving communicator ID
+      character(*),        intent(in) :: rec_name  !< Name of the field
+      integer,             intent(in), optional :: dbg !< Debugging level
       !--- Local
       integer(kind=8)   :: ibuf(8)
       type(cpl_vinfo_t) :: curr_vinfo
@@ -4345,15 +4293,13 @@ module com_cpl
       deallocate( wrk )
     end subroutine send_data_rec_i1d_noibuf
 
+    !> Send 2D real data array with the informational metadata
     subroutine send_data_rec_r2d (r_data, ibuf, dest, rec_name, dbg)
-      !-------------------------------------------------------------------------
-      !--- Send 2D real data array
-      !-------------------------------------------------------------------------
-      real(kind=8),        intent(in) :: r_data(:,:)
-      integer(kind=8),     intent(in) :: ibuf(:)
-      integer (kind=impi), intent(in) :: dest
-      character(*),        intent(in) :: rec_name
-      integer,             intent(in), optional :: dbg
+      real(kind=8),        intent(in) :: r_data(:,:) !< Real data array to send
+      integer(kind=8),     intent(in) :: ibuf(:)     !< Array metadata
+      integer (kind=impi), intent(in) :: dest        !< Receiving communicator ID
+      character(*),        intent(in) :: rec_name    !< Field name
+      integer,             intent(in), optional :: dbg !< Debugging level
       !--- Local
       type(cpl_vinfo_t) :: cpl_vinfo
       integer           :: curr_size, dims(2)
@@ -4474,27 +4420,25 @@ module com_cpl
       deallocate( wrk )
     end subroutine send_data_rec_r3d
 
-    !***************************************************************************
-    !--- Receive a single logical record (ibuf + data) via MPI
-    !***************************************************************************
+    !> Receive a single logical record (ibuf + data) via MPI
     subroutine recv_data_rec_r1d (rdata, ibuf, origin, rec_name, dbg)
 
       implicit none
 
-      !--- Real data array to be communicated (received) via MPI
+      !> Real data array to be communicated (received) via MPI
       real(kind=8), intent(out) :: rdata(:)
 
-      !--- Integer array containing info about the field to be received
+      !> Integer array containing info about the field to be received
       integer(kind=8), intent(out) :: ibuf(:)
 
-      !--- Rank of the MPI process from which the data was sent
+      !> Rank of the MPI process from which the data was sent
       integer (kind=impi), intent(in) :: origin
 
-      !--- The name associated with the record to be received
+      !> The name associated with the record to be received
       character(*), intent(in) :: rec_name
 
-      !--- An optional integer flag used to determine the amount
-      !--- of diagnostic output written to stdout
+      !> An optional integer flag used to determine the amount
+      !! of diagnostic output written to stdout
       integer, intent(in), optional :: dbg
 
       !--- Local
@@ -4590,25 +4534,23 @@ module com_cpl
 
     end subroutine recv_data_rec_r1d
 
-    !***************************************************************************
-    !--- Send a single logical record via MPI --- No user supplied ibuf
-    !--- Define ibuf here then call send_data_rec_r1d
-    !***************************************************************************
+    !> Send a single logical record via MPI --- No user supplied ibuf
+    !! Define ibuf here then call send_data_rec_r1d
     subroutine send_data_rec_r1d_noibuf (rdata, dest, rec_name, dbg)
 
       implicit none
 
-      !--- Real data array to be communicated (received) via MPI
+      !> Real data array to be communicated (received) via MPI
       real(kind=8), intent(in) :: rdata(:)
 
-      !--- Rank of the MPI process from which the data was sent
+      !> Rank of the MPI process from which the data was sent
       integer (kind=impi), intent(in)  :: dest
 
-      !--- The name associated with the record to be received
+      !> The name associated with the record to be received
       character(*), intent(in) :: rec_name
 
-      !--- An optional integer flag used to determine the amount
-      !--- of diagnostic output written to stdout
+      !> An optional integer flag used to determine the amount
+      !! of diagnostic output written to stdout
       integer, intent(in), optional :: dbg
 
       !--- Local
@@ -4650,27 +4592,25 @@ module com_cpl
 
     end subroutine send_data_rec_r1d_noibuf
 
-    !***************************************************************************
-    !--- Send a single logical record (ibuf + data) via MPI
-    !***************************************************************************
+    !> Send a single logical record (ibuf + data) via MPI
     subroutine send_data_rec_r1d (rdata, ibuf, destination, rec_name, dbg)
 
       implicit none
 
-      !--- Real data array to be communicated (received) via MPI
+      !> Real data array to be communicated (received) via MPI
       real(kind=8), intent(in) :: rdata(:)
 
-      !--- Integer array containing info about the field to be received
+      !> Integer array containing info about the field to be received
       integer(kind=8), intent(in) :: ibuf(:)
 
-      !--- Rank of the MPI process from which the data was sent
+      !> Rank of the MPI process from which the data was sent
       integer (kind=impi), intent(in)  :: destination
 
-      !--- The name associated with the record to be received
+      !> The name associated with the record to be received
       character(*), intent(in) :: rec_name
 
-      !--- An optional integer flag used to determine the amount
-      !--- of diagnostic output written to stdout
+      !> An optional integer flag used to determine the amount
+      !! of diagnostic output written to stdout
       integer, intent(in), optional :: dbg
 
       !--- Local
@@ -4742,7 +4682,7 @@ module com_cpl
                       tag_impi, MPI_COMM_WORLD, ierr )
 
       !--- Clean up
-      deallocate(send_buf) 
+      deallocate(send_buf)
 
       if ( verbose > -10 ) then
         !--- Write diagnostic info to stdout
@@ -4765,23 +4705,21 @@ module com_cpl
 
     end subroutine send_data_rec_r1d
 
-    !***************************************************************************
-    !--- recv_fld with a real 1D data array as output
-    !***************************************************************************
+    !> recv_fld with a real 1D data array as output
     subroutine recv_fld_r1d (r_data, ibuf, origin, info_arr)
 
-      !--- Data to be communicated (received) via MPI
+      !> Data to be communicated (received) via MPI
       real(kind=8), intent(out) :: r_data(:)
 
-      !--- 8 word integer array containing info about the field to be received
+      !> 8 word integer array containing info about the field to be received
       integer(kind=8), intent(out) :: ibuf(:)
 
-      !--- Rank of the MPI process from which the data was sent
+      !> Rank of the MPI process from which the data was sent
       integer(kind=impi), intent(in)  :: origin
 
-      !--- info_arr(1) = tagid
-      !--- info_arr(2) = NOT USED -- currently the same as info_arr(1)
-      !--- info_arr(3) = max size of the array
+      !> info_arr(1) = tagid
+      !! info_arr(2) = NOT USED -- currently the same as info_arr(1)
+      !! info_arr(3) = max size of the array
       integer(kind=8), intent(in)  :: info_arr(3)
 
       !--- Local
@@ -4797,23 +4735,21 @@ module com_cpl
 
     end subroutine recv_fld_r1d
 
-    !***************************************************************************
-    !--- recv_fld with a real 2D data array as output
-    !***************************************************************************
+    !> recv_fld with a real 2D data array as output
     subroutine recv_fld_r2d (r_data2d, ibuf, origin, info_arr)
 
-      !--- Data to be communicated (received) via MPI
+      !> Data to be communicated (received) via MPI
       real(kind=8), intent(out) :: r_data2d(:,:)
 
-      !--- 8 word integer array containing info about the field to be received
+      !> 8 word integer array containing info about the field to be received
       integer(kind=8), intent(out) :: ibuf(:)
 
-      !--- Rank of the MPI process from which the data was sent
+      !> Rank of the MPI process from which the data was sent
       integer(kind=impi), intent(in)  :: origin
 
-      !--- info_arr(1) = tagid
-      !--- info_arr(2) = NOT USED -- currently the same as info_arr(1)
-      !--- info_arr(3) = max size of the array
+      !> info_arr(1) = tagid
+      !! info_arr(2) = NOT USED -- currently the same as info_arr(1)
+      !! info_arr(3) = max size of the array
       integer(kind=8), intent(in)  :: info_arr(3)
 
       !--- Local
@@ -4829,25 +4765,23 @@ module com_cpl
 
     end subroutine recv_fld_r2d
 
-    !***************************************************************************
-    !--- recv_fld with a 1D integer data array as output
-    !***************************************************************************
+    !> recv_fld with a 1D integer data array as output
     subroutine recv_fld_i1d (i_data, ibuf, origin, info_arr)
 
       implicit none
 
-      !--- Data to be communicated (received) via MPI
+      !> Data to be communicated (received) via MPI
       integer(kind=8), intent(out) :: i_data(:)
 
-      !--- 8 word integer array containing info about the field to be received
+      !> 8 word integer array containing info about the field to be received
       integer(kind=8), intent(out) :: ibuf(:)
 
-      !--- Rank of the MPI process from which the data was sent
+      !> Rank of the MPI process from which the data was sent
       integer(kind=impi), intent(in)  :: origin
 
-      !--- info_arr(1) = tagid
-      !--- info_arr(2) = NOT USED -- currently the same as info_arr(1)
-      !--- info_arr(3) = max size of the array
+      !> info_arr(1) = tagid
+      !! info_arr(2) = NOT USED -- currently the same as info_arr(1)
+      !! info_arr(3) = max size of the array
       integer(kind=8), intent(in)  :: info_arr(3)
 
       !--- Local
@@ -4863,23 +4797,21 @@ module com_cpl
 
     end subroutine recv_fld_i1d
 
-    !***************************************************************************
-    !--- send_fld with a real 1D data array as input
-    !***************************************************************************
+    !> send_fld with a real 1D data array as input
     subroutine send_fld_r1d (r_data, ibuf, destid, info_arr)
 
-      !--- Data to be communicated (sent) via MPI
+      !> Data to be communicated (sent) via MPI
       real(kind=8), intent(in) :: r_data(:)
 
-      !--- 8 word integer array containing info about the field to be sent
+      !> 8 word integer array containing info about the field to be sent
       integer(kind=8), intent(in) :: ibuf(:)
 
-      !--- Rank of the MPI process to which the data will be sent
+      !> Rank of the MPI process to which the data will be sent
       integer (kind=impi), intent(in) :: destid
 
-      !--- info_arr(1) = tagid
-      !--- info_arr(2) = NOT USED -- currently the same as info_arr(1)
-      !--- info_arr(3) = max size of the array
+      !> info_arr(1) = tagid
+      !! info_arr(2) = NOT USED -- currently the same as info_arr(1)
+      !! info_arr(3) = max size of the array
       integer(kind=8), intent(in) :: info_arr(3)
 
       !--- Local
@@ -4895,23 +4827,21 @@ module com_cpl
 
     end subroutine send_fld_r1d
 
-    !***************************************************************************
-    !--- send_fld with a real 2D data array as input
-    !***************************************************************************
+    !> send_fld with a real 2D data array as input
     subroutine send_fld_r2d (r_data2d, ibuf, destid, info_arr)
 
-      !--- Data to be communicated (sent) via MPI
+      !> Data to be communicated (sent) via MPI
       real(kind=8), intent(in) :: r_data2d(:,:)
 
-      !--- 8 word integer array containing info about the field to be sent
+      !> 8 word integer array containing info about the field to be sent
       integer(kind=8), intent(in) :: ibuf(:)
 
-      !--- Rank of the MPI process to which the data will be sent
+      !> Rank of the MPI process to which the data will be sent
       integer (kind=impi), intent(in) :: destid
 
-      !--- info_arr(1) = tagid
-      !--- info_arr(2) = NOT USED -- currently the same as info_arr(1)
-      !--- info_arr(3) = max size of the array
+      !> info_arr(1) = tagid
+      !! info_arr(2) = NOT USED -- currently the same as info_arr(1)
+      !! info_arr(3) = max size of the array
       integer(kind=8), intent(in) :: info_arr(3)
 
       !--- Local
@@ -4927,23 +4857,21 @@ module com_cpl
 
     end subroutine send_fld_r2d
 
-    !***************************************************************************
-    !--- send_fld with a 1D integer data array as input
-    !***************************************************************************
+    !> send_fld with a 1D integer data array as input
     subroutine send_fld_i1d (i_data, ibuf, destid, info_arr)
 
-      !--- Data to be communicated (sent) via MPI
+      !> Data to be communicated (sent) via MPI
       integer(kind=8), intent(in) :: i_data(:)
 
-      !--- 8 word integer array containing info about the field to be sent
+      !> 8 word integer array containing info about the field to be sent
       integer(kind=8), intent(in) :: ibuf(:)
 
-      !--- Rank of the MPI process to which the data will be sent
+      !> Rank of the MPI process to which the data will be sent
       integer (kind=impi), intent(in) :: destid
 
-      !--- info_arr(1) = tagid
-      !--- info_arr(2) = NOT USED -- currently the same as info_arr(1)
-      !--- info_arr(3) = max size of the array
+      !> info_arr(1) = tagid
+      !! info_arr(2) = NOT USED -- currently the same as info_arr(1)
+      !! info_arr(3) = max size of the array
       integer(kind=8), intent(in) :: info_arr(3)
 
       !--- Local
@@ -4964,53 +4892,49 @@ module com_cpl
     !------------------- Values to be broadcast are integer(4) -------------------
     !-----------------------------------------------------------------------------
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a single integer(4) value to all tasks in a given comm world
-    !--- from a specified task
-    !--- If comm_world is an intra-communicator then it must be MPI_COMM_WORLD
-    !--- If 
+    !> Broadcast a single integer(4) value to all tasks in a given comm world
+    !! from a specified task
+    !! If comm_world is an intra-communicator then it must be MPI_COMM_WORLD
     !-----------------------------------------------------------------------------
     subroutine bcastGroup_Scalar_i4(val, root, comm_world)
- 
-      !--- The integer to be broadcast
+
+      !> The integer to be broadcast
       integer(kind=4), intent(inout) :: val
 
-      !--- The process to broadcast from
+      !> The process to broadcast from
       integer(impi), intent(in) :: root
 
-      !--- The comm world to broadcast to
+      !> The comm world to broadcast to
       integer(impi), intent(in) :: comm_world
- 
+
       !--- Local
       integer(impi), parameter :: one=1
       integer(impi) :: ierr
- 
+
       call mpi_bcast(val, one, MPI_INTEGER4, root, comm_world, ierr)
       call mpi_barrier(comm_world, ierr)
 
     end subroutine bcastGroup_Scalar_i4
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast an array of integer(4) value to all tasks in a given comm world
-    !--- from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast an array of integer(4) value to all tasks in a given comm world
+    !! from a specified task
     subroutine bcastGroup_1d_Array_i4(val, root, comm_world, start, count)
- 
-      !--- The integer array to be broadcast
+
+      !> The integer array to be broadcast
       integer(kind=4), intent(inout) :: val(:)
 
-      !--- The process to broadcast from
+      !> The process to broadcast from
       integer(impi), intent(in) :: root
 
-      !--- The comm world to broadcast to
+      !> The comm world to broadcast to
       integer(impi), intent(in) :: comm_world
 
-      !--- Starting array element in val (default is the lower bound of val)
+      !> Starting array element in val (default is the lower bound of val)
       integer(kind=8), intent(in), optional :: start
 
-      !--- The number of elements to send (default is the entire array)
+      !> The number of elements to send (default is the entire array)
       integer(kind=8), intent(in), optional :: count
- 
+
       !--- Local
       integer :: lb1, ub1, idx1, idx2
       integer(impi) :: send_size, ierr
@@ -5047,27 +4971,25 @@ module com_cpl
 
     end subroutine bcastGroup_1d_Array_i4
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast an array of integer(4) value to all tasks in a given comm world
-    !--- from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast an array of integer(4) value to all tasks in a given comm world
+    !! from a specified task
     subroutine bcastGroup_2d_Array_i4(val, root, comm_world, start, count)
- 
-      !--- The integer array to be broadcast
+
+      !> The integer array to be broadcast
       integer(kind=4), intent(inout) :: val(:,:)
 
-      !--- The process to broadcast from
+      !> The process to broadcast from
       integer(impi), intent(in) :: root
 
-      !--- The comm world to broadcast to
+      !> The comm world to broadcast to
       integer(impi), intent(in) :: comm_world
 
-      !--- Starting array element in val (default is the lower bound of val)
+      !> Starting array element in val (default is the lower bound of val)
       integer(kind=8), intent(in), optional :: start(:)
 
-      !--- The number of elements to send (default is the entire array)
+      !> The number of elements to send (default is the entire array)
       integer(kind=8), intent(in), optional :: count(:)
- 
+
       !--- Local
       integer :: lb1, ub1, lb2, ub2
       integer :: ix(2), iy(2)
@@ -5126,51 +5048,47 @@ module com_cpl
     !------------------- Values to be broadcast are integer(8) -------------------
     !-----------------------------------------------------------------------------
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a single integer(8) value to all tasks in a given comm world
-    !--- from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a single integer(8) value to all tasks in a given comm world
+    !! from a specified task
     subroutine bcastGroup_Scalar_i8(val, root, comm_world)
- 
-      !--- The integer to be broadcast
+
+      !> The integer to be broadcast
       integer(kind=8), intent(inout) :: val
 
-      !--- The process to broadcast from
+      !> The process to broadcast from
       integer(impi), intent(in) :: root
 
-      !--- The comm world to broadcast to
+      !> The comm world to broadcast to
       integer(impi), intent(in) :: comm_world
- 
+
       !--- Local
       integer(impi), parameter :: one=1
       integer(impi) :: ierr
- 
+
       call mpi_bcast(val, one, MPI_INTEGER8, root, comm_world, ierr)
       call mpi_barrier(comm_world, ierr)
 
     end subroutine bcastGroup_Scalar_i8
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast an array of integer(8) values to all tasks in a given
-    !--- comm world from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast an array of integer(8) values to all tasks in a given
+    !! comm world from a specified task
     subroutine bcastGroup_1d_Array_i8(val, root, comm_world, start, count)
- 
-      !--- The integer to be broadcast
+
+      !> The integer to be broadcast
       integer(kind=8), intent(inout) :: val(:)
 
-      !--- The process to broadcast from
+      !> The process to broadcast from
       integer(impi), intent(in) :: root
 
-      !--- The comm world to broadcast to
+      !> The comm world to broadcast to
       integer(impi), intent(in) :: comm_world
 
-      !--- Starting array element in val (default is the lower bound of val)
+      !> Starting array element in val (default is the lower bound of val)
       integer(kind=8), intent(in), optional :: start
 
-      !--- The number of elements to send (default is the entire array)
+      !> The number of elements to send (default is the entire array)
       integer(kind=8), intent(in), optional :: count
- 
+
       !--- Local
       integer :: lb1, ub1, idx1, idx2
       integer(impi) :: send_size, ierr
@@ -5201,7 +5119,7 @@ module com_cpl
         write(6,*)'   Valid bounds: ',lb1,ub1,'  Send size=',send_size
         call err_exit("bcastGroup_1d_Array_i8",-2)
       endif
- 
+
       call mpi_bcast(val(idx1:idx2), send_size, MPI_INTEGER8, root, comm_world, ierr)
       call mpi_barrier(comm_world, ierr)
 
@@ -5211,53 +5129,45 @@ module com_cpl
     !------------------- Values to be broadcast are real(4) ----------------------
     !-----------------------------------------------------------------------------
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a single real(4) value to all tasks in a given comm world
-    !--- from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a single real(4) value to all tasks in a given comm world
+    !! from a specified task
     subroutine bcastGroup_Scalar_r4(val, root, comm_world)
- 
-      !--- The real variable to be broadcast
+
+      !> The real variable to be broadcast
       real(kind=4), intent(inout) :: val
 
-      !--- The process to broadcast from
+      !> The process to broadcast from
       integer(impi), intent(in) :: root
 
-      !--- The comm world to broadcast to
+      !> The comm world to broadcast to
       integer(impi), intent(in) :: comm_world
- 
+
       !--- Local
       integer(impi), parameter :: one=1
       integer(impi) :: ierr
- 
+
       call MPI_BCAST(val, one, MPI_REAL4, root, comm_world, ierr)
       call MPI_BARRIER(comm_world, ierr)
 
     end subroutine bcastGroup_Scalar_r4
 
-    !-----------------------------------------------------------------------------
-    !------------------- Values to be broadcast are real(8) ----------------------
-    !-----------------------------------------------------------------------------
-
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a single real(8) value to all tasks in a given comm world
-    !--- from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a single real(8) value to all tasks in a given comm world
+    !! from a specified task
     subroutine bcastGroup_Scalar_r8(val, root, comm_world)
- 
-      !--- The real variable to be broadcast
+
+      !> The real variable to be broadcast
       real(kind=8), intent(inout) :: val
 
-      !--- The process to broadcast from
+      !> The process to broadcast from
       integer(impi), intent(in) :: root
 
-      !--- The comm world to broadcast to
+      !> The comm world to broadcast to
       integer(impi), intent(in) :: comm_world
- 
+
       !--- Local
       integer(impi), parameter :: one=1
       integer(impi) :: ierr
- 
+
       call MPI_BCAST(val, one, MPI_REAL8, root, comm_world, ierr)
       call MPI_BARRIER(comm_world, ierr)
 
@@ -5267,25 +5177,23 @@ module com_cpl
     !------------------- Values to be broadcast are character --------------------
     !-----------------------------------------------------------------------------
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a single character variable to all tasks in a given comm world
-    !--- from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a single character variable to all tasks in a given comm world
+    !! from a specified task
     subroutine bcastGroup_Scalar_char(val, root, comm_world)
- 
-      !--- The character variable to be broadcast
+
+      !> The character variable to be broadcast
       character(*), intent(inout) :: val
 
-      !--- The process to broadcast from
+      !> The process to broadcast from
       integer(impi), intent(in) :: root
 
-      !--- The comm world to broadcast to
+      !> The comm world to broadcast to
       integer(impi), intent(in) :: comm_world
- 
+
       !--- Local
       integer(impi), parameter :: one=1
       integer(impi) :: csize, ierr
- 
+
       csize = len(val)
       call mpi_bcast(val, csize, MPI_CHARACTER, root, comm_world, ierr)
 
@@ -5293,21 +5201,19 @@ module com_cpl
 
     end subroutine bcastGroup_Scalar_char
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a 1d array of character variables to all tasks in a given
-    !--- comm world from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a 1d array of character variables to all tasks in a given
+    !! comm world from a specified task
     subroutine bcastGroup_1d_Array_char(val, root, comm_world)
- 
-      !--- The character array to be broadcast
+
+      !> The character array to be broadcast
       character(*), intent(inout) :: val(:)
 
-      !--- The process to broadcast from
+      !> The process to broadcast from
       integer(impi), intent(in) :: root
 
-      !--- The comm world to broadcast to
+      !> The comm world to broadcast to
       integer(impi), intent(in) :: comm_world
- 
+
       !--- Local
       integer(impi), parameter :: one=1
       integer(impi) :: csize, ierr, idx
@@ -5326,26 +5232,24 @@ module com_cpl
     !------------------- Values to be broadcast are logical ----------------------
     !-----------------------------------------------------------------------------
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a single logical value to all tasks in a given comm world
-    !--- from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a single logical value to all tasks in a given comm world
+    !! from a specified task
     subroutine bcastGroup_Scalar_logical(val, root, comm_world)
- 
-      !--- The logical variable to be broadcast
+
+      !> The logical variable to be broadcast
       logical, intent(inout) :: val
 
-      !--- The process to broadcast from
+      !> The process to broadcast from
       integer(impi), intent(in) :: root
 
-      !--- The comm world to broadcast to
+      !> The comm world to broadcast to
       integer(impi), intent(in) :: comm_world
- 
+
       !--- Local
       integer(impi), parameter :: one=1
       integer(impi) :: ierr
       integer(kind=4) :: i4val
- 
+
       if (val) then
         i4val = 1
       else
@@ -5367,15 +5271,13 @@ module com_cpl
 ! Begin definition of routines associated with the generic inteface bcast_inter
 !==============================================================================
 
-    !-----------------------------------------------------------------------------
-    !--- Given the name of a group return the rank of the group leader (master)
-    !-----------------------------------------------------------------------------
+    !> Given the name of a group return the rank of the group leader (master)
     function group_leader(group_name) result(master)
 
-      !--- The name of the group
+      !> The name of the group
       character(*), intent(in) :: group_name
 
-      !--- The master task rank in MPI_COMM_WORLD that is associated with this group
+      !> The master task rank in MPI_COMM_WORLD that is associated with this group
       integer :: master
 
       !--- Local
@@ -5403,19 +5305,17 @@ module com_cpl
 
     end function group_leader
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a single character variable to all tasks in a given comm world
-    !--- from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a single character variable to all tasks in a given comm world
+    !! from a specified task
     subroutine bcast_inter_Scalar_char(val, src_rank, remote_group)
- 
-      !--- The character variable to be broadcast
+
+      !> The character variable to be broadcast
       character(*), intent(inout) :: val
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
 
       !--- Broadcast scalar character value
@@ -5423,19 +5323,17 @@ module com_cpl
 
     end subroutine bcast_inter_Scalar_char
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a 1D character variable array to all tasks in a given comm
-    !--- world from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a 1D character variable array to all tasks in a given comm
+    !! world from a specified task
     subroutine bcast_inter_1D_Array_char(val, src_rank, remote_group)
- 
-      !--- The character variable to be broadcast
+
+      !> The character variable to be broadcast
       character(*), intent(inout) :: val(:)
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
 
       !--- Broadcast 1D character array
@@ -5443,19 +5341,17 @@ module com_cpl
 
     end subroutine bcast_inter_1D_array_char
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a 3D character variable array to all tasks in a given comm
-    !--- world from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a 3D character variable array to all tasks in a given comm
+    !! world from a specified task
     subroutine bcast_inter_3D_Array_char(val, src_rank, remote_group)
- 
-      !--- The character variable to be broadcast
+
+      !> The character variable to be broadcast
       character(*), intent(inout) :: val(:,:,:)
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
 
       !--- Broadcast 3D character array
@@ -5463,19 +5359,17 @@ module com_cpl
 
     end subroutine bcast_inter_3D_array_char
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a 2D character variable array to all tasks in a given comm
-    !--- world from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a 2D character variable array to all tasks in a given comm
+    !! world from a specified task
     subroutine bcast_inter_2D_Array_char(val, src_rank, remote_group)
- 
-      !--- The character variable to be broadcast
+
+      !> The character variable to be broadcast
       character(*), intent(inout) :: val(:,:)
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
 
       !--- Broadcast 2D character array
@@ -5483,19 +5377,17 @@ module com_cpl
 
     end subroutine bcast_inter_2D_array_char
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a single logical variable to all tasks in a given comm world
-    !--- from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a single logical variable to all tasks in a given comm world
+    !! from a specified task
     subroutine bcast_inter_Scalar_logical(val, src_rank, remote_group)
- 
-      !--- The logical variable to be broadcast
+
+      !> The logical variable to be broadcast
       logical, intent(inout) :: val
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
 
       !--- Broadcast scalar character value
@@ -5503,19 +5395,17 @@ module com_cpl
 
     end subroutine bcast_inter_Scalar_logical
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a 1D logical array to all tasks in a given comm world
-    !--- from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a 1D logical array to all tasks in a given comm world
+    !! from a specified task
     subroutine bcast_inter_1d_Array_logical(val, src_rank, remote_group)
- 
-      !--- The logical variable to be broadcast
+
+      !> The logical variable to be broadcast
       logical, intent(inout) :: val(:)
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
 
       !--- Broadcast 1d logical array
@@ -5523,19 +5413,17 @@ module com_cpl
 
     end subroutine bcast_inter_1d_Array_logical
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a 2D logical array to all tasks in a given comm world
-    !--- from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a 2D logical array to all tasks in a given comm world
+    !! from a specified task
     subroutine bcast_inter_2d_Array_logical(val, src_rank, remote_group)
- 
-      !--- The logical variable to be broadcast
+
+      !> The logical variable to be broadcast
       logical, intent(inout) :: val(:,:)
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
 
       !--- Broadcast 2d logical array
@@ -5543,19 +5431,17 @@ module com_cpl
 
     end subroutine bcast_inter_2d_Array_logical
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a 3D logical array to all tasks in a given comm world
-    !--- from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a 3D logical array to all tasks in a given comm world
+    !! from a specified task
     subroutine bcast_inter_3d_Array_logical(val, src_rank, remote_group)
- 
-      !--- The logical variable to be broadcast
+
+      !> The logical variable to be broadcast
       logical, intent(inout) :: val(:,:,:)
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
 
       !--- Broadcast 3d logical array
@@ -5563,19 +5449,17 @@ module com_cpl
 
     end subroutine bcast_inter_3d_Array_logical
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a single integer*4 variable to all tasks in a given comm world
-    !--- from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a single integer*4 variable to all tasks in a given comm world
+    !! from a specified task
     subroutine bcast_inter_Scalar_i4(val, src_rank, remote_group)
- 
-      !--- The integer variable to be broadcast
+
+      !> The integer variable to be broadcast
       integer(4), intent(inout) :: val
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
 
       !--- Broadcast scalar integer kind=4
@@ -5583,19 +5467,17 @@ module com_cpl
 
     end subroutine bcast_inter_Scalar_i4
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a 1D integer*4 array to all tasks in a given comm
-    !--- world from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a 1D integer*4 array to all tasks in a given comm
+    !! world from a specified task
     subroutine bcast_inter_1D_Array_i4(val, src_rank, remote_group)
- 
-      !--- The integer variable to be broadcast
+
+      !> The integer variable to be broadcast
       integer(4), intent(inout) :: val(:)
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
 
       !--- Broadcast 1D integer kind=4 array
@@ -5603,19 +5485,17 @@ module com_cpl
 
     end subroutine bcast_inter_1D_array_i4
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a 2D integer*4 array to all tasks in a given comm
-    !--- world from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a 2D integer*4 array to all tasks in a given comm
+    !! world from a specified task
     subroutine bcast_inter_2D_Array_i4(val, src_rank, remote_group)
- 
-      !--- The integer variable to be broadcast
+
+      !> The integer variable to be broadcast
       integer(4), intent(inout) :: val(:,:)
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
 
       !--- Broadcast 2D integer kind=4 array
@@ -5624,19 +5504,17 @@ module com_cpl
     end subroutine bcast_inter_2D_array_i4
 
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a 3D integer*4 array to all tasks in a given comm
-    !--- world from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a 3D integer*4 array to all tasks in a given comm
+    !! world from a specified task
     subroutine bcast_inter_3D_Array_i4(val, src_rank, remote_group)
- 
-      !--- The integer variable to be broadcast
+
+      !> The integer variable to be broadcast
       integer(4), intent(inout) :: val(:,:,:)
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
 
       !--- Broadcast 3D integer kind=4 array
@@ -5644,19 +5522,17 @@ module com_cpl
 
     end subroutine bcast_inter_3D_array_i4
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a single integer*8 variable to all tasks in a given comm world
-    !--- from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a single integer*8 variable to all tasks in a given comm world
+    !! from a specified task
     subroutine bcast_inter_Scalar_i8(val, src_rank, remote_group)
- 
-      !--- The integer variable to be broadcast
+
+      !> The integer variable to be broadcast
       integer(8), intent(inout) :: val
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
 
       !--- Broadcast scalar integer kind=8
@@ -5664,19 +5540,17 @@ module com_cpl
 
     end subroutine bcast_inter_Scalar_i8
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a 1D integer*8 array to all tasks in a given comm
-    !--- world from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a 1D integer*8 array to all tasks in a given comm
+    !! world from a specified task
     subroutine bcast_inter_1D_Array_i8(val, src_rank, remote_group)
- 
-      !--- The integer variable to be broadcast
+
+      !> The integer variable to be broadcast
       integer(8), intent(inout) :: val(:)
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
 
       !--- Broadcast 1D integer kind=8 array
@@ -5684,19 +5558,17 @@ module com_cpl
 
     end subroutine bcast_inter_1D_array_i8
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a 2D integer*8 array to all tasks in a given comm
-    !--- world from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a 2D integer*8 array to all tasks in a given comm
+    !! world from a specified task
     subroutine bcast_inter_2D_Array_i8(val, src_rank, remote_group)
- 
-      !--- The integer variable to be broadcast
+
+      !> The integer variable to be broadcast
       integer(8), intent(inout) :: val(:,:)
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
 
       !--- Broadcast 2D integer kind=8 array
@@ -5704,19 +5576,17 @@ module com_cpl
 
     end subroutine bcast_inter_2D_array_i8
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a 3D integer*8 array to all tasks in a given comm
-    !--- world from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a 3D integer*8 array to all tasks in a given comm
+    !! world from a specified task
     subroutine bcast_inter_3D_Array_i8(val, src_rank, remote_group)
- 
-      !--- The integer variable to be broadcast
+
+      !> The integer variable to be broadcast
       integer(8), intent(inout) :: val(:,:,:)
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
 
       !--- Broadcast 3D integer kind=8 array
@@ -5724,19 +5594,17 @@ module com_cpl
 
     end subroutine bcast_inter_3D_array_i8
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a single real*4 variable to all tasks in a given comm world
-    !--- from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a single real*4 variable to all tasks in a given comm world
+    !! from a specified task
     subroutine bcast_inter_Scalar_r4(val, src_rank, remote_group)
- 
-      !--- The real variable to be broadcast
+
+      !> The real variable to be broadcast
       real(4), intent(inout) :: val
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
 
       !--- Broadcast scalar real kind=4
@@ -5744,19 +5612,17 @@ module com_cpl
 
     end subroutine bcast_inter_Scalar_r4
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a 1D real*4 array to all tasks in a given comm
-    !--- world from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a 1D real*4 array to all tasks in a given comm
+    !! world from a specified task
     subroutine bcast_inter_1D_Array_r4(val, src_rank, remote_group)
- 
-      !--- The real variable to be broadcast
+
+      !> The real variable to be broadcast
       real(4), intent(inout) :: val(:)
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
 
       !--- Broadcast 1D real kind=4 array
@@ -5764,12 +5630,10 @@ module com_cpl
 
     end subroutine bcast_inter_1D_array_r4
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a 2D real*4 array to all tasks in a given comm
-    !--- world from a specified task
-    !-----------------------------------------------------------------------------
+    !> Broadcast a 2D real*4 array to all tasks in a given comm
+    !! world from a specified task
     subroutine bcast_inter_2D_Array_r4(val, src_rank, remote_group)
- 
+
       !--- The real variable to be broadcast
       real(4), intent(inout) :: val(:,:)
 
@@ -5789,7 +5653,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_3D_Array_r4(val, src_rank, remote_group)
- 
+
       !--- The real variable to be broadcast
       real(4), intent(inout) :: val(:,:,:)
 
@@ -5809,7 +5673,7 @@ module com_cpl
     !--- from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_Scalar_r8(val, src_rank, remote_group)
- 
+
       !--- The real variable to be broadcast
       real(8), intent(inout) :: val
 
@@ -5829,7 +5693,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_1D_Array_r8(val, src_rank, remote_group)
- 
+
       !--- The real variable to be broadcast
       real(8), intent(inout) :: val(:)
 
@@ -5849,7 +5713,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_2D_Array_r8(val, src_rank, remote_group)
- 
+
       !--- The real variable to be broadcast
       real(8), intent(inout) :: val(:,:)
 
@@ -5869,7 +5733,7 @@ module com_cpl
     !--- world from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_3D_Array_r8(val, src_rank, remote_group)
- 
+
       !--- The real variable to be broadcast
       real(8), intent(inout) :: val(:,:,:)
 
@@ -5884,9 +5748,8 @@ module com_cpl
 
     end subroutine bcast_inter_3D_array_r8
 
-    !-----------------------------------------------------------------------------
-    !--- Broadcast a variable to all tasks in a given comm world
-    !--- from a specified task
+    !> Broadcast a variable to all tasks in a given comm world
+    !! from a specified task
     !-----------------------------------------------------------------------------
     subroutine bcast_inter_Any(src_rank, remote_group, &
                  val_schar,  val_sbool,  val_si4,  val_si8,  val_sr4,  val_sr8,  &
@@ -5894,13 +5757,13 @@ module com_cpl
                  val_a2char, val_a2bool, val_a2i4, val_a2i8, val_a2r4, val_a2r8, &
                  val_a3char, val_a3bool, val_a3i4, val_a3i8, val_a3r4, val_a3r8  )
 
-      !--- The task that will send the data (this cannot be in remote_group)
+      !> The task that will send the data (this cannot be in remote_group)
       integer(impi), intent(in) :: src_rank
 
-      !--- The name of the group to receive the broadcast
+      !> The name of the group to receive the broadcast
       character(*), intent(in) :: remote_group
- 
-      !--- The variable to be broadcast (only one type allowed per call)
+
+      ! The variable to be broadcast (only one type allowed per call)
       character(*), intent(inout), optional :: val_schar
       logical,      intent(inout), optional :: val_sbool
       integer(4),   intent(inout), optional :: val_si4
@@ -5925,7 +5788,7 @@ module com_cpl
       integer(8),   intent(inout), optional :: val_a3i8(:,:,:)
       real(4),      intent(inout), optional :: val_a3r4(:,:,:)
       real(8),      intent(inout), optional :: val_a3r8(:,:,:)
- 
+
       !--- Local
       integer(impi) :: root, send_size, rank, ierr, i4val
       integer(impi) :: remote_leader, remote_comm_world, tag
@@ -6274,7 +6137,7 @@ module com_cpl
               call err_exit("bcast_inter_Any",-7)
           end select
         endif
- 
+
         !--- Broadcast the data within the remote group
         root = 0   !--- root is the master task in the destination group comm world
 

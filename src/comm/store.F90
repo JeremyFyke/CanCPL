@@ -1739,7 +1739,7 @@ module store
         if ( verbose > 1 ) then
           strng = " "
           write(strng,'(a,i4,3a,i2,a,i4)')"  store_PopRecord: Discard record ",last_idx, &
-              " from ",trim(name)," group=",gid," ...list size is now ",nrec 
+              " from ",trim(name)," group=",gid," ...list size is now ",nrec
           call store_PrintRecord( last_rec_ptr, style=1, pfx=trim(strng) )
         endif
       endif
