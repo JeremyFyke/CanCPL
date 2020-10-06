@@ -327,18 +327,18 @@ module cpl_agcm
                   lon_coord,lat_coord,gauss_wgt,cell_area, &
                   cpl_carbon_in, cpl_river_runoff_in)
 
-        integer, intent(in) :: nlon,nlat,ilat,ijpak
-        integer, intent(in) :: kstart,ksteps,kount,kfinal
-        real,    intent(in) :: delt
-        real :: flndpak(ijpak)
+        integer(kind=4), intent(in) :: nlon,nlat,ilat,ijpak
+        integer(kind=4), intent(in) :: kstart,ksteps,kount,kfinal
+        real(kind=8),    intent(in) :: delt
+        real(kind=8) :: flndpak(ijpak)
         real(kind=8), intent(in) :: earth_radius
         real(kind=8), intent(in) :: lon_coord(:)
         real(kind=8), intent(in) :: lat_coord(:)
         real(kind=8), intent(in) :: gauss_wgt(:)
         real(kind=8), intent(in) :: cell_area(:,:)
-        logical, intent(in) :: cpl_carbon_in
-        logical, intent(in) :: cpl_river_runoff_in
-
+        logical(kind=4), intent(in) :: cpl_carbon_in
+        logical(kind=4), intent(in) :: cpl_river_runoff_in
+        
         !--- Local
         !--- wrks is required in the calls to MPI_PUTGGB2 but is not used
         !--- by MPI_PUTGGB2. MPI_PUTGGB2 should be modified for this and
