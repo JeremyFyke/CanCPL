@@ -174,8 +174,8 @@ if [ -n "$model" -a -n "$start" ]; then
                                 if(i>0){if(i>0){for(n=1; n<=i; n++){s=s $n "_"}; print s}}}' -`
     cpl_modelrs_part=`echo $cpl_model_year $cpl_model_mon|\
                       awk '{if($2<1||$2>12){exit};
-                            if($2>1){s=sprintf("%3.3d_m%2.2d_",$1,$2-1)}
-                            else{s=sprintf("%3.3d_m12_",$1-1)};
+                            if($2>1){s=sprintf("%04d_m%02d_",$1,$2-1)}
+                            else{s=sprintf("%04d_m12_",$1-1)};
                             print s}' -`
     [ -z "$cpl_modelrs_part" ] &&
         bail "Invalid date: cpl_model_year = $cpl_model_year   cpl_model_mon = $cpl_model_mon"
