@@ -846,29 +846,6 @@ module com_cpl
         a_mask   = (/ 170, 170, nwds_a /), &
         a_flnd   = (/ 171, 171, nwds_a /)
 
-  !--- Records on the CanOM ocean grid
-  integer(kind=8), parameter, dimension(3), public :: &
-        o_data = (/ 200, 200, nwds_o /), &
-        o_gtx  = (/ 201, 201, nwds_o /), &
-        o_oufs = (/ 202, 202, nwds_o /), &
-        o_ovfs = (/ 203, 203, nwds_o /), &
-        o_obea = (/ 204, 204, nwds_o /), &
-        o_obwa = (/ 205, 205, nwds_o /), &
-        o_ogt  = (/ 206, 206, nwds_o /), &
-        o_slt  = (/ 207, 207, nwds_o /), &
-        o_uoc  = (/ 210, 210, nwds_o /), &
-        o_voc  = (/ 211, 211, nwds_o /), &
-        o_cnv  = (/ 212, 212, nwds_o /), &
-        o_psib = (/ 213, 213, nwds_o /), &
-        o_uiso = (/ 214, 214, nwds_o /), &
-        o_viso = (/ 215, 215, nwds_o /), &
-        o_obei = (/ 216, 216, nwds_o /), &
-        o_odpx = (/ 217, 217, nwds_o /), &
-        o_odpy = (/ 218, 218, nwds_o /), &
-        o_tr01 = (/ 219, 219, nwds_o /), &
-        o_sst2 = (/ 220, 220, nwds_o /), &
-        o_hblm = (/ 221, 221, nwds_o /)
-
   contains
 
     !***************************************************************************
