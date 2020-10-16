@@ -17,4 +17,21 @@
   env_run_stop_month = 12                 ! Last month of the model run
   specified_bc_year_offset = 1            ! Value added to the year in the specified boundary conditions (AMIP-only)
   cpl_use_initial_conditions = .false.    ! If true, the coupler is initialized from initial conditions
+
+/
+
+&coupler_horz_dims
+  ! the following variables define the horizontal grid sizes within the coupler
+  nlon_a = 128              ! number of points in the zonal direction for the atmosphere
+  nlat_a = 64               ! number of poitns in the meridional direction for the atmosphere
+  olap_a = 1                ! number of points that overlap in the zonal direction for the atmosphere
+  nlon_o = 360              ! number of points in the zonal direction for the ocean
+  nlat_o = 292              ! number of points in meridional direction for the ocean
+  olap_o = 2                ! number of points that overlap in the zonal direction for the ocean
+  nlon_i = 360              ! number of points in the zonal direction for the ice
+  nlat_i = 292              ! number of points in meridional direction for the ice
+  olap_i = 0                ! number of points that overlap in the zonal direction for the ice
+  nlon_canom = 256          ! number of points in the zonal direction for the OLD ocean (slated for removal)
+  nlat_canon = 192          ! number of points in meridional direction for the OLD ocean (slated for removal)
+  olap_canom = 1            ! number of points that overlap in the zonal direction for the OLD ocean (slated for removal)
 /

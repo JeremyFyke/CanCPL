@@ -16,7 +16,10 @@ module com_cpl
   public :: impi
   public :: nlon_a, nlat_a, nlon_o, nlat_o, nlon_i, nlat_i
   public :: olap_a, olap_o, olap_i
+  public :: nlon_a_with_olap, nlon_o_with_olap
   public :: nlon_canom, nlat_canom, olap_canom
+  public :: size_atm_grid, size_ocn_grid, size_ice_grid, size_canom_grid
+  public :: a_mask, a_flnd
   public :: find_cpl_vinfo
   public :: cpl_vinfo_t
   public :: copy_cpl_vinfo_t
@@ -43,6 +46,7 @@ module com_cpl
   public :: define_group
   public :: com_mpi_init
   public :: cpl_initialize_events
+  public :: init_cplr_sizes
   public :: recv_fld, send_fld
   public :: recv_data_rec, send_data_rec
   public :: bcastGroup
@@ -247,68 +251,6 @@ module com_cpl
 
   !--- Word size for integer parameters used in mpi calls
   integer, parameter :: impi = _IMPI_
-
-  !--- Define the horizontal resolution (nx,ny) for all component models
-  !--- These dimension sizes DO NOT include any overlap or cyclic longitude
-#ifndef _PAR_NLON_A
-#  define _PAR_NLON_A 128
-#endif
-
-#ifndef _PAR_NLAT_A
-#  define _PAR_NLAT_A  64
-#endif
-
-#ifndef _PAR_NLON_O
-    !--- Using ORCA1 dimension sizes nlon_o = 360
-#  define _PAR_NLON_O 360
-#endif
-
-#ifndef _PAR_NLAT_O
-  !--- Using ORCA1 dimension sizes nlat_o = 292
-#  define _PAR_NLAT_O 292
-#endif
-
-#ifndef _PAR_NLON_I
-#  define _PAR_NLON_I 360
-#endif
-#ifndef _PAR_NLAT_I
-#  define _PAR_NLAT_I 292
-#endif
-
-  integer, parameter :: nlon_a = _PAR_NLON_A !< Number of points in the zonal direction for the atmosphere
-  integer, parameter :: nlat_a = _PAR_NLAT_A !< Number of points in the meridional direction for the atmosphere
-  integer, parameter :: olap_a = 1           !< Number of points that overlap in the zonal direction for the atmosphere 
-  integer, parameter :: nlon_o = _PAR_NLON_O !< Number of points in the zonal direction for the ocean 
-  integer, parameter :: nlat_o = _PAR_NLAT_O !< Number of points in the meridional direction for the ocean 
-  integer, parameter :: olap_o = 2           !< Number of points that overlap in the zonal direction for the ocean 
-  integer, parameter :: nlon_i = _PAR_NLON_I !< Number of points in the zonal direction for the ice  
-  integer, parameter :: nlat_i = _PAR_NLAT_I !< Number of points in the meridional direction for the ice  
-  integer, parameter :: olap_i = 0           !< Number of points in the halo region for the ice  
-
-  !--- Temporary definitions
-  integer, parameter :: nlon_canom = 256
-  integer, parameter :: nlat_canom = 192
-  integer, parameter :: olap_canom = 1
-  integer, parameter :: nwds_canom = (nlon_canom+olap_canom) * nlat_canom
-
-  !> nwrds_a is the number of elements on the agcm grid
-  !! that will be passed in a single mpi send or receive
-  !! This includes any overlap longitude
-  integer, parameter :: nwds_a = (nlon_a+olap_a) * nlat_a !< Total number of points in a 2D array for the atmosphere                                                          
-
-  !> nwrds_o is the number of elements on the ocean grid
-  !! that will be passed in a single mpi send or receive
-  !! This includes any overlap longitudes
-  integer, parameter :: nwds_o = (nlon_o+olap_o) * nlat_o !< 
-
-  !> nwrds_i is the number of elements on the ice grid
-  !! that will be passed in a single mpi send or receive
-  !! This includes any overlap longitudes
-  integer, parameter :: nwds_i = (nlon_i+olap_i) * nlat_i
-
-  !> nwrds_d is the number of words that will be passed in a
-  !! single mpi send or receive when using the MSG array
-  integer, parameter :: nwds_d = 8
 
   !> Coupling frequencies (in seconds) for each component model
   integer(8), save, public :: cpl_atm_freq = -1 !---  3hrs
@@ -822,31 +764,80 @@ module com_cpl
         specified_bc_year_offset, specified_bc_years_in_loop, cpl_hist_file_name_to_read, &
         landfrac_bug, windstress_remap
 
-  !-----------------------------------------------------------------------------
-  !--- Everything below this line is defined for backward compatibility with
-  !--- previous atm/ocn models that did not have a separate coupler.
-  !--- These variables are depreciated and should not be used in any new code
-  !-----------------------------------------------------------------------------
+  !> size_char_msg is the size of message that will be passed in a
+  !! single mpi send or receive when using the MSG array
+  integer(kind=4), parameter :: size_char_msg = 8
 
-  !--- member is defined here for compatability with recv_fld and send_fld
+  ! horizontal dimension sizes
+  integer(kind=4), save :: olap_a           !< Number of points that overlap in the zonal direction for the atmosphere 
+  integer(kind=4), save :: nlon_a           !< Number of points in the zonal direction for the atmosphere
+  integer(kind=4), save :: nlon_a_with_olap !< Number of points in the zonal direction for the atm. including overlap points
+  integer(kind=4), save :: nlat_a           !< Number of points in the meridional direction for the atmosphere
+  integer(kind=4), save :: olap_o           !< Number of points that overlap in the zonal direction for the ocean 
+  integer(kind=4), save :: nlon_o           !< Number of points in the zonal direction for the ocean 
+  integer(kind=4), save :: nlon_o_with_olap !< Number of points in the zonal direction for the ocean including overlap points
+  integer(kind=4), save :: nlat_o           !< Number of points in the meridional direction for the ocean 
+  integer(kind=4), save :: olap_i           !< Number of points in the halo region for the ice  
+  integer(kind=4), save :: nlon_i           !< Number of points in the zonal direction for the ice  
+  integer(kind=4), save :: nlat_i           !< Number of points in the meridional direction for the ice  
+  integer(kind=4), save :: nlon_canom       !< deprecated - should be removed
+  integer(kind=4), save :: nlat_canom       !< deprecated - should be removed
+  integer(kind=4), save :: olap_canom       !< deprecated - should be removed
+
+  public :: coupler_horz_dims
+  namelist /coupler_horz_dims/ nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o, nlon_i, nlat_i, olap_i, &
+        nlon_canom, nlat_canom, olap_canom  ! canom dims are slated for removal
+    
+  ! total grid sizes (get derived from horz. dims)
+  integer(kind=4), save :: size_canom_grid  !< deprecated - should be removed
+  integer(kind=4), save :: size_atm_grid    !< total number of grid points on the atm grid
+  integer(kind=4), save :: size_ocn_grid    !< total number of grid points on the ocn grid  
+  integer(kind=4), save :: size_ice_grid    !< total number of grid points on the ice grid  
+
+  ! These arrays define integer tags associated with certain records
+  ! that are passed via MPI
+  ! Going forward, they have been replaced by cpl_var_list defined above.  
+  !--- Records on the atm grid
+  integer(kind=8), dimension(3), save :: a_mask
+  integer(kind=8), dimension(3), save :: a_flnd
+
+  !--- member is defined here for compatability with the old recv_fld and send_fld
+  !--- which should be avoided in preference for the new recv_data_rec and send_data_rec
   character(len=8) :: member(0:1000)
 
-  !--- These arrays define integer tags associated with certain records
-  !--- that are passed via MPI
-  !--- These arrays are defined here for backward compatibility with older
-  !--- versions of the AGCM and OGCM but are depreciated.
-  !--- They are replaced by cpl_var_list defined above.
-
-  !--- MSG record
-  integer(kind=8), parameter, dimension(3), public :: &
-        d_msg  = (/ 900, 900, nwds_d /)
-
-  !--- Records on the atm grid
-  integer(kind=8), parameter, dimension(3), public :: &
-        a_mask   = (/ 170, 170, nwds_a /), &
-        a_flnd   = (/ 171, 171, nwds_a /)
-
   contains
+    
+    !==================================================
+    !> @author
+    !> Clint Seinen
+    !
+    !> initialize necessary sizes within the coupler
+    !==================================================
+    subroutine init_cplr_sizes()
+      implicit none
+
+      ! longitude counts including desired number of overlapping points
+      ! - these get used in the handling of the history files for the coupler
+      nlon_a_with_olap = nlon_a + olap_a
+      nlon_o_with_olap = nlon_o + olap_o
+      
+      ! number of elements on the atmosphere 2D grid
+      size_atm_grid = nlon_a_with_olap * nlat_a
+
+      ! number of elements on the ocean 2D grid
+      size_ocn_grid = nlon_o_with_olap * nlat_o
+
+      ! number of elements on the ice 2D grid
+      size_ice_grid = (nlon_i+olap_i) * nlat_i
+
+      ! OLD ocean 2D grid (why is this still needed?) 
+      size_canom_grid = (nlon_canom+olap_canom) * nlat_canom
+
+      ! These arrays are tag arrays for specific quantities
+      a_mask = (/ 170_4, 170_4, size_atm_grid /)   ! DOESN'T SEEM TO BE USED
+      a_flnd = (/ 171_4, 171_4, size_atm_grid /)   ! Only used in ONE call to mpi_putggb2 (can probably be removed)
+
+    end subroutine init_cplr_sizes
 
     !***************************************************************************
     !--- Normal exit or abort depending on the input value of N
@@ -1468,113 +1459,113 @@ module com_cpl
       nullify(atm_var_list)
       allocate( atm_var_list(n_atm_vars) )
       atm_var_list = &
-      (/ cpl_vinfo_t('DATA_atm',   'atm', 100, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "DATA", &
+      (/ cpl_vinfo_t('DATA_atm',   'atm', 100, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "DATA", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('GC_atm',     'atm', 102, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "  GC", &
+         cpl_vinfo_t('GC_atm',     'atm', 102, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "  GC", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('GT_atm',     'atm', 103, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "  GT", &
+         cpl_vinfo_t('GT_atm',     'atm', 103, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "  GT", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SIC_atm',    'atm', 104, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, " SIC", &
+         cpl_vinfo_t('SIC_atm',    'atm', 104, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, " SIC", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OUFS_atm',   'atm', 105, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "OUFS", &
+         cpl_vinfo_t('OUFS_atm',   'atm', 105, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OUFS", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OVFS_atm',   'atm', 106, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "OVFS", &
+         cpl_vinfo_t('OVFS_atm',   'atm', 106, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OVFS", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SNO_atm',    'atm', 108, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, " SNO", &
+         cpl_vinfo_t('SNO_atm',    'atm', 108, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, " SNO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('UOC_atm',    'atm', 110, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, " UOC", &
+         cpl_vinfo_t('UOC_atm',    'atm', 110, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, " UOC", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('VOC_atm',    'atm', 111, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, " VOC", &
+         cpl_vinfo_t('VOC_atm',    'atm', 111, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, " VOC", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('UICE_atm',   'atm', 112, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "UICE", &
+         cpl_vinfo_t('UICE_atm',   'atm', 112, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "UICE", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('VICE_atm',   'atm', 113, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "VICE", &
+         cpl_vinfo_t('VICE_atm',   'atm', 113, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "VICE", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('GTX_atm',    'atm', 114, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, " GTX", &
+         cpl_vinfo_t('GTX_atm',    'atm', 114, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, " GTX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SLTX_atm',   'atm', 115, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "SLTX", &
+         cpl_vinfo_t('SLTX_atm',   'atm', 115, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SLTX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('HADP_atm',   'atm', 116, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "HADP", &
+         cpl_vinfo_t('HADP_atm',   'atm', 116, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "HADP", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('MADP_atm',   'atm', 117, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "MADP", &
+         cpl_vinfo_t('MADP_atm',   'atm', 117, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "MADP", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('YGWO_atm',   'atm', 118, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "YGWO", &
+         cpl_vinfo_t('YGWO_atm',   'atm', 118, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "YGWO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('YGWS_atm',   'atm', 119, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "YGWS", &
+         cpl_vinfo_t('YGWS_atm',   'atm', 119, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "YGWS", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('YSWO_atm',   'atm', 120, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "YSWO", &
+         cpl_vinfo_t('YSWO_atm',   'atm', 120, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "YSWO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('YSWS_atm',   'atm', 121, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "YSWS", &
+         cpl_vinfo_t('YSWS_atm',   'atm', 121, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "YSWS", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('YSWI_atm',   'atm', 122, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "YSWI", &
+         cpl_vinfo_t('YSWI_atm',   'atm', 122, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "YSWI", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('YDEP_atm',   'atm', 123, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "YDEP", &
+         cpl_vinfo_t('YDEP_atm',   'atm', 123, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "YDEP", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('ROFO_atm',   'atm', 124, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "ROFO", &
+         cpl_vinfo_t('ROFO_atm',   'atm', 124, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "ROFO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SICN_atm',   'atm', 125, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "SICN", &
+         cpl_vinfo_t('SICN_atm',   'atm', 125, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SICN", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBEI_atm',   'atm', 126, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "OBEI", &
+         cpl_vinfo_t('OBEI_atm',   'atm', 126, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OBEI", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OFSG_atm',   'atm', 127, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "OFSG", &
+         cpl_vinfo_t('OFSG_atm',   'atm', 127, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OFSG", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('PMSL_atm',   'atm', 128, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "PMSL", &
+         cpl_vinfo_t('PMSL_atm',   'atm', 128, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "PMSL", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SWMX_atm',   'atm', 129, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "SWMX", &
+         cpl_vinfo_t('SWMX_atm',   'atm', 129, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SWMX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('XSRF_atm',   'atm', 130, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XSRF", &
+         cpl_vinfo_t('XSRF_atm',   'atm', 130, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSRF", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('XSFX_atm',   'atm', 131, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XSFX", &
+         cpl_vinfo_t('XSFX_atm',   'atm', 131, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSFX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('NAOD_atm',   'atm', 159, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XXXX", &
+         cpl_vinfo_t('NAOD_atm',   'atm', 159, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XXXX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('BEGO_atm',   'atm', 162, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "BEGO", &
+         cpl_vinfo_t('BEGO_atm',   'atm', 162, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "BEGO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('RAIN_atm',   'atm', 163, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "RAIN", &
+         cpl_vinfo_t('RAIN_atm',   'atm', 163, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "RAIN", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SNOW_atm',   'atm', 164, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "SNOW", &
+         cpl_vinfo_t('SNOW_atm',   'atm', 164, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SNOW", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('HFLI_atm',   'atm', 165, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "HFLI", &
+         cpl_vinfo_t('HFLI_atm',   'atm', 165, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "HFLI", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('BWGO_atm',   'atm', 166, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "BWGO", &
+         cpl_vinfo_t('BWGO_atm',   'atm', 166, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "BWGO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('HSEA_atm',   'atm', 167, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "HSEA", &
+         cpl_vinfo_t('HSEA_atm',   'atm', 167, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "HSEA", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('BEGI_atm',   'atm', 168, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "BEGI", &
+         cpl_vinfo_t('BEGI_atm',   'atm', 168, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "BEGI", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SLIM_atm',   'atm', 169, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "SLIM", &
+         cpl_vinfo_t('SLIM_atm',   'atm', 169, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SLIM", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SLIMlw_atm',   'atm', 6101, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "SLIM", &
+         cpl_vinfo_t('SLIMlw_atm',   'atm', 6101, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SLIM", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SLIMsh_atm',   'atm', 6102, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "SLIM", &
+         cpl_vinfo_t('SLIMsh_atm',   'atm', 6102, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SLIM", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SLIMlh_atm',   'atm', 6103, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "SLIM", &
+         cpl_vinfo_t('SLIMlh_atm',   'atm', 6103, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SLIM", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('GTICE_atm',  'atm', 6104, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, " GTI", &
+         cpl_vinfo_t('GTICE_atm',  'atm', 6104, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, " GTI", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('MASK_atm',   'atm', 170, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "MASK", &
+         cpl_vinfo_t('MASK_atm',   'atm', 170, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "MASK", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('FLND_atm',   'atm', 171, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "FLND", &
+         cpl_vinfo_t('FLND_atm',   'atm', 171, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "FLND", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('UFSO_atm',   'atm', 172, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "UFSO", &
+         cpl_vinfo_t('UFSO_atm',   'atm', 172, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "UFSO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('VFSO_atm',   'atm', 173, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "VFSO", &
+         cpl_vinfo_t('VFSO_atm',   'atm', 173, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "VFSO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('UFSI_atm',   'atm', 174, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "UFSI", &
+         cpl_vinfo_t('UFSI_atm',   'atm', 174, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "UFSI", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('VFSI_atm',   'atm', 175, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "VFSI", &
+         cpl_vinfo_t('VFSI_atm',   'atm', 175, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "VFSI", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('FSGO_atm',   'atm', 176, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "FSGO", &
+         cpl_vinfo_t('FSGO_atm',   'atm', 176, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "FSGO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('FSGI_atm',   'atm', 177, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "FSGI", &
+         cpl_vinfo_t('FSGI_atm',   'atm', 177, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "FSGI", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('CO2_atm',    'atm', 178, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XSRF", &
+         cpl_vinfo_t('CO2_atm',    'atm', 178, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSRF", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('CO2flx_atm', 'atm', 179, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "XSFX", &
+         cpl_vinfo_t('CO2flx_atm', 'atm', 179, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSFX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('RIVO_atm',   'atm', 180, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "RIVO", &
+         cpl_vinfo_t('RIVO_atm',   'atm', 180, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "RIVO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('BWGI_atm',   'atm', 181, nwds_a, nlon_a, nlat_a, olap_a, 1, -1, "BWGI", &
+         cpl_vinfo_t('BWGI_atm',   'atm', 181, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "BWGI", &
                      regrid_info_t('bilinear', 'fracarea', .false.) )  /)
 
       if ( verbose > 0 ) then
@@ -1586,45 +1577,45 @@ module com_cpl
       nullify(oocn_var_list)
       allocate( oocn_var_list(n_oocn_vars) )
       oocn_var_list = &
-      (/ cpl_vinfo_t('DATA_ocn',   'ocn', 200, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "DATA", &
+      (/ cpl_vinfo_t('DATA_ocn',   'ocn', 200, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "DATA", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('GTX_ocn',    'ocn', 201, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, " GTX", &
+         cpl_vinfo_t('GTX_ocn',    'ocn', 201, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, " GTX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OUFS_ocn',   'ocn', 202, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "OUFS", &
+         cpl_vinfo_t('OUFS_ocn',   'ocn', 202, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "OUFS", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OVFS_ocn',   'ocn', 203, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "OVFS", &
+         cpl_vinfo_t('OVFS_ocn',   'ocn', 203, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "OVFS", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBEA_ocn',   'ocn', 204, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "OBEA", &
+         cpl_vinfo_t('OBEA_ocn',   'ocn', 204, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "OBEA", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBWA_ocn',   'ocn', 205, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "OBWA", &
+         cpl_vinfo_t('OBWA_ocn',   'ocn', 205, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "OBWA", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('GT_ocn',     'ocn', 206, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "  GT", &
+         cpl_vinfo_t('GT_ocn',     'ocn', 206, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "  GT", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SLT_ocn',    'ocn', 207, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, " SLT", &
+         cpl_vinfo_t('SLT_ocn',    'ocn', 207, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, " SLT", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('UOC_ocn',    'ocn', 210, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, " UOC", &
+         cpl_vinfo_t('UOC_ocn',    'ocn', 210, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, " UOC", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('VOC_ocn',    'ocn', 211, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, " VOC", &
+         cpl_vinfo_t('VOC_ocn',    'ocn', 211, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, " VOC", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('CNV_ocn',    'ocn', 212, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, " CNV", &
+         cpl_vinfo_t('CNV_ocn',    'ocn', 212, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, " CNV", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('PSIB_ocn',   'ocn', 213, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "PSIB", &
+         cpl_vinfo_t('PSIB_ocn',   'ocn', 213, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "PSIB", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('UISO_ocn',   'ocn', 214, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "UISO", &
+         cpl_vinfo_t('UISO_ocn',   'ocn', 214, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "UISO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('VISO_ocn',   'ocn', 215, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "VISO", &
+         cpl_vinfo_t('VISO_ocn',   'ocn', 215, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "VISO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBEI_ocn',   'ocn', 216, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "OBEI", &
+         cpl_vinfo_t('OBEI_ocn',   'ocn', 216, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "OBEI", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('ODPX_ocn',   'ocn', 217, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "ODPX", &
+         cpl_vinfo_t('ODPX_ocn',   'ocn', 217, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "ODPX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('ODPY_ocn',   'ocn', 218, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "ODPY", &
+         cpl_vinfo_t('ODPY_ocn',   'ocn', 218, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "ODPY", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('TR01_ocn',   'ocn', 219, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "TR01", &
+         cpl_vinfo_t('TR01_ocn',   'ocn', 219, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "TR01", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SST2_ocn',   'ocn', 220, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "SST2", &
+         cpl_vinfo_t('SST2_ocn',   'ocn', 220, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "SST2", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('HBLM_ocn',   'ocn', 221, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "HBLM", &
+         cpl_vinfo_t('HBLM_ocn',   'ocn', 221, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "HBLM", &
                      regrid_info_t('bilinear', 'fracarea', .false.) )  /)
 
       if ( verbose > 0 ) then
@@ -1636,7 +1627,7 @@ module com_cpl
       nullify(ice_var_list)
       allocate( ice_var_list(n_ice_vars) )
       ice_var_list = &
-      (/ cpl_vinfo_t('DATA_ice',   'ice', 300, nwds_i, nlon_i, nlat_i, olap_i, 1, -1, "DATA", &
+      (/ cpl_vinfo_t('DATA_ice',   'ice', 300, size_ice_grid, nlon_i, nlat_i, olap_i, 1, -1, "DATA", &
                      regrid_info_t('bilinear', 'fracarea', .false.) )  /)
 
       if ( verbose > 0 ) then
@@ -1648,111 +1639,111 @@ module com_cpl
       nullify(nemo_var_list)
       allocate( nemo_var_list(n_nemo_vars) )
       nemo_var_list = &
-      (/ cpl_vinfo_t('DATA_nemo', 'ocn', 400, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+      (/ cpl_vinfo_t('DATA_nemo', 'ocn', 400, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OIceFrc',   'ocn', 401, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('OIceFrc',   'ocn', 401, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_SSTSST',  'ocn', 402, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_SSTSST',  'ocn', 402, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_TepIce',  'ocn', 403, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_TepIce',  'ocn', 403, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_TepMix',  'ocn', 404, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_TepMix',  'ocn', 404, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_AlbIce',  'ocn', 405, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_AlbIce',  'ocn', 405, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_AlbMix',  'ocn', 406, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_AlbMix',  'ocn', 406, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OIceTck',   'ocn', 407, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('OIceTck',   'ocn', 407, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OSnwTck',   'ocn', 408, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('OSnwTck',   'ocn', 408, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_IVelx1',  'ocn', 409, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_IVelx1',  'ocn', 409, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_IVely1',  'ocn', 410, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_IVely1',  'ocn', 410, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_IVelz1',  'ocn', 411, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_IVelz1',  'ocn', 411, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_IVelx1',  'ocn', 412, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_IVelx1',  'ocn', 412, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_IVely1',  'ocn', 413, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_IVely1',  'ocn', 413, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_IVelz1',  'ocn', 414, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_IVelz1',  'ocn', 414, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_CO2FLX',  'ocn', 415, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_CO2FLX',  'ocn', 415, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_OTaux1',  'ocn', 416, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_OTaux1',  'ocn', 416, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_OTauy1',  'ocn', 417, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_OTauy1',  'ocn', 417, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_OTauz1',  'ocn', 418, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_OTauz1',  'ocn', 418, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_OTaux2',  'ocn', 419, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_OTaux2',  'ocn', 419, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_OTauy2',  'ocn', 420, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_OTauy2',  'ocn', 420, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_OTauz2',  'ocn', 421, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_OTauz2',  'ocn', 421, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_ITaux1',  'ocn', 422, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_ITaux1',  'ocn', 422, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_ITauy1',  'ocn', 423, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_ITauy1',  'ocn', 423, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_ITauz1',  'ocn', 424, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_ITauz1',  'ocn', 424, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_ITaux2',  'ocn', 425, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_ITaux2',  'ocn', 425, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_ITauy2',  'ocn', 426, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_ITauy2',  'ocn', 426, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_ITauz2',  'ocn', 427, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_ITauz2',  'ocn', 427, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_QsrOce',  'ocn', 428, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_QsrOce',  'ocn', 428, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_QsrIce',  'ocn', 429, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_QsrIce',  'ocn', 429, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_QsrMix',  'ocn', 430, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_QsrMix',  'ocn', 430, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_QnsOce',  'ocn', 431, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_QnsOce',  'ocn', 431, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_QnsIce',  'ocn', 432, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_QnsIce',  'ocn', 432, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_QnsMix',  'ocn', 433, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_QnsMix',  'ocn', 433, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OTotRain',  'ocn', 434, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('OTotRain',  'ocn', 434, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OTotSnow',  'ocn', 435, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('OTotSnow',  'ocn', 435, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OTotEvap',  'ocn', 436, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('OTotEvap',  'ocn', 436, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OIceEvap',  'ocn', 437, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('OIceEvap',  'ocn', 437, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OSubMPre',  'ocn', 438, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('OSubMPre',  'ocn', 438, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OISubMSn',  'ocn', 439, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('OISubMSn',  'ocn', 439, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OOEvaMPr',  'ocn', 440, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('OOEvaMPr',  'ocn', 440, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_Wind10',  'ocn', 441, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_Wind10',  'ocn', 441, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_dQnsdT',  'ocn', 442, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_dQnsdT',  'ocn', 442, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_dQlwdT',  'ocn',6104, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_dQlwdT',  'ocn',6104, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_dQshdT',  'ocn',6104, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_dQshdT',  'ocn',6104, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_dQlhdT',  'ocn',6106, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_dQlhdT',  'ocn',6106, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_Runoff',  'ocn', 443, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_Runoff',  'ocn', 443, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OCalving',  'ocn', 444, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('OCalving',  'ocn', 444, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_TauMod',  'ocn', 445, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_TauMod',  'ocn', 445, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_AtmCO2',  'ocn', 446, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_AtmCO2',  'ocn', 446, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OTopMlt',   'ocn', 447, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('OTopMlt',   'ocn', 447, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBotMlt',   'ocn', 448, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('OBotMlt',   'ocn', 448, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_MSLP',   'ocn', 449, nwds_o, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
+         cpl_vinfo_t('O_MSLP',   'ocn', 449, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
                      regrid_info_t('conservative', 'fracarea', .false.) )  /)
 
       if ( verbose > 0 ) then
@@ -1764,11 +1755,11 @@ module com_cpl
       nullify(msg_var_list)
       allocate( msg_var_list(n_msg_vars) )
       msg_var_list = &
-      (/ cpl_vinfo_t('MSG',      'msg', 900, nwds_d, nwds_d, 1, 0, 1, -1, " MSG", default_regrid ), &
-         cpl_vinfo_t('MSG_ocn',  'msg', 901, nwds_d, nwds_d, 1, 0, 1, -1, "MSGO", default_regrid ), &
-         cpl_vinfo_t('MSG_atm',  'msg', 902, nwds_d, nwds_d, 1, 0, 1, -1, "MSGA", default_regrid ), &
-         cpl_vinfo_t('MSG_ice',  'msg', 903, nwds_d, nwds_d, 1, 0, 1, -1, "MSGI", default_regrid ), &
-         cpl_vinfo_t('MSG_nemo', 'msg', 904, nwds_d, nwds_d, 1, 0, 1, -1, "MSGN", default_regrid )  /)
+      (/ cpl_vinfo_t('MSG',      'msg', 900, size_char_msg, size_char_msg, 1, 0, 1, -1, " MSG", default_regrid ), &
+         cpl_vinfo_t('MSG_ocn',  'msg', 901, size_char_msg, size_char_msg, 1, 0, 1, -1, "MSGO", default_regrid ), &
+         cpl_vinfo_t('MSG_atm',  'msg', 902, size_char_msg, size_char_msg, 1, 0, 1, -1, "MSGA", default_regrid ), &
+         cpl_vinfo_t('MSG_ice',  'msg', 903, size_char_msg, size_char_msg, 1, 0, 1, -1, "MSGI", default_regrid ), &
+         cpl_vinfo_t('MSG_nemo', 'msg', 904, size_char_msg, size_char_msg, 1, 0, 1, -1, "MSGN", default_regrid )  /)
 
       if ( verbose > 0 ) then
         write(6,*)"define_cpl_var_list: size(msg_var_list)=",size(msg_var_list)
@@ -1789,29 +1780,29 @@ module com_cpl
          cpl_vinfo_t('Sp_Op8',    'msg', 808, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
          cpl_vinfo_t('Sp_Op9',    'msg', 809, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
          cpl_vinfo_t('Sp_Op10',   'msg', 810, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('SST_canom',  'canom', 811, nwds_canom, nlon_canom, nlat_canom, olap_canom, &
+         cpl_vinfo_t('SST_canom',  'canom', 811, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
                      1, -1, " SST", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SLT_canom',  'canom', 812, nwds_canom, nlon_canom, nlat_canom, olap_canom, &
+         cpl_vinfo_t('SLT_canom',  'canom', 812, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
                      1, -1, " SLT", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OUFS_canom', 'canom', 813, nwds_canom, nlon_canom, nlat_canom, olap_canom, &
+         cpl_vinfo_t('OUFS_canom', 'canom', 813, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
                      1, -1, "OUFS", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OVFS_canom', 'canom', 814, nwds_canom, nlon_canom, nlat_canom, olap_canom, &
+         cpl_vinfo_t('OVFS_canom', 'canom', 814, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
                      1, -1, "OVFS", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBEA_canom', 'canom', 815, nwds_canom, nlon_canom, nlat_canom, olap_canom, &
+         cpl_vinfo_t('OBEA_canom', 'canom', 815, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
                      1, -1, "OBEA", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBWA_canom', 'canom', 816, nwds_canom, nlon_canom, nlat_canom, olap_canom, &
+         cpl_vinfo_t('OBWA_canom', 'canom', 816, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
                      1, -1, "OBWA", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('QSOL_canom', 'canom', 817, nwds_canom, nlon_canom, nlat_canom, olap_canom, &
+         cpl_vinfo_t('QSOL_canom', 'canom', 817, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
                      1, -1, "QSOL", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SICN_canom', 'canom', 818, nwds_canom, nlon_canom, nlat_canom, olap_canom, &
+         cpl_vinfo_t('SICN_canom', 'canom', 818, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
                      1, -1, "SICN", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('FCOK_canom', 'canom', 819, nwds_canom, nlon_canom, nlat_canom, olap_canom, &
+         cpl_vinfo_t('FCOK_canom', 'canom', 819, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
                      1, -1, "FCOK", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('XCO2_canom', 'canom', 820, nwds_canom, nlon_canom, nlat_canom, olap_canom, &
+         cpl_vinfo_t('XCO2_canom', 'canom', 820, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
                      1, -1, "XCO2", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('P_canom',    'canom', 821, nwds_canom, nlon_canom, nlat_canom, olap_canom, &
+         cpl_vinfo_t('P_canom',    'canom', 821, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
                      1, -1, "   P", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('XKW_canom',  'canom', 822, nwds_canom, nlon_canom, nlat_canom, olap_canom, &
+         cpl_vinfo_t('XKW_canom',  'canom', 822, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
                      1, -1, " XKW", regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('start_cpl2atm', 'msg', 823, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
          cpl_vinfo_t('stop_cpl2atm',  'msg', 824, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
@@ -2362,7 +2353,7 @@ module com_cpl
               tmp_vinfo%name     = trim(atm_send_var(indx))
               tmp_vinfo%grid     = "atm"
               tmp_vinfo%tag      = cpl_var_new_tag(6000)
-              tmp_vinfo%size     = nwds_a
+              tmp_vinfo%size     = size_atm_grid
               tmp_vinfo%nlon     = nlon_a
               tmp_vinfo%nlat     = nlat_a
               tmp_vinfo%olap     = olap_a

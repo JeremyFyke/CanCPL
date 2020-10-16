@@ -23,6 +23,9 @@ program cpl_main
   use com_cpl,  only : nevents, specified_bc_year_offset, atm_gid, atm_kstartc, cpl_elapsed_time_secs, filter_group_ID
   use com_cpl,  only : find_cpl_vinfo, format_ibuf, ice_master, msg_gid, ocn_gid, ocn_master
   use com_cpl,  only : impi, cpl_vinfo_t, send_data_rec, recv_data_rec, coupler_par, bcastGroup
+  use com_cpl,  only : coupler_horz_dims, nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o
+  use com_cpl,  only : nlon_i, nlat_i, olap_i, nlon_canom, nlat_canom, olap_canom
+  use com_cpl,  only : init_cplr_sizes
 
   use ccc_io, only : dump_farray 
   use store
@@ -755,11 +758,15 @@ contains
     endif
     open(95,file='nl_coupler_par',form='formatted')
     read(95,coupler_par)
+    read(95,coupler_horz_dims)
     close(95)
+    
+    call init_cplr_sizes()
 
-    !--- Do not use atm_grid_desc or ocn_grid_desc files
+    !--- Overwrite atm_grid_desc or ocn_grid_desc files (from coupler_par)
     !--- Reading these files may be required again in the future but for now
     !--- overwrite them with blanks so that they will not be used
+    ! CSS question: why not just remove these from the namelist...
     atm_grid_desc = " "
     ocn_grid_desc = " "
     ice_grid_desc = " "

@@ -33,12 +33,6 @@ module field_ops
   !--- Conversion factor for CO2 in mass mixing ratio to CO2 in ppm
   real(kind=8), parameter :: co2_mmr2ppm = 1e6_8 * 28.97_8/44.0_8
 
-  !--- The size of a 1D work array that will hold a single atm field
-  integer, parameter :: sz_atm_data = (nlon_a + olap_a) * nlat_a
-
-  !--- The size of a 1D work array that will hold a single ocn field
-  integer, parameter :: sz_ocn_data = (nlon_o + olap_o) * nlat_o
-
   !--- Variables sent from the coupler to the agcm
   integer, save :: n_cpl2atm = 0
   character(32), pointer, save :: cpl2atm_name(:) => null()
@@ -1270,7 +1264,7 @@ call flush(6)
             !--- Calving is counted in runoff so always send zero
 
             if ( associated(wrk2) ) deallocate(wrk2)
-            allocate( wrk2(sz_ocn_data) )
+            allocate( wrk2(size_ocn_grid) )
             wrk2(:) = 0.0
 
           case ("O_TauMod")
@@ -1596,7 +1590,7 @@ call flush(6)
               !--- Sea ice is not used in NEMO
               !--- Create an array that is identically zero for SICN_atm
               if ( associated(wrk2) ) deallocate(wrk2)
-              allocate( wrk2(sz_atm_data) )
+              allocate( wrk2(size_atm_grid) )
               wrk2(:) = 0.0
             endif
 
@@ -1758,7 +1752,7 @@ call flush(6)
 
             !--- Send a zero field
             if ( associated(wrk2) ) deallocate(wrk2)
-            allocate( wrk2(sz_atm_data) )
+            allocate( wrk2(size_atm_grid) )
             wrk2(:) = 0.0
 
           case default
