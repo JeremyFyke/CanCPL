@@ -208,7 +208,7 @@ contains
             write(6,*)'regrid: Unknown command line option ',trim(clarg)
             call usage(-2)
           endif
-  
+
         else if (index(clarg,'=').gt.0) then
           !--- This argument is of the form vname=value
           idx2=index(clarg,'=')
@@ -2668,7 +2668,7 @@ endif
       if ( allocated(fld_out) ) deallocate( fld_out )
       allocate( fld_out(nx2,ny2) )
       fld_out = 0.0
-                     
+
       if (verbose > -1) then
         write(6,'(a,2g14.6,a,i8)')'source min,max: ', &
             minval(fld_in,mask=fld_in.ne.fillvalue), &

@@ -650,7 +650,7 @@ module atm_f_data
           time_idx = time_slice(1, mon1)
           call ncdf_read_var(fid_clim, vid_gt, vals_2dr8, nt=time_idx)
           if ( atm_bc_from_cccma ) then
-            call compare_2d_r8(vals_2dr8, gtrom, "gtrom")
+            call compare_2d_r8(vals_2dr8, real(gtrom, kind=8), "gtrom")
           endif
           nx1 = size(gtrom,dim=1)
           ny1 = size(gtrom,dim=2)
@@ -687,7 +687,7 @@ module atm_f_data
           time_idx = time_slice(1, mon2)
           call ncdf_read_var(fid_clim, vid_gt, vals_2dr8, nt=time_idx)
           if ( atm_bc_from_cccma ) then
-            call compare_2d_r8(vals_2dr8, gtrol, "gtrol")
+            call compare_2d_r8(vals_2dr8, real(gtrol, kind=8), "gtrol")
           endif
           nx1 = size(gtrol,dim=1)
           ny1 = size(gtrol,dim=2)
@@ -724,7 +724,7 @@ module atm_f_data
           time_idx = time_slice(1, mon1)
           call ncdf_read_var(fid_clim, vid_sic, vals_2dr8, nt=time_idx)
           if ( atm_bc_from_cccma ) then
-            call compare_2d_r8(vals_2dr8, sicrom, "sicrom")
+            call compare_2d_r8(vals_2dr8, real(sicrom, kind=8), "sicrom")
           endif
           nx1 = size(sicrom,dim=1)
           ny1 = size(sicrom,dim=2)
@@ -761,7 +761,7 @@ module atm_f_data
           time_idx = time_slice(1, mon2)
           call ncdf_read_var(fid_clim, vid_sic, vals_2dr8, nt=time_idx)
           if ( atm_bc_from_cccma ) then
-            call compare_2d_r8(vals_2dr8, sicrol, "sicrol")
+            call compare_2d_r8(vals_2dr8, real(sicrol, kind=8), "sicrol")
           endif
           nx1 = size(sicrol,dim=1)
           ny1 = size(sicrol,dim=2)
@@ -798,7 +798,7 @@ module atm_f_data
           time_idx = time_slice(1, mon1)
           call ncdf_read_var(fid_clim, vid_sicn, vals_2dr8, nt=time_idx)
           if ( atm_bc_from_cccma ) then
-            call compare_2d_r8(vals_2dr8, sicnrom, "sicnrom")
+            call compare_2d_r8(vals_2dr8, real(sicnrom, kind=8), "sicnrom")
           endif
           nx1 = size(sicnrom,dim=1)
           ny1 = size(sicnrom,dim=2)
@@ -835,7 +835,7 @@ module atm_f_data
           time_idx = time_slice(1, mon2)
           call ncdf_read_var(fid_clim, vid_sicn, vals_2dr8, nt=time_idx)
           if ( atm_bc_from_cccma ) then
-            call compare_2d_r8(vals_2dr8, sicnrol, "sicnrol")
+            call compare_2d_r8(vals_2dr8, real(sicnrol, kind=8), "sicnrol")
           endif
           nx1 = size(sicnrol,dim=1)
           ny1 = size(sicnrol,dim=2)
@@ -1274,7 +1274,7 @@ call flush(6)
           time_idx = time_slice(year1, mon1)
           call ncdf_read_var(fid_gt, vid_gt, vals_2dr8, nt=time_idx)
           if ( atm_bc_from_cccma ) then
-            call compare_2d_r8(vals_2dr8, gtrom, "gtrom")
+            call compare_2d_r8(vals_2dr8, real(gtrom, kind=8), "gtrom")
           endif
           nx1 = size(gtrom,dim=1)
           ny1 = size(gtrom,dim=2)
@@ -1311,7 +1311,7 @@ call flush(6)
           time_idx = time_slice(year2, mon2)
           call ncdf_read_var(fid_gt, vid_gt, vals_2dr8, nt=time_idx)
           if ( atm_bc_from_cccma ) then
-            call compare_2d_r8(vals_2dr8, gtrol, "gtrol")
+            call compare_2d_r8(vals_2dr8, real(gtrol, kind=8), "gtrol")
           endif
           nx1 = size(gtrol,dim=1)
           ny1 = size(gtrol,dim=2)
@@ -1348,7 +1348,7 @@ call flush(6)
           time_idx = time_slice(year1, mon1)
           call ncdf_read_var(fid_sic, vid_sic, vals_2dr8, nt=time_idx)
           if ( atm_bc_from_cccma ) then
-            call compare_2d_r8(vals_2dr8, sicrom, "sicrom")
+            call compare_2d_r8(vals_2dr8, real(sicrom, kind=8), "sicrom")
           endif
           nx1 = size(sicrom,dim=1)
           ny1 = size(sicrom,dim=2)
@@ -1385,7 +1385,7 @@ call flush(6)
           time_idx = time_slice(year2, mon2)
           call ncdf_read_var(fid_sic, vid_sic, vals_2dr8, nt=time_idx)
           if ( atm_bc_from_cccma ) then
-            call compare_2d_r8(vals_2dr8, sicrol, "sicrol")
+            call compare_2d_r8(vals_2dr8, real(sicrol, kind=8), "sicrol")
           endif
           nx1 = size(sicrol,dim=1)
           ny1 = size(sicrol,dim=2)
@@ -1422,7 +1422,7 @@ call flush(6)
           time_idx = time_slice(year1, mon1)
           call ncdf_read_var(fid_sicn, vid_sicn, vals_2dr8, nt=time_idx)
           if ( atm_bc_from_netcdf .and. atm_bc_from_cccma ) then
-            call compare_2d_r8(vals_2dr8, sicnrom, "sicnrom")
+            call compare_2d_r8(vals_2dr8, real(sicnrom, kind=8), "sicnrom")
           endif
           nx1 = size(sicnrom,dim=1)
           ny1 = size(sicnrom,dim=2)
@@ -1459,7 +1459,7 @@ call flush(6)
           time_idx = time_slice(year2, mon2)
           call ncdf_read_var(fid_sicn, vid_sicn, vals_2dr8, nt=time_idx)
           if ( atm_bc_from_cccma ) then
-            call compare_2d_r8(vals_2dr8, sicnrol, "sicnrol")
+            call compare_2d_r8(vals_2dr8, real(sicnrol, kind=8), "sicnrol")
           endif
           nx1 = size(sicnrol,dim=1)
           ny1 = size(sicnrol,dim=2)
@@ -1535,7 +1535,7 @@ call flush(6)
         else
           gtano(:,:) = w1*gtanom(:,:) + w2*gtanol(:,:)
         endif
-        
+
         if (verbose.gt.5) then
           gavg = sum(gt)/size(gt)
           strng=' '

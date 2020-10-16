@@ -1,6 +1,15 @@
 module cpl_agcm
+  
+  use mpi
+  use com_cpl, only : atm_forcing_from_file, atm_n_recv_var, atm_recv_var
+  use com_cpl, only : atm_n_send_var, atm_send_var
+  use com_cpl, only : a_flnd, atm_delt, atm_earth_radius, atm_grid_cell_area, atm_gwt, atm_kfinal
+  use com_cpl, only : atm_kount, atm_kstart, atm_ksteps, atm_lat, atm_lon, atm_nlat, atm_nlon
+  use com_cpl, only : cpl_initialize_events, cpl_master, cpl_time_string
+  use com_cpl, only : cpl_elapsed_time_secs, find_cpl_vinfo, atm_master, cpl_vinfo_t
+  use com_cpl, only : define_group, send_data_rec, recv_data_rec, bcastGroup, bcast_inter
 
-  use com_cpl
+  implicit none
 
   public
 
@@ -318,18 +327,18 @@ module cpl_agcm
                   lon_coord,lat_coord,gauss_wgt,cell_area, &
                   cpl_carbon_in, cpl_river_runoff_in)
 
-        integer, intent(in) :: nlon,nlat,ilat,ijpak
-        integer, intent(in) :: kstart,ksteps,kount,kfinal
-        real,    intent(in) :: delt
-        real :: flndpak(ijpak)
+        integer(kind=4), intent(in) :: nlon,nlat,ilat,ijpak
+        integer(kind=4), intent(in) :: kstart,ksteps,kount,kfinal
+        real(kind=8),    intent(in) :: delt
+        real(kind=8) :: flndpak(ijpak)
         real(kind=8), intent(in) :: earth_radius
         real(kind=8), intent(in) :: lon_coord(:)
         real(kind=8), intent(in) :: lat_coord(:)
         real(kind=8), intent(in) :: gauss_wgt(:)
         real(kind=8), intent(in) :: cell_area(:,:)
-        logical, intent(in) :: cpl_carbon_in
-        logical, intent(in) :: cpl_river_runoff_in
-
+        logical(kind=4), intent(in) :: cpl_carbon_in
+        logical(kind=4), intent(in) :: cpl_river_runoff_in
+        
         !--- Local
         !--- wrks is required in the calls to MPI_PUTGGB2 but is not used
         !--- by MPI_PUTGGB2. MPI_PUTGGB2 should be modified for this and
@@ -337,6 +346,7 @@ module cpl_agcm
         !--- and transfer via send_fld done in MPI_PUTGGB2 is depreciated.
         real :: wrks(1)
         real, pointer :: gll(:)
+        integer :: nc4to8
 
         !--- Define switches that determine if carbon and/or river runoff
         !--- fields are to be passed through the coupler
