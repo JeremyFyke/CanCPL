@@ -815,6 +815,23 @@ module com_cpl
     !==================================================
     subroutine init_cplr_sizes()
       implicit none
+      logical :: namelist_found
+
+      print *, "Initializing coupler sizes"
+      call flush(6)
+
+      ! check if the namelist exists and bail out if not
+      inquire(file='nl_coupler_par', exist=namelist_found)
+      if ( .not. namelist_found ) then
+        write(6,'(a)')'=== init_cplr_sizes: Namelist file nl_coupler_par is missing.'
+        call flush(6)
+        call err_exit("init_cplr_sizes",-1)
+      endif
+
+      ! read in the desired dimensions
+      open(96,file='nl_coupler_par',form='formatted')
+      read(96,coupler_horz_dims)
+      close(96)
 
       ! longitude counts including desired number of overlapping points
       ! - these get used in the handling of the history files for the coupler

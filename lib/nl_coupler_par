@@ -32,6 +32,6 @@
   nlat_i = 292              ! number of points in meridional direction for the ice
   olap_i = 0                ! number of points that overlap in the zonal direction for the ice
   nlon_canom = 256          ! number of points in the zonal direction for the OLD ocean (slated for removal)
-  nlat_canon = 192          ! number of points in meridional direction for the OLD ocean (slated for removal)
+  nlat_canom = 192          ! number of points in meridional direction for the OLD ocean (slated for removal)
   olap_canom = 1            ! number of points that overlap in the zonal direction for the OLD ocean (slated for removal)
 /

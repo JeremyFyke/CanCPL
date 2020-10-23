@@ -743,6 +743,7 @@ contains
   subroutine cpl_init()
     !--- Initialize the coupler
     !--- Read namelist, process grid description files, etc
+    ! CSS NOTE: should we just merge this with init_cplr_sizes() in com_cpl?
     implicit none
 
     !--- Read the coupler_par namelist file.
@@ -758,7 +759,6 @@ contains
     endif
     open(95,file='nl_coupler_par',form='formatted')
     read(95,coupler_par)
-    read(95,coupler_horz_dims)
     close(95)
     
     call init_cplr_sizes()
