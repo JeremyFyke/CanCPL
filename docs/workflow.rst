@@ -52,3 +52,18 @@ bilinear remapping scheme.
 
 Atmosphere only
 ~~~~~~~~~~~~~~~
+AGCM runs with no dynamic ice/ocean model (also referred to as AMIP-mode) read in boundary conditions from files.
+However from the point of view of the AGCM, the communication framework is unchanged between AMIP and fully-coupled
+runs.
+
+From a configuration standpoint, two switches are required to run CanCPL in AMIP mode: a namelist parameter
+``atm_forcing_from_file = .true.`` and the CPP macro ``use_NEMO`` must be undefined.
+
+.. note::
+  It may be possible to have ``atm_forcing_from_file = .true.`` and with ``use_NEMO`` defined. In this case, the
+  ``atm_forcing_from_file`` behavior *should* be retained (including ocean events), but this has not been
+  confirmed.
+
+The low level routines that coordinate the reading, time interpolation, and masking of the fields are in
+``atm_f_data.F90``. Many of these were ported directly from code used in the AGCM code, notably ``read_spec_bc`` and ``PHSIL8``.
+
