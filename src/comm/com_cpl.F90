@@ -46,7 +46,7 @@ module com_cpl
   public :: define_group
   public :: com_mpi_init
   public :: cpl_initialize_events
-  public :: init_cplr_sizes
+  public :: init_common_cplr_parameters
   public :: recv_fld, send_fld
   public :: recv_data_rec, send_data_rec
   public :: bcastGroup
@@ -754,15 +754,22 @@ module com_cpl
   logical, public       :: landfrac_bug = .false. !< If true, retain bug in atmospheric land mask
   character(32) , public :: windstress_remap = 'bilinear' !< Method used to remap stress from atmosphere to ocean
 
-  public :: coupler_par
-  namelist /coupler_par/ atm_grid_desc, ocn_grid_desc, ice_grid_desc, &
+  !> Namelist containing parameters that must be set for the main coupler program
+  !! Values should be moved to comm_coupler_par if they need to be accessed/set across
+  !! multiple programs (i.e. coupler, ocean, and agcm)
+  public :: main_coupler_par
+  namelist /main_coupler_par/ atm_grid_desc, ocn_grid_desc, ice_grid_desc, &
         canom4_grid_desc, canesm4_cpl_restart, nemo_mesh_mask_file, agcm_grid_area_file, &
         cpl_use_initial_conditions, env_model, env_start, env_months, env_runid, &
         env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, atm_forcing_from_file, &
-        specified_bc, specified_bc_file, couple_serial, coupler_parallel_type, &
-        specified_bc_year_offset, specified_bc_years_in_loop, cpl_hist_file_name_to_read, &
-        landfrac_bug, windstress_remap
+        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap
+
+  !> Namelist containing parameters that need to set/accessed across multiple programs that use this
+  !! module
+  public :: comm_coupler_par
+  namelist /comm_coupler_par/ specified_bc, specified_bc_file, couple_serial, coupler_parallel_type, &
+                    specified_bc_year_offset, specified_bc_years_in_loop, atm_forcing_from_file
 
   !> size_char_msg is the size of message that will be passed in a
   !! single mpi send or receive when using the MSG array
@@ -784,8 +791,8 @@ module com_cpl
   integer(kind=4), save :: nlat_canom       !< deprecated - should be removed
   integer(kind=4), save :: olap_canom       !< deprecated - should be removed
 
-  public :: coupler_horz_dims
-  namelist /coupler_horz_dims/ nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o, nlon_i, nlat_i, olap_i, &
+  public :: comm_coupler_horz_dims
+  namelist /comm_coupler_horz_dims/ nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o, nlon_i, nlat_i, olap_i, &
         nlon_canom, nlat_canom, olap_canom  ! canom dims are slated for removal
     
   ! total grid sizes (get derived from horz. dims)
@@ -811,28 +818,43 @@ module com_cpl
     !> @author
     !> Clint Seinen
     !
-    !> initialize necessary sizes within the coupler
+    !> initialize common coupler parameters
+    !
+    !! By "common" it means variables that are used 
+    !! across multiple programs and thus need to be 
+    !! initialized in their various initialization
+    !! sections
     !==================================================
-    subroutine init_cplr_sizes()
+    subroutine init_common_cplr_parameters()
       implicit none
       logical :: namelist_found
 
-      print *, "Initializing coupler sizes"
+      print *, "Initializing common coupler parameters"
       call flush(6)
 
-      ! check if the namelist exists and bail out if not
+      !==================
+      ! read in namelists
+      !==================
+      ! check if the namelist exists and bail out if not, else open it
       inquire(file='nl_coupler_par', exist=namelist_found)
       if ( .not. namelist_found ) then
-        write(6,'(a)')'=== init_cplr_sizes: Namelist file nl_coupler_par is missing.'
+        write(6,'(a)')'=== init_common_cplr_parameters: Namelist file nl_coupler_par is missing.'
         call flush(6)
-        call err_exit("init_cplr_sizes",-1)
+        call err_exit("init_common_cplr_parameters",-1)
       endif
-
-      ! read in the desired dimensions
       open(96,file='nl_coupler_par',form='formatted')
-      read(96,coupler_horz_dims)
+
+      ! read in the horizontal dimensions
+      read(96,comm_coupler_horz_dims)
+      rewind(96)
+
+      ! read in other config params 
+      read(96,comm_coupler_par)
       close(96)
 
+      !=====================
+      ! set inherited values
+      !=====================
       ! longitude counts including desired number of overlapping points
       ! - these get used in the handling of the history files for the coupler
       nlon_a_with_olap = nlon_a + olap_a
@@ -854,7 +876,7 @@ module com_cpl
       a_mask = (/ 170_4, 170_4, size_atm_grid /)   ! DOESN'T SEEM TO BE USED
       a_flnd = (/ 171_4, 171_4, size_atm_grid /)   ! Only used in ONE call to mpi_putggb2 (can probably be removed)
 
-    end subroutine init_cplr_sizes
+    end subroutine init_common_cplr_parameters
 
     !***************************************************************************
     !--- Normal exit or abort depending on the input value of N

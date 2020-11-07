@@ -8,7 +8,7 @@ module cpl_agcm
   use com_cpl, only : cpl_initialize_events, cpl_master, cpl_time_string
   use com_cpl, only : cpl_elapsed_time_secs, find_cpl_vinfo, atm_master, cpl_vinfo_t
   use com_cpl, only : define_group, send_data_rec, recv_data_rec, bcastGroup, bcast_inter
-  use com_cpl, only : init_cplr_sizes
+  use com_cpl, only : init_common_cplr_parameters
 
   implicit none
 

@@ -1,11 +1,11 @@
-&coupler_par
-  ! The following values are set by the make_job script and are static over the course of a run
+&main_coupler_par
+  ! The following values are set by the make_job script and are static over the course of a run, and
+  ! are only required by cpl_main
   env_runid = "default"                   ! The model's runid
   windstress_remap = "bilinear"           ! The regridding option to use for windstress
   landfrac_bug = .false.                  ! If true, retain the CanESM5, p1 land fraction errors in Antarctica
   cpl_rs_abort_if_missing_field = .false. ! If true, error out if the restart file is missing a field
   bulk_in_cpl = .false.                   ! If true, calculate fluxes within the coupler using the bulk formulae
-  couple_serial = .false.                 ! If true, the AGCM and ocean are stepped sequentially
   zero_runoff_sent_to_ocean = .false.     ! If true, runoff will be set to zero within the coupler
   ! These are set in cpl_prelude because they might change every resubmission
   env_model = "default"                   ! An identifying string for the model name
@@ -15,13 +15,18 @@
   env_run_start_month = 01                ! The first month of the model run
   env_run_stop_year = 5550                ! The last year of the model run
   env_run_stop_month = 12                 ! Last month of the model run
-  specified_bc_year_offset = 1            ! Value added to the year in the specified boundary conditions (AMIP-only)
   cpl_use_initial_conditions = .false.    ! If true, the coupler is initialized from initial conditions
-
 /
 
-&coupler_horz_dims
-  ! the following variables define the horizontal grid sizes within the coupler
+&comm_coupler_par
+  ! the follow values are configuration parameters that are required across multiple programs
+  specified_bc_year_offset = 1            ! Value added to the year in the specified boundary conditions (AMIP-only)
+  couple_serial = .false.                 ! If true, the AGCM and ocean are stepped sequentially
+/
+
+&comm_coupler_horz_dims
+  ! The following variables define the common horizontal grid sizes within the coupler that are used.
+  ! These are required across multiple programs.
   nlon_a = 128              ! number of points in the zonal direction for the atmosphere
   nlat_a = 64               ! number of poitns in the meridional direction for the atmosphere
   olap_a = 1                ! number of points that overlap in the zonal direction for the atmosphere
