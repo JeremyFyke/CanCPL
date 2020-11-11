@@ -14,6 +14,32 @@ of each of these terms
 Event
   Defined in the code using ``event_t`` type in ``com_cpl.F90``. Stores the name of the sending and receiving component,
   variable name in each component, coupling frequencing, regridding options, and id of alarm associated with the event.
+
+  ``MSG_ocn``
+    Sends an integer array from the ocean to the atmosphere (and coupler) with the following definitions by index of the
+    array
+
+    1. If ``1`` the ocean has not finished, ``0`` otherwise
+    2. The calendar year from the ocean
+    3. The day of the year from the ocean
+    4. The second of the day
+
+  ``MSG_atm``
+    An integer array representing information from the atmosphere
+
+    1. Day of year
+    2. Number of days since start of simulation ``NDAYS``
+    3. Present month ``MONTH``
+    4. Set to DONE if AGCM is at the end of a month
+    5. Starting timestep of the model ``KSTART``
+    6. Length of the timestep ``DELT``
+    7. Current timestep of the atmosphere ``KOUNT``
+
+  ``Data``
+    A 2-dimensional array representing surface fields or fluxes. These could potentially be regridded and remapped
+    between the grids
+
+
 Alarm
   (From the ESMF manual): The ESMF Alarm class represents an event that occurs at a particular time (or set of times). It is like an alarm on a real alarm clock except that in order to determine whether it is "ringing", an ESMF Alarm is "read" by an explicit application action. An Alarm is associated with a particular Clock.
 Clock
@@ -30,6 +56,15 @@ the main event list in ``com_cpl.F90``:
 - ``add_events_atm_to_cpl``
 
 The order in which these four subroutines are called define the overall ordering of the events.
+
+Processing an event
+-------------------
+As the coupler clock is advanced in the main loop of the coupler, alarms associated with an event are polled and
+checked to see if it needs to be processed. If so, a call to ``execute_event`` handles the initial processing before
+being passed to ``transfer_data`` to actually receive and send data from the correct model components. At this stage,
+if the field has an associated ``regridding_id`, the field will also be remapped. In addition, after exiting
+``transfer_data`` if the event type is a ``OCN_mesg`` or ``ATM_mesg``, the content of the message is stored in the
+coupler.
 
 Atmosphere/Ocean/Ice
 ~~~~~~~~~~~~~~~~~~~~

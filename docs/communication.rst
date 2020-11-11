@@ -42,4 +42,4 @@ The following describes the communication pathway using sea surface temperature 
 2. The master ``ocn`` task sends SST to the main (and only) ``cpl`` task.
 3. The ``cpl`` task remaps SST from the ocean grid to the atmospheric grid
 4. The ``cpl`` task sends the global SST array to the master ``atm`` task
-5. The master ``atm`` task scatters the global SST array to ever other ``atm`` task.
+5. The master ``atm`` task scatters the global SST array to every other ``atm`` task.
