@@ -776,20 +776,20 @@ module com_cpl
   integer(kind=4), parameter :: size_char_msg = 8
 
   ! horizontal dimension sizes
-  integer(kind=4), save :: olap_a           !< Number of points that overlap in the zonal direction for the atmosphere 
-  integer(kind=4), save :: nlon_a           !< Number of points in the zonal direction for the atmosphere
-  integer(kind=4), save :: nlon_a_with_olap !< Number of points in the zonal direction for the atm. including overlap points
-  integer(kind=4), save :: nlat_a           !< Number of points in the meridional direction for the atmosphere
-  integer(kind=4), save :: olap_o           !< Number of points that overlap in the zonal direction for the ocean 
-  integer(kind=4), save :: nlon_o           !< Number of points in the zonal direction for the ocean 
-  integer(kind=4), save :: nlon_o_with_olap !< Number of points in the zonal direction for the ocean including overlap points
-  integer(kind=4), save :: nlat_o           !< Number of points in the meridional direction for the ocean 
-  integer(kind=4), save :: olap_i           !< Number of points in the halo region for the ice  
-  integer(kind=4), save :: nlon_i           !< Number of points in the zonal direction for the ice  
-  integer(kind=4), save :: nlat_i           !< Number of points in the meridional direction for the ice  
-  integer(kind=4), save :: nlon_canom       !< deprecated - should be removed
-  integer(kind=4), save :: nlat_canom       !< deprecated - should be removed
-  integer(kind=4), save :: olap_canom       !< deprecated - should be removed
+  integer(kind=4), save :: olap_a           = 1     !< Number of points that overlap in the zonal direction for the atmosphere 
+  integer(kind=4), save :: nlon_a           = 128   !< Number of points in the zonal direction for the atmosphere
+  integer(kind=4), save :: nlon_a_with_olap         !< Number of points in the zonal direction for the atm. including overlap points
+  integer(kind=4), save :: nlat_a           = 64    !< Number of points in the meridional direction for the atmosphere
+  integer(kind=4), save :: olap_o           = 2     !< Number of points that overlap in the zonal direction for the ocean 
+  integer(kind=4), save :: nlon_o           = 360   !< Number of points in the zonal direction for the ocean 
+  integer(kind=4), save :: nlon_o_with_olap         !< Number of points in the zonal direction for the ocean including overlap points
+  integer(kind=4), save :: nlat_o           = 292   !< Number of points in the meridional direction for the ocean 
+  integer(kind=4), save :: olap_i           = 0     !< Number of points in the halo region for the ice  
+  integer(kind=4), save :: nlon_i           = 360   !< Number of points in the zonal direction for the ice  
+  integer(kind=4), save :: nlat_i           = 292   !< Number of points in the meridional direction for the ice  
+  integer(kind=4), save :: nlon_canom       = 256   !< deprecated - should be removed
+  integer(kind=4), save :: nlat_canom       = 192   !< deprecated - should be removed
+  integer(kind=4), save :: olap_canom       = 1     !< deprecated - should be removed
 
   public :: comm_coupler_horz_dims
   namelist /comm_coupler_horz_dims/ nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o, nlon_i, nlat_i, olap_i, &
