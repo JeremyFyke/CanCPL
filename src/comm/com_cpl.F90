@@ -46,7 +46,7 @@ module com_cpl
   public :: define_group
   public :: com_mpi_init
   public :: cpl_initialize_events
-  public :: init_common_cplr_parameters
+  public :: init_common_coupler_parameters
   public :: recv_fld, send_fld
   public :: recv_data_rec, send_data_rec
   public :: bcastGroup
@@ -825,7 +825,7 @@ module com_cpl
     !! initialized in their various initialization
     !! sections
     !==================================================
-    subroutine init_common_cplr_parameters()
+    subroutine init_common_coupler_parameters()
       implicit none
       logical :: namelist_found
 
@@ -838,9 +838,9 @@ module com_cpl
       ! check if the namelist exists and bail out if not, else open it
       inquire(file='nl_coupler_par', exist=namelist_found)
       if ( .not. namelist_found ) then
-        write(6,'(a)')'=== init_common_cplr_parameters: Namelist file nl_coupler_par is missing.'
+        write(6,'(a)')'=== init_common_coupler_parameters: Namelist file nl_coupler_par is missing.'
         call flush(6)
-        call err_exit("init_common_cplr_parameters",-1)
+        call err_exit("init_common_coupler_parameters",-1)
       endif
       open(96,file='nl_coupler_par',form='formatted')
 
@@ -876,7 +876,7 @@ module com_cpl
       a_mask = (/ 170_4, 170_4, size_atm_grid /)   ! DOESN'T SEEM TO BE USED
       a_flnd = (/ 171_4, 171_4, size_atm_grid /)   ! Only used in ONE call to mpi_putggb2 (can probably be removed)
 
-    end subroutine init_common_cplr_parameters
+    end subroutine init_common_coupler_parameters
 
     !***************************************************************************
     !--- Normal exit or abort depending on the input value of N

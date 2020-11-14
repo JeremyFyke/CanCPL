@@ -25,7 +25,7 @@ program cpl_main
   use com_cpl,  only : impi, cpl_vinfo_t, send_data_rec, recv_data_rec, main_coupler_par, bcastGroup
   use com_cpl,  only : comm_coupler_horz_dims, nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o
   use com_cpl,  only : nlon_i, nlat_i, olap_i, nlon_canom, nlat_canom, olap_canom
-  use com_cpl,  only : init_common_cplr_parameters
+  use com_cpl,  only : init_common_coupler_parameters
 
   use ccc_io, only : dump_farray 
   use store
@@ -760,7 +760,7 @@ contains
     read(95,main_coupler_par)
     close(95)
     
-    call init_common_cplr_parameters()
+    call init_common_coupler_parameters()
 
     !--- Overwrite atm_grid_desc or ocn_grid_desc files (from main_coupler_par)
     !--- Reading these files may be required again in the future but for now
