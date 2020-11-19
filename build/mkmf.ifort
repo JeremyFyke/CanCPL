@@ -1,12 +1,14 @@
 FC := ftn
-
-FFLAGS_DEFAULT = -fpp -D_IMPI_=4 -D_Cray_XC30 -Qoption,link,--noinhibit-exec -list -traceback -mp1 -static-intel -assume buffered_stdout,protect_parens -convert big_endian -threads  -align array64byte -DIntelFTN -r8 -i8 -I./ 
-
-FFLAGS_64BIT = -r8 -i8
-FFLAGS_OPT    = -O2 -axSKYLAKE-AVX512
-FFLAGS_OPENMP = -openmp -threads
-LDFLAGS := -openmp -lstdc++
 LD := ftn 
 
-ESMF_LDFLAGS ?= -L/home/scrd102/package/esmf/linux64-hare-esmf-7.0.1-intel-ftn/lib -lesmf
 ESMF_INCLUDE ?= -I/home/scrd102/package/esmf/linux64-hare-esmf-7.0.1-intel-ftn/mod -I/home/scrd102/package/esmf/linux64-hare-esmf-7.0.1-intel-ftn/include
+ESMF_LDFLAGS ?= -L/home/scrd102/package/esmf/linux64-hare-esmf-7.0.1-intel-ftn/lib -lesmf
+
+FFLAGS := -fpp -D_IMPI_=4 -D_Cray_XC30 -Qoption,link,--noinhibit-exec -openmp -list -traceback -O2 -mp1 -static-intel -assume buffered_stdout,protect_parens -convert big_endian -threads -axSKYLAKE-AVX512 -align array64byte -DIntelFTN -r8 -i8 -I./
+FFLAGS += $(ESMF_INCLUDE)
+ifdef ESMF_V8
+FFLAGS += -DESMF_V8
+endif
+
+LDFLAGS = $(ESMF_LDFLAGS)
+LDFLAGS += -openmp -lstdc++
