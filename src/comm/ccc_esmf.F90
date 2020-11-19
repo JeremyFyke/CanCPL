@@ -994,8 +994,8 @@ module ccc_esmf
       call ncdf_add_dim(fid, dimid(2), "nlat", nlat)
       call ncdf_add_dim(fid, dimid(3), "nlon_corn", nlon_corn)
       call ncdf_add_dim(fid, dimid(4), "nlat_corn", nlat_corn)
-      call ncdf_add_dim(fid, dimid(5), "jpiglo", nemo_jpiglo)
-      call ncdf_add_dim(fid, dimid(6), "jpjglo", nemo_jpjglo)
+      call ncdf_add_dim(fid, dimid(5), "jpiglo", INT(nemo_jpiglo, kind=8))
+      call ncdf_add_dim(fid, dimid(6), "jpjglo", INT(nemo_jpjglo, kind=8))
 
       !--- Define the earth radius (according to the AGCM) as a global attribute
       call ncdf_add_att(fid, NF90_GLOBAL, "AGCM_earth_radius_in_meters", atm_earth_radius)
