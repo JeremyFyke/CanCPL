@@ -19,14 +19,6 @@ module restart
   character(len=256), public :: rs_file_in  = " "
   character(len=256), public :: rs_file_out = " "
 
-  !--- Define grid sizes used in the restart file
-  !--- nlon_a and nlon_o DO NOT include overlap longitude
-  integer(kind=4), parameter :: nlon_atm = nlon_a+olap_a  !--- include overlap lon
-  integer(kind=4), parameter :: nlat_atm = nlat_a
-
-  integer(kind=4), parameter :: nlon_ocn = nlon_o+olap_o  !--- include overlap lon
-  integer(kind=4), parameter :: nlat_ocn = nlat_o
-
   !--- Define the list of variable to be saved in the restart file
   !--- Pad all initialized character variables with blanks to avoid a quirk of certain
   !--- compilers (e.g. xlf) wherein all initialized elements of a character array are
@@ -276,11 +268,11 @@ module restart
 
       if ( nvar_atm > 0 ) then
         !--- Allocate space for 1D and 2D versions of a variable on the ATM grid
-        allocate( vals(nlon_atm*nlat_atm) )
-        allocate( vals2d(nlon_atm,nlat_atm) )
+        allocate( vals(nlon_a_with_olap*nlat_a) )
+        allocate( vals2d(nlon_a_with_olap,nlat_a) )
 
         !--- The total number of words in any ATM restart field
-        nwrds = nlon_atm*nlat_atm
+        nwrds = nlon_a_with_olap*nlat_a
 
         !--- Read all restart variables that are on the ATM grid
         do idx1=1,size(cpl_rs_var_name_atm)
@@ -306,9 +298,9 @@ module restart
                 " is missing from the coupler restart file."
               call xit("restart_read",-1)
             endif
-            call restart_get_initial_values(var_name, nlon_atm, nlat_atm, vals2d)
+            call restart_get_initial_values(var_name, nlon_a_with_olap, nlat_a, vals2d)
             !--- Copy the values read from the netcdf file to a 1d array
-            vals(1:nwrds) = reshape( vals2d(1:nlon_atm,1:nlat_atm), (/ nwrds /) )
+            vals(1:nwrds) = reshape( vals2d(1:nlon_a_with_olap,1:nlat_a), (/ nwrds /) )
             write(6,*)"restart_read: ",trim(cpl_rs_var_name_atm(idx1)), &
                 " is not in the coupler restart file. Inserting default values."
           else
@@ -317,7 +309,7 @@ module restart
             call nc_error_handler(rs_fid, ncstat, 3)
 
             !--- Copy the values read from the netcdf file to a 1d array
-            vals(1:nwrds) = reshape( vals2d(1:nlon_atm,1:nlat_atm), (/ nwrds /) )
+            vals(1:nwrds) = reshape( vals2d(1:nlon_a_with_olap,1:nlat_a), (/ nwrds /) )
           endif
 
           !!!!!!!!!!!!! The AGCM will die without this !!!!!!!!!!!!!!
@@ -343,11 +335,11 @@ module restart
 
       if ( nvar_ocn > 0 ) then
         !--- Allocate space for 1D and 2D versions of a variable on the OCN grid
-        allocate( vals(nlon_ocn*nlat_ocn) )
-        allocate( vals2d(nlon_ocn,nlat_ocn) )
+        allocate( vals(nlon_o_with_olap*nlat_o) )
+        allocate( vals2d(nlon_o_with_olap,nlat_o) )
 
         !--- The total number of words in any OCN restart field
-        nwrds = nlon_ocn*nlat_ocn
+        nwrds = nlon_o_with_olap*nlat_o
 
         !--- Read all restart variables that are on the OCN grid
         do idx1=1,size(cpl_rs_var_name_ocn)
@@ -371,9 +363,9 @@ module restart
                 " is missing from the coupler restart file."
               call xit("restart_read",-1)
             endif
-            call restart_get_initial_values(var_name, nlon_ocn, nlat_ocn, vals2d)
+            call restart_get_initial_values(var_name, nlon_o_with_olap, nlat_o, vals2d)
             !--- Copy the values read from the netcdf file to a 1d array
-            vals(1:nwrds) = reshape( vals2d(1:nlon_ocn,1:nlat_ocn), (/ nwrds /) )
+            vals(1:nwrds) = reshape( vals2d(1:nlon_o_with_olap,1:nlat_o), (/ nwrds /) )
             write(6,*)"restart_read: ",trim(cpl_rs_var_name_ocn(idx1)), &
                 " is not in the coupler restart file. Inserting default values."
           else
@@ -382,7 +374,7 @@ module restart
             call nc_error_handler(rs_fid, ncstat, 3)
 
             !--- Copy the values read from the netcdf file to a 1d array
-            vals(1:nwrds) = reshape( vals2d(1:nlon_ocn,1:nlat_ocn), (/ nwrds /) )
+            vals(1:nwrds) = reshape( vals2d(1:nlon_o_with_olap,1:nlat_o), (/ nwrds /) )
           endif
 
           !--- Add this field to internal storage
@@ -433,29 +425,29 @@ module restart
 
       if ( nvar_atm > 0 ) then
         !--- Write atm fields to the restart file
-        allocate( vals2d(nlon_atm,nlat_atm) )
+        allocate( vals2d(nlon_a_with_olap,nlat_a) )
         do idx1=1,size(cpl_rs_var_name_atm)
           var_name = trim(adjustl(cpl_rs_var_name_atm(idx1)))
           time_out = 0
 
           if ( write_initial_values ) then
             !--- Use initial values for restart fields
-            call restart_get_initial_values(var_name, nlon_atm, nlat_atm, vals2d)
+            call restart_get_initial_values(var_name, nlon_a_with_olap, nlat_a, vals2d)
 
           else
             !--- Get field data from internal storage
             !--- Get the last record that was written to storage for the current name
             nwrds = store_readRecord(var_name, cpl_rs_var_gid_atm(idx1), vals, idx=-1, time_out=time_out)
 
-            if ( nwrds /= nlon_atm*nlat_atm ) then
+            if ( nwrds /= nlon_a_with_olap*nlat_a ) then
               write(6,'(3a)')"restart_write: Size mismatch reading ", &
                              trim(cpl_rs_var_name_atm(idx1))," from internal storage."
-              write(6,*)"   Expected ",nlon_atm*nlat_atm,"  Found ",nwrds
+              write(6,*)"   Expected ",nlon_a_with_olap*nlat_a,"  Found ",nwrds
               call xit("restart_write",-1)
             endif
 
             !--- Assign these values to a 2d array for the write to the restart
-            vals2d(:,:) = reshape( vals(1:nwrds), (/nlon_atm,nlat_atm/) )
+            vals2d(:,:) = reshape( vals(1:nwrds), (/nlon_a_with_olap,nlat_a/) )
           endif
 
           !--- Write this field to the restart file
@@ -474,29 +466,29 @@ module restart
 
       if ( nvar_ocn > 0 ) then
         !--- Write ocn fields to the restart file
-        allocate( vals2d(nlon_ocn,nlat_ocn) )
+        allocate( vals2d(nlon_o_with_olap,nlat_o) )
         do idx1=1,size(cpl_rs_var_name_ocn)
           var_name = trim(adjustl(cpl_rs_var_name_ocn(idx1)))
           time_out = 0
 
           if ( write_initial_values ) then
             !--- Use initial values for restart fields
-            call restart_get_initial_values(var_name, nlon_ocn, nlat_ocn, vals2d)
+            call restart_get_initial_values(var_name, nlon_o_with_olap, nlat_o, vals2d)
 
           else
             !--- Get field data from internal storage
             !--- Get the last record that was written to storage for the current name
             nwrds = store_readRecord(var_name, cpl_rs_var_gid_ocn(idx1), vals, idx=-1, time_out=time_out)
 
-            if ( nwrds /= nlon_ocn*nlat_ocn ) then
+            if ( nwrds /= nlon_o_with_olap*nlat_o ) then
               write(6,'(3a)')"restart_write: Size mismatch reading ", &
                              trim(cpl_rs_var_name_ocn(idx1))," from internal storage."
-              write(6,*)"   Expected ",nlon_ocn*nlat_ocn,"  Found ",nwrds
+              write(6,*)"   Expected ",nlon_o_with_olap*nlat_o,"  Found ",nwrds
               call xit("restart_write",-1)
             endif
 
             !--- Assign these values to a 2d array for the write to the restart
-            vals2d(:,:) = reshape( vals(1:nwrds), (/nlon_ocn,nlat_ocn/) )
+            vals2d(:,:) = reshape( vals(1:nwrds), (/nlon_o_with_olap,nlat_o/) )
           endif
 
           !--- Write this field to the restart file
@@ -853,16 +845,16 @@ module restart
       endif
 
       !--- Define dimension IDs
-      ncstat = nf90_def_dim(rs_fid, "nlon_atm", nlon_atm, lon_dim_atm_id)
+      ncstat = nf90_def_dim(rs_fid, "nlon_atm", nlon_a_with_olap, lon_dim_atm_id)
       call nc_error_handler(rs_fid, ncstat, 6, "Defining lon dim atm")
 
-      ncstat = nf90_def_dim(rs_fid, "nlat_atm", nlat_atm, lat_dim_atm_id)
+      ncstat = nf90_def_dim(rs_fid, "nlat_atm", nlat_a, lat_dim_atm_id)
       call nc_error_handler(rs_fid, ncstat, 7, "Defining lat dim atm")
 
-      ncstat = nf90_def_dim(rs_fid, "nlon_ocn", nlon_ocn, lon_dim_ocn_id)
+      ncstat = nf90_def_dim(rs_fid, "nlon_ocn", nlon_o_with_olap, lon_dim_ocn_id)
       call nc_error_handler(rs_fid, ncstat, 8, "Defining lon dim ocn")
 
-      ncstat = nf90_def_dim(rs_fid, "nlat_ocn", nlat_ocn, lat_dim_ocn_id)
+      ncstat = nf90_def_dim(rs_fid, "nlat_ocn", nlat_o, lat_dim_ocn_id)
       call nc_error_handler(rs_fid, ncstat, 9, "Defining lat dim ocn")
 
       !--- Define ATM coordinate variables
@@ -1081,18 +1073,18 @@ module restart
             call ncdf_read_var(fid, "tn", wrk3d, nt=1)
             call ncdf_close(fid)
 
-            if ( nlon_ocn /= size(wrk3d,dim=1) .or. nlat_ocn /= size(wrk3d,dim=2) ) then
+            if ( nlon_o_with_olap /= size(wrk3d,dim=1) .or. nlat_o /= size(wrk3d,dim=2) ) then
               write(6,*)"read_nemo_restart: Dimension size mismatch for ",trim(name)
               write(6,*)"                   Reading tn from file ",trim(nemo_ocn_rs)
               write(6,*)"      read nx,ny: ",size(wrk3d,dim=1),size(wrk3d,dim=2)
-              write(6,*)"  expected nx,ny: ",nlon_ocn,nlat_ocn
+              write(6,*)"  expected nx,ny: ",nlon_o_with_olap,nlat_o
               call xit("read_nemo_restart",-1)
             endif
 
             if ( associated(src_data) ) deallocate(src_data)
-            allocate( src_data(nlon_ocn*nlat_ocn) )
+            allocate( src_data(nlon_o_with_olap*nlat_o) )
             !--- Level 1 of tn is SST
-            src_data = reshape(wrk3d(1:nlon_ocn,1:nlat_ocn,1), (/nlon_ocn*nlat_ocn/))
+            src_data = reshape(wrk3d(1:nlon_o_with_olap,1:nlat_o,1), (/nlon_o_with_olap*nlat_o/))
 
             !--- Convert from Celcius to Kelvin
             src_data = src_data + 273.15_8
@@ -1125,18 +1117,18 @@ module restart
             call ncdf_read_var(fid, "sist", awrk2d, nt=1)
             call ncdf_close(fid)
 
-            if ( nlon_ocn /= size(awrk2d,dim=1) .or. nlat_ocn /= size(awrk2d,dim=2) ) then
+            if ( nlon_o_with_olap /= size(awrk2d,dim=1) .or. nlat_o /= size(awrk2d,dim=2) ) then
               write(6,*)"read_nemo_restart: Dimension size mismatch for ",trim(name)
               write(6,*)"                   Reading sist from file ",trim(nemo_ice_rs)
               write(6,*)"      read nx,ny: ",size(awrk2d,dim=1),size(awrk2d,dim=2)
-              write(6,*)"  expected nx,ny: ",nlon_ocn,nlat_ocn
+              write(6,*)"  expected nx,ny: ",nlon_o_with_olap,nlat_o
               call xit("read_nemo_restart",-1)
             endif
 
             if ( associated(src_data) ) deallocate(src_data)
-            allocate( src_data(nlon_ocn*nlat_ocn) )
+            allocate( src_data(nlon_o_with_olap*nlat_o) )
             !--- Assign sist to a 1D array
-            src_data = reshape(awrk2d(1:nlon_ocn,1:nlat_ocn), (/nlon_ocn*nlat_ocn/))
+            src_data = reshape(awrk2d(1:nlon_o_with_olap,1:nlat_o), (/nlon_o_with_olap*nlat_o/))
 
             !--- Add this field to internal storage
             !--- Store sist, as it was read from the NEMO restart file
@@ -1158,18 +1150,18 @@ module restart
             call ncdf_read_var(fid, "frld", awrk2d, nt=1)
             call ncdf_close(fid)
 
-            if ( nlon_ocn /= size(awrk2d,dim=1) .or. nlat_ocn /= size(awrk2d,dim=2) ) then
+            if ( nlon_o_with_olap /= size(awrk2d,dim=1) .or. nlat_o /= size(awrk2d,dim=2) ) then
               write(6,*)"read_nemo_restart: Dimension size mismatch for ",trim(name)
               write(6,*)"                   Reading frld from file ",trim(nemo_ice_rs)
               write(6,*)"      read nx,ny: ",size(awrk2d,dim=1),size(awrk2d,dim=2)
-              write(6,*)"  expected nx,ny: ",nlon_ocn,nlat_ocn
+              write(6,*)"  expected nx,ny: ",nlon_o_with_olap,nlat_o
               call xit("read_nemo_restart",-1)
             endif
 
             if ( associated(src_data) ) deallocate(src_data)
-            allocate( src_data(nlon_ocn*nlat_ocn) )
+            allocate( src_data(nlon_o_with_olap*nlat_o) )
             !--- Assign frld to a 1D array
-            src_data = reshape(awrk2d(1:nlon_ocn,1:nlat_ocn), (/nlon_ocn*nlat_ocn/))
+            src_data = reshape(awrk2d(1:nlon_o_with_olap,1:nlat_o), (/nlon_o_with_olap*nlat_o/))
 
             !--- Convert frld to ice fraction
             src_data = 1.0_8 - src_data
@@ -1208,19 +1200,19 @@ module restart
             call ncdf_read_var(fid,  "frld", bwrk2d, nt=1)
             call ncdf_close(fid)
 
-            if ( nlon_ocn /= size(awrk2d,dim=1) .or. nlat_ocn /= size(awrk2d,dim=2) ) then
+            if ( nlon_o_with_olap /= size(awrk2d,dim=1) .or. nlat_o /= size(awrk2d,dim=2) ) then
               write(6,*)"read_nemo_restart: Dimension size mismatch for ",trim(name)
               write(6,*)"                   Reading hicif from file ",trim(nemo_ice_rs)
               write(6,*)"      read nx,ny: ",size(awrk2d,dim=1),size(awrk2d,dim=2)
-              write(6,*)"  expected nx,ny: ",nlon_ocn,nlat_ocn
+              write(6,*)"  expected nx,ny: ",nlon_o_with_olap,nlat_o
               call xit("read_nemo_restart",-1)
             endif
 
-            if ( nlon_ocn /= size(bwrk2d,dim=1) .or. nlat_ocn /= size(bwrk2d,dim=2) ) then
+            if ( nlon_o_with_olap /= size(bwrk2d,dim=1) .or. nlat_o /= size(bwrk2d,dim=2) ) then
               write(6,*)"read_nemo_restart: Dimension size mismatch for ",trim(name)
               write(6,*)"                   Reading frld from file ",trim(nemo_ice_rs)
               write(6,*)"      read nx,ny: ",size(bwrk2d,dim=1),size(bwrk2d,dim=2)
-              write(6,*)"  expected nx,ny: ",nlon_ocn,nlat_ocn
+              write(6,*)"  expected nx,ny: ",nlon_o_with_olap,nlat_o
               call xit("read_nemo_restart",-1)
             endif
 
@@ -1229,9 +1221,9 @@ module restart
             awrk2d = rhoic * awrk2d * (1.0_8-bwrk2d)
 
             if ( associated(src_data) ) deallocate(src_data)
-            allocate( src_data(nlon_ocn*nlat_ocn) )
+            allocate( src_data(nlon_o_with_olap*nlat_o) )
             !--- Assign frld to a 1D array
-            src_data = reshape(awrk2d(1:nlon_ocn,1:nlat_ocn), (/nlon_ocn*nlat_ocn/))
+            src_data = reshape(awrk2d(1:nlon_o_with_olap,1:nlat_o), (/nlon_o_with_olap*nlat_o/))
 
             !--- Add this field to internal storage
             if ( trim(adjustl(name)) .eq. "SIC_atm" ) then
@@ -1263,19 +1255,19 @@ module restart
             call ncdf_read_var(fid,  "frld", bwrk2d, nt=1)
             call ncdf_close(fid)
 
-            if ( nlon_ocn /= size(awrk2d,dim=1) .or. nlat_ocn /= size(awrk2d,dim=2) ) then
+            if ( nlon_o_with_olap /= size(awrk2d,dim=1) .or. nlat_o /= size(awrk2d,dim=2) ) then
               write(6,*)"read_nemo_restart: Dimension size mismatch for ",trim(name)
               write(6,*)"                   Reading hsnif from file ",trim(nemo_ice_rs)
               write(6,*)"      read nx,ny: ",size(awrk2d,dim=1),size(awrk2d,dim=2)
-              write(6,*)"  expected nx,ny: ",nlon_ocn,nlat_ocn
+              write(6,*)"  expected nx,ny: ",nlon_o_with_olap,nlat_o
               call xit("read_nemo_restart",-1)
             endif
 
-            if ( nlon_ocn /= size(bwrk2d,dim=1) .or. nlat_ocn /= size(bwrk2d,dim=2) ) then
+            if ( nlon_o_with_olap /= size(bwrk2d,dim=1) .or. nlat_o /= size(bwrk2d,dim=2) ) then
               write(6,*)"read_nemo_restart: Dimension size mismatch for ",trim(name)
               write(6,*)"                   Reading frld from file ",trim(nemo_ice_rs)
               write(6,*)"      read nx,ny: ",size(bwrk2d,dim=1),size(bwrk2d,dim=2)
-              write(6,*)"  expected nx,ny: ",nlon_ocn,nlat_ocn
+              write(6,*)"  expected nx,ny: ",nlon_o_with_olap,nlat_o
               call xit("read_nemo_restart",-1)
             endif
 
@@ -1284,9 +1276,9 @@ module restart
             awrk2d = rhosn * awrk2d * (1.0_8-bwrk2d)
 
             if ( associated(src_data) ) deallocate(src_data)
-            allocate( src_data(nlon_ocn*nlat_ocn) )
+            allocate( src_data(nlon_o_with_olap*nlat_o) )
             !--- Assign frld to a 1D array
-            src_data = reshape(awrk2d(1:nlon_ocn,1:nlat_ocn), (/nlon_ocn*nlat_ocn/))
+            src_data = reshape(awrk2d(1:nlon_o_with_olap,1:nlat_o), (/nlon_o_with_olap*nlat_o/))
 
             !--- Add this field to internal storage
             if ( trim(adjustl(name)) .eq. "SNO_atm" ) then
