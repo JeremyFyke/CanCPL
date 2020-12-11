@@ -36,9 +36,9 @@ if return_code != 0: sys.exit(return_code)
 # extensions coming with Sphinx (named 'sphinx.ext.*') or your custom
 # ones.
 extensions = [
-    'sphinx.ext.mathjax',
-    'sphinxcontrib.autodoc_doxygen',
-    'sphinxfortran.fortran_domain',
+     'sphinx.ext.mathjax',
+     'sphinxcontrib.autodoc_doxygen',
+     'sphinxfortran.fortran_domain',
 ]
 
 
