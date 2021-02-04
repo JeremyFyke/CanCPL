@@ -315,7 +315,7 @@ if [ -n "$model" -a -n "$start" ]; then
     cpl_use_initial_conditions=.false.
   fi
 
-  access nl_coupler_par nl_coupler_par
+  access nl_coupler_par nl_coupler_par_${runid}
   cpl_mod_nl nl_coupler_par            \
         _char_env_model                \
         _char_env_start                \
