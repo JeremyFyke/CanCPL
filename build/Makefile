@@ -15,18 +15,18 @@ CPL_INCLUDE_DIR = $(abspath ./include)
 
 TARGETS_DEPS = include/cppdef_config.h include/cppdef_sizes.h mkmf.template mkmf.cpl.template
 
-# bail if no cpp/template files were given
+# warn if no cpp/template files were given
 ifndef CPP_CONFIG_FILE
-$(error CPP_CONFIG_FILE must be given at the make call)
+$(warning For all targets but 'clean' CPP_CONFIG_FILE must be given to the make call)
 endif
 ifndef CPP_SIZES_FILE
-$(error CPP_CONFIG_FILE must be given at the make call)
+$(warning For all targets but 'clean' CPP_CONFIG_FILE must be given at the make call)
 endif
 ifndef COMPONENT_TEMPLATE
-$(error COMPONENT_TEMPLATE must be given at the make call)
+$(warning For all targets but 'clean' COMPONENT_TEMPLATE must be given at the make call)
 endif
 ifndef MKMF_TEMPLATE
-$(error MKMF_TEMPLATE must be given at the make call)
+$(warning For all targets but 'clean' MKMF_TEMPLATE must be given at the make call)
 endif
 
 # link in cpp header files to the include directory
@@ -42,17 +42,17 @@ mkmf.cpl.template: $(COMPONENT_TEMPLATE)
 	ln -sf $(<) $(@)
 
 # build CanDIAG dependencies
-libdiag.a Makefile.CanDIAG:
+libdiag.a Makefile.CanDIAG: $(TARGETS_DEPS)
 	$(MKMF) -t mkmf.template -p libdiag.a -m Makefile.CanDIAG -o "-I$(CPL_INCLUDE_DIR)" path_names_diag
 	make -j$(JOBS) -f Makefile.CanDIAG COMPONENT_TEMPLATE=mkmf.cpl.template COMPILE_32BIT=0
 
 # build AGCM dependencies
-libAGCMdeps.a Makefile.AGCMdeps: 
+libAGCMdeps.a Makefile.AGCMdeps: $(TARGETS_DEPS)
 	$(MKMF) -t mkmf.template -p libAGCMdeps.a -m Makefile.AGCMdeps -o "-I$(CPL_INCLUDE_DIR)" path_names_agcm
 	make -j$(JOBS) -f Makefile.AGCMdeps COMPONENT_TEMPLATE=mkmf.cpl.template COMPILE_32BIT=0
 
 # build coupler executable with 64bit flags
-CPL: libdiag.a libAGCMdeps.a
+CPL: libdiag.a libAGCMdeps.a $(TARGETS_DEPS)
 	$(MKMF) -t mkmf.template -p $(CPL_EXE) -m Makefile.CPL -l "-L./ -ldiag -lAGCMdeps" -o "-I$(CPL_INCLUDE_DIR)" path_names_cplr
 	make -j$(JOBS) -f Makefile.CPL COMPONENT_TEMPLATE=mkmf.cpl.template COMPILE_32BIT=0
 
