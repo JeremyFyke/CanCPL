@@ -1,7 +1,7 @@
 # Makefile that calls mkmf generates all the makefiles and orchestrates compilation of the Coupler
 CPP_CONFIG_FILE ?=
 CPP_SIZES_FILE ?=
-COMPONENT_TEMPLATE ?= cpl.template
+COMPONENT_TEMPLATE ?= mkmf.cpl.template
 MKMF_TEMPLATE ?= mkmf.template
 CPL_EXE ?= CPL
 JOBS ?= 16
