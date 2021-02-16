@@ -1,0 +1,9 @@
+include /home/ashao/local/esmf/lib/libO/Linux.gfortran.64.mpich3.default/esmf.mk
+
+FC := mpifort
+FFLAGS := -g3 -fbacktrace -fPIC -static -fconvert=big-endian  -lnetcdf  -fdefault-real-8 -fdefault-integer-8 -D_IMPI_=4 -static-libgfortran -cpp -w -std=legacy -fautomatic -finit-real=zero -mcmodel=medium -pthread 
+FFLAGS += $(ESMF_F90COMPILEPATHS)
+LDFLAGS := -lmpich -lblas -llapack -L/usr/lib -lnetcdff -Wl,-Bsymbolic-functions -Wl,-z,relro -Wl,-z,now -lnetcdf -lnetcdf -static-libgfortran -flinker-output=exec
+LDFLAGS += $(ESMF_F90LINKPATHS)
+LDFLAGS += $(ESMF_F90ESMFLINKLIBS)
+LD := mpifort
