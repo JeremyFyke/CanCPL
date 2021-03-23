@@ -22,7 +22,10 @@ program cpl_main
   use com_cpl,  only : env_runid, env_start, event, nemo_nn_date0, nemo_nn_it000, nemo_nn_itend, nemo_rn_rdt
   use com_cpl,  only : nevents, specified_bc_year_offset, atm_gid, atm_kstartc, cpl_elapsed_time_secs, filter_group_ID
   use com_cpl,  only : find_cpl_vinfo, format_ibuf, ice_master, msg_gid, ocn_gid, ocn_master
-  use com_cpl,  only : impi, cpl_vinfo_t, send_data_rec, recv_data_rec, coupler_par, bcastGroup
+  use com_cpl,  only : impi, cpl_vinfo_t, send_data_rec, recv_data_rec, main_coupler_par, bcastGroup
+  use com_cpl,  only : comm_coupler_horz_dims, nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o
+  use com_cpl,  only : nlon_i, nlat_i, olap_i, nlon_canom, nlat_canom, olap_canom
+  use com_cpl,  only : init_common_coupler_parameters
 
   use ccc_io, only : dump_farray
   use store
@@ -198,7 +201,7 @@ program cpl_main
   call define_events()
 
   !--- Define run start and stop times from year/month data
-  !--- present in the namelist coupler_par
+  !--- present in the namelist main_coupler_par
   if ( env_run_start_year > -1 .and. env_run_start_month > -1 ) then
     !--- Note that yy, mm, dd, h, m, s must be assigned integer*4 values in this call
     start_year  = env_run_start_year
@@ -769,10 +772,8 @@ contains
     pressure      = "conservative"
     tracer        = "conservative"
 
-    !--- Read the coupler_par namelist file.
-    !--- The coupler_par namelist is defined in com_cpl
     !--- This must be done prior to the call to define_group
-    !--- The coupler_par namelist file name is hard coded to be "nl_coupler_par"
+    !--- The main_coupler_par namelist file name is hard coded to be "nl_coupler_par"
     !--- Should this be changed so that the user supplies the name???
     inquire(file='nl_coupler_par', exist=found)
     if ( .not. found ) then
@@ -781,9 +782,11 @@ contains
       call xit("cpl_init",-1)
     endif
     open(95,file='nl_coupler_par',form='formatted')
-    read(95,coupler_par)
+    read(95,main_coupler_par)
     read(95,ocean_regrid)
     close(95)
+
+    call init_common_coupler_parameters()
 
     ocean_regrid_methods%momentum_flux = momentum_flux
     ocean_regrid_methods%water_flux    = water_flux
@@ -793,16 +796,16 @@ contains
     ocean_regrid_methods%pressure      = pressure
     ocean_regrid_methods%tracer        = tracer
 
-    !--- Do not use atm_grid_desc or ocn_grid_desc files
     !--- Reading these files may be required again in the future but for now
     !--- overwrite them with blanks so that they will not be used
+    ! CSS question: why not just remove these from the namelist...
     atm_grid_desc = " "
     ocn_grid_desc = " "
     ice_grid_desc = " "
     canom4_grid_desc = " "
 
     if ( verbose > -10 ) then
-      write(6,coupler_par)
+      write(6,main_coupler_par)
       write(6,ocean_regrid)
     endif
 

@@ -12,14 +12,6 @@ module history
   private
   public :: history_write
 
-  !--- Define grid sizes used in the history file using info from com_cpl
-  !--- nlon_a and nlon_o DO NOT include overlap longitude
-  integer(kind=4), parameter :: nlon_atm = nlon_a+olap_a  !--- include overlap lon
-  integer(kind=4), parameter :: nlat_atm = nlat_a
-
-  integer(kind=4), parameter :: nlon_ocn = nlon_o+olap_o  !--- include overlap lon
-  integer(kind=4), parameter :: nlat_ocn = nlat_o
-
   !--- A derived type to hold meta info about variables written to the history file
   type hist_var_t
     !--- name is a "known" name found in the current cpl_var_list
@@ -54,26 +46,6 @@ module history
        "CO2flx_atm                      " /)
 
   contains
-
-!xxx    function is_var_prog(name) result(isprog)
-!xxx      character(*), intent(in) :: name
-!xxx      !--- Local
-!xxx      logical :: isprog
-!xxx      integer :: i
-!xxx      isprog = .false.
-!xxx      do i=1,len(prog_names)
-!xxx        if (trim(adjustl(prog_names(i))) .eq. trim(adjustl(name))) then
-!xxx          isprog = .true.
-!xxx          exit
-!xxx        endif
-!xxx      enddo
-!xxx      if (isprog) then
-!xxx        write(6,*)"is_var_prog: name=",trim(name),"  is a prognostic variable"
-!xxx      else
-!xxx        write(6,*)"is_var_prog: name=",trim(name),"  is a flux variable"
-!xxx      endif
-!xxx      call flush(6)
-!xxx    end function is_var_prog
 
     !***************************************************************************
     !--- Determine if a variable originates from the ocean (isprog=T) or from
@@ -1439,16 +1411,16 @@ call flush(6)
       call nc_error_handler(fid, ncstat, 9, "adding global attribute netcdf_version")
 
       !--- Define dimension IDs
-      ncstat = nf90_def_dim(fid, "lon_a", nlon_atm, lon_dim_atm_id)
+      ncstat = nf90_def_dim(fid, "lon_a", nlon_a_with_olap, lon_dim_atm_id)
       call nc_error_handler(fid, ncstat, 10, "Defining lon dim atm")
 
-      ncstat = nf90_def_dim(fid, "lat_a", nlat_atm, lat_dim_atm_id)
+      ncstat = nf90_def_dim(fid, "lat_a", nlat_a, lat_dim_atm_id)
       call nc_error_handler(fid, ncstat, 11, "Defining lat dim atm")
 
-      ncstat = nf90_def_dim(fid, "nlon_o", nlon_ocn, lon_dim_ocn_id)
+      ncstat = nf90_def_dim(fid, "nlon_o", nlon_o_with_olap, lon_dim_ocn_id)
       call nc_error_handler(fid, ncstat, 12, "Defining lon dim ocn")
 
-      ncstat = nf90_def_dim(fid, "nlat_o", nlat_ocn, lat_dim_ocn_id)
+      ncstat = nf90_def_dim(fid, "nlat_o", nlat_o, lat_dim_ocn_id)
       call nc_error_handler(fid, ncstat, 13, "Defining lat dim ocn")
 
       ncstat = nf90_def_dim(fid, "time", NF90_UNLIMITED, time_dim_id)
@@ -1475,9 +1447,9 @@ call flush(6)
       lon_atm_id = -1
       lat_atm_id = -1
       if ( len_trim(atm_grid_desc) > 0 ) then
-        !--- Because the lon dimension size, nlon_atm, will always contain the overlap longitude
+        !--- Because the lon dimension size, nlon_a_with_olap, will always contain the overlap longitude
         !--- we must supply overlap = T in the call to read_scrip_grid_file so that the fields
-        !--- mid_lon_atm, mid_lat_atm and mask_atm will be dimensioned consistent with nlon_atm
+        !--- mid_lon_atm, mid_lat_atm and mask_atm will be dimensioned consistent with nlon_a_with_olap
         grid_file_type = grid_desc_file_type(atm_grid_desc)
         select case (grid_file_type)
           case (1) !--- A SCRIP format file
@@ -1506,8 +1478,8 @@ call flush(6)
           ncstat = nf90_put_att( fid, lon_atm_id, "units", "degrees_east" )
           call nc_error_handler(fid, ncstat, 8, "Defining lon_a units")
           if (verbose > 1) then
-            write(6,*)"history_open: nlon_atm, nlat_atm, shape(mid_lon_atm) = ", &
-                      nlon_atm,nlat_atm,shape(mid_lon_atm)
+            write(6,*)"history_open: nlon_a_with_olap, nlat_a, shape(mid_lon_atm) = ", &
+                      nlon_a_with_olap,nlat_a,shape(mid_lon_atm)
           endif
         endif
         if ( associated(mid_lat_atm) ) then
@@ -1520,18 +1492,18 @@ call flush(6)
           ncstat = nf90_put_att( fid, lat_atm_id, "units", "degrees_north" )
           call nc_error_handler(fid, ncstat, 8, "Defining lat_a units")
           if (verbose > 1) then
-            write(6,*)"history_open: nlon_atm, nlat_atm, shape(mid_lat_atm) = ", &
-                      nlon_atm,nlat_atm,shape(mid_lat_atm)
+            write(6,*)"history_open: nlon_a_with_olap, nlat_a, shape(mid_lat_atm) = ", &
+                      nlon_a_with_olap,nlat_a,shape(mid_lat_atm)
           endif
         endif
 
       else
         !--- Extract atm lon from the internal atm grid definition
         call get_atm_lon(mid_lon_atm, overlap=.true.)
-        if ( size(mid_lon_atm,dim=1) /= nlon_atm .or. &
-             size(mid_lon_atm,dim=2) /= nlat_atm ) then
+        if ( size(mid_lon_atm,dim=1) /= nlon_a_with_olap .or. &
+             size(mid_lon_atm,dim=2) /= nlat_a ) then
           write(6,*)"history_open: Size mismatch for atm lon"
-          write(6,*)"  expected ",nlon_atm,nlat_atm
+          write(6,*)"  expected ",nlon_a_with_olap,nlat_a
           write(6,*)"     found ",shape(mid_lon_atm)
           call xit("history_open",-2)
         endif
@@ -1545,16 +1517,16 @@ call flush(6)
         ncstat = nf90_put_att( fid, lon_atm_id, "units", "degrees_east" )
         call nc_error_handler(fid, ncstat, 8, "Defining lon_a units")
         if (verbose > -1) then
-          write(6,*)"history_open: nlon_atm, nlat_atm, shape(mid_lon_atm) = ", &
-                    nlon_atm,nlat_atm,shape(mid_lon_atm)
+          write(6,*)"history_open: nlon_a_with_olap, nlat_a, shape(mid_lon_atm) = ", &
+                    nlon_a_with_olap,nlat_a,shape(mid_lon_atm)
         endif
 
         !--- Extract atm lat from the internal atm grid definition
         call get_atm_lat(mid_lat_atm, overlap=.true.)
-        if ( size(mid_lat_atm,dim=1) /= nlon_atm .or. &
-             size(mid_lat_atm,dim=2) /= nlat_atm ) then
+        if ( size(mid_lat_atm,dim=1) /= nlon_a_with_olap .or. &
+             size(mid_lat_atm,dim=2) /= nlat_a ) then
           write(6,*)"history_open: Size mismatch for atm lat"
-          write(6,*)"  expected ",nlon_atm,nlat_atm
+          write(6,*)"  expected ",nlon_a_with_olap,nlat_a
           write(6,*)"     found ",shape(mid_lat_atm)
           call xit("history_open",-2)
         endif
@@ -1568,8 +1540,8 @@ call flush(6)
         ncstat = nf90_put_att( fid, lat_atm_id, "units", "degrees_north" )
         call nc_error_handler(fid, ncstat, 8, "Defining lat_a units")
         if (verbose > 1) then
-          write(6,*)"history_open: nlon_atm, nlat_atm, shape(mid_lat_atm) = ", &
-                    nlon_atm,nlat_atm,shape(mid_lat_atm)
+          write(6,*)"history_open: nlon_a_with_olap, nlat_a, shape(mid_lat_atm) = ", &
+                    nlon_a_with_olap,nlat_a,shape(mid_lat_atm)
         endif
       endif
 
@@ -1578,9 +1550,9 @@ call flush(6)
       lat_ocn_id = -1
       mask_ocn_id = -1
       if ( len_trim(ocn_grid_desc) > 0 ) then
-        !--- Because the lon dimension size, nlon_ocn, will always contain the overlap longitude
+        !--- Because the lon dimension size, nlon_o_with_olap, will always contain the overlap longitude
         !--- we must supply overlap = T in the call to read_scrip_grid_file so that the fields
-        !--- mid_lon_ocn, mid_lat_ocn and mask_ocn will be dimensioned consistent with nlon_ocn
+        !--- mid_lon_ocn, mid_lat_ocn and mask_ocn will be dimensioned consistent with nlon_o_with_olap
         grid_file_type = grid_desc_file_type(ocn_grid_desc)
         select case (grid_file_type)
           case (1) !--- A SCRIP format file
@@ -1609,8 +1581,8 @@ call flush(6)
           ncstat = nf90_put_att( fid, lon_ocn_id, "units", "degrees_east" )
           call nc_error_handler(fid, ncstat, 10, "Defining lon_ocn units")
           if (verbose > 1) then
-            write(6,*)"history_open: nlon_ocn, nlat_ocn, shape(mid_lon_ocn) = ", &
-                      nlon_ocn,nlat_ocn,shape(mid_lon_ocn)
+            write(6,*)"history_open: nlon_o_with_olap, nlat_o, shape(mid_lon_ocn) = ", &
+                      nlon_o_with_olap,nlat_o,shape(mid_lon_ocn)
           endif
         endif
         if ( associated(mid_lat_ocn) ) then
@@ -1623,8 +1595,8 @@ call flush(6)
           ncstat = nf90_put_att( fid, lat_ocn_id, "units", "degrees_north" )
           call nc_error_handler(fid, ncstat, 11, "Defining lat_ocn units")
           if (verbose > 1) then
-            write(6,*)"history_open: nlon_ocn, nlat_ocn, shape(mid_lat_ocn) = ", &
-                      nlon_ocn,nlat_ocn,shape(mid_lat_ocn)
+            write(6,*)"history_open: nlon_o_with_olap, nlat_o, shape(mid_lat_ocn) = ", &
+                      nlon_o_with_olap,nlat_o,shape(mid_lat_ocn)
           endif
         endif
         if ( associated(mask_ocn) ) then
@@ -1635,18 +1607,18 @@ call flush(6)
           ncstat = nf90_put_att( fid, mask_ocn_id, "long_name", "Ocean Mask (1=ocean, 0=land)" )
           call nc_error_handler(fid, ncstat, 60, "Defining mask_ocn long_name")
           if (verbose > 1) then
-            write(6,*)"history_open: nlon_ocn, nlat_ocn, shape(mask_ocn) = ", &
-                      nlon_ocn,nlat_ocn,shape(mask_ocn)
+            write(6,*)"history_open: nlon_o_with_olap, nlat_o, shape(mask_ocn) = ", &
+                      nlon_o_with_olap,nlat_o,shape(mask_ocn)
           endif
         endif
 
       else
         !--- Extract ocn lon from the internal ocn grid definition
         call get_ocn_lon(mid_lon_ocn, overlap=.true.)
-        if ( size(mid_lon_ocn,dim=1) /= nlon_ocn .or. &
-             size(mid_lon_ocn,dim=2) /= nlat_ocn ) then
+        if ( size(mid_lon_ocn,dim=1) /= nlon_o_with_olap .or. &
+             size(mid_lon_ocn,dim=2) /= nlat_o ) then
           write(6,*)"history_open: Size mismatch for ocn lon"
-          write(6,*)"  expected ",nlon_ocn,nlat_ocn
+          write(6,*)"  expected ",nlon_o_with_olap,nlat_o
           write(6,*)"     found ",shape(mid_lon_ocn)
           call xit("history_open",-2)
         endif
@@ -1660,16 +1632,16 @@ call flush(6)
         ncstat = nf90_put_att( fid, lon_ocn_id, "units", "degrees_east" )
         call nc_error_handler(fid, ncstat, 10, "Defining lon_ocn units")
         if (verbose > 1) then
-          write(6,*)"history_open: nlon_ocn, nlat_ocn, shape(mid_lon_ocn) = ", &
-                    nlon_ocn,nlat_ocn,shape(mid_lon_ocn)
+          write(6,*)"history_open: nlon_o_with_olap, nlat_o, shape(mid_lon_ocn) = ", &
+                    nlon_o_with_olap,nlat_o,shape(mid_lon_ocn)
         endif
 
         !--- Extract ocn lat from the internal ocn grid definition
         call get_ocn_lat(mid_lat_ocn, overlap=.true.)
-        if ( size(mid_lat_ocn,dim=1) /= nlon_ocn .or. &
-             size(mid_lat_ocn,dim=2) /= nlat_ocn ) then
+        if ( size(mid_lat_ocn,dim=1) /= nlon_o_with_olap .or. &
+             size(mid_lat_ocn,dim=2) /= nlat_o ) then
           write(6,*)"history_open: Size mismatch for ocn lat"
-          write(6,*)"  expected ",nlon_ocn,nlat_ocn
+          write(6,*)"  expected ",nlon_o_with_olap,nlat_o
           write(6,*)"     found ",shape(mid_lat_ocn)
           call xit("history_open",-2)
         endif
@@ -1683,16 +1655,16 @@ call flush(6)
         ncstat = nf90_put_att( fid, lat_ocn_id, "units", "degrees_north" )
         call nc_error_handler(fid, ncstat, 11, "Defining lat_ocn units")
         if (verbose > 1) then
-          write(6,*)"history_open: nlon_ocn, nlat_ocn, shape(mid_lat_ocn) = ", &
-                    nlon_ocn,nlat_ocn,shape(mid_lat_ocn)
+          write(6,*)"history_open: nlon_o_with_olap, nlat_o, shape(mid_lat_ocn) = ", &
+                    nlon_o_with_olap,nlat_o,shape(mid_lat_ocn)
         endif
 
         !--- Extract ocn mask from the internal ocn grid definition
         call get_ocn_mask(mask_ocn, overlap=.true.)
-        if ( size(mask_ocn,dim=1) /= nlon_ocn .or. &
-             size(mask_ocn,dim=2) /= nlat_ocn ) then
+        if ( size(mask_ocn,dim=1) /= nlon_o_with_olap .or. &
+             size(mask_ocn,dim=2) /= nlat_o ) then
           write(6,*)"history_open: Size mismatch for ocn mask"
-          write(6,*)"  expected ",nlon_ocn,nlat_ocn
+          write(6,*)"  expected ",nlon_o_with_olap,nlat_o
           write(6,*)"     found ",shape(mask_ocn)
           call xit("history_open",-2)
         endif
@@ -1704,8 +1676,8 @@ call flush(6)
         ncstat = nf90_put_att( fid, mask_ocn_id, "long_name", "Ocean Mask (1=ocean, 0=land)" )
         call nc_error_handler(fid, ncstat, 60, "Defining mask_ocn long_name")
         if (verbose > 1) then
-          write(6,*)"history_open: nlon_ocn, nlat_ocn, shape(mask_ocn) = ", &
-                    nlon_ocn,nlat_ocn,shape(mask_ocn)
+          write(6,*)"history_open: nlon_o_with_olap, nlat_o, shape(mask_ocn) = ", &
+                    nlon_o_with_olap,nlat_o,shape(mask_ocn)
         endif
 
       endif
@@ -1714,10 +1686,10 @@ call flush(6)
       atm_fland_id = -1
       if ( associated(atm_fland) ) then
         !--- Define the ATM mask as a 2d real*8 array
-        if ( size(atm_fland) /= nlon_atm*nlat_atm ) then
+        if ( size(atm_fland) /= nlon_a_with_olap*nlat_a ) then
           write(6,*)"history_open: shape missmatch for atm_fland"
           write(6,*)"    atm_fland nx*ny: ",size(atm_fland)
-          write(6,*)"    expected  nx*ny: ",nlon_atm*nlat_atm
+          write(6,*)"    expected  nx*ny: ",nlon_a_with_olap*nlat_a
           call xit("history_open",-4)
         endif
         ncstat = nf90_def_var(fid, "fland_atm", NF90_DOUBLE, &
@@ -1728,8 +1700,8 @@ call flush(6)
         ncstat = nf90_put_att( fid, atm_fland_id, "units", "1" )
         call nc_error_handler(fid, ncstat, 61, "Defining fland_atm units")
         if (verbose > 1) then
-          write(6,*)"history_open: nlon_atm, nlat_atm, shape(atm_fland) = ", &
-                    nlon_atm,nlat_atm,shape(atm_fland)
+          write(6,*)"history_open: nlon_a_with_olap, nlat_a, shape(atm_fland) = ", &
+                    nlon_a_with_olap,nlat_a,shape(atm_fland)
         endif
       endif
 
@@ -1738,14 +1710,14 @@ call flush(6)
       if ( associated(atm_grid_cell_area) ) then
         !--- Define the ATM mask as a 2d real*8 array
         !--- Allow atm_grid_cell_area to contain or not contain the overlap lon
-        !--- The field written to the history file will always have shape (nlon_atm,nlat_atm)
-        found = (size(atm_grid_cell_area,dim=1) == nlon_atm .or. &
-                 size(atm_grid_cell_area,dim=1) == nlon_atm-1) .and. &
-                 size(atm_grid_cell_area,dim=2) == nlat_atm
+        !--- The field written to the history file will always have shape (nlon_a_with_olap,nlat_a)
+        found = (size(atm_grid_cell_area,dim=1) == nlon_a_with_olap .or. &
+                 size(atm_grid_cell_area,dim=1) == nlon_a_with_olap-1) .and. &
+                 size(atm_grid_cell_area,dim=2) == nlat_a
         if ( .not. found ) then
           write(6,*)"history_open: shape missmatch for atm_grid_cell_area"
           write(6,*)"    atm_grid_cell_area nx,ny: ",size(atm_grid_cell_area,dim=1),size(atm_grid_cell_area,dim=2)
-          write(6,*)"    expected           nx,ny: ",nlon_atm,nlat_atm," or ",nlon_atm-1,nlat_atm
+          write(6,*)"    expected           nx,ny: ",nlon_a_with_olap,nlat_a," or ",nlon_a_with_olap-1,nlat_a
           call xit("history_open",-4)
         endif
         ncstat = nf90_def_var(fid, "atm_grid_cell_area", NF90_DOUBLE, &
@@ -1762,8 +1734,8 @@ call flush(6)
         endif
         call nc_error_handler(fid, ncstat, 61, "Defining atm_grid_cell_area units")
         if (verbose > 1) then
-          write(6,*)"history_open: nlon_atm, nlat_atm, shape(atm_grid_cell_area) = ", &
-                    nlon_atm,nlat_atm,shape(atm_grid_cell_area)
+          write(6,*)"history_open: nlon_a_with_olap, nlat_a, shape(atm_grid_cell_area) = ", &
+                    nlon_a_with_olap,nlat_a,shape(atm_grid_cell_area)
         endif
       endif
 
@@ -1772,14 +1744,14 @@ call flush(6)
       if ( associated(ocn_grid_cell_area) ) then
         !--- Define the OCN mask as a 2d real*8 array
         !--- Allow ocn_grid_cell_area to contain or not contain the overlap lons
-        !--- The field written to the history file will always have shape (nlon_ocn,nlat_ocn)
-        found = (size(ocn_grid_cell_area,dim=1) == nlon_ocn .or. &
-                 size(ocn_grid_cell_area,dim=1) == nlon_ocn-2) .and. &
-                 size(ocn_grid_cell_area,dim=2) == nlat_ocn
+        !--- The field written to the history file will always have shape (nlon_o_with_olap,nlat_o)
+        found = (size(ocn_grid_cell_area,dim=1) == nlon_o_with_olap .or. &
+                 size(ocn_grid_cell_area,dim=1) == nlon_o_with_olap-2) .and. &
+                 size(ocn_grid_cell_area,dim=2) == nlat_o
         if ( .not. found ) then
           write(6,*)"history_open: shape missmatch for ocn_grid_cell_area"
           write(6,*)"    ocn_grid_cell_area nx,ny: ",size(ocn_grid_cell_area,dim=1),size(ocn_grid_cell_area,dim=2)
-          write(6,*)"    expected           nx,ny: ",nlon_ocn,nlat_ocn," or ",nlon_ocn-2,nlat_ocn
+          write(6,*)"    expected           nx,ny: ",nlon_o_with_olap,nlat_o," or ",nlon_o_with_olap-2,nlat_o
           call xit("history_open",-4)
         endif
         ncstat = nf90_def_var(fid, "ocn_grid_cell_area", NF90_DOUBLE, &
@@ -1796,8 +1768,8 @@ call flush(6)
         endif
         call nc_error_handler(fid, ncstat, 61, "Defining ocn_grid_cell_area units")
         if (verbose > 1) then
-          write(6,*)"history_open: nlon_ocn, nlat_ocn, shape(ocn_grid_cell_area) = ", &
-                    nlon_ocn,nlat_ocn,shape(ocn_grid_cell_area)
+          write(6,*)"history_open: nlon_o_with_olap, nlat_o, shape(ocn_grid_cell_area) = ", &
+                    nlon_o_with_olap,nlat_o,shape(ocn_grid_cell_area)
         endif
       endif
 
@@ -1814,7 +1786,7 @@ call flush(6)
           write(6,'(3a)')"history_open: Data values are missing for lon_atm."
           call xit("history_open",-3)
         endif
-        ncstat = nf90_put_var( fid, lon_atm_id, mid_lon_atm(1:nlon_atm,1) )
+        ncstat = nf90_put_var( fid, lon_atm_id, mid_lon_atm(1:nlon_a_with_olap,1) )
         call nc_error_handler(fid, ncstat, 51, "assigning lon_atm")
       endif
 
@@ -1823,7 +1795,7 @@ call flush(6)
           write(6,'(3a)')"history_open: Data values are missing for lat_atm."
           call xit("history_open",-4)
         endif
-        ncstat = nf90_put_var( fid, lat_atm_id, mid_lat_atm(1,1:nlat_atm) )
+        ncstat = nf90_put_var( fid, lat_atm_id, mid_lat_atm(1,1:nlat_a) )
         call nc_error_handler(fid, ncstat, 52, "assigning lat_atm")
       endif
 
@@ -1883,10 +1855,10 @@ call flush(6)
           call xit("history_open",-7)
         endif
         if ( associated(wrk2d) ) deallocate(wrk2d)
-        allocate( wrk2d(nlon_atm,nlat_atm) )
+        allocate( wrk2d(nlon_a_with_olap,nlat_a) )
         !--- Assign to a 2d array for the write to the history
-        nwrds = nlon_atm*nlat_atm
-        wrk2d = reshape( atm_fland(1:nwrds), (/nlon_atm, nlat_atm/) )
+        nwrds = nlon_a_with_olap*nlat_a
+        wrk2d = reshape( atm_fland(1:nwrds), (/nlon_a_with_olap, nlat_a/) )
         ncstat = nf90_put_var( fid, atm_fland_id, wrk2d )
         call nc_error_handler(fid, ncstat, 51, "assigning atm_fland")
         deallocate(wrk2d)
@@ -1895,17 +1867,17 @@ call flush(6)
       !--- Write agcm grid cell area to the history file
       if ( atm_grid_cell_area_id > -1 ) then
         if ( associated(atm_grid_cell_area) ) then
-          if ( size(atm_grid_cell_area,dim=1) == nlon_atm .and. &
-               size(atm_grid_cell_area,dim=2) == nlat_atm) then
+          if ( size(atm_grid_cell_area,dim=1) == nlon_a_with_olap .and. &
+               size(atm_grid_cell_area,dim=2) == nlat_a) then
             ncstat = nf90_put_var( fid, atm_grid_cell_area_id, atm_grid_cell_area )
             call nc_error_handler(fid, ncstat, 51, "assigning atm_grid_cell_area")
-          else if ( size(atm_grid_cell_area,dim=1) == nlon_atm-1 .and. &
-                    size(atm_grid_cell_area,dim=2) == nlat_atm) then
+          else if ( size(atm_grid_cell_area,dim=1) == nlon_a_with_olap-1 .and. &
+                    size(atm_grid_cell_area,dim=2) == nlat_a) then
             !--- Add the overlap longitude to the output array
             if ( associated(wrk2d) ) deallocate(wrk2d)
-            allocate( wrk2d(nlon_atm,nlat_atm) )
-            wrk2d(1:nlon_atm-1,:) = atm_grid_cell_area(1:nlon_atm-1,:)
-            wrk2d(nlon_atm,:) = atm_grid_cell_area(1,:)
+            allocate( wrk2d(nlon_a_with_olap,nlat_a) )
+            wrk2d(1:nlon_a_with_olap-1,:) = atm_grid_cell_area(1:nlon_a_with_olap-1,:)
+            wrk2d(nlon_a_with_olap,:) = atm_grid_cell_area(1,:)
             ncstat = nf90_put_var( fid, atm_grid_cell_area_id, wrk2d )
             call nc_error_handler(fid, ncstat, 51, "assigning atm_grid_cell_area")
             deallocate(wrk2d)
@@ -1919,18 +1891,18 @@ call flush(6)
       !--- Write ocean grid cell area to the history file
       if ( ocn_grid_cell_area_id > -1 ) then
         if ( associated(ocn_grid_cell_area) ) then
-          if ( size(ocn_grid_cell_area,dim=1) == nlon_ocn .and. &
-               size(ocn_grid_cell_area,dim=2) == nlat_ocn) then
+          if ( size(ocn_grid_cell_area,dim=1) == nlon_o_with_olap .and. &
+               size(ocn_grid_cell_area,dim=2) == nlat_o) then
             ncstat = nf90_put_var( fid, ocn_grid_cell_area_id, ocn_grid_cell_area )
             call nc_error_handler(fid, ncstat, 51, "assigning ocn_grid_cell_area")
-          else if ( size(ocn_grid_cell_area,dim=1) == nlon_ocn-2 .and. &
-                    size(ocn_grid_cell_area,dim=2) == nlat_ocn) then
+          else if ( size(ocn_grid_cell_area,dim=1) == nlon_o_with_olap-2 .and. &
+                    size(ocn_grid_cell_area,dim=2) == nlat_o) then
             !--- Add the overlap longitude to the output array
             if ( associated(wrk2d) ) deallocate(wrk2d)
-            allocate( wrk2d(nlon_ocn,nlat_ocn) )
-            wrk2d(1:nlon_ocn-2,:) = ocn_grid_cell_area(1:nlon_ocn-2,:)
-            wrk2d(nlon_ocn-1,:)   = ocn_grid_cell_area(1,:)
-            wrk2d(nlon_ocn,:)     = ocn_grid_cell_area(2,:)
+            allocate( wrk2d(nlon_o_with_olap,nlat_o) )
+            wrk2d(1:nlon_o_with_olap-2,:) = ocn_grid_cell_area(1:nlon_o_with_olap-2,:)
+            wrk2d(nlon_o_with_olap-1,:)   = ocn_grid_cell_area(1,:)
+            wrk2d(nlon_o_with_olap,:)     = ocn_grid_cell_area(2,:)
             ncstat = nf90_put_var( fid, ocn_grid_cell_area_id, wrk2d )
             call nc_error_handler(fid, ncstat, 51, "assigning ocn_grid_cell_area")
             deallocate(wrk2d)
