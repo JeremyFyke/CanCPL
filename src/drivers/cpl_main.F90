@@ -772,6 +772,8 @@ contains
     pressure      = "conservative"
     tracer        = "conservative"
 
+    !--- Read the main_coupler_par namelist file.
+    !--- The main_coupler_par namelist is defined in com_cpl
     !--- This must be done prior to the call to define_group
     !--- The main_coupler_par namelist file name is hard coded to be "nl_coupler_par"
     !--- Should this be changed so that the user supplies the name???
@@ -782,7 +784,7 @@ contains
       call xit("cpl_init",-1)
     endif
     open(95,file='nl_coupler_par',form='formatted')
-    read(95,main_coupler_par)
+    read(95,main_coupler_par); rewind(95)
     read(95,ocean_regrid)
     close(95)
 
@@ -796,6 +798,7 @@ contains
     ocean_regrid_methods%pressure      = pressure
     ocean_regrid_methods%tracer        = tracer
 
+    !--- Overwrite atm_grid_desc or ocn_grid_desc files (from main_coupler_par)
     !--- Reading these files may be required again in the future but for now
     !--- overwrite them with blanks so that they will not be used
     ! CSS question: why not just remove these from the namelist...
