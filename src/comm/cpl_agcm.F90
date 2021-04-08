@@ -328,8 +328,8 @@ module cpl_agcm
                   lon_coord,lat_coord,gauss_wgt,cell_area, &
                   cpl_carbon_in, cpl_river_runoff_in)
 
-        integer(kind=4), intent(in) :: nlon,nlat,ilat,ijpak
-        integer(kind=4), intent(in) :: kstart,ksteps,kount,kfinal
+        integer(kind=8), intent(in) :: nlon,nlat,ilat,ijpak
+        integer(kind=8), intent(in) :: kstart,ksteps,kount,kfinal
         real(kind=8),    intent(in) :: delt
         real(kind=8) :: flndpak(ijpak)
         real(kind=8), intent(in) :: earth_radius
