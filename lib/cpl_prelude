@@ -174,8 +174,8 @@ if [ -n "$model" -a -n "$start" ]; then
                                 if(i>0){if(i>0){for(n=1; n<=i; n++){s=s $n "_"}; print s}}}' -`
     cpl_modelrs_part=`echo $cpl_model_year $cpl_model_mon|\
                       awk '{if($2<1||$2>12){exit};
-                            if($2>1){s=sprintf("%3.3d_m%2.2d_",$1,$2-1)}
-                            else{s=sprintf("%3.3d_m12_",$1-1)};
+                            if($2>1){s=sprintf("%04d_m%02d_",$1,$2-1)}
+                            else{s=sprintf("%04d_m12_",$1-1)};
                             print s}' -`
     [ -z "$cpl_modelrs_part" ] &&
         bail "Invalid date: cpl_model_year = $cpl_model_year   cpl_model_mon = $cpl_model_mon"
@@ -233,8 +233,8 @@ if [ -n "$model" -a -n "$start" ]; then
     cpl_cplrs_name=${cpl_modelrs}cplrs.tar
   fi
   found_cplrs=0
-  
-  
+
+
   # require_cplrs = on  means abort when the coupler restart does not exist
   # require_cplrs = off means do not abort when the coupler restart does not exist
   require_cplrs=${require_cplrs:=on}
@@ -246,7 +246,7 @@ if [ -n "$model" -a -n "$start" ]; then
 
   # Try to access the restart directory. If that fails, look for the tar file.
   access CPL_RESTART_ARC `basename $cpl_cplrs_name .tar` nocp=off || access CPL_RESTART_ARC $cpl_cplrs_name
- 
+
   if ! tar tf CPL_RESTART_ARC &> /dev/null; then
      # This is the directory. Checksum all files inside it.
      sha1sum CPL_RESTART_ARC/* >> cpl_access_log
@@ -314,15 +314,18 @@ if [ -n "$model" -a -n "$start" ]; then
   else
     cpl_use_initial_conditions=.false.
   fi
-  cpl_zero_runoff=${cpl_zero_runoff:=off}
-  ToF cpl_zero_runoff
-  if [ $cpl_zero_runoff -eq 1 ]; then
-    zero_runoff_sent_to_ocean=.true.
-  fi
-  cpl_mod_nl nl_coupler_par _char_env_start _char_env_model env_months \
-             _char_agcm_grid_area_file _char_nemo_mesh_mask_file _char_ocn_grid_desc \
-             cpl_use_initial_conditions zero_runoff_sent_to_ocean _char_windstress_remap \
-             landfrac_bug
+
+  access nl_coupler_par nl_coupler_par
+  cpl_mod_nl nl_coupler_par            \
+        _char_env_model                \
+        _char_env_start                \
+        cpl_use_initial_conditions     \
+        specified_bc_year_offset       \
+        env_months                     \
+        env_run_start_year             \
+        env_run_start_month            \
+        env_run_stop_year              \
+        env_run_stop_month
 
   echo "Modified coupler namelist:"
   cat nl_coupler_par
