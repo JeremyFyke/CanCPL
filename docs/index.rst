@@ -9,6 +9,8 @@ Contents:
   :maxdepth: 2
 
   apiref
+  communication
+  workflow
 
 
 Indices and tables
