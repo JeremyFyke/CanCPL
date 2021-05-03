@@ -8,18 +8,22 @@ CPL_EXE := CPL
 .DEFAULT_GOAL := CPL
 
 # build CanDIAG dependencies
-libdiag.a Makefile.CanDIAG:
+Makefile.CanDIAG:
 	$(MKMF) -t $(MKMF_TEMPLATE) -p libdiag.a -m Makefile.CanDIAG path_names_diag
+
+libdiag.a: Makefile.CanDIAG
 	make -j$(JOBS) -f Makefile.CanDIAG
 
 # build AGCM dependencies
-libAGCMdeps.a Makefile.AGCMdeps: 
+Makefile.AGCMdeps:
 	$(MKMF) -t $(MKMF_TEMPLATE) -p libAGCMdeps.a -m Makefile.AGCMdeps path_names_agcm
+
+libAGCMdeps.a: Makefile.AGCMdeps
 	make -j$(JOBS) -f Makefile.AGCMdeps
 
 # build coupler executable with 64bit flags
 CPL: libdiag.a libAGCMdeps.a
-	$(MKMF) -t $(MKMF_TEMPLATE) -p $(CPL_EXE) -m Makefile.CPL -l "-L./ -ldiag -lAGCMdeps" path_names_cplr
+	$(MKMF) -t $(MKMF_TEMPLATE) -p $(CPL_EXE) -m Makefile.CPL -l "-L./ -ldiag -lAGCMdeps" path_names_cancpl
 	make -j$(JOBS) -f Makefile.CPL
 
 clean:

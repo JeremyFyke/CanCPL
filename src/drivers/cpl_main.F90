@@ -27,7 +27,7 @@ program cpl_main
   use com_cpl,  only : nlon_i, nlat_i, olap_i, nlon_canom, nlat_canom, olap_canom
   use com_cpl,  only : init_common_coupler_parameters
 
-  use ccc_io, only : dump_farray 
+  use ccc_io, only : dump_farray
   use store
   use restart
   use history
@@ -745,6 +745,33 @@ contains
     !--- Read namelist, process grid description files, etc
     implicit none
 
+    character(len=24) :: momentum_flux, &
+                         water_flux,    &
+                         heat_flux,     &
+                         windspeed,     &
+                         ice_melt,      &
+                         pressure,      &
+                         tracer
+
+    ! Note that the sequencing cannot currently do type assignments in the namelist
+    ! Otherwise, it would be simpler to just have the namelist by ocean_regrid%momentum_flux, etc.
+    namelist /ocean_regrid/ momentum_flux, &
+                            water_flux,    &
+                            heat_flux,     &
+                            windspeed,     &
+                            ice_melt,      &
+                            pressure,      &
+                            tracer
+
+    ! Set default options for the ocean regridding options
+    momentum_flux = "bilinear"
+    water_flux    = "conservative"
+    heat_flux     = "conservative"
+    windspeed     = "conservative"
+    ice_melt      = "conservative"
+    pressure      = "conservative"
+    tracer        = "conservative"
+
     !--- Read the main_coupler_par namelist file.
     !--- The main_coupler_par namelist is defined in com_cpl
     !--- This must be done prior to the call to define_group
@@ -757,10 +784,19 @@ contains
       call xit("cpl_init",-1)
     endif
     open(95,file='nl_coupler_par',form='formatted')
-    read(95,main_coupler_par)
+    read(95,main_coupler_par); rewind(95)
+    read(95,ocean_regrid)
     close(95)
-    
+
     call init_common_coupler_parameters()
+
+    ocean_regrid_methods%momentum_flux = momentum_flux
+    ocean_regrid_methods%water_flux    = water_flux
+    ocean_regrid_methods%heat_flux     = heat_flux
+    ocean_regrid_methods%windspeed     = windspeed
+    ocean_regrid_methods%ice_melt      = ice_melt
+    ocean_regrid_methods%pressure      = pressure
+    ocean_regrid_methods%tracer        = tracer
 
     !--- Overwrite atm_grid_desc or ocn_grid_desc files (from main_coupler_par)
     !--- Reading these files may be required again in the future but for now
@@ -771,7 +807,10 @@ contains
     ice_grid_desc = " "
     canom4_grid_desc = " "
 
-    if ( verbose > -10 ) write(6,main_coupler_par)
+    if ( verbose > -10 ) then
+      write(6,main_coupler_par)
+      write(6,ocean_regrid)
+    endif
 
   end subroutine cpl_init
 
