@@ -557,7 +557,7 @@ module cpl_agcm
       !--- Tiled components of wind stress
       real, dimension (ijpak) :: ufsopal,vfsopal,ufsipal,vfsipal
 
-      real, dimension (ijpak,ntrac):: xsrfpal
+      real, dimension (ijpak)      :: xsrfpal
       real, dimension (ijpak)      :: ufspal,vfspal, &
                                       rofopal,pmslpal,swapal
       real, dimension (ijpak)      :: gtpal,sicpak,sicnpak, &
@@ -782,7 +782,7 @@ module cpl_agcm
             case ("CO2_atm")
               !--- Atmospheric CO2
               CALL NAME2(NAM,'XL',ICO2)
-              CALL MPI_PUTGGB2(XSRFPAL(1,ICO2),LON1,ILAT,KHEM,NPGG, &
+              CALL MPI_PUTGGB2(XSRFPAL,LON1,ILAT,KHEM,NPGG, &
                               K,LUIA,NAM,1,GLL,WRKS,atag)
               XSRFPAL = 0.0
 
