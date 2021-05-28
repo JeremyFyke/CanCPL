@@ -328,8 +328,8 @@ module cpl_agcm
                   lon_coord,lat_coord,gauss_wgt,cell_area, &
                   cpl_carbon_in, cpl_river_runoff_in)
 
-        integer(kind=4), intent(in) :: nlon,nlat,ilat,ijpak
-        integer(kind=4), intent(in) :: kstart,ksteps,kount,kfinal
+        integer(kind=8), intent(in) :: nlon,nlat,ilat,ijpak
+        integer(kind=8), intent(in) :: kstart,ksteps,kount,kfinal
         real(kind=8),    intent(in) :: delt
         real(kind=8) :: flndpak(ijpak)
         real(kind=8), intent(in) :: earth_radius
@@ -557,7 +557,7 @@ module cpl_agcm
       !--- Tiled components of wind stress
       real, dimension (ijpak) :: ufsopal,vfsopal,ufsipal,vfsipal
 
-      real, dimension (ijpak,ntrac):: xsrfpal
+      real, dimension (ijpak)      :: xsrfpal
       real, dimension (ijpak)      :: ufspal,vfspal, &
                                       rofopal,pmslpal,swapal
       real, dimension (ijpak)      :: gtpal,sicpak,sicnpak, &
@@ -782,7 +782,7 @@ module cpl_agcm
             case ("CO2_atm")
               !--- Atmospheric CO2
               CALL NAME2(NAM,'XL',ICO2)
-              CALL MPI_PUTGGB2(XSRFPAL(1,ICO2),LON1,ILAT,KHEM,NPGG, &
+              CALL MPI_PUTGGB2(XSRFPAL,LON1,ILAT,KHEM,NPGG, &
                               K,LUIA,NAM,1,GLL,WRKS,atag)
               XSRFPAL = 0.0
 
