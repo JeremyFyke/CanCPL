@@ -12,7 +12,7 @@ MKMFDIR = $(abspath ../../CCCma_tools/mkmf/)
 MKMF = $(MKMFDIR)/bin/mkmf -v
 CPL_INCLUDE_DIR = $(abspath ./include)
 
-TARGETS_DEPS = include/cppdef_config.h include/cppdef_sizes.h mkmf.template mkmf.cpl.template
+TARGETS_DEPS = include/cppdef_config.h include/cppdef_sizes.h mkmf.template
 
 # warn if no cpp/template files were given
 ifndef CPP_CONFIG_FILE
