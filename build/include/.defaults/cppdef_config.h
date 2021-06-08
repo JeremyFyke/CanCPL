@@ -213,9 +213,6 @@
 !   ----    ctem_read_spec_type = 3  means read daily data ...one year per file
 !#undef ctem_read_spec_type 1
 
-!   --- If use_cancpl is defined then use the CanCPL coupler
-#define use_cancpl
-
 !   --- If use_NEMO is defined then the ocean model is NEMO
 #define use_NEMO
 
@@ -312,9 +309,10 @@
 #define rad_flux_profs
 #define xtrals
 #endif
-! ---- include AGCM mpi, coupler activation keys
+
+!   ---- include AGCM mpi, coupler activation keys
 #define with_MPI_
 #define with_COUPLED_
 
-! ---- include mpi cpp key for the coupler
+!   ---- include mpi cpp key for the coupler
 #define use_mpi
