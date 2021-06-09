@@ -21,6 +21,6 @@
 #define _PAR_LEVOZ               49
 #define _PAR_IOXTYP              0
 #define _PAR_LEVOX               49
-#define _PAR_ILG                 131.0
-#define _PAR_ILGD                195.0
+#define _PAR_ILG                 131
+#define _PAR_ILGD                195
 #define _PAR_LMTOTAL             64
