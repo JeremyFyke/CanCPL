@@ -140,7 +140,9 @@ module com_cpl
     module procedure sprint_var_stats_data
   end interface
 
-#ifdef CrayFTN
+  ! macro to string-ize variables
+  !     - we should re-evaluate if this is needed
+#if defined(CrayFTN) || defined(__GFORTRAN__)
 #define QUOTEMAC(x) "x"
 #else
 #define QUOTEMAC(x) #x
@@ -225,9 +227,9 @@ module com_cpl
 # if coupler_specified_bc > 0
   logical, save, public :: atm_forcing_from_file=.true.
 #  ifdef coupler_specified_bc_file
-  !--- If the cpp macro coupler_specified_bc_file has a value then
+  !--- If the cpp macro for "coupler_specified_bc_file" has a value then
   !--- assume it is the name of a file containing climatolgies
-  !--- for GT, SIC and SICN.
+  !--- for GT, SIC and SICN, and 'stringize' it here.
   character(len=256), save, public :: specified_bc_file = QUOTEMACVAL(coupler_specified_bc_file)
 #  else
   !--- Read climatologies for GT, SIC and SICN from the "AN" file
