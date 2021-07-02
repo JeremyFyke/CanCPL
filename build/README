@@ -6,10 +6,10 @@ three libraries/executables:
     3. the main CanCPL executable
 In addition to generating the new makefiles, the main Makefile, again calls 'make'
 
-To add routines to:
-    - the CanDIAG library, add the path to the source file to 'path_names_diag'
-    - the CanAM library, add the path to the source file to 'path_names_agcm'
-    - the main coupler executable, add the path to the source file to 'path_names_cplr'
+To add/remove routines to/from:
+    - the CanDIAG library, add/remove the path to the source file to 'path_names_diag'
+    - the CanAM library, add/remove the path to the source file to 'path_names_agcm'
+    - the main coupler executable, add/remove the path to the source file to 'path_names_cplr'
 
 To build the AGCM executable, the user must call 'make' with the following arguments provided:
     CPP_CONFIG_FILE=/PATH/TO/CPPFILE        -> cpp file containing various configuration settins
