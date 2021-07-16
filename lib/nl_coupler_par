@@ -2,7 +2,6 @@
   ! The following values are set by the make_job script and are static over the course of a run, and
   ! are only required by cpl_main
   env_runid = "default"                   ! The model's runid
-  windstress_remap = "bilinear"           ! The regridding option to use for windstress
   landfrac_bug = .false.                  ! If true, retain the CanESM5, p1 land fraction errors in Antarctica
   cpl_rs_abort_if_missing_field = .false. ! If true, error out if the restart file is missing a field
   bulk_in_cpl = .false.                   ! If true, calculate fluxes within the coupler using the bulk formulae
@@ -18,6 +17,18 @@
   cpl_use_initial_conditions = .false.    ! If true, the coupler is initialized from initial conditions
 /
 
+! Regridding options for coupler to ocean fluxes. Valid options include:
+!   conservative, conserve_2nd, bilinear, patch, nearest_stod, nearest_dtos
+!   Reference:http://www.earthsystemmodeling.org/esmf_releases/last_built/esmpy_doc/html/RegridMethod.html
+&ocean_regrid
+  momentum_flux = "bilinear"     ! Wind stresses
+  water_flux    = "conservative" ! Freshwater fluxes
+  heat_flux     = "conservative" ! Heat fluxes
+  windspeed     = "conservative" ! Wind speed modulus
+  ice_melt      = "conservative" ! Top and bottom ice melt
+  pressure      = "conservative" ! Surface pressure
+  tracer        = "conservative" ! Atmospheric tracer concentrations
+/
 &comm_coupler_par
   ! the follow values are configuration parameters that are required across multiple programs
   specified_bc_year_offset = 1            ! Value added to the year in the specified boundary conditions (AMIP-only)
