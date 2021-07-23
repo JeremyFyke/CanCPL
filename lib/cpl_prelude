@@ -8,16 +8,8 @@ cpl_stamp=`date "+%j%H%M%S"$$`
 # cpl_this_host will simply be the output from uname
 cpl_this_host=`uname -n|awk -F\. '{print \$1}' -`
 
-# cpl_bail is a simple error exit routine
 cpl_error_out="${JHOME:-$HOME}/.queue/error_cpl_prelude_${runid}_${this_host}_$stamp"
 [ -z "$cpl_error_out" ] || rm -f $cpl_error_out
-cpl_bail_prefix="coupler prelude"
-cpl_bail(){
-  echo `date`" $this_host $runid --- ${cpl_bail_prefix}: $*"
-  echo `date`" $this_host $runid --- ${cpl_bail_prefix}: $*" >>$cpl_error_out
-  [ -n "$model" ] && echo `date`" $this_host $runid --- ${cpl_bail_prefix}: $*" >>haltit
-  exit 2
-}
 
 ToF(){
   #   usage: ToF var_name
@@ -26,7 +18,7 @@ ToF(){
   #          If var_name has a value of "on" or "yes" then reset to "1"
   #          Otherwise return with var_name unchanged
   set +x
-  [ -z "$1" ] && cpl_bail "ToF requires a variable name as an argument"
+  [ -z "$1" ] && bail "ToF requires a variable name as an argument"
   eval ToF_var\=\$$1
   XXX=`echo $ToF_var|sed 's/ //g'`
   eval ToF_var\=$XXX
@@ -47,13 +39,13 @@ ToF(){
 
 cpl_acc_chksum() {
   # Attempt to access a file and add a checksum for that file to a local log file
-  [ -z "$1" ] && cpl_bail "--> cpl_acc_chksum <-- requires a local file name as the first arg"
+  [ -z "$1" ] && bail "--> cpl_acc_chksum <-- requires a local file name as the first arg"
   local_file=$1
-  [ -z "$2" ] && cpl_bail "--> cpl_acc_chksum $1 <-- requires a remote file name as the second arg"
+  [ -z "$2" ] && bail "--> cpl_acc_chksum $1 <-- requires a remote file name as the second arg"
   remote_file=$2
   shift 2
   access $local_file $remote_file $* ||
-    cpl_bail "--> cpl_acc_chksum $local_file $remote_file $* <-- Unable to locate $remote_file"
+    bail "--> cpl_acc_chksum $local_file $remote_file $* <-- Unable to locate $remote_file"
 
   [ -f "$local_file" ] &&  sha1sum $local_file >> cpl_access_log || :
   [ -d "$local_file" ] &&  sha1sum ${local_file}/* >> cpl_access_log || :
@@ -70,7 +62,7 @@ if [ -n "$cancpl_ver" ]; then
   curr_cancpl_ver=$cancpl_ver
   # Dereference this commit and ensure we have a full sha1 hash
   cancpl_ver=`(cd $cancpl_repo; git rev-parse $cancpl_ver)` ||
-      cpl_bail "Unable to validate runtime cancpl_ver=$curr_cancpl_ver"
+      bail "Unable to validate runtime cancpl_ver=$curr_cancpl_ver"
 fi
 export cancpl_ver cancpl_repo
 
@@ -87,6 +79,10 @@ rm -f cpl_access_log
 touch cpl_access_log
 
 if [ -n "$model" -a -n "$start" ]; then
+  # NOTE: this code seems redundant. We should either use the variables from gcmrun OR 
+  #       make it so this code is an executable program that takes arguments. Nevertheless
+  #       these variables are already determined elsewhere.
+  #       
   # If model and start are defined then we are likely running from gcmjcl
 
   # Extract year and month from the file name
@@ -115,56 +111,14 @@ if [ -n "$model" -a -n "$start" ]; then
     cpl_modelrs_mon=''
     cpl_modelrs_year=''
     cpl_modelrs=''
-    cpl_bail "Unable to determine year/month from model = $model"
+    bail "Unable to determine year/month from model = $model"
   fi
 
   echo "===== cpl_prelude:  start = $start  model = $model  cpl_modelrs = $cpl_modelrs"
   echo "===== cpl_prelude:  cpl_model_year = $cpl_model_year  cpl_model_mon = $cpl_model_mon"
 
-  # Define boolean flags first_month_in_curr_job and last_month_in_curr_job
-  # that will be used to determine if the current invocation is at the
-  # beginning or end of a multi month job submission
-  # This is only meaningful when running from gcmjcl
-  if [ -n "$month_counter" -a -n "$months" ]; then
-    # months and month_counter are defined
-    # These variables are define when running in gcmjcl mode
-    # Assume month_counter counts down from the value of months to 1
-    if [ $months -gt 1 ]; then
-      if [ $month_counter -eq $months ]; then
-        # This should be the first month of the current submission job
-        first_month_in_curr_job=1
-        last_month_in_curr_job=0
-      elif [ $month_counter -eq 1 ]; then
-        # This should be the last month of the current submission job
-        first_month_in_curr_job=0
-        last_month_in_curr_job=1
-      else
-        first_month_in_curr_job=0
-        last_month_in_curr_job=0
-      fi
-    else
-      # months must be 1 otherwise
-      first_month_in_curr_job=1
-      last_month_in_curr_job=1
-    fi
-  else
-    # months and month_counter are not defined. Set first/last to False
-    first_month_in_curr_job=0
-    last_month_in_curr_job=0
-  fi
-  [ $first_month_in_curr_job -eq 1 ] &&
-    echo "===== cpl_prelude: First month in current job  year = $cpl_model_year  month = $cpl_model_mon"
-  [ $last_month_in_curr_job -eq 1 ]  &&
-    echo "===== cpl_prelude:  Last month in current job  year = $cpl_model_year  month = $cpl_model_mon"
-
-  # Look for a coupler restart for the current month
-  if [ $first_month_in_curr_job -eq 1 ]; then
-    cpl_cplrs_name=${start}cplrs.tar
-  else
-    cpl_cplrs_name=${cpl_modelrs}cplrs.tar
-  fi
+  cpl_cplrs_name=${cpl_modelrs}cplrs.tar
   found_cplrs=0
-
 
   # require_cplrs = on  means abort when the coupler restart does not exist
   # require_cplrs = off means do not abort when the coupler restart does not exist
@@ -198,7 +152,7 @@ if [ -n "$model" -a -n "$start" ]; then
 
   # If there was no coupler restart file found then conditionally abort
   if [ $require_cplrs -eq 1 ]; then
-    [ -s cpl_restart.nc ] || cpl_bail "cplrs_cpl_restart.nc is missing"
+    [ -s cpl_restart.nc ] || bail "cplrs_cpl_restart.nc is missing"
   fi
 
   release cpl_main
@@ -211,7 +165,7 @@ if [ -n "$model" -a -n "$start" ]; then
   else
     # Use the executable found in the coupler restart archive
     [ -s cplrs_cpl_main ] && mv cplrs_cpl_main cpl_main
-    [ -s cpl_main ] || cpl_bail "The coupler executable was not found in the restart $cpl_cplrs_name"
+    [ -s cpl_main ] || bail "The coupler executable was not found in the restart $cpl_cplrs_name"
   fi
   chmod 755 cpl_main
 
@@ -279,7 +233,7 @@ if [ -n "$model" -a -n "$start" ]; then
 ## access grid_desc_t63_o_gcm3.5_landmask_128x64v5.nc grid_desc_t63_o_gcm3.5_landmask_128x64v5.nc
 
 else
-  cpl_bail "model must be defined"
+  bail "model must be defined"
 fi  # end of if model block
 
 echo " "
