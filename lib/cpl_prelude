@@ -189,31 +189,10 @@ if [ -n "$model" -a -n "$start" ]; then
     fi
   fi
 
-  # Modify coupler namelist entries
-  env_model=$model
-  env_start=$start
-  env_months=$months
-  ocn_grid_desc=${nemo_mesh_mask_file:-''}
-  if [ $found_cplrs -eq 0 -a $require_cplrs -eq 0 ]; then
-    cpl_use_initial_conditions=.true.
-  else
-    cpl_use_initial_conditions=.false.
+  # Get coupler namelist and cat the contents for logging - only grab if it isn't already present
+  if ! is_file nl_coupler_par ; then
+      cp ${WRK_DIR}/config/namelists/nl_coupler_par .
   fi
-
-  cp ${WRK_DIR}/config/namelists/nl_coupler_par .
-  #access nl_coupler_par nl_coupler_par_${runid}
-  #cpl_mod_nl nl_coupler_par            \
-  #      _char_env_model                \
-  #      _char_env_start                \
-  #      cpl_use_initial_conditions     \
-  #      specified_bc_year_offset       \
-  #      env_months                     \
-  #      env_run_start_year             \
-  #      env_run_start_month            \
-  #      env_run_stop_year              \
-  #      env_run_stop_month
-
-  #echo "Modified coupler namelist:"
   cat nl_coupler_par
 
   # Create a file containing a snapshot of the shell environment
