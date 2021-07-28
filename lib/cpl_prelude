@@ -189,10 +189,12 @@ if [ -n "$model" -a -n "$start" ]; then
     fi
   fi
 
-  # Get coupler namelist and cat the contents for logging - only grab if it isn't already present
-  if ! is_file nl_coupler_par ; then
-      cp ${WRK_DIR}/config/namelists/nl_coupler_par .
-  fi
+  # get namelists if they aren't already present 
+  for f in $coupler_namelists; do
+    ! is_file $f && cp ${WRK_DIR}/config/namelists/${f} .
+  done
+
+  # output main namelist for logging
   cat nl_coupler_par
 
   # Create a file containing a snapshot of the shell environment
