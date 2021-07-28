@@ -246,20 +246,10 @@ if [ -n "$model" -a -n "$start" ]; then
     cpl_use_initial_conditions=.false.
   fi
 
-  cp ${WRK_DIR}/config/namelists/nl_coupler_par .
-  #access nl_coupler_par nl_coupler_par_${runid}
-  #cpl_mod_nl nl_coupler_par            \
-  #      _char_env_model                \
-  #      _char_env_start                \
-  #      cpl_use_initial_conditions     \
-  #      specified_bc_year_offset       \
-  #      env_months                     \
-  #      env_run_start_year             \
-  #      env_run_start_month            \
-  #      env_run_stop_year              \
-  #      env_run_stop_month
-
-  #echo "Modified coupler namelist:"
+  # get namelists
+  for f in $coupler_namelists; do
+    cp ${WRK_DIR}/config/namelists/${f} .
+  done
   cat nl_coupler_par
 
   # Create a file containing a snapshot of the shell environment
