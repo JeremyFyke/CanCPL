@@ -155,19 +155,10 @@ if [ -n "$model" -a -n "$start" ]; then
     [ -s cpl_restart.nc ] || bail "cplrs_cpl_restart.nc is missing"
   fi
 
-  release cpl_main
-
-  # copy in the coupler exec
-  cp $CCRNSRC/executables/mc_${runid}_cpl.exe cpl_main
-
-  if [ -s cpl_main ]; then
-    sha1sum cpl_main >> cpl_access_log
-  else
-    # Use the executable found in the coupler restart archive
-    [ -s cplrs_cpl_main ] && mv cplrs_cpl_main cpl_main
-    [ -s cpl_main ] || bail "The coupler executable was not found in the restart $cpl_cplrs_name"
-  fi
-  chmod 755 cpl_main
+  # copy in the coupler exec and checksum the executable
+  ! is_defined $coupler_exec && bail "coupler_exec must be definied!"
+  ! is_file $coupler_exec && cp $CCRNSRC/executables/${coupler_exec} .
+  sha1sum $coupler_exec >> cpl_access_log
 
   read_agcm_grid_area_file=0
   if [ $read_agcm_grid_area_file -eq 1 ]; then

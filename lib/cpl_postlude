@@ -68,9 +68,9 @@ if [ -n "$model" ]; then
     tarlist=''
     cp -f cpl_restart_out.nc cplrs_cpl_restart.nc || :
     [ -s cplrs_cpl_restart.nc ] && tarlist="$tarlist cplrs_cpl_restart.nc"
-    cp -f cpl_main cplrs_cpl_main || :
-    [ -s cplrs_cpl_main ] && tarlist="$tarlist cplrs_cpl_main"
-    [ -s cplrs_cpl_main ] && chmod 755 cplrs_cpl_main
+    cp -f ${coupler_exec} cplrs_${coupler_exec} || :
+    [ -s cplrs_${coupler_exec} ] && tarlist="$tarlist cplrs_${coupler_exec}"
+    [ -s cplrs_${coupler_exec} ] && chmod 755 cplrs_${coupler_exec}
     cp -f curr_cpl_rtd.nc cplrs_cpl_rtd.nc || :
     [ -s cplrs_cpl_rtd.nc ] && tarlist="$tarlist cplrs_cpl_rtd.nc"
     cp -f cpl_stats cplrs_cpl_stats || :

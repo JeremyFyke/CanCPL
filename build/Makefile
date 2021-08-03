@@ -2,7 +2,7 @@
 CPP_CONFIG_FILE ?=
 CPP_SIZES_FILE ?=
 MKMF_TEMPLATE ?= 
-CPL_EXE ?= CPL
+CPL_EXE ?= cancpl.exe
 JOBS ?= 16
 
 .PHONY = clean
@@ -46,7 +46,7 @@ libAGCMdeps.a Makefile.AGCMdeps: $(TARGETS_DEPS)
 	make -j$(JOBS) -f Makefile.AGCMdeps COMPILE_32BIT=0
 
 # build coupler executable with 64bit flags
-CPL: libdiag.a libAGCMdeps.a $(TARGETS_DEPS)
+$(CPL_EXE): libdiag.a libAGCMdeps.a $(TARGETS_DEPS)
 	$(MKMF) -t mkmf.template -p $(CPL_EXE) -m Makefile.CPL -l "-L./ -ldiag -lAGCMdeps" -o "-I$(CPL_INCLUDE_DIR)" path_names_cplr
 	make -j$(JOBS) -f Makefile.CPL COMPILE_32BIT=0 COMPILE_WITH_ESMF=1
 
