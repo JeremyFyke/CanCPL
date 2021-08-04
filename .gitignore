@@ -12,5 +12,5 @@ build/mkmf.template
 build/Makefile.CPL
 build/Makefile.AGCMdeps
 build/Makefile.CanDIAG
-build/CPL
+build/cancpl.exe
 build/include/*

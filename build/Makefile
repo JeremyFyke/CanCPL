@@ -6,7 +6,7 @@ CPL_EXE ?= cancpl.exe
 JOBS ?= 16
 
 .PHONY = clean
-.DEFAULT_GOAL := CPL
+.DEFAULT_GOAL := $(CPL_EXE)
 
 MKMFDIR = $(abspath ../../CCCma_tools/mkmf/)
 MKMF = $(MKMFDIR)/bin/mkmf -v
