@@ -4,6 +4,7 @@ module strings
   private
 
   public :: lowerc, upperc, split_on_delim, valid_file_name
+  public :: str_tab2space, str_toint, str_toreal, split_on_sep
   public :: tolower, toupper  !--- These are depreciated
 
   type delim_list_item_t
@@ -18,7 +19,7 @@ module strings
     type(delim_list_item_t), pointer :: list => null()
   end type delim_list_t
 
-contains
+ contains
 
   !-----------------------------------------------------------------------------
   !--- Split a string into a list of sub-strings
@@ -57,7 +58,6 @@ contains
 
     !--- Break the input string into fields separated by delim
     nlist=0
-    strng=" "
     strng=trim(adjustl(strng_in))
     idx3=len(strng)
     ok = .true.
@@ -529,5 +529,84 @@ contains
     enddo
 
   end function valid_file_name
+
+   !/@* Use internal read I/O to cast string to integer
+   function str_toint(F_int,F_str_S) result(F_istat)
+      implicit none
+      integer,intent(out) :: F_int
+      character(len=*),intent(in) :: F_str_S
+      integer :: F_istat
+      !*@/
+      integer :: istat
+      !---------------------------------------------------------------------
+      F_istat = -1
+      F_int = 0
+      read(F_str_S,*,iostat=istat) F_int
+      !TODO: prevent from casting a real
+      if (istat == 0) F_istat = 0
+      !---------------------------------------------------------------------
+      return
+   end function str_toint
+
+
+   !/@* Use internal read I/O to cast string to real
+   function str_toreal(F_real,F_str_S) result(F_istat)
+      implicit none
+      real,intent(out) :: F_real
+      character(len=*),intent(in) :: F_str_S
+      integer :: F_istat
+      !*@/
+      integer :: istat
+      !---------------------------------------------------------------------
+      F_istat = -1
+      F_real = 0.
+      read(F_str_S,*,iostat=istat) F_real
+      if (istat == 0) F_istat = 0
+      !---------------------------------------------------------------------
+      return
+   end function str_toreal
+
+   !/@*
+   subroutine str_tab2space(F_str)
+      implicit none
+      !@objective Replace tab char by space char (so that trim/adjustl work!)
+      !@arguments
+      character(len=*),intent(inout) :: F_str
+      !@author  S. Chamberland, 2011-04
+      !*@/
+      integer,parameter :: ASCII_TAB = 9
+      integer :: ii
+      !---------------------------------------------------------------------
+      do ii=1,len_trim(F_str)
+         if (iachar(F_str(ii:ii)) == ASCII_TAB) F_str(ii:ii) = ' '
+      end do
+      !---------------------------------------------------------------------
+      return
+   end subroutine str_tab2space
+
+!/@*
+   subroutine split_on_sep(F_part1,F_part2,F_str,F_sep)
+      implicit none
+   !@objective Split a string at first occurence of a separator
+   !@arguments
+      character(len=*),intent(out) :: F_part1 !part of str before 1st occurence of sep
+      character(len=*),intent(out) :: F_part2 !part of str after  1st occurence of sep
+      character(len=*),intent(in) :: F_str    !string to split
+      character(len=*),intent(in) :: F_sep    !separator
+   !@author  S. Chamberland, 2010-03
+   !*@/
+      integer :: ii
+   !---------------------------------------------------------------------
+      ii = index(F_str,F_sep)
+      if (ii > 0) then
+         F_part1  = trim(adjustl(F_str(1:ii-1)))
+         F_part2  = trim(adjustl(F_str(ii+len(F_sep):len(F_str))))
+      else
+         F_part1  = trim(adjustl(F_str))
+         F_part2  = ''
+      end if
+   !---------------------------------------------------------------------
+      return
+   end subroutine split_on_sep
 
 end module strings
