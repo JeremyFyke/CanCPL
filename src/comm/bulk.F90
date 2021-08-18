@@ -61,7 +61,7 @@ CONTAINS
       endif
       pst(1:jpi,1:jpj,1) = reshape( wrk1, (/ jpi,jpj /) )
 
-where (pst<10.0) pst=10.0
+      where (pst<10.0) pst=10.0
 
       !--- Read wind speed from storage
       !--- Read O_Wind10 from stroage with the same time as O_TepIce
@@ -99,41 +99,6 @@ where (pst<10.0) pst=10.0
       if ( associated(wrk1) ) deallocate(wrk1)
 
     end subroutine bulk_dqnsdt
-
-    subroutine read_dqnsdt_orca_from_file(dqnsdt)
-      real(kind=8), pointer :: dqnsdt(:)
-
-      !--- Local
-      integer(4) :: fid, vid, ncstat, nwrds
-      character(128) :: fname
-      !--- dQnsdT on the ORCA1 grid
-      real(kind=8), pointer :: dqnsdt_tmp(:,:)
-
-      if ( store_GetIndex("dQnsdT", other_gid) > 0 ) then
-        !--- Read dQnsdT from storage
-        nwrds = store_readRecord("dQnsdT", other_gid, dqnsdt, idx=1)
-
-      else
-        !--- Read Dqnsdt_orca from and external file
-
-        !--- This file contains 3 hourly data for dQnsdT
-        fname = "/fs/dev/crb/had_data/data/dqns_from_mc_odp_3h_00010701_00010731.nc.001"
-        call ncdf_open(fid, fname, "r")
-
-        !--- Read Dqnsdt_orca from the file
-        call ncdf_read_var(fid, "dqns", dqnsdt_tmp, nt=1)
-
-        call ncdf_close(fid)
-
-        if ( associated(dqnsdt) ) deallocate(dqnsdt)
-        allocate( dqnsdt(size(dqnsdt_tmp)) )
-        dqnsdt = reshape(dqnsdt_tmp, (/size(dqnsdt_tmp)/))
-
-        !--- Add this to storage
-        call store_AppendRecord("dQnsdT", other_gid, dqnsdt, create=.true.)
-      endif
-
-    end subroutine read_dqnsdt_orca_from_file
 
     SUBROUTINE blk_dqnsdt(pst, z_wnds_t, p_dqns, p_dqla, p_dqlw, p_dqsb)
       !!---------------------------------------------------------------------
