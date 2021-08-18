@@ -16,5 +16,6 @@
 ../src/comm/calendar.F90
 ../src/comm/event.F90
 ../src/comm/clip_boundary_values.F90
+../src/comm/canam_layer.F90
 ../src/drivers/cpl_main.F90
 

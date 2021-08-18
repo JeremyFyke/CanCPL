@@ -9,6 +9,7 @@ module com_cpl
   use mpi
 #endif
   use event_mod, only : event_t
+  use canam_layer_mod, only : format_ibuf
 
   implicit none
 

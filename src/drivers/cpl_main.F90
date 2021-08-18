@@ -9,6 +9,7 @@ program cpl_main
   use mpi
 
   use ESMF
+  use canam_layer_mod, only : format_ibuf
   use ccc_esmf, only : alarm, cpl_petcount, create_atm_grid_file, create_ocn_grid_file, set_alarms
   use ccc_esmf, only : define_events, get_time_string, handle_ESMF_err, init_esmf, init_grids, regrid_field
   use calendar_mod, only : noleap_calendar
