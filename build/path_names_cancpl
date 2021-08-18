@@ -13,5 +13,6 @@
 ../src/comm/store.F90
 ../src/comm/com_cpl.F90
 ../src/comm/history.F90
+../src/comm/calendar.F90
 ../src/comm/clip_boundary_values.F90
 ../src/drivers/cpl_main.F90
