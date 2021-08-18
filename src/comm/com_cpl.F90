@@ -8,6 +8,7 @@ module com_cpl
 #ifdef use_mpi
   use mpi
 #endif
+  use event_mod, only : event_t
 
   implicit none
 
@@ -72,21 +73,21 @@ module com_cpl
     module procedure send_data_rec_i1d_noibuf
   end interface
 
-  !> Receive an array from a given rank by field id 
+  !> Receive an array from a given rank by field id
   interface recv_fld
     module procedure recv_fld_r1d
     module procedure recv_fld_r2d
     module procedure recv_fld_i1d
   end interface
 
-  !> Send an array to a given rank by field id 
+  !> Send an array to a given rank by field id
   interface send_fld
     module procedure send_fld_r1d
     module procedure send_fld_r2d
     module procedure send_fld_i1d
   end interface
 
-  !> Broadcast the given field from a single task to all tasks in an MPI_COMM_WORLD 
+  !> Broadcast the given field from a single task to all tasks in an MPI_COMM_WORLD
   interface bcastGroup
     module procedure bcastGroup_Scalar_i4
     module procedure bcastGroup_1d_Array_i4
@@ -133,7 +134,7 @@ module com_cpl
     module procedure print_var_stats_data_nwrds
     module procedure print_var_stats_data
   end interface
-  
+
   !> Return summary statistics of the given variable as a string
   interface sprint_var_stats
     module procedure sprint_var_stats_data_nwrds
@@ -259,40 +260,20 @@ module com_cpl
 
   !--- Group IDs for each component model and other misc groups
   integer, parameter, public :: cpl_gid = 1    !> Group id for the coupler
-  integer, parameter, public :: ocn_gid = 2    !> Group id for the ocean component 
-  integer, parameter, public :: atm_gid = 3    !> Group id for the atmospheric component 
-  integer, parameter, public :: ice_gid = 4    !> Group id for the ice model 
-  integer, parameter, public :: msg_gid = 5    !> Group id for the msg??? 
+  integer, parameter, public :: ocn_gid = 2    !> Group id for the ocean component
+  integer, parameter, public :: atm_gid = 3    !> Group id for the atmospheric component
+  integer, parameter, public :: ice_gid = 4    !> Group id for the ice model
+  integer, parameter, public :: msg_gid = 5    !> Group id for the msg???
   integer, parameter, public :: canom_gid = 6    !> Group id for the CanOM ocean component
-  integer, parameter, public :: other_gid = 7    !> Group id for another, unknown component 
+  integer, parameter, public :: other_gid = 7    !> Group id for another, unknown component
 
   !--- CTEM dimension sizes
-  integer, parameter :: ictem=9 !> number of CTEM plant functional types 
-  integer, parameter ::  ignd=3 !> number of SOIL layers 
-  integer, parameter ::  ican=4 !> number of CLASS plant functional types 
+  integer, parameter :: ictem=9 !> number of CTEM plant functional types
+  integer, parameter ::  ignd=3 !> number of SOIL layers
+  integer, parameter ::  ican=4 !> number of CLASS plant functional types
 
   !--- Avoid extra calls to mpi_comm_rank
   integer, public, save :: curr_task = 0
-
-  !> A derived type used to hold details of a data transfer between
-  !! two component modules, sent through the coupler
-  type event_t
-    character(32) ::        get_model = " "
-    character(32) ::        put_model = " "
-    character(32) ::          get_var = " "
-    character(32) ::          put_var = " "
-    character(32) ::    regrid_method = " "
-    character(32) ::  regrid_norm_opt = " "
-    character(64) ::           action = " "
-    integer       ::        freq = -1
-    integer       ::         tag = -1
-    integer       ::       ncopy = -1
-    integer       ::  get_master = -1
-    integer       ::  put_master = -1
-    integer       ::   regrid_id = -1
-    integer       :: alarm_index = -1
-    logical       :: is_msg = .false.
-  end type event_t
 
   integer, save :: nevents = 0 !< The number of events that occur between components
   !> A list of data transfer events between component models
@@ -428,12 +409,12 @@ module com_cpl
 
   ! The master task associated with each component model
   ! The *_master variables indicate the rank in MPI_COMM_WORLD not the group rank
-  integer(kind=impi), public, save :: cpl_master=-1 !< Master rank in the MPI_COMM_WORLD for the coupler 
-  integer(kind=impi), public, save :: atm_master=-1 !< Master rank in the MPI_COMM_WORLD for the atmosphere 
-  integer(kind=impi), public, save :: ocn_master=-1 !< Master rank in the MPI_COMM_WORLD for the ocean 
-  integer(kind=impi), public, save :: ice_master=-1 !< Master rank in the MPI_COMM_WORLD for the ice model 
+  integer(kind=impi), public, save :: cpl_master=-1 !< Master rank in the MPI_COMM_WORLD for the coupler
+  integer(kind=impi), public, save :: atm_master=-1 !< Master rank in the MPI_COMM_WORLD for the atmosphere
+  integer(kind=impi), public, save :: ocn_master=-1 !< Master rank in the MPI_COMM_WORLD for the ocean
+  integer(kind=impi), public, save :: ice_master=-1 !< Master rank in the MPI_COMM_WORLD for the ice model
 
-  !> Define the task group properties 
+  !> Define the task group properties
   type task_info_t
     integer(kind=4) :: master !< Rank rank within this group
     character(32)   :: group_name !< The name of the group
@@ -584,19 +565,19 @@ module com_cpl
 
   integer(kind=4), save, public :: atm_n_send_var=0
   character(32),   pointer, public :: atm_send_var(:) !< A list of variable names sent from the AGCM to the coupler
-                                                      !! This list is defined at run time in the subroutine 
+                                                      !! This list is defined at run time in the subroutine
                                                       !! define_atm_send_var
 
   !--- A list of variable names sent from the coupler to AGCM
   !--- This list is defined at run time in the subroutine define_atm_recv_var
   integer(kind=4), save, public :: atm_n_recv_var=0
   character(32),   pointer, public :: atm_recv_var(:) !< A list of variable names sent from the coupler to the AGCM
-                                                      !! This list is defined at run time in the subroutine 
+                                                      !! This list is defined at run time in the subroutine
                                                       !! define_atm_send_var
 
 
   !> Ocean grid cell area
-  real(kind=8), pointer, public :: ocn_grid_cell_area(:,:) 
+  real(kind=8), pointer, public :: ocn_grid_cell_area(:,:)
 
   !> Atmosphere grid cell area
   real(kind=8), pointer, public :: atm_grid_cell_area(:,:)
@@ -679,15 +660,15 @@ module com_cpl
   !> ..._grid_desc variables define names of files that contain the grid
   !> description for individual component model
   character(128), public :: atm_grid_desc = " "    !< File describing the grid of the atmosphere
-  character(128), public :: ocn_grid_desc = " "    !< File describing the grid of the ocean 
-  character(128), public :: ice_grid_desc = " "    !< File describing the grid of the ice model 
-  character(128), public :: canom4_grid_desc = " " !< File describing the grid of the old ocean model 
+  character(128), public :: ocn_grid_desc = " "    !< File describing the grid of the ocean
+  character(128), public :: ice_grid_desc = " "    !< File describing the grid of the ice model
+  character(128), public :: canom4_grid_desc = " " !< File describing the grid of the old ocean model
 
   !> The name of a file containing NEMO "mesh_mask" data
-  character(128), public :: nemo_mesh_mask_file = " " 
+  character(128), public :: nemo_mesh_mask_file = " "
 
   !> The name of a file containing AGCM grid cell area data
-  character(128), public :: agcm_grid_area_file = " " 
+  character(128), public :: agcm_grid_area_file = " "
 
   !> ..._grid_idx variables, if > 0, are the index in grid_desc_list (defined
   !! in module grid_desc) that contains grid information for each component
@@ -776,17 +757,17 @@ module com_cpl
   integer(kind=4), parameter :: size_char_msg = 8
 
   ! horizontal dimension sizes
-  integer(kind=4), save :: olap_a           = 1     !< Number of points that overlap in the zonal direction for the atmosphere 
+  integer(kind=4), save :: olap_a           = 1     !< Number of points that overlap in the zonal direction for the atmosphere
   integer(kind=4), save :: nlon_a           = 128   !< Number of points in the zonal direction for the atmosphere
   integer(kind=4), save :: nlon_a_with_olap         !< Number of points in the zonal direction for the atm. including overlap points
   integer(kind=4), save :: nlat_a           = 64    !< Number of points in the meridional direction for the atmosphere
-  integer(kind=4), save :: olap_o           = 2     !< Number of points that overlap in the zonal direction for the ocean 
-  integer(kind=4), save :: nlon_o           = 360   !< Number of points in the zonal direction for the ocean 
+  integer(kind=4), save :: olap_o           = 2     !< Number of points that overlap in the zonal direction for the ocean
+  integer(kind=4), save :: nlon_o           = 360   !< Number of points in the zonal direction for the ocean
   integer(kind=4), save :: nlon_o_with_olap         !< Number of points in the zonal direction for the ocean including overlap points
-  integer(kind=4), save :: nlat_o           = 292   !< Number of points in the meridional direction for the ocean 
-  integer(kind=4), save :: olap_i           = 0     !< Number of points in the halo region for the ice  
-  integer(kind=4), save :: nlon_i           = 360   !< Number of points in the zonal direction for the ice  
-  integer(kind=4), save :: nlat_i           = 292   !< Number of points in the meridional direction for the ice  
+  integer(kind=4), save :: nlat_o           = 292   !< Number of points in the meridional direction for the ocean
+  integer(kind=4), save :: olap_i           = 0     !< Number of points in the halo region for the ice
+  integer(kind=4), save :: nlon_i           = 360   !< Number of points in the zonal direction for the ice
+  integer(kind=4), save :: nlat_i           = 292   !< Number of points in the meridional direction for the ice
   integer(kind=4), save :: nlon_canom       = 256   !< deprecated - should be removed
   integer(kind=4), save :: nlat_canom       = 192   !< deprecated - should be removed
   integer(kind=4), save :: olap_canom       = 1     !< deprecated - should be removed
@@ -794,16 +775,16 @@ module com_cpl
   public :: comm_coupler_horz_dims
   namelist /comm_coupler_horz_dims/ nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o, nlon_i, nlat_i, olap_i, &
         nlon_canom, nlat_canom, olap_canom  ! canom dims are slated for removal
-    
+
   ! total grid sizes (get derived from horz. dims)
   integer(kind=4), save :: size_canom_grid  !< deprecated - should be removed
   integer(kind=4), save :: size_atm_grid    !< total number of grid points on the atm grid
-  integer(kind=4), save :: size_ocn_grid    !< total number of grid points on the ocn grid  
-  integer(kind=4), save :: size_ice_grid    !< total number of grid points on the ice grid  
+  integer(kind=4), save :: size_ocn_grid    !< total number of grid points on the ocn grid
+  integer(kind=4), save :: size_ice_grid    !< total number of grid points on the ice grid
 
   ! These arrays define integer tags associated with certain records
   ! that are passed via MPI
-  ! Going forward, they have been replaced by cpl_var_list defined above.  
+  ! Going forward, they have been replaced by cpl_var_list defined above.
   !--- Records on the atm grid
   integer(kind=8), dimension(3), save :: a_mask
   integer(kind=8), dimension(3), save :: a_flnd
@@ -813,15 +794,15 @@ module com_cpl
   character(len=8) :: member(0:1000)
 
   contains
-    
+
     !==================================================
     !> @author
     !> Clint Seinen
     !
     !> initialize common coupler parameters
     !
-    !! By "common" it means variables that are used 
-    !! across multiple programs and thus need to be 
+    !! By "common" it means variables that are used
+    !! across multiple programs and thus need to be
     !! initialized in their various initialization
     !! sections
     !==================================================
@@ -848,7 +829,7 @@ module com_cpl
       read(96,comm_coupler_horz_dims)
       rewind(96)
 
-      ! read in other config params 
+      ! read in other config params
       read(96,comm_coupler_par)
       close(96)
 
@@ -859,7 +840,7 @@ module com_cpl
       ! - these get used in the handling of the history files for the coupler
       nlon_a_with_olap = nlon_a + olap_a
       nlon_o_with_olap = nlon_o + olap_o
-      
+
       ! number of elements on the atmosphere 2D grid
       size_atm_grid = nlon_a_with_olap * nlat_a
 
@@ -869,7 +850,7 @@ module com_cpl
       ! number of elements on the ice 2D grid
       size_ice_grid = (nlon_i+olap_i) * nlat_i
 
-      ! OLD ocean 2D grid (why is this still needed?) 
+      ! OLD ocean 2D grid (why is this still needed?)
       size_canom_grid = (nlon_canom+olap_canom) * nlat_canom
 
       ! These arrays are tag arrays for specific quantities
@@ -1077,7 +1058,7 @@ module com_cpl
       endif
 
     end function sprint_var_stats_data
-    
+
     !> Print min, max, and avg of an entire array to standard out
     subroutine print_var_stats_data(var_data, name, pfx, gavg)
       real(kind=8)           :: var_data(:)
@@ -1111,7 +1092,7 @@ module com_cpl
       endif
 
     end subroutine print_var_stats_data
-    
+
     !> Print min, max, and avg over a subset of an array to standard out
     subroutine print_var_stats_data_nwrds(var_data, nwrds, name, pfx, gavg, str_out)
       real(kind=8), intent(in) :: var_data(:)
@@ -1374,49 +1355,7 @@ module com_cpl
 
     end function filter_group_ID
 
-    
-    !> Copy data between 2 event_t data types
-    subroutine copy_event_t(from, to)
-      type(event_t) :: from, to
-      to%get_model       = from%get_model
-      to%put_model       = from%put_model
-      to%get_var         = from%get_var
-      to%put_var         = from%put_var
-      to%regrid_method   = from%regrid_method
-      to%regrid_norm_opt = from%regrid_norm_opt
-      to%action          = from%action
-      to%freq            = from%freq
-      to%tag             = from%tag
-      to%ncopy           = from%ncopy
-      to%get_master      = from%get_master
-      to%put_master      = from%put_master
-      to%regrid_id       = from%regrid_id
-      to%alarm_index     = from%alarm_index
-      to%is_msg          = from%is_msg
-    end subroutine copy_event_t
 
-    !> Print data from an event_t data type
-    subroutine print_event_t(event)
-      type(event_t) :: event
-      write(6,'(2a)')  '       get_model = ',trim(event%get_model)
-      write(6,'(2a)')  '       put_model = ',trim(event%put_model)
-      write(6,'(2a)')  '         get_var = ',trim(event%get_var)
-      write(6,'(2a)')  '         get_var = ',trim(event%put_var)
-      write(6,'(2a)')  ' regrid_method   = ',trim(event%regrid_method)
-      write(6,'(2a)')  ' regrid_norm_opt = ',trim(event%regrid_norm_opt)
-      write(6,'(2a)')  '          action = ',trim(event%action)
-      write(6,'(a,i8)')'        freq = ',event%freq
-      write(6,'(a,i8)')'         tag = ',event%tag
-      write(6,'(a,i8)')'       ncopy = ',event%ncopy
-      write(6,'(a,i8)')'  get_master = ',event%get_master
-      write(6,'(a,i8)')'  put_master = ',event%put_master
-      write(6,'(a,i8)')'   regrid_id = ',event%regrid_id
-      write(6,'(a,i8)')' alarm_index = ',event%alarm_index
-      write(6,'(a,l1)')'      is_msg = ',event%is_msg
-      call flush(6)
-    end subroutine print_event_t
-
-    
     !> Copy data between 2 cpl_vinfo_t data types
     subroutine copy_cpl_vinfo_t(from, to)
       type(cpl_vinfo_t) :: from, to
@@ -1435,7 +1374,7 @@ module com_cpl
       to%regrid%masked   = from%regrid%masked
     end subroutine copy_cpl_vinfo_t
 
-    
+
     !> Print data from a cpl_vinfo_t data type
     subroutine print_cpl_vinfo_t(vinfo)
       type(cpl_vinfo_t) :: vinfo
@@ -2185,7 +2124,7 @@ module com_cpl
         nrec = nrec + 1
         this_event%get_var = "start_cpl2ocn"
         this_event%put_var = "start_cpl2ocn"
-        call copy_event_t( this_event, tmp_event(nrec) )
+        tmp_event(nrec) = this_event
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "Begin Transfer cpl to NEMO"
 
@@ -2194,14 +2133,14 @@ module com_cpl
           nrec = nrec + 1
           this_event%get_var = trim(nemo_recv_var(indx))
           this_event%put_var = trim(nemo_recv_var(indx))
-          call copy_event_t( this_event, tmp_event(nrec) )
+          tmp_event(nrec) = this_event
         enddo
 
         !--- Insert an event to indicate the end of transfers from the coupler to NEMO
         nrec = nrec + 1
         this_event%get_var = "stop_cpl2ocn"
         this_event%put_var = "stop_cpl2ocn"
-        call copy_event_t( this_event, tmp_event(nrec) )
+        tmp_event(nrec) = this_event
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "End Transfer cpl to NEMO"
 
@@ -2249,14 +2188,14 @@ module com_cpl
         nrec = nrec + 1
         this_event%get_var = "MSG"
         this_event%put_var = "MSG"
-        call copy_event_t( this_event, tmp_event(nrec) )
+        tmp_event(nrec) = this_event
         tmp_event(nrec)%is_msg = .true.
 
         !--- Insert an event to indicate the start of transfers from the coupler to the agcm
         nrec = nrec + 1
         this_event%get_var = "start_cpl2atm"
         this_event%put_var = "start_cpl2atm"
-        call copy_event_t( this_event, tmp_event(nrec) )
+        tmp_event(nrec) = this_event
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "Begin Transfer cpl to atm"
 
@@ -2265,14 +2204,14 @@ module com_cpl
           nrec = nrec + 1
           this_event%get_var = trim(atm_recv_var(indx))
           this_event%put_var = trim(atm_recv_var(indx))
-          call copy_event_t( this_event, tmp_event(nrec) )
+          tmp_event(nrec) = this_event
         enddo
 
         !--- Insert an event to indicate the end of transfers from the coupler to the agcm
         nrec = nrec + 1
         this_event%get_var = "stop_cpl2atm"
         this_event%put_var = "stop_cpl2atm"
-        call copy_event_t( this_event, tmp_event(nrec) )
+        tmp_event(nrec) = this_event
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "End Transfer cpl to atm"
 
@@ -2314,7 +2253,7 @@ module com_cpl
         nrec = nrec + 1
         this_event%get_var = "start_ocn2cpl"
         this_event%put_var = "start_ocn2cpl"
-        call copy_event_t( this_event, tmp_event(nrec) )
+        tmp_event(nrec) = this_event
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "Begin Transfer NEMO to cpl"
 
@@ -2323,14 +2262,14 @@ module com_cpl
           nrec = nrec + 1
           this_event%get_var = trim(nemo_send_var(indx))
           this_event%put_var = trim(nemo_send_var(indx))
-          call copy_event_t( this_event, tmp_event(nrec) )
+          tmp_event(nrec) = this_event
         enddo
 
         !--- Insert an event to indicate the end of transfers from NEMO to coupler
         nrec = nrec + 1
         this_event%get_var = "stop_ocn2cpl"
         this_event%put_var = "stop_ocn2cpl"
-        call copy_event_t( this_event, tmp_event(nrec) )
+        tmp_event(nrec) = this_event
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "End Transfer NEMO to cpl"
 
@@ -2379,7 +2318,7 @@ module com_cpl
         nrec = nrec + 1
         this_event%get_var = "start_atm2cpl"
         this_event%put_var = "start_atm2cpl"
-        call copy_event_t( this_event, tmp_event(nrec) )
+        tmp_event(nrec) = this_event
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "Begin Transfer atm to cpl"
 
@@ -2411,21 +2350,21 @@ module com_cpl
           nrec = nrec + 1
           this_event%get_var = trim(atm_send_var(indx))
           this_event%put_var = trim(atm_send_var(indx))
-          call copy_event_t( this_event, tmp_event(nrec) )
+          tmp_event(nrec) = this_event
         enddo
 
         !--- This message event must occur after all variables have been transfered
         nrec = nrec + 1
         this_event%get_var = "MSG"
         this_event%put_var = "MSG"
-        call copy_event_t( this_event, tmp_event(nrec) )
+        tmp_event(nrec) = this_event
         tmp_event(nrec)%is_msg = .true.
 
         !--- Insert an event to indicate the end of transfers from the agcm to the coupler
         nrec = nrec + 1
         this_event%get_var = "stop_atm2cpl"
         this_event%put_var = "stop_atm2cpl"
-        call copy_event_t( this_event, tmp_event(nrec) )
+        tmp_event(nrec) = this_event
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "End Transfer atm to cpl"
 
@@ -2624,7 +2563,7 @@ module com_cpl
       if ( associated(event) ) nullify(event)
       allocate( event(nevents) )
       do iev=1,nevents
-        call copy_event_t( tmp_event(iev), event(iev) )
+        event(iev) = tmp_event(iev)
         if ( verbose > 10 ) then
 #ifdef use_mpi
           call mpi_comm_rank ( MPI_COMM_WORLD, rank, ierr )
@@ -2632,7 +2571,6 @@ module com_cpl
                rank == atm_master .or. &
                rank == ocn_master ) then
             !--- write(6,*)"init_events_part1: event number ",iev
-            !--- call print_event_t( event(iev) )
             write(6,*)"init_events_part1: event=",iev,"  rank=",rank, &
                       "  ",trim(event(iev)%action), &
                       "  freq=",event(iev)%freq,"  tag=",event(iev)%tag
@@ -2640,7 +2578,7 @@ module com_cpl
           endif
 #else
           write(6,*)"init_events_part1: event number ",iev
-          call print_event_t( event(iev) )
+          call ( event(iev)%print() )
 #endif
         endif
       enddo
@@ -4211,7 +4149,7 @@ module com_cpl
       deallocate( wrk )
     end subroutine recv_data_rec_r3d
 
-    
+
     !> Send 1D integer data array
     subroutine send_data_rec_i1d (i_data, ibuf, dest, rec_name, dbg)
       integer(kind=8),     intent(in) :: i_data(:) !< Data array to be sent
