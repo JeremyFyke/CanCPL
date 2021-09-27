@@ -30,9 +30,10 @@ ifndef MKMF_TEMPLATE
 $(warning For all targets but 'clean' MKMF_TEMPLATE must be given at the make call)
 endif
 
-# if the new ESMF library is to be used, add the cpp key to turn it on
+# add coupler specific compilation flags
+FFLAGS_COUPLER = -I$(CPL_INCLUDE_DIR)
 ifeq ($(ESMF_V8),1)
-FFLAGS += -DESMF_V8
+FFLAGS_COUPLER += -DESMF_V8
 endif
 
 # link in cpp header files to the include directory
@@ -61,7 +62,7 @@ libAGCMdeps.a: $(TARGETS_DEPS) Makefile.AGCMdeps
 
 # build coupler executable with 64bit flags
 $(CPL_EXE): libdiag.a libAGCMdeps.a $(TARGETS_DEPS)
-	$(MKMF) -t mkmf.template -p $(CPL_EXE) -m Makefile.CPL -l "-L./ -ldiag -lAGCMdeps" -o "-I$(CPL_INCLUDE_DIR)" path_names_cancpl
+	$(MKMF) -t mkmf.template -p $(CPL_EXE) -m Makefile.CPL -l "-L./ -ldiag -lAGCMdeps" -o "$(FFLAGS_COUPLER)" path_names_cancpl
 	make -j$(JOBS) -f Makefile.CPL COMPILE_32BIT=0 COMPILE_WITH_ESMF=1 ESMF_V8=$(ESMF_V8)
 
 clean:
