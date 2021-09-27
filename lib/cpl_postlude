@@ -10,27 +10,6 @@ cpl_bail_prefix="coupler postlude"
 # this_host will be the current hostname as output from uname
 this_host=`uname -n|awk -F. '{print $1}' -`
 
-# Optionally define a prefix for all ssh commands
-# to reroute through a head node when required
-ROUTE_SSH=''
-
-# this_mach will be a known alias (or possibly the actual machine name)
-this_mach=$this_host
-case $this_mach in
-    c1*) this_mach=spica
-         ROUTE_SSH="ssh spica"
-         ;;
-    c2*) this_mach=hadar
-         ROUTE_SSH="ssh hadar"
-         ;;
-   ib3*) this_mach=pollux
-         ROUTE_SSH="ssh pollux"
-         ;;
- joule*) this_mach=joule
-         ROUTE_SSH="ssh joule"
-         ;;
-esac
-
 if [ -n "$model" ]; then
   # If model is defined then we are likely running from gcmjcl/gcmrun
 
@@ -50,42 +29,6 @@ if [ -n "$model" ]; then
 
   # If runid is not defined then use the value found in the model prefix
   [ -z "$runid" ] && runid=$cpl_model_runid
-
-  # Define boolean flags first_month_in_curr_job and last_month_in_curr_job
-  # that will be used to determine if the current invocation is at the
-  # beginning or end of a multi month job submission
-  # This is only meaningful when running from gcmjcl
-  if [ -n "$month_counter" -a -n "$months" ]; then
-    # months and month_counter are defined
-    # These variables are define when running in gcmjcl mode
-    # Assume month_counter counts down from the value of months to 1
-    if [ $months -gt 1 ]; then
-      if [ $month_counter -eq $months ]; then
-        # This should be the first month of the current submission job
-        first_month_in_curr_job=1
-        last_month_in_curr_job=0
-      elif [ $month_counter -eq 1 ]; then
-        # This should be the last month of the current submission job
-        first_month_in_curr_job=0
-        last_month_in_curr_job=1
-      else
-        first_month_in_curr_job=0
-        last_month_in_curr_job=0
-      fi
-    else
-      # months must be 1 otherwise
-      first_month_in_curr_job=1
-      last_month_in_curr_job=1
-    fi
-  else
-    # months and month_counter are not defined. Set first/last to False
-    first_month_in_curr_job=0
-    last_month_in_curr_job=0
-  fi
-  [ $first_month_in_curr_job -eq 1 ] &&
-    echo "===== cpl_postlude: First month in current job  year = $cpl_model_year  month = $cpl_model_mon"
-  [ $last_month_in_curr_job -eq 1 ]  &&
-    echo "===== cpl_postlude:  Last month in current job  year = $cpl_model_year  month = $cpl_model_mon"
 
   # Process the coupler history file
   if [ -s cpl_history.nc ]; then
@@ -125,9 +68,9 @@ if [ -n "$model" ]; then
     tarlist=''
     cp -f cpl_restart_out.nc cplrs_cpl_restart.nc || :
     [ -s cplrs_cpl_restart.nc ] && tarlist="$tarlist cplrs_cpl_restart.nc"
-    cp -f cpl_main cplrs_cpl_main || :
-    [ -s cplrs_cpl_main ] && tarlist="$tarlist cplrs_cpl_main"
-    [ -s cplrs_cpl_main ] && chmod 755 cplrs_cpl_main
+    cp -f ${coupler_exec} cplrs_${coupler_exec} || :
+    [ -s cplrs_${coupler_exec} ] && tarlist="$tarlist cplrs_${coupler_exec}"
+    [ -s cplrs_${coupler_exec} ] && chmod 755 cplrs_${coupler_exec}
     cp -f curr_cpl_rtd.nc cplrs_cpl_rtd.nc || :
     [ -s cplrs_cpl_rtd.nc ] && tarlist="$tarlist cplrs_cpl_rtd.nc"
     cp -f cpl_stats cplrs_cpl_stats || :
