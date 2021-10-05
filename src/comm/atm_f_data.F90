@@ -7,6 +7,7 @@ module atm_f_data
   use ncdf
   use strings
   use clip_boundary_values, only : time_interp_gt_sic_sicn, apply_clipping_gt_sic_sicn
+  use phys_consts, only : gtfsw, sicmin
 
   implicit none
 
@@ -485,16 +486,6 @@ module atm_f_data
       !--- In coupled runs, always fix SICN_CRT=0.15
       real, parameter :: sicn_crt = 0.15
 
-      !--- Dummy arguments passed back from SPWCON11
-      real :: fvort, pii
-
-      !--- Common block used to define GTFSW in current routine
-      !--- These values are defined by the call to SPWCON11
-      real ::         csno, cpack, gtfsw, rkhi, sbc, snomax
-      real ::         coni, deni, sicmin, dfsic, conf
-      common /param3/ csno, cpack, gtfsw, rkhi, sbc, snomax
-      common /param5/ coni, deni, sicmin, dfsic, conf
-
       !.......Check on input values
       if (year.lt.1) then
         write(6,*)'READ_SPEC_BC: year=',year,' is out of range.'
@@ -508,18 +499,6 @@ module atm_f_data
         write(6,*)'READ_SPEC_BC: specified_bc=',specified_bc &
           ,' is out of range.'
          call xit("READ_SPEC_BC",-3)
-      endif
-
-      !--- Initialize common blocks used by PHSIL8
-      call spwcon11 (fvort,pii)
-
-      if (verbose.gt.10) then
-        strng=' '
-        write(strng,'(a,6g16.8)') &
-          ' csno, cpack, gtfsw, rkhi, sbc, snomax: ', &
-            csno, cpack, gtfsw, rkhi, sbc, snomax
-        caller_line      = __LINE__
-        call dbg_out(strng, caller_file_name, caller_line)
       endif
 
       !.......................................................................
