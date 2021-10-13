@@ -1,4 +1,0 @@
-FC := mpifort
-FFLAGS := -g3 -fbacktrace -fPIC -static -fconvert=big-endian -I/usr/include -lnetcdf -I/usr/local/include -I/usr/local/mod -fdefault-real-8 -fdefault-integer-8 -D_IMPI_=4 -static-libgfortran -cpp -w -std=legacy -fautomatic -finit-real=zero -mcmodel=medium -pthread
-LDFLAGS := -I/usr/include -L/usr/local/lib -lesmf -lmpich -lblas -llapack -L/usr/lib -lnetcdff -Wl,-Bsymbolic-functions -Wl,-z,relro -Wl,-z,now -lnetcdf -lnetcdf -static-libgfortran -flinker-output=exec
-LD := mpifort

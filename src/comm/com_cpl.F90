@@ -140,7 +140,9 @@ module com_cpl
     module procedure sprint_var_stats_data
   end interface
 
-#ifdef CrayFTN
+  ! macro to string-ize variables
+  !     - we should re-evaluate if this is needed
+#if defined(CrayFTN) || defined(__GFORTRAN__)
 #define QUOTEMAC(x) "x"
 #else
 #define QUOTEMAC(x) #x
@@ -225,9 +227,9 @@ module com_cpl
 # if coupler_specified_bc > 0
   logical, save, public :: atm_forcing_from_file=.true.
 #  ifdef coupler_specified_bc_file
-  !--- If the cpp macro coupler_specified_bc_file has a value then
+  !--- If the cpp macro for "coupler_specified_bc_file" has a value then
   !--- assume it is the name of a file containing climatolgies
-  !--- for GT, SIC and SICN.
+  !--- for GT, SIC and SICN, and 'stringize' it here.
   character(len=256), save, public :: specified_bc_file = QUOTEMACVAL(coupler_specified_bc_file)
 #  else
   !--- Read climatologies for GT, SIC and SICN from the "AN" file
@@ -706,10 +708,6 @@ module com_cpl
   character(128), public :: env_start = " "
   character(128), public :: env_runid = " "
 
-  !> env_months will contain the value of the parmsub parameter "months" if it is
-  !! defined in the environment at run time
-  integer(kind=4), public :: env_months = 1
-
   integer(kind=4), public :: env_run_start_year  = -1
   integer(kind=4), public :: env_run_start_month = -1
   integer(kind=4), public :: env_run_stop_year   = -1
@@ -760,7 +758,7 @@ module com_cpl
   public :: main_coupler_par
   namelist /main_coupler_par/ atm_grid_desc, ocn_grid_desc, ice_grid_desc, &
         canom4_grid_desc, canesm4_cpl_restart, nemo_mesh_mask_file, agcm_grid_area_file, &
-        cpl_use_initial_conditions, env_model, env_start, env_months, env_runid, &
+        cpl_use_initial_conditions, env_model, env_start, env_runid, &
         env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, atm_forcing_from_file, &
         cpl_hist_file_name_to_read, landfrac_bug, windstress_remap
