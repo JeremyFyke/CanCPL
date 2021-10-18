@@ -67,7 +67,7 @@ else
     cpl_rs_month=$(( chunk_start_month - 1 ))
     cpl_rs_year=$chunk_start_year
 fi
-cplrs_file=${uxxx}_${runid}_${cpl_rs_year}_m${cpl_rs_mon}_cplrs.tar
+cplrs_file=${uxxx}_${runid}_${cpl_rs_year}_m${cpl_rs_month}_cplrs.tar
 
 echo "===== cpl_prelude:  chunk_start_year = $chunk_start_year  chunk_start_month = $chunk_start_month"
 echo "===== cpl_prelude:  model = $model  cplrs_file = $cplrs_file"
