@@ -1,42 +1,11 @@
 #=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#
 # Coupler set up prior to execution
 #=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#
+#
+# NOTE:
+#   - this script relies on CanESM_shell_functions.sh
 
-# A unique tag for temporary file names etc
-cpl_stamp=`date "+%j%H%M%S"$$`
-
-# cpl_this_host will simply be the output from uname
-cpl_this_host=`uname -n|awk -F\. '{print \$1}' -`
-
-cpl_error_out="${JHOME:-$HOME}/.queue/error_cpl_prelude_${runid}_${this_host}_$stamp"
-[ -z "$cpl_error_out" ] || rm -f $cpl_error_out
-
-ToF(){
-  #   usage: ToF var_name
-  # purpose: Possibly reset the value of var_name to "0" (false) or "1" (true)
-  #          If var_name is null or has a value of "off" or "no" then reset to "0"
-  #          If var_name has a value of "on" or "yes" then reset to "1"
-  #          Otherwise return with var_name unchanged
-  set +x
-  [ -z "$1" ] && bail "ToF requires a variable name as an argument"
-  eval ToF_var\=\$$1
-  XXX=`echo $ToF_var|sed 's/ //g'`
-  eval ToF_var\=$XXX
-  if [ -n "$ToF_var" ]; then
-    if   [ "$ToF_var" = 'on'  ]; then eval ToF_var\=1
-    elif [ "$ToF_var" = 'off' ]; then eval ToF_var\=0
-    elif [ "$ToF_var" = 'yes' ]; then eval ToF_var\=1
-    elif [ "$ToF_var" = 'no'  ]; then eval ToF_var\=0
-    else
-      eval ToF_var\=\$$1
-    fi
-  else
-    eval ToF_var\=0
-  fi
-  eval $1=$ToF_var
-  set -x
-}
-
+# Local Functions (these should be revaluated)
 cpl_acc_chksum() {
   # Attempt to access a file and add a checksum for that file to a local log file
   [ -z "$1" ] && bail "--> cpl_acc_chksum <-- requires a local file name as the first arg"
@@ -54,9 +23,18 @@ cpl_acc_chksum() {
 echo " "
 echo "#################### Start coupler pre-processing #################"
 
+# ======================================================
+# Make sure we have necessary variables from parent code
+# ======================================================
+is_defined $cancpl_repo         || bail "cpl_prelude: cancpl_repo must be defined"
+is_defined $cancpl_ver          || bail "cpl_prelude: cancpl_ver must be defined"
+is_defined $model               || bail "cpl_prelude: model must be defined"
+is_defined $chunk_start_year    || bail "cpl_prelude: chunk_start_year must be defined"
+is_defined $chunk_start_month   || bail "cpl_prelude: chunk_start_month must be defined"
+
 # Identify the location of the coupler git repository and the commit within
 # that repository that is associated with the current run
-cancpl_repo=${cancpl_repo:=$CCRNSRC/coupler_dir/coupler.git}
+cancpl_repo=${cancpl_repo:=$CCRNSRC/CanESM/CanCPL}
 cancpl_ver=${cancpl_ver:=''}
 if [ -n "$cancpl_ver" ]; then
   curr_cancpl_ver=$cancpl_ver
@@ -69,144 +47,81 @@ export cancpl_ver cancpl_repo
 echo "### CanCPL runtime: cancpl_repo   = $cancpl_repo"
 echo "### CanCPL runtime: cancpl_ver    = $cancpl_ver"
 
-if [ -z "\$cpl_cancpl_repo" -o -z "\$cancpl_ver" ]; then
-  echo "cancpl_repo and cancpl_ver must be defined when using cpl_prelude"
-  exit 2
-fi
-
 # Touch cpl_access_log so that it will exist even if it never gets apppended to
 rm -f cpl_access_log
 touch cpl_access_log
 
-if [ -n "$model" -a -n "$start" ]; then
-  # NOTE: this code seems redundant. We should either use the variables from gcmrun OR 
-  #       make it so this code is an executable program that takes arguments. Nevertheless
-  #       these variables are already determined elsewhere.
-  #       
-  # If model and start are defined then we are likely running from gcmjcl
+# ========================
+# Pull in Coupler Restart
+# ========================
+# require_cplrs = on  means abort when the coupler restart does not exist
+# require_cplrs = off means do not abort when the coupler restart does not exist
+require_cplrs=${require_cplrs:=on}
+ToF require_cplrs
 
-  # Extract year and month from the file name
-  # The variable model is a common prefix for file names
-  # This assumes that model has the form *_YYYY_mMM_ or *_YYYY_mMM
-  # if not then cpl_model_mon and cpl_model_year will be empty
-  cpl_model_mon=`echo $model |awk -F_ '{if(length($NF)>0){i=NF}else{i=NF-1};
-                                        if(i>0){if($i~/^[mM][0-9][0-9]$/){print substr($i,2)}}}' -`
-  cpl_model_year=`echo $model|awk -F_ '{if(length($NF)>0){i=NF}else{i=NF-1}; i=i-1;
-                                        if(i>0){if($i~/^[0-9][0-9]*$/){print $i}}}' -`
-  if [ -n "$cpl_model_mon" -a -n "$cpl_model_year" ]; then
-    # If not empty then both cpl_model_mon and cpl_model_year will be integers and
-    # most likely (but not a necessarily) they will be the current model year/month
-    # Use these values to determine the previous year/month and define a modelrs string
-    cpl_model_part=`echo $model|awk -F_ '{if(length($NF)>0){i=NF}else{i=NF-1}; i=i-2;
-                                if(i>0){if(i>0){for(n=1; n<=i; n++){s=s $n "_"}; print s}}}' -`
-    cpl_modelrs_part=`echo $cpl_model_year $cpl_model_mon|\
-                      awk '{if($2<1||$2>12){exit};
-                            if($2>1){s=sprintf("%04d_m%02d_",$1,$2-1)}
-                            else{s=sprintf("%04d_m12_",$1-1)};
-                            print s}' -`
-    [ -z "$cpl_modelrs_part" ] &&
-        bail "Invalid date: cpl_model_year = $cpl_model_year   cpl_model_mon = $cpl_model_mon"
-    cpl_modelrs=${cpl_model_part}$cpl_modelrs_part
-  else
-    cpl_modelrs_mon=''
-    cpl_modelrs_year=''
-    cpl_modelrs=''
-    bail "Unable to determine year/month from model = $model"
-  fi
-
-  echo "===== cpl_prelude:  start = $start  model = $model  cpl_modelrs = $cpl_modelrs"
-  echo "===== cpl_prelude:  cpl_model_year = $cpl_model_year  cpl_model_mon = $cpl_model_mon"
-
-  cpl_cplrs_name=${cpl_modelrs}cplrs.tar
-  found_cplrs=0
-
-  # require_cplrs = on  means abort when the coupler restart does not exist
-  # require_cplrs = off means do not abort when the coupler restart does not exist
-  require_cplrs=${require_cplrs:=on}
-  ToF require_cplrs
-
-  # A coupler restart exists in the file name database
-  rm -f cplrs_cpl_main cplrs_cpl_restart.nc
-  rm -f CPL_RESTART_ARC
-
-  # Try to access the restart directory. If that fails, look for the tar file.
-  access CPL_RESTART_ARC `basename $cpl_cplrs_name .tar` nocp=off || access CPL_RESTART_ARC $cpl_cplrs_name
-
-  if ! tar tf CPL_RESTART_ARC &> /dev/null; then
-     # This is the directory. Checksum all files inside it.
-     sha1sum CPL_RESTART_ARC/* >> cpl_access_log
-     mv CPL_RESTART_ARC/* . || bail "Cannot get files from restart directory"
-  else
-     # This is the tar file. Checksum it.
-     sha1sum CPL_RESTART_ARC >> cpl_access_log
-     # Ensure that we can overwrite existing files with files from the restart
-     tar tf CPL_RESTART_ARC | grep -v '\.nc$' | xargs -I'{}' chmod u+rw {} || :
-     tar xf CPL_RESTART_ARC || bail "Cannot extract files from $cpl_cplrs_name"
-  fi
-
-  release CPL_RESTART_ARC
-  chmod 644 cplrs_*
-
-  release cpl_restart.nc
-  [ -s cplrs_cpl_restart.nc ] && mv cplrs_cpl_restart.nc cpl_restart.nc
-
-  # If there was no coupler restart file found then conditionally abort
-  if [ $require_cplrs -eq 1 ]; then
-    [ -s cpl_restart.nc ] || bail "cplrs_cpl_restart.nc is missing"
-  fi
-
-  # copy in the coupler exec and checksum the executable
-  ! is_defined $coupler_exec && bail "coupler_exec must be definied!"
-  ! is_file $coupler_exec && cp $CCRNSRC/executables/${coupler_exec} .
-  sha1sum $coupler_exec >> cpl_access_log
-
-  read_agcm_grid_area_file=0
-  if [ $read_agcm_grid_area_file -eq 1 ]; then
-    # Extract an AGCM grid area file from the coupler repo
-    gitrip $cancpl_ver data/areacella_fx_CanESM2_historical_r0i0p0.nc repo=$cancpl_repo
-    [ -s areacella_fx_CanESM2_historical_r0i0p0.nc ] &&
-        agcm_grid_area_file=${agcm_grid_area_file:=areacella_fx_CanESM2_historical_r0i0p0.nc}
-  fi
-
-  read_nemo_mesh_mask_file=0
-  if [ $read_nemo_mesh_mask_file -eq 1 ]; then
-    if [ -z "$nemo_mesh_mask_file" ]; then
-      # If nemo_mesh_mask_file is not defined in the current environment then look on disk
-      if [ -s rs_mesh_mask.nc ]; then
-        # If a file named rs_mesh_mask.nc is present then assume it came from the NEMO restart
-        # that was unpacked in the current execution directory
-        nemo_mesh_mask_file=rs_mesh_mask.nc
-      fi
-    fi
-  fi
-
-  # get namelists if they aren't already present 
-  for f in $coupler_namelists; do
-    ! is_file $f && cp ${WRK_DIR}/config/namelists/${f} .
-  done
-
-  # output main namelist for logging
-  cat nl_coupler_par
-
-  # Create a file containing a snapshot of the shell environment
-  # This will be saved in the restart archive after the current run completes
-  set > coupler_env
-
-###DBG
-## [ -e cplrs_ocn_grid.nc ] ||
-## access cplrs_ocn_grid.nc cplrs_cpl_ocn_grid-testing.nc
-## [ -e cplrs_atm_grid.nc ] ||
-## access cplrs_atm_grid.nc cplrs_cpl_atm_grid-testing.nc
-## [ -e grid_desc_orca1_coordinates_with_caspian.nc ] ||
-## access grid_desc_orca1_coordinates_with_caspian.nc grid_desc_orca1_coordinates_with_caspian.nc
-## [ -e grid_desc_orca1_nemo_3.4_orca1_coordinates_ukorca1_with_mask.nc ] ||
-## access grid_desc_orca1_nemo_3.4_orca1_coordinates_ukorca1_with_mask.nc grid_desc_orca1_nemo_3.4_orca1_coordinates_ukorca1_with_mask.nc
-## [ -e grid_desc_t63_o_gcm3.5_landmask_128x64v5.nc ] ||
-## access grid_desc_t63_o_gcm3.5_landmask_128x64v5.nc grid_desc_t63_o_gcm3.5_landmask_128x64v5.nc
-
+# Set coupler restart name
+if (( chunk_start_month == 1 )); then
+    cpl_rs_month=12
+    cpl_rs_year=$(( chunk_start_year - 1 ))
 else
-  bail "model must be defined"
-fi  # end of if model block
+    cpl_rs_month=$(( chunk_start_month - 1 ))
+    cpl_rs_year=$chunk_start_year
+fi
+cplrs_sfx="cplrs.tar"
+cplrs_date_string=$(printf "%04d_m%02d" $cpl_rs_year $cpl_rs_month) # YYYY_mMM
+cplrs_file=${uxxx}_${runid}_${cplrs_date_string}_${cplrs_sfx}
+
+echo "===== cpl_prelude:  chunk_start_year = $chunk_start_year  chunk_start_month = $chunk_start_month"
+echo "===== cpl_prelude:  model = $model  cplrs_file = $cplrs_file"
+
+rm -f cplrs_cpl_main cplrs_cpl_restart.nc
+rm -f CPL_RESTART_ARC
+
+# Try to access the restart directory. If that fails, look for the tar file.
+access CPL_RESTART_ARC $(basename $cplrs_file .tar) nocp=off || access CPL_RESTART_ARC $cplrs_file
+
+if ! tar tf CPL_RESTART_ARC &> /dev/null; then
+   # This is the directory. Checksum all files inside it.
+   sha1sum CPL_RESTART_ARC/* >> cpl_access_log
+   mv CPL_RESTART_ARC/* . || bail "Cannot get files from restart directory"
+else
+   # This is the tar file. Checksum it.
+   sha1sum CPL_RESTART_ARC >> cpl_access_log
+   # Ensure that we can overwrite existing files with files from the restart
+   tar tf CPL_RESTART_ARC | grep -v '\.nc$' | xargs -I'{}' chmod u+rw {} || :
+   tar xf CPL_RESTART_ARC || bail "Cannot extract files from $cplrs_file"
+fi
+
+release CPL_RESTART_ARC
+chmod 644 cplrs_*
+
+release cpl_restart.nc
+[ -s cplrs_cpl_restart.nc ] && mv cplrs_cpl_restart.nc cpl_restart.nc
+
+# If there was no coupler restart file found then conditionally abort
+if [ $require_cplrs -eq 1 ]; then
+  [ -s cpl_restart.nc ] || bail "cplrs_cpl_restart.nc is missing"
+fi
+
+# ================================
+# Bring in other additional files
+# ================================
+# executable
+! is_defined $coupler_exec && bail "coupler_exec must be definied!"
+! is_file $coupler_exec && cp $CCRNSRC/executables/${coupler_exec} .
+sha1sum $coupler_exec >> cpl_access_log
+
+# namelists
+for f in $coupler_namelists; do
+  ! is_file $f && cp ${WRK_DIR}/config/namelists/${f} .
+done
+
+# output main namelist for logging
+cat nl_coupler_par
+
+# Create a file containing a snapshot of the shell environment
+# This will be saved in the restart archive after the current run completes
+set > coupler_env
 
 echo " "
 echo "#################### Stop coupler pre-processing #################"
