@@ -101,7 +101,7 @@ fi
 # ================================
 # executable
 ! is_defined $coupler_exec && bail "coupler_exec must be definied!"
-! is_file $coupler_exec && cp $CCRNSRC/executables/${coupler_exec} .
+! is_file $coupler_exec && cp ${EXEC_STORAGE_DIR}/${coupler_exec} .
 sha1sum $coupler_exec >> cpl_access_log
 
 # namelists
