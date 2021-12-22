@@ -47,7 +47,7 @@ libAGCMdeps.a Makefile.AGCMdeps: $(TARGETS_DEPS)
 
 # build coupler executable with 64bit flags
 $(CPL_EXE): libdiag.a libAGCMdeps.a $(TARGETS_DEPS)
-	$(MKMF) -t mkmf.template -p $(CPL_EXE) -m Makefile.CPL -l "-L./ -ldiag -lAGCMdeps" -o "-I$(CPL_INCLUDE_DIR)" path_names_cplr
+	$(MKMF) -t mkmf.template -p $(CPL_EXE) -m Makefile.CPL -l "-L./ -ldiag -lAGCMdeps" -o "-I$(CPL_INCLUDE_DIR)" path_names_cancpl
 	make -j$(JOBS) -f Makefile.CPL COMPILE_32BIT=0 COMPILE_WITH_ESMF=1
 
 clean:
