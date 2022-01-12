@@ -15,3 +15,8 @@
 ../src/comm/history.F90
 ../src/comm/clip_boundary_values.F90
 ../src/drivers/cpl_main.F90
+<<<<<<< HEAD:build/path_names_cplr
+=======
+../src/comm/mpi_types.F90
+
+>>>>>>> 5687d53... Refactor task_info and add group_info:build/path_names_cancpl
