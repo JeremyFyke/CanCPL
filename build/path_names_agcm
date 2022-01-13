@@ -1,2 +1,2 @@
-../../CanAM/spectral_canesm/lsmod/xit2.F90
-../../CanAM/physics/atmosphere/phys/spwcon11.F90
+../../CanAM/glue/xit2.F90
+../../CanAM/glue/phys_consts.F90

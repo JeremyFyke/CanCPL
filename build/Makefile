@@ -1,8 +1,13 @@
 # Makefile that calls mkmf generates all the makefiles and orchestrates compilation of the Coupler
+#
+# CPP_CONFIG_FILE 	: pathname for the configuration cpp keys
+# CPP_SIZES_FILE 	: pathname for the size defining cpp keys
+# ESMF_V8			: switch that controls if v8 of ESMF is used or not
 CPP_CONFIG_FILE ?=
 CPP_SIZES_FILE ?=
 MKMF_TEMPLATE ?= 
 CPL_EXE ?= cancpl.exe
+ESMF_V8 ?= 0
 JOBS ?= 16
 
 .PHONY = clean
@@ -25,6 +30,12 @@ ifndef MKMF_TEMPLATE
 $(warning For all targets but 'clean' MKMF_TEMPLATE must be given at the make call)
 endif
 
+# add coupler specific compilation flags
+FFLAGS_COUPLER = -I$(CPL_INCLUDE_DIR)
+ifeq ($(ESMF_V8),1)
+FFLAGS_COUPLER += -DESMF_V8
+endif
+
 # link in cpp header files to the include directory
 include/cppdef_config.h: $(CPP_CONFIG_FILE)
 	ln -sf $(<) $(@)
@@ -36,19 +47,23 @@ mkmf.template: $(MKMF_TEMPLATE)
 	ln -sf $(<) $(@)
 
 # build CanDIAG dependencies
-libdiag.a Makefile.CanDIAG: $(TARGETS_DEPS)
+Makefile.CanDIAG: 
 	$(MKMF) -t mkmf.template -p libdiag.a -m Makefile.CanDIAG -o "-I$(CPL_INCLUDE_DIR)" path_names_diag
+
+libdiag.a: $(TARGETS_DEPS) Makefile.CanDIAG
 	make -j$(JOBS) -f Makefile.CanDIAG COMPILE_32BIT=0
 
 # build AGCM dependencies
-libAGCMdeps.a Makefile.AGCMdeps: $(TARGETS_DEPS)
+Makefile.AGCMdeps: 
 	$(MKMF) -t mkmf.template -p libAGCMdeps.a -m Makefile.AGCMdeps -o "-I$(CPL_INCLUDE_DIR)" path_names_agcm
+
+libAGCMdeps.a: $(TARGETS_DEPS) Makefile.AGCMdeps
 	make -j$(JOBS) -f Makefile.AGCMdeps COMPILE_32BIT=0
 
 # build coupler executable with 64bit flags
 $(CPL_EXE): libdiag.a libAGCMdeps.a $(TARGETS_DEPS)
-	$(MKMF) -t mkmf.template -p $(CPL_EXE) -m Makefile.CPL -l "-L./ -ldiag -lAGCMdeps" -o "-I$(CPL_INCLUDE_DIR)" path_names_cplr
-	make -j$(JOBS) -f Makefile.CPL COMPILE_32BIT=0 COMPILE_WITH_ESMF=1
+	$(MKMF) -t mkmf.template -p $(CPL_EXE) -m Makefile.CPL -l "-L./ -ldiag -lAGCMdeps" -o "$(FFLAGS_COUPLER)" path_names_cancpl
+	make -j$(JOBS) -f Makefile.CPL COMPILE_32BIT=0 COMPILE_WITH_ESMF=1 ESMF_V8=$(ESMF_V8)
 
 clean:
 	rm -f Makefile.CPL Makefile.AGCMdeps Makefile.CanDIAG *.o *.mod *.lst *.a CPL *.lst.db
