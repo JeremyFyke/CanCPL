@@ -55,7 +55,12 @@ the main event list in ``com_cpl.F90``:
 - ``add_events_cpl_to_atm``
 - ``add_events_atm_to_cpl``
 
-The order in which these four subroutines are called define the overall ordering of the events.
+The order in which these four subroutines are called define the overall ordering of the events and determine whether a
+'serial' or 'parallel' coupling strategy is used. In a serial coupling case, within a timestep of the coupled model,
+one component (in the current definition, the atmosphere) takes its timestep first and then passes fields to the ocean.
+This is akin to using a forward-backward strategy for the coupling as the second called component (the ocean) receives
+fields from the first component (the atmosphere) at the end of its timestep. In a parallel strategy, both the
+atmosphere and ocean take their timestep simultaneously and then fields are exchanged.
 
 Processing an event
 -------------------

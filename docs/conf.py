@@ -42,7 +42,7 @@ extensions = [
 ]
 
 
-autosummary_generate = ['api/modules.rst', 'api/pages.rst']
+autosummary_generate = ['api/modules.rst']
 doxygen_xml = 'xml'
 
 # Add any paths that contain templates here, relative to this directory.

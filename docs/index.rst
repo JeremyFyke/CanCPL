@@ -11,6 +11,8 @@ Contents:
   apiref
   communication
   workflow
+  nemo4_modifications
+  future_developments
 
 
 Indices and tables
