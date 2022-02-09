@@ -1,7 +1,7 @@
 .. _API_Reference:
 
-Module documentation
-====================
+API Reference
+=============
 The links here contain a partial listing of the modules, variables, functions, subroutines, and interfaces.
 
 .. toctree::

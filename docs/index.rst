@@ -8,11 +8,11 @@ Contents:
 .. toctree::
   :maxdepth: 2
 
-  apiref
   communication
   workflow
   nemo4_modifications
   future_developments
+  apiref
 
 
 Indices and tables
