@@ -16,6 +16,13 @@ import sys
 import os
 import subprocess
 
+def setup(app):
+    app.add_config_value('sphinx_build_mode', '', 'env')
+    app.add_role('latex', latexPassthru)
+
+def latexPassthru(name, rawtext, text, lineno, inliner, options={}, content=[]):
+    node = nodes.raw('',rawtext[8:-1],format='latex')
+    return [node],[]
 # If extensions (or modules to document with autodoc) are in another directory,
 # add these directories to sys.path here. If the directory is relative to the
 # documentation root, use os.path.abspath to make it absolute, like shown here.
@@ -41,9 +48,11 @@ extensions = [
      'sphinxfortran.fortran_domain',
 ]
 
+sphinx_build_mode = 'html'
 
 autosummary_generate = ['api/modules.rst']
 doxygen_xml = 'xml'
+doxygen_conf = 'Doxyfile_rtd'
 
 # Add any paths that contain templates here, relative to this directory.
 templates_path = ['_templates']
@@ -59,7 +68,7 @@ master_doc = 'index'
 
 # General information about the project.
 project = u'CanCPL'
-copyright = u'2020, ECCC/CCCma'
+copyright = u'2022, ECCC/CCCma'
 
 # The version info for the project you're documenting, acts as replacement for
 # |version| and |release|, also used in various other places throughout the
@@ -210,7 +219,11 @@ latex_elements = {
 # Grouping the document tree into LaTeX files. List of tuples
 # (source start file, target name, title,
 #  author, documentclass [howto, manual, or own class]).
-latex_documents = [ ]
+latex_documents = [
+  ('index', 'CanCPL.tex', u'CanCPL Documentation',
+   'CCCma', 'manual'),
+]
+
 
 # The name of an image file (relative to this directory) to place at the top of
 # the title page.

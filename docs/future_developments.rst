@@ -58,8 +58,7 @@ An intermediate grid which is the superposition of the atmospheric and ocean
 grids is created. Scalar fields are then remapped onto this intermediate grid
 and fluxes are computed. Any extensive fields (e.g. fluxes) can then be
 aggregated onto the component grid cell exactly. This approach is
-documented in more detail in a paper by Balaji
-[here](https://extranet.gfdl.noaa.gov/~vb/pdf/xgridpaper.pdf)
+documented in more detail `in a paper by Balaji <https://extranet.gfdl.noaa.gov/~vb/pdf/xgridpaper.pdf>`_.
 
 Separate 'slow' and 'fast' processes
 ------------------------------------
@@ -73,10 +72,10 @@ need to be defined within the coupler.
 
 The current types of coupling algorithms may be only nominally stable and overly
 damped. Recent work has examined the coupled boundary layer problem as a multi-rate
-problem. Notably [Marti et al., 2021](https://gmd.copernicus.org/articles/14/2959/2021/)
+problem. Notably `Marti et al., 2021 <https://gmd.copernicus.org/articles/14/2959/2021/>`_.
 use a Schwarz method to solve the system more accurately. A relatively approachable
-overview of the coupling problem can be found in a presentation given by Florian
-LeMarie [here](https://hal.inria.fr/hal-03534143/file/Lemarie_USNCCM16_2021.pdf)
+overview of the coupling problem can be found in a `presentation given by Florian
+LeMarie <https://hal.inria.fr/hal-03534143/file/Lemarie_USNCCM16_2021.pdf>`_.
 
 Move to a new coupler
 ---------------------

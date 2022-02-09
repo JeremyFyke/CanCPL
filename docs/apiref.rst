@@ -7,4 +7,4 @@ The links here contain a partial listing of the modules, variables, functions, s
 .. toctree::
   :maxdepth: 1
 
-  api/module
+  api/modules
