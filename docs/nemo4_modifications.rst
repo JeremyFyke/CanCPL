@@ -3,7 +3,7 @@ NEMO4 Modifications
 NEMO4 largely follows the same structure as CanESM5 with the following differences. These notes are based on the
 NEMO 4.0.3 codebase.
 
-- NEMO4 always for domains to have different shapes. The ``mppgather`` and ``mppscatter`` routines used to collect fields
+- NEMO4 allows for domains with different shapes. The ``mppgather`` and ``mppscatter`` routines used to collect fields
   onto a global array had to be updated to support this.
 - The eORCA1 grid has a very similar structure to the ORCA1 grid with the most significant changes being the landmask
   with a smaller, more realistic Caspian sea, some small changes in the coastlines. If the under ice-sheet cavities are
