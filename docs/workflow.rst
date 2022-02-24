@@ -2,13 +2,15 @@ Workflow
 ========
 The programmatic workflow of CanCPL behaves differently depending on the type of configuration of CanESM. The
 following provide a detailed explanation of each of the major run-types that use CanCPL. The AGCM always uses the
-coupler to receive its boundary conditions regardless of whether it is being run in an atmoshere-only mode or coupled to
+coupler to receive its boundary conditions regardless of whether it is being run in an atmosphere-only mode or coupled to
 a fully dynamic ocean/ice model.
 
-Event-based timing
-~~~~~~~~~~~~~~~~~~
-CanCPL uses the alarm and clock functionalities of NCAR's Earth System Model Framework to define 'events' that
-define the receipt and sending of fields needed to drive the ocean and atmosphere. The following are brief descriptions
+(Non-) Event-based timing
+~~~~~~~~~~~~~~~~~~~~~~~~~
+Much of the code base of CanCPL seems to be comprised of code related to alarms and events, both terms and concpets
+used in Earth System Model Framework. In practice, however the lead task of each model waits for the reception
+of a 'message' from the coupler to initiate a pre-defined list of 'events' that define the receipt and sending of
+fields needed to drive the ocean and atmosphere. The following are brief descriptions
 of each of these terms
 
 Event
@@ -39,14 +41,6 @@ Event
     A 2-dimensional array representing surface fields or fluxes. These could potentially be regridded and remapped
     between the grids
 
-
-Alarm
-  (From the ESMF manual): The ESMF Alarm class represents an event that occurs at a particular time (or set of times). It is like an alarm on a real alarm clock except that in order to determine whether it is "ringing", an ESMF Alarm is "read" by an explicit application action. An Alarm is associated with a particular Clock.
-Clock
-  (From the ESMF manual): Clock is an ESMF class that tracks the passage of time and reports the current time instant,
-  like a real clock. An ESMF Clock is stepped forward in increments of a time step, and can be associated with one or
-  more Alarms.
-
 Each transfer of fields between components and in both directions has an associated array of events defined and added to
 the main event list in ``com_cpl.F90``:
 
@@ -60,14 +54,16 @@ The order in which these four subroutines are called define the overall ordering
 one component (in the current definition, the atmosphere) takes its timestep first and then passes fields to the ocean.
 This is akin to using a forward-backward strategy for the coupling as the second called component (the ocean) receives
 fields from the first component (the atmosphere) at the end of its timestep. In a parallel strategy, both the
-atmosphere and ocean take their timestep simultaneously and then fields are exchanged.
+atmosphere and ocean take their timestep simultaneously and then fields are exchanged.  Note CanESM5, uses the parallel
+strategy which may be susceptible to instabilities at high resolutions.
 
 Processing an event
 -------------------
-As the coupler clock is advanced in the main loop of the coupler, alarms associated with an event are polled and
-checked to see if it needs to be processed. If so, a call to ``execute_event`` handles the initial processing before
+As the coupler clock is advanced in the main loop of the coupler, the order of events listed in `init_events_part1`
+is processed with most calls being blocking. When the correct ``OCN_mesg`` or ``ATM_mesg`` is received, these
+events are processed. ``execute_event`` handles the initial processing before
 being passed to ``transfer_data`` to actually receive and send data from the correct model components. At this stage,
-if the field has an associated ``regridding_id`, the field will also be remapped. In addition, after exiting
+if the field has an associated ``regridding_id``, the field will also be remapped. In addition, after exiting
 ``transfer_data`` if the event type is a ``OCN_mesg`` or ``ATM_mesg``, the content of the message is stored in the
 coupler.
 

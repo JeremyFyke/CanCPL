@@ -3,7 +3,15 @@ Communicating between components
 CanESM5 runs in a multiple-program, multiple-domain paradigm where each component (atmosphere, ocean, and coupler) run
 their own executables and communicate using MPI. All MPI tasks exist in the same ``MPI_COMM_WORLD``. CanCPL itself is
 run on a single MPI task (and has no further parallelization within it). This page details how fields are sent
-between components and the transformations that occur.
+between components and the transformations that occur. The overall MPI network topology is shown in the following
+figure.
+
+.. figure:: graphics/CanESM5-Communication.PNG
+
+  Demonstration of the MPI network topology used in CanESM5. Each communicator contains the PEs for each task and the
+  ``MPI_COMM_WORLD`` encompasses all PEs within the simulation. Communication between communicators only occurs between
+  the lead task of the ocean/atmosphere and the coupler.
+
 
 Coupler API
 ~~~~~~~~~~~
@@ -21,6 +29,7 @@ AGCM
 Ocean
 
 - ``cpl_cancpl.F90``
+- ``sbccpl.F90``
 
 Organization of MPI communications
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -55,9 +64,37 @@ The following describes the communication pathway using sea surface temperature 
 5. The lead ``atm`` task scatters the global SST array to every other ``atm`` task.
 6. Each atmospheric task copies only the part of the global array that it needs
 
+Example: Including a new component
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+The following example provides a qualitative description of how to connect a new component to the coupler. As a
+prerequisite, the following are assumed:
+
+- The component can be run in an MPMD like mode
+- The following locations to inject code have been identified:
+
+  - Initialize the MPI communications
+  - Send fields to the coupler
+  - Receive fields from the coupler
+
+Rough Procedure
+---------------
+
+1. In the portion of the code responsible for initializing communications add the call to ``define_group`` found in
+   ``com_cpl.F90``. Note that this routine can be used to initialize ``MPI``, but MPI can also have been initialized
+   prior to that call.
+2. Define new variables in ``subroutine define_cpl_var_list`` in ``com_cpl.F90``.
+3. Define new events that comprise the receive and send step between the coupler and the new component, e.g. create
+   analogues of ``add_events_nemo_to_cpl`` and ``add_events_cpl_to_nemo``.
+4. Add the calls to the ``add_events_COMPONENT_to_cpl`` and ``add_events_cpl_to_COMPONENT`` to
+   ``subroutine add_events_part1``
+5. Add a subroutine that reconstructs the global array from the subdomain arrays and calls ``send_data_rec``
+6. Add a subroutine that calls ``rcv_data_rec`` and scatters the global array to each subdomain
+
+
 Potential future enhancements
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-- Eliminate the need for steps (4) and (5) above by creating an intercommunicator between ``cpl`` and ``atm``/``ocn``
+- Eliminate the need for steps (4) and (5) in "Exchanging Coupling Fields" above by creating an intercommunicator
+  between ``cpl`` and ``atm``/``ocn``
 - Refactor coupler to support more tasks to enhance performance of the ESMF remapping
 - Avoid repeated code by refactoring the `bcast` routines
 - Generate mapping between processor domains to avoid full global gathers/scatters

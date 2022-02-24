@@ -10,7 +10,8 @@ Contents:
 
   communication
   workflow
-  nemo4_modifications
+  newgrid
+  coupled_fields
   future_developments
   apiref
 

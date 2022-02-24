@@ -1,6 +1,7 @@
-Building the documentation
---------------------------
+CanCPL Documentation
+--------------------
 
+***********
 Description
 ***********
 The CanCPL documentation uses a combination of Doxygen and Sphinx to generate
@@ -10,24 +11,26 @@ coupler is written in restructured text.
 
 Credit to @angus-g, @marshallward, and @jr3cermak for spearheading the effort
 to document the github.com/mom-ocean/MOM6 project.
-
+************
 Instructions
 ************
-The following assumes that doxygen is already available on your platform.
 
+++++++++++++++
 One-time setup
 ++++++++++++++
-Install sphinx and the necessary extension by running::
+Install sphinx and the necessary extensions by running::
   pip install -r requirements.txt
 
++++++++++++++++++++++++
 Build the documentation
 +++++++++++++++++++++++
-A standard Sphinx `makefile` is included here. To build HTML webpages
+A standard Sphinx ``makefile`` is included here. To build HTML webpages
 similar to how they would appear on cancpl.readthedocs.io, type::
   make html
 
-This will create a `_build` directory which contains the rendered documentation.
+This will create a ``_build`` directory which contains the rendered documentation.
 
++++++++++++++++++++++++++++++++++++++++++
 Previewing the documentation (CCCma only)
 +++++++++++++++++++++++++++++++++++++++++
 
