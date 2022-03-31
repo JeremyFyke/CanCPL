@@ -5,7 +5,7 @@
 # ESMF_V8			: switch that controls if v8 of ESMF is used or not
 CPP_CONFIG_FILE ?=
 CPP_SIZES_FILE ?=
-MKMF_TEMPLATE ?= 
+MKMF_TEMPLATE ?=
 CPL_EXE ?= cancpl.exe
 ESMF_V8 ?= 0
 JOBS ?= 16
@@ -47,14 +47,14 @@ mkmf.template: $(MKMF_TEMPLATE)
 	ln -sf $(<) $(@)
 
 # build CanDIAG dependencies
-Makefile.CanDIAG: 
+Makefile.CanDIAG:
 	$(MKMF) -t mkmf.template -p libdiag.a -m Makefile.CanDIAG -o "-I$(CPL_INCLUDE_DIR)" path_names_diag
 
 libdiag.a: $(TARGETS_DEPS) Makefile.CanDIAG
 	make -j$(JOBS) -f Makefile.CanDIAG COMPILE_32BIT=0
 
 # build AGCM dependencies
-Makefile.AGCMdeps: 
+Makefile.AGCMdeps:
 	$(MKMF) -t mkmf.template -p libAGCMdeps.a -m Makefile.AGCMdeps -o "-I$(CPL_INCLUDE_DIR)" path_names_agcm
 
 libAGCMdeps.a: $(TARGETS_DEPS) Makefile.AGCMdeps

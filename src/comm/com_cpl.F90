@@ -5,9 +5,9 @@
 !> Common MPI initialization and communication routines and data
 module com_cpl
 
-#ifdef use_mpi
   use mpi
-#endif
+
+  use mpi_types_mod, only : group_info_t, id_coupler, id_ocean, id_atmosphere
 
   implicit none
 
@@ -37,8 +37,6 @@ module com_cpl
   public :: filter_group_ID
   public :: idx2d_from_1d
   public :: cpl_var_name_exists
-
-#ifdef use_mpi
   public :: MPI_COMM_WORLD
   public :: MPI_REAL, MPI_REAL4, MPI_REAL8, MPI_DOUBLE_PRECISION
   public :: MPI_INTEGER, MPI_INTEGER4, MPI_INTEGER8
@@ -72,21 +70,21 @@ module com_cpl
     module procedure send_data_rec_i1d_noibuf
   end interface
 
-  !> Receive an array from a given rank by field id 
+  !> Receive an array from a given rank by field id
   interface recv_fld
     module procedure recv_fld_r1d
     module procedure recv_fld_r2d
     module procedure recv_fld_i1d
   end interface
 
-  !> Send an array to a given rank by field id 
+  !> Send an array to a given rank by field id
   interface send_fld
     module procedure send_fld_r1d
     module procedure send_fld_r2d
     module procedure send_fld_i1d
   end interface
 
-  !> Broadcast the given field from a single task to all tasks in an MPI_COMM_WORLD 
+  !> Broadcast the given field from a single task to all tasks in an MPI_COMM_WORLD
   interface bcastGroup
     module procedure bcastGroup_Scalar_i4
     module procedure bcastGroup_1d_Array_i4
@@ -127,13 +125,13 @@ module com_cpl
     module procedure bcast_inter_2d_Array_r8
     module procedure bcast_inter_3d_Array_r8
   end interface
-#endif
+
   !> Print summary statistics of the given variable to stdout
   interface print_var_stats
     module procedure print_var_stats_data_nwrds
     module procedure print_var_stats_data
   end interface
-  
+
   !> Return summary statistics of the given variable as a string
   interface sprint_var_stats
     module procedure sprint_var_stats_data_nwrds
@@ -261,17 +259,17 @@ module com_cpl
 
   !--- Group IDs for each component model and other misc groups
   integer, parameter, public :: cpl_gid = 1    !> Group id for the coupler
-  integer, parameter, public :: ocn_gid = 2    !> Group id for the ocean component 
-  integer, parameter, public :: atm_gid = 3    !> Group id for the atmospheric component 
-  integer, parameter, public :: ice_gid = 4    !> Group id for the ice model 
-  integer, parameter, public :: msg_gid = 5    !> Group id for the msg??? 
+  integer, parameter, public :: ocn_gid = 2    !> Group id for the ocean component
+  integer, parameter, public :: atm_gid = 3    !> Group id for the atmospheric component
+  integer, parameter, public :: ice_gid = 4    !> Group id for the ice model
+  integer, parameter, public :: msg_gid = 5    !> Group id for the msg???
   integer, parameter, public :: canom_gid = 6    !> Group id for the CanOM ocean component
-  integer, parameter, public :: other_gid = 7    !> Group id for another, unknown component 
+  integer, parameter, public :: other_gid = 7    !> Group id for another, unknown component
 
   !--- CTEM dimension sizes
-  integer, parameter :: ictem=9 !> number of CTEM plant functional types 
-  integer, parameter ::  ignd=3 !> number of SOIL layers 
-  integer, parameter ::  ican=4 !> number of CLASS plant functional types 
+  integer, parameter :: ictem=9 !> number of CTEM plant functional types
+  integer, parameter ::  ignd=3 !> number of SOIL layers
+  integer, parameter ::  ican=4 !> number of CLASS plant functional types
 
   !--- Avoid extra calls to mpi_comm_rank
   integer, public, save :: curr_task = 0
@@ -430,29 +428,15 @@ module com_cpl
 
   ! The master task associated with each component model
   ! The *_master variables indicate the rank in MPI_COMM_WORLD not the group rank
-  integer(kind=impi), public, save :: cpl_master=-1 !< Master rank in the MPI_COMM_WORLD for the coupler 
-  integer(kind=impi), public, save :: atm_master=-1 !< Master rank in the MPI_COMM_WORLD for the atmosphere 
-  integer(kind=impi), public, save :: ocn_master=-1 !< Master rank in the MPI_COMM_WORLD for the ocean 
-  integer(kind=impi), public, save :: ice_master=-1 !< Master rank in the MPI_COMM_WORLD for the ice model 
+  integer(kind=impi), public, save :: cpl_master=-1 !< Master rank in the MPI_COMM_WORLD for the coupler
+  integer(kind=impi), public, save :: atm_master=-1 !< Master rank in the MPI_COMM_WORLD for the atmosphere
+  integer(kind=impi), public, save :: ocn_master=-1 !< Master rank in the MPI_COMM_WORLD for the ocean
+  integer(kind=impi), public, save :: ice_master=-1 !< Master rank in the MPI_COMM_WORLD for the ice model
 
-  !> Define the task group properties 
-  type task_info_t
-    integer(kind=4) :: master !< Rank rank within this group
-    character(32)   :: group_name !< The name of the group
-    integer(kind=4) :: group_min_rank !< The smallest rank id in the group
-    integer(kind=4) :: group_max_rank !< The largest rank id in the group
-  end type task_info_t
-
-  !> A list of all groups defined in the coupler
-  type(task_info_t), pointer, save :: task_info(:)
-
+  type(group_info_t), dimension(3) :: group_info !< Information about each gorup
+  type(group_info_t) :: my_group                 !< Holds the information for the group that this task belongs to
   !> model_group_comm is the group intra-communicator returned by mpi_comm_split
-  integer(kind=impi), public, save :: model_group_comm = -1
-
-  ! Inter-communicators used for group to group exchanges
-  integer(kind=impi), public, save :: intercomm_cpl_atm = -1 !< Communicator between coupler and atmosphere groups
-  integer(kind=impi), public, save :: intercomm_cpl_ocn = -1 !< Communicator between coupler and ocean groups
-  integer(kind=impi), public, save :: intercomm_atm_ocn = -1 !< Communicator between atmosphere and ocean groups
+  integer(kind=impi), public, save :: model_group_comm =  MPI_COMM_NULL
 
   !> True if the MPI communicator has been initialized
   logical, save :: com_mpi_initialized = .false.
@@ -586,19 +570,19 @@ module com_cpl
 
   integer(kind=4), save, public :: atm_n_send_var=0
   character(32),   pointer, public :: atm_send_var(:) !< A list of variable names sent from the AGCM to the coupler
-                                                      !! This list is defined at run time in the subroutine 
+                                                      !! This list is defined at run time in the subroutine
                                                       !! define_atm_send_var
 
   !--- A list of variable names sent from the coupler to AGCM
   !--- This list is defined at run time in the subroutine define_atm_recv_var
   integer(kind=4), save, public :: atm_n_recv_var=0
   character(32),   pointer, public :: atm_recv_var(:) !< A list of variable names sent from the coupler to the AGCM
-                                                      !! This list is defined at run time in the subroutine 
+                                                      !! This list is defined at run time in the subroutine
                                                       !! define_atm_send_var
 
 
   !> Ocean grid cell area
-  real(kind=8), pointer, public :: ocn_grid_cell_area(:,:) 
+  real(kind=8), pointer, public :: ocn_grid_cell_area(:,:)
 
   !> Atmosphere grid cell area
   real(kind=8), pointer, public :: atm_grid_cell_area(:,:)
@@ -681,15 +665,15 @@ module com_cpl
   !> ..._grid_desc variables define names of files that contain the grid
   !> description for individual component model
   character(128), public :: atm_grid_desc = " "    !< File describing the grid of the atmosphere
-  character(128), public :: ocn_grid_desc = " "    !< File describing the grid of the ocean 
-  character(128), public :: ice_grid_desc = " "    !< File describing the grid of the ice model 
-  character(128), public :: canom4_grid_desc = " " !< File describing the grid of the old ocean model 
+  character(128), public :: ocn_grid_desc = " "    !< File describing the grid of the ocean
+  character(128), public :: ice_grid_desc = " "    !< File describing the grid of the ice model
+  character(128), public :: canom4_grid_desc = " " !< File describing the grid of the old ocean model
 
   !> The name of a file containing NEMO "mesh_mask" data
-  character(128), public :: nemo_mesh_mask_file = " " 
+  character(128), public :: nemo_mesh_mask_file = " "
 
   !> The name of a file containing AGCM grid cell area data
-  character(128), public :: agcm_grid_area_file = " " 
+  character(128), public :: agcm_grid_area_file = " "
 
   !> ..._grid_idx variables, if > 0, are the index in grid_desc_list (defined
   !! in module grid_desc) that contains grid information for each component
@@ -774,17 +758,17 @@ module com_cpl
   integer(kind=4), parameter :: size_char_msg = 8
 
   ! horizontal dimension sizes
-  integer(kind=4), save :: olap_a           = 1     !< Number of points that overlap in the zonal direction for the atmosphere 
+  integer(kind=4), save :: olap_a           = 1     !< Number of points that overlap in the zonal direction for the atmosphere
   integer(kind=4), save :: nlon_a           = 128   !< Number of points in the zonal direction for the atmosphere
   integer(kind=4), save :: nlon_a_with_olap         !< Number of points in the zonal direction for the atm. including overlap points
   integer(kind=4), save :: nlat_a           = 64    !< Number of points in the meridional direction for the atmosphere
-  integer(kind=4), save :: olap_o           = 2     !< Number of points that overlap in the zonal direction for the ocean 
-  integer(kind=4), save :: nlon_o           = 360   !< Number of points in the zonal direction for the ocean 
+  integer(kind=4), save :: olap_o           = 2     !< Number of points that overlap in the zonal direction for the ocean
+  integer(kind=4), save :: nlon_o           = 360   !< Number of points in the zonal direction for the ocean
   integer(kind=4), save :: nlon_o_with_olap         !< Number of points in the zonal direction for the ocean including overlap points
-  integer(kind=4), save :: nlat_o           = 292   !< Number of points in the meridional direction for the ocean 
-  integer(kind=4), save :: olap_i           = 0     !< Number of points in the halo region for the ice  
-  integer(kind=4), save :: nlon_i           = 360   !< Number of points in the zonal direction for the ice  
-  integer(kind=4), save :: nlat_i           = 292   !< Number of points in the meridional direction for the ice  
+  integer(kind=4), save :: nlat_o           = 292   !< Number of points in the meridional direction for the ocean
+  integer(kind=4), save :: olap_i           = 0     !< Number of points in the halo region for the ice
+  integer(kind=4), save :: nlon_i           = 360   !< Number of points in the zonal direction for the ice
+  integer(kind=4), save :: nlat_i           = 292   !< Number of points in the meridional direction for the ice
   integer(kind=4), save :: nlon_canom       = 256   !< deprecated - should be removed
   integer(kind=4), save :: nlat_canom       = 192   !< deprecated - should be removed
   integer(kind=4), save :: olap_canom       = 1     !< deprecated - should be removed
@@ -792,16 +776,16 @@ module com_cpl
   public :: comm_coupler_horz_dims
   namelist /comm_coupler_horz_dims/ nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o, nlon_i, nlat_i, olap_i, &
         nlon_canom, nlat_canom, olap_canom  ! canom dims are slated for removal
-    
+
   ! total grid sizes (get derived from horz. dims)
   integer(kind=4), save :: size_canom_grid  !< deprecated - should be removed
   integer(kind=4), save :: size_atm_grid    !< total number of grid points on the atm grid
-  integer(kind=4), save :: size_ocn_grid    !< total number of grid points on the ocn grid  
-  integer(kind=4), save :: size_ice_grid    !< total number of grid points on the ice grid  
+  integer(kind=4), save :: size_ocn_grid    !< total number of grid points on the ocn grid
+  integer(kind=4), save :: size_ice_grid    !< total number of grid points on the ice grid
 
   ! These arrays define integer tags associated with certain records
   ! that are passed via MPI
-  ! Going forward, they have been replaced by cpl_var_list defined above.  
+  ! Going forward, they have been replaced by cpl_var_list defined above.
   !--- Records on the atm grid
   integer(kind=8), dimension(3), save :: a_mask
   integer(kind=8), dimension(3), save :: a_flnd
@@ -811,15 +795,15 @@ module com_cpl
   character(len=8) :: member(0:1000)
 
   contains
-    
+
     !==================================================
     !> @author
     !> Clint Seinen
     !
     !> initialize common coupler parameters
     !
-    !! By "common" it means variables that are used 
-    !! across multiple programs and thus need to be 
+    !! By "common" it means variables that are used
+    !! across multiple programs and thus need to be
     !! initialized in their various initialization
     !! sections
     !==================================================
@@ -846,7 +830,7 @@ module com_cpl
       read(96,comm_coupler_horz_dims)
       rewind(96)
 
-      ! read in other config params 
+      ! read in other config params
       read(96,comm_coupler_par)
       close(96)
 
@@ -857,7 +841,7 @@ module com_cpl
       ! - these get used in the handling of the history files for the coupler
       nlon_a_with_olap = nlon_a + olap_a
       nlon_o_with_olap = nlon_o + olap_o
-      
+
       ! number of elements on the atmosphere 2D grid
       size_atm_grid = nlon_a_with_olap * nlat_a
 
@@ -867,7 +851,7 @@ module com_cpl
       ! number of elements on the ice 2D grid
       size_ice_grid = (nlon_i+olap_i) * nlat_i
 
-      ! OLD ocean 2D grid (why is this still needed?) 
+      ! OLD ocean 2D grid (why is this still needed?)
       size_canom_grid = (nlon_canom+olap_canom) * nlat_canom
 
       ! These arrays are tag arrays for specific quantities
@@ -1075,7 +1059,7 @@ module com_cpl
       endif
 
     end function sprint_var_stats_data
-    
+
     !> Print min, max, and avg of an entire array to standard out
     subroutine print_var_stats_data(var_data, name, pfx, gavg)
       real(kind=8)           :: var_data(:)
@@ -1109,7 +1093,7 @@ module com_cpl
       endif
 
     end subroutine print_var_stats_data
-    
+
     !> Print min, max, and avg over a subset of an array to standard out
     subroutine print_var_stats_data_nwrds(var_data, nwrds, name, pfx, gavg, str_out)
       real(kind=8), intent(in) :: var_data(:)
@@ -1372,7 +1356,7 @@ module com_cpl
 
     end function filter_group_ID
 
-    
+
     !> Copy data between 2 event_t data types
     subroutine copy_event_t(from, to)
       type(event_t) :: from, to
@@ -1414,7 +1398,7 @@ module com_cpl
       call flush(6)
     end subroutine print_event_t
 
-    
+
     !> Copy data between 2 cpl_vinfo_t data types
     subroutine copy_cpl_vinfo_t(from, to)
       type(cpl_vinfo_t) :: from, to
@@ -1433,7 +1417,7 @@ module com_cpl
       to%regrid%masked   = from%regrid%masked
     end subroutine copy_cpl_vinfo_t
 
-    
+
     !> Print data from a cpl_vinfo_t data type
     subroutine print_cpl_vinfo_t(vinfo)
       type(cpl_vinfo_t) :: vinfo
@@ -2771,132 +2755,6 @@ module com_cpl
 
     end function find_cpl_vinfo
 
-    !> Return a character string containing a formatted version of ibuf(1:8)
-    function format_ibuf(ibuf) result(fmt_ibuf)
-      integer(kind=8), intent(in) :: ibuf(8)
-      character(len=82) :: fmt_ibuf
-      character(len=4) :: cckind, ccname
-      integer :: idx
-
-      cckind = " "
-      if ( ibuf(1).gt.9999 ) then
-        !--- Assume ibuf1 represents a 4 character string
-        cckind = transfer(ibuf(1),"XXXX")
-        !--- Replace any nulls found in cckind with blanks
-        do idx=1,len(cckind)
-          if ( cckind(idx:idx) .eq. achar(0) ) cckind(idx:idx) = " "
-        enddo
-      else if ( ibuf(1).ge.0 ) then
-        !--- Write the integer value of ibuf1 (up to 4 digits) to cckind
-        write(cckind,'(i4)')ibuf(1)
-      else
-        !--- This could be an error, but carry on anyway
-        cckind = " "
-      endif
-
-      ccname = " "
-      if ( ibuf(3).gt.9999 ) then
-        !--- Assume ibuf3 represents a 4 character string
-        ccname = transfer(ibuf(3),"XXXX")
-        !--- Replace any nulls found in ccname with blanks
-        do idx=1,len(ccname)
-          if ( ccname(idx:idx) .eq. achar(0) ) ccname(idx:idx) = " "
-        enddo
-      else if ( ibuf(3).ge.0 ) then
-        !--- Write the integer value of ibuf3 (up to 4 digits) to ccname
-        write(ccname,'(i4)')ibuf(3)
-      else
-        !--- This could be an error, but carry on anyway
-        ccname = " "
-      endif
-
-      fmt_ibuf = " "
-      if ( len_trim(cckind) <= 0 .and. len_trim(ccname) <= 0 ) then
-        write(fmt_ibuf,'(i10,1x,i10,1x,i10,5i10)')ibuf(1:8)
-      else if ( len_trim(cckind) <= 0 ) then
-        write(fmt_ibuf,'(i10,1x,i10,1x,6x,a4,5i10)')ibuf(1),ibuf(2),ccname,ibuf(4:8)
-      else if ( len_trim(ccname) <= 0 ) then
-        write(fmt_ibuf,'(6x,a4,1x,i10,1x,i10,5i10)')cckind,ibuf(2),ibuf(3),ibuf(4:8)
-      else
-        write(fmt_ibuf,'(6x,a4,1x,i10,1x,6x,a4,5i10)')cckind,ibuf(2),ccname,ibuf(4:8)
-      endif
-    end function format_ibuf
-
-    !-----------------------------------------------------------------------------
-    !--- String hash function
-    !--- Developed by Daniel J. Bernstein
-    !--- https://fortrandev.wordpress.com/2013/07/06/fortran-hashing-algorithm/
-    !-----------------------------------------------------------------------------
-    function djb_hash(str) result(hash)
-      character(len=*), intent(in) :: str
-      integer(kind=8) :: hash
-      integer :: i = 0
-
-      hash = 5381
-      do i=1,len(str)
-        hash = (ishft(hash,5) + hash) + ichar(str(i:i))
-      end do
-
-    end function djb_hash
-
-    !-----------------------------------------------------------------------------
-    !--- Another string hash function
-    !--- Origin unknown
-    !-----------------------------------------------------------------------------
-    function modish_hash( key ) result(index)
-      character(len=*), intent(in) :: key
-      integer :: index
-
-      !--- local
-      integer :: idx
-      integer, parameter :: hash_size  = 4993
-      integer, parameter :: multiplier = 31
-
-      index = 0
-
-      do idx = 1,len(key)
-        index = multiplier * index + ichar(key(idx:idx))
-      enddo
-
-      index = 1 + mod( index-1, hash_size )
-    end function modish_hash
-
-    !-----------------------------------------------------------------------------
-    !--- Bob Jenkin's "One at a time" hash
-    !--- https://en.wikipedia.org/wiki/Jenkins_hash_function#one-at-a-time
-    !-----------------------------------------------------------------------------
-!???? type elemental has problems on xlf
-!????    elemental function bj_hash(str)
-    function bj_hash(str)
-      !! Bob Jenkins' one-at-a-time hash function
-      !! Map a given character string onto an integer. For best performance,
-      !! this should be:
-      !!     1. fast
-      !!     2. deterministic
-      !!     3. uniformly distributed over the integers
-      !!     4. chaotic
-      !! See <http://burtleburtle.net/bob/hash/doobs.html>, and
-      !! <http://www.stanford.edu/class/ee380/Abstracts/121017-slides.pdf>
-      !! (slides from talk of google cityhash developers to Stanford)
-      character(len=*), intent(in)   :: str
-      !! string to hash
-      integer(selected_int_kind(8))  :: bj_hash
-      !! Numeric bj_hash
-      character(len=len(str))        :: str2
-      integer(selected_int_kind(8))  :: i, stlen
-      str2 = adjustl(str)
-      stlen = len(trim(str2))
-      bj_hash  = 0
-      do i = 1,stlen
-         bj_hash = bj_hash + ichar(str2(i:i))
-         bj_hash = bj_hash + ishft(bj_hash,10)
-         bj_hash = ieor(bj_hash,ishft(bj_hash,-6))
-      end do
-      bj_hash = bj_hash + ishft(bj_hash,3)
-      bj_hash = ieor(bj_hash,ishft(bj_hash,-11))
-      bj_hash = abs(bj_hash + ishft(bj_hash,15))
-    end function bj_hash
-
 #ifdef use_mpi
     !--- Everthing below this line requires mpi
 
@@ -3057,6 +2915,24 @@ module com_cpl
 
     end subroutine cpl_initialize_events
 
+    !> Routine that returns the group_id given a group name
+    integer function find_group_index( group_name ) result(group_index)
+      character(len=*), intent(in) :: group_name
+
+      group_index = -1
+      select case ( TRIM(group_name) )
+        case ('cpl')
+          group_index = id_coupler
+        case ('atm')
+          group_index = id_atmosphere
+        case ('ocn')
+          group_index = id_ocean
+        case default
+          call err_exit('find_group_index',-1)
+      end select
+
+    end function find_group_index
+
     !> Define groups for coupler, atm, ocn, ice
     !! For each group assign/determine the master task and group communicator
     !! This will define: cpl_master, atm_master, ocn_master, ice_master
@@ -3067,6 +2943,8 @@ module com_cpl
       !--- Only the first 3 characters are used
       !--- Valid values are : cpl, atm, ocn, ice
       character(*), intent(in) :: group_name
+      logical :: local_use_ocn, local_use_atm, local_use_cpl
+      logical :: use_ocn, use_atm, use_cpl
 
       !--- The mpi communicator that is assigned to this group
       integer(kind=impi), intent(inout) :: group_comm
@@ -3074,27 +2952,12 @@ module com_cpl
       character(len=8), intent(out), optional :: group_member(0:1000)
 
       !--- local
-      integer :: cpl_rank_min, cpl_rank_max
-      integer :: atm_rank_min, atm_rank_max
-      integer :: ocn_rank_min, ocn_rank_max
-      integer :: ice_rank_min, ice_rank_max
       integer :: ivar
       integer :: verbose=0
       character(len=3) :: name
-      integer(kind=impi) :: rank, nproc, proc, color, key
+      integer(kind=impi) :: rank, nproc, proc, color, key, comm_size, group_rank, group_id
 
       if ( .not. com_mpi_initialized ) call com_mpi_init()
-      call mpi_barrier(MPI_COMM_WORLD, ierr)
-
-      if ( group_name(1:3).ne.'cpl' .and. &
-           group_name(1:3).ne.'atm' .and. &
-           group_name(1:3).ne.'ocn' .and. &
-           group_name(1:3).ne.'ice' ) then
-        write(6,'(2a)') 'define_group: Invalid group name ',group_name(1:3)
-        write(6,'(a)')  'define_group: Valid names are: atm cpl ocn ice'
-        call flush(6)
-        call err_exit('define_group',-1)
-      endif
 
       !---Determine the rank of the calling process in MPI_COMM_WORLD
       call mpi_comm_rank ( MPI_COMM_WORLD, rank, ierr )
@@ -3102,97 +2965,35 @@ module com_cpl
       !---Determine the number of processes in MPI_COMM_WORLD
       call mpi_comm_size ( MPI_COMM_WORLD, nproc, ierr )
 
-      !--- Allocate the task info array for the current process
-      if ( associated(task_info) ) nullify(task_info)
-      allocate( task_info(0:nproc-1) )
-
-      if (verbose > 1) then
-        write(6,'(4a,3i4)') &
-          'define_group: group_name=',group_name(1:3), &
-          '  MPI_COMM_WORLD,rank,size ',MPI_COMM_WORLD,rank,nproc
-        call flush(6)
-      endif
-
-      atm_rank_min = nproc
-      atm_rank_max = 0
-      ocn_rank_min = nproc
-      ocn_rank_max = 0
-      cpl_rank_min = nproc
-      cpl_rank_max = 0
-      ice_rank_min = nproc
-      ice_rank_max = 0
       key = 1
 
-      !--- Broadcast the name assigned to each process to MPI_COMM_WORLD and
-      !--- use the responses to determine process ranges for each sub group
-      do proc=0,nproc-1
-        !--- Default integer ivar is required for the min/max functions below
-        ivar = proc
+      local_use_ocn = .false.
+      local_use_atm = .false.
+      local_use_cpl = .false.
 
-        if (proc.eq.rank) then
-          !--- Broadcast the current group name (passed in by caller)
-          name = group_name(1:3)
-        else
-          name = 'XXX'
-        endif
-
-        call mpi_bcast(name, 3_impi, MPI_CHARACTER, proc, MPI_COMM_WORLD, ierr)
-
-        select case( trim(adjustl(name)) )
-          case ('atm')
-            atm_rank_min = min(atm_rank_min, ivar)
-            atm_rank_max = max(atm_rank_max, ivar)
-          case ('ocn')
-            ocn_rank_min = min(ocn_rank_min, ivar)
-            ocn_rank_max = max(ocn_rank_max, ivar)
-          case ('cpl')
-            cpl_rank_min = min(cpl_rank_min, ivar)
-            cpl_rank_max = max(cpl_rank_max, ivar)
-          case ('ice')
-            ice_rank_min = min(ice_rank_min, ivar)
-            ice_rank_max = max(ice_rank_max, ivar)
-          case default
-            !--- This should never happen, but ...
-            write(6,'(4a)')'define_group: group name ',group_name(1:3),'  Invalid name ',name
-            write(6,'(a)') 'define_group: Valid names are: atm cpl ocn ice'
-            call err_exit('define_group',-2)
-        end select
-
-      enddo
-
-      if (verbose > 1) then
-        ! call mpi_barrier(MPI_COMM_WORLD, ierr)
-        write(6,'(2a,4(a,i3,a,i3))') &
-          'define_group: group_name=',group_name(1:3), &
-          '  cpl_rank_min=',cpl_rank_min,' cpl_rank_max=',cpl_rank_max, &
-          '  atm_rank_min=',atm_rank_min,' atm_rank_max=',atm_rank_max, &
-          '  ocn_rank_min=',ocn_rank_min,' ocn_rank_max=',ocn_rank_max, &
-          '  ice_rank_min=',ice_rank_min,' ice_rank_max=',ice_rank_max
-        call flush(6)
-      endif
+      group_id = find_group_index(group_name)
+      select case ( group_id )
+        case (id_ocean)
+          local_use_ocn = .true.
+        case (id_atmosphere)
+          local_use_atm = .true.
+        case (id_coupler)
+          local_use_cpl = .true.
+        case default
+          write(6,'(2a)') 'define_group: Invalid group name ',group_name(1:3)
+          write(6,'(a)')  'define_group: Valid names are: atm cpl ocn'
+          call flush(6)
+          call err_exit('define_group',-1)
+      end select
 
       !--- Split MPI_COMM_WORLD into sub groups, one group for each of cpl, atm, ocn, ice
-      color = MPI_UNDEFINED
-      if ((rank.ge.cpl_rank_min).and.(rank.le.cpl_rank_max)) then
-        !--- coupler
-        color = 1
-      endif
-      if ((rank.ge.atm_rank_min).and.(rank.le.atm_rank_max)) then
-        !--- atmosphere
-        color = 2
-      endif
-      if ((rank.ge.ocn_rank_min).and.(rank.le.ocn_rank_max)) then
-        !--- ocean
-        color = 3
-      endif
-      if ((rank.ge.ice_rank_min).and.(rank.le.ice_rank_max)) then
-        !--- sea ice
-        color = 4
-      endif
-
       !--- Build intra-communicator (group_comm) for local sub-groups
-      group_comm = MPI_UNDEFINED
-      call mpi_comm_split(MPI_COMM_WORLD,color,key,group_comm,ierr)
+      group_comm = MPI_COMM_NULL
+      call mpi_comm_split(MPI_COMM_WORLD, group_id, key, group_comm, ierr)
+
+      call mpi_allreduce( local_use_ocn, use_ocn, 1_impi, MPI_LOGICAL, MPI_LOR, MPI_COMM_WORLD, ierr )
+      call mpi_allreduce( local_use_atm, use_atm, 1_impi, MPI_LOGICAL, MPI_LOR, MPI_COMM_WORLD, ierr )
+      call mpi_allreduce( local_use_cpl, use_cpl, 1_impi, MPI_LOGICAL, MPI_LOR, MPI_COMM_WORLD, ierr )
 
       !--- The group communicator returned by mpi_comm_split will have the same value
       !--- for every process involved (ie every process in MPI_COMM_WORLD)
@@ -3210,190 +3011,43 @@ module com_cpl
       !--- Note that if a group is not used (e.g. no ocean) then the master task
       !--- associated with that group will be nproc, which is outside the range of
       !--- mpi tasks in MPI_COMM_WORLD and therefore cannot be used without error
-      cpl_master = cpl_rank_min
-      atm_master = atm_rank_min
-      ocn_master = ocn_rank_min
-      ice_master = ice_rank_min
+      cpl_master = HUGE(cpl_master)
+      atm_master = HUGE(atm_master)
+      ice_master = HUGE(ice_master)
+      ocn_master = HUGE(ocn_master)
 
-      !--- Assign a complete copy of the task info array for each process
-      do proc=0,nproc-1
-       if ((proc.le.cpl_rank_max).and.(proc.ge.cpl_rank_min)) then
-         task_info(proc)%group_name     = "cpl"
-         task_info(proc)%group_min_rank = cpl_rank_min
-         task_info(proc)%group_max_rank = cpl_rank_max
-         task_info(proc)%master         = task_info(proc)%group_min_rank
-       endif
-       if ((proc.le.atm_rank_max).and.(proc.ge.atm_rank_min)) then
-         task_info(proc)%group_name     = "atm"
-         task_info(proc)%group_min_rank = atm_rank_min
-         task_info(proc)%group_max_rank = atm_rank_max
-         task_info(proc)%master         = task_info(proc)%group_min_rank
-       endif
-       if ((proc.le.ocn_rank_max).and.(proc.ge.ocn_rank_min)) then
-         task_info(proc)%group_name     = "ocn"
-         task_info(proc)%group_min_rank = ocn_rank_min
-         task_info(proc)%group_max_rank = ocn_rank_max
-         task_info(proc)%master         = task_info(proc)%group_min_rank
-       endif
-       if ((proc.le.ice_rank_max).and.(proc.ge.ice_rank_min)) then
-         task_info(proc)%group_name     = "ice"
-         task_info(proc)%group_min_rank = ice_rank_min
-         task_info(proc)%group_max_rank = ice_rank_max
-         task_info(proc)%master         = task_info(proc)%group_min_rank
-       endif
-      enddo
+      ! Fill out the group_info types based on the tasks in the group communicator
+      select case (group_id )
+        case (id_coupler)
+          call group_info(id_coupler)%initialize( group_comm, id_coupler )
+        case (id_atmosphere)
+          call group_info(id_atmosphere)%initialize( group_comm, id_atmosphere )
+        case (id_ocean)
+          call group_info(id_ocean)%initialize( group_comm, id_ocean )
+      end select
 
-      !--- Assign the member array
-      !--- Depreciated. This is only used with send_fld and recv_fld
-      do proc=0,nproc-1
-       if ((proc.le.cpl_rank_max).and.(proc.ge.cpl_rank_min)) member(proc)='coupler '
-       if ((proc.le.atm_rank_max).and.(proc.ge.atm_rank_min)) member(proc)='atmos   '
-       if ((proc.le.ocn_rank_max).and.(proc.ge.ocn_rank_min)) member(proc)='ocean   '
-      enddo
-
-      if ( present(group_member) ) then
-        group_member(:) = member(:)
+      ! Define the masters as the lowest rank in the group and sync the group info across all ranks
+      if (use_cpl) then
+        call mpi_allreduce( group_info(id_coupler)%leader, &
+                            cpl_master, 1, MPI_INTEGER, MPI_MIN, MPI_COMM_WORLD, ierr )
+        call group_info(id_coupler)%broadcast(cpl_master)
+      endif
+      if (use_ocn) then
+        call mpi_allreduce( group_info(id_ocean)%leader, &
+                            ocn_master, 1, MPI_INTEGER, MPI_MIN, MPI_COMM_WORLD, ierr )
+        call group_info(id_ocean)%broadcast(ocn_master)
+      endif
+      if (use_atm) then
+        call mpi_allreduce( group_info(id_atmosphere)%leader, &
+                            atm_master, 1, MPI_INTEGER, MPI_MIN, MPI_COMM_WORLD, ierr )
+        call group_info(id_atmosphere)%broadcast(atm_master)
       endif
 
-      !--- Wait for all mpi communications to complete
-      call mpi_barrier(MPI_COMM_WORLD, ierr)
-
-#undef dev_inter
-#ifdef dev_inter
-!---TODO--- The ocean is not used when reading atm boundary conditions from a file and this
-!---TODO--- needs to be accounted for in the definition of group inter-communicators
-!---TODO--- Do not compile the following code until this is sorted out
-      if (verbose.gt.2) then
-        write(6,*)"define_group: Task ",rank," about to assign inter-communicators."
-        call flush(6)
-      endif
-      !--- Define group inter-communicators
-!---TODO--- This is not quite there yet
-!---TODO--- (use only 2 inter-communicators which will be assigned appropriate values on each process)
-      !--- With 3 groups (cpl, atm, ocn), each group will require 2 inter-communicators
-      !--- and there are 3 unique inter-communicators (cpl_atm, cpl_ocn, atm_ocn)
-      !---
-      !---             cpl_atm
-      !---            intercomm
-      !---                |
-      !---           CPL-----ATM
-      !---             \     /
-      !---   cpl_ocn -- \   /-- atm_ocn
-      !--- intercomm     OCN    intercomm
-      !---
-      !--- local_leader is the master in MPI_COMM_WORLD
-      local_leader = 0
-      if ( color == 1 ) then
-        !--- coupler
-        !--- cpl communicates with atm
-        remote_leader = atm_master
-        tag = 11
-        call mpi_intercomm_create(group_comm, local_leader, MPI_COMM_WORLD, &
-                                  remote_leader, tag, intercomm_cpl_atm, ierr)
-        !--- cpl communicates with ocn
-        remote_leader = ocn_master
-        tag = 12
-        call mpi_intercomm_create(group_comm, local_leader, MPI_COMM_WORLD, &
-                                  remote_leader, tag, intercomm_cpl_ocn, ierr)
-      endif
-      if ( color == 2 ) then
-        !--- atmosphere
-        !--- cpl communicates with atm
-        remote_leader = cpl_master
-        tag = 11
-        call mpi_intercomm_create(group_comm, local_leader, MPI_COMM_WORLD, &
-                                  remote_leader, tag, intercomm_cpl_atm, ierr)
-        !--- atm communicates with ocn
-        remote_leader = ocn_master
-        tag = 13
-        call mpi_intercomm_create(group_comm, local_leader, MPI_COMM_WORLD, &
-                                  remote_leader, tag, intercomm_atm_ocn, ierr)
-      endif
-      if ( color == 3 ) then
-        !--- ocean
-        !--- cpl communicates with ocn
-        remote_leader = cpl_master
-        tag = 12
-        call mpi_intercomm_create(group_comm, local_leader, MPI_COMM_WORLD, &
-                                  remote_leader, tag, intercomm_cpl_ocn, ierr)
-        !--- atm communicates with ocn
-        remote_leader = atm_master
-        tag = 13
-        call mpi_intercomm_create(group_comm, local_leader, MPI_COMM_WORLD, &
-                                  remote_leader, tag, intercomm_atm_ocn, ierr)
-      endif
-
-      if (verbose.gt.1) then
-        call mpi_comm_rank(group_comm, group_rank, ierr)
-        call mpi_comm_size(group_comm, group_size, ierr)
-        !call mpi_barrier(MPI_COMM_WORLD, ierr)
-
-        write(6,'(a,9i8)')"color,rank,group_comm,group_rank,group_size: ", &
-                           color,rank,group_comm,group_rank,group_size
-        !call mpi_barrier(MPI_COMM_WORLD, ierr)
-        call flush(6)
-      endif
-
-      if ( intercomm_cpl_atm > 0 .and. verbose > 1 ) then
-        call MPI_COMM_TEST_INTER(intercomm_cpl_atm, is_inter, ierr)
-        write(6,*)"define_group: is_inter = ",is_inter, &
-                  "  intercomm_cpl_atm = ",intercomm_cpl_atm
-        call flush(6)
-      endif
-
-      if ( intercomm_cpl_ocn > 0 .and. verbose > 1 ) then
-        call MPI_COMM_TEST_INTER(intercomm_cpl_ocn, is_inter, ierr)
-        write(6,*)"define_group: is_inter = ",is_inter, &
-                  "  intercomm_cpl_ocn = ",intercomm_cpl_ocn
-        call flush(6)
-      endif
-
-      if ( intercomm_atm_ocn > 0 .and. verbose > 1 ) then
-        call MPI_COMM_TEST_INTER(intercomm_atm_ocn, is_inter, ierr)
-        write(6,*)"define_group: is_inter = ",is_inter, &
-                  "  intercomm_atm_ocn = ",intercomm_atm_ocn
-        call flush(6)
-      endif
-
-      if ( verbose > 2 ) then
-        write(6,*)"define_group: task=",rank,"  intercomm_cpl_atm=",intercomm_cpl_atm
-        write(6,*)"define_group: task=",rank,"  intercomm_cpl_ocn=",intercomm_cpl_ocn
-        write(6,*)"define_group: task=",rank,"  intercomm_atm_ocn=",intercomm_atm_ocn
-        call flush(6)
-      endif
-
-      if (verbose.gt.2) then
-        write(6,*)"define_group: Task ",rank," done assigning inter-communicators."
-        call flush(6)
-      endif
-#endif
-
-      !--- Ensure all processes have arrived before proceeding
-      if (verbose.gt.2) then
-        write(6,*)"define_group: Task ",rank," waiting for all."
-        call flush(6)
-      endif
-      call mpi_barrier(MPI_COMM_WORLD, ierr)
-      if (verbose.gt.2) then
-        write(6,*)"define_group: Task ",rank," moving on now."
-        call flush(6)
-      endif
-
-      if ( verbose > 1 ) then
-        write(6,*)"define_group: ",trim(group_name)," group_comm,rank: ",group_comm,rank
-        call flush(6)
-      endif
-
-      if ( verbose > 2 ) then
-        do proc=0,nproc-1
-          write(6,*)"define_group: rank=",rank,"  name=",trim(task_info(proc)%group_name), &
-          "  min_rank, max_rank, master: ", task_info(proc)%group_min_rank, &
-          task_info(proc)%group_max_rank, task_info(proc)%master
-        enddo
-        call flush(6)
-      endif
+      ! Save the current group for use by other routines
+      my_group = group_info(group_id)
 
     end subroutine define_group
+
 
     !> Broadcast values of certain variables to all mpi tasks
     subroutine cpl_define_global_parameters()
@@ -3449,7 +3103,7 @@ module com_cpl
         !--- Hard code nemo_recv_var when reading AGCM boundary conditions from a file
         !--- so that these variables will be created in the coupler and are saved to
         !--- the coupler history file
-        if ( trim(adjustl(lowerc(task_info(rank)%group_name))) .eq. "cpl" ) then
+        if ( my_group%id == id_coupler ) then
           nemo_n_recv_var = 15
           if ( associated(nemo_recv_var) ) deallocate(nemo_recv_var)
           allocate( nemo_recv_var(nemo_n_recv_var) )
@@ -3508,7 +3162,7 @@ module com_cpl
       !--- These field names are listed in the order they will be transferred
       call bcastGroup(nemo_n_send_var, ocn_master, MPI_COMM_WORLD)
       if ( nemo_n_send_var > 0 ) then
-        if ( trim(adjustl(lowerc(task_info(rank)%group_name))) .ne. "ocn" ) then
+        if ( my_group%id /= id_ocean ) then
           if ( associated(nemo_send_var) ) deallocate(nemo_send_var)
           allocate( nemo_send_var(nemo_n_send_var) )
         endif
@@ -3519,7 +3173,7 @@ module com_cpl
       !--- These field names are listed in the order they will be transferred
       call bcastGroup(nemo_n_recv_var, ocn_master, MPI_COMM_WORLD)
       if ( nemo_n_recv_var > 0 ) then
-        if ( trim(adjustl(lowerc(task_info(rank)%group_name))) .ne. "ocn" ) then
+        if ( my_group%id /= id_ocean ) then
           if ( associated(nemo_recv_var) ) deallocate(nemo_recv_var)
           allocate( nemo_recv_var(nemo_n_recv_var) )
         endif
@@ -3534,7 +3188,7 @@ module com_cpl
         call flush(6)
       endif
       if ( nemo_jpiglo > 0 .and. nemo_jpjglo > 0 ) then
-        if ( trim(adjustl(lowerc(task_info(rank)%group_name))) .eq. "cpl" ) then
+        if ( my_group%id == id_coupler ) then
           !--- This is a coupler node
 
           !--- NEMO coordinates
@@ -3583,8 +3237,7 @@ module com_cpl
           if ( associated(nemo_fmask) ) deallocate(nemo_fmask)
           allocate( nemo_fmask(nemo_jpiglo,nemo_jpjglo) )
         endif
-        if ( rank == ocn_master .or. &
-             trim(adjustl(lowerc(task_info(rank)%group_name))) .eq. "cpl" ) then
+        if ( rank == ocn_master .or. my_group%id == id_coupler ) then
           !--- This is a coupler node or the ocean master
 
           !--- Coupler receives NEMO coordinates from ocean
@@ -3750,8 +3403,7 @@ module com_cpl
         call flush(6)
       endif
 
-      if ( rank == atm_master .or. &
-           trim(adjustl(lowerc(task_info(rank)%group_name))) .eq. "cpl" ) then
+      if ( rank == atm_master .or. my_group%id == id_coupler ) then
         !--- This is a coupler node or the agcm master
 
         !--- Coupler receives the AGCM earth radius (meters)
@@ -3780,7 +3432,7 @@ module com_cpl
         endif
 
         !--- Coupler receives grid cell areas from agcm
-        if ( trim(adjustl(lowerc(task_info(rank)%group_name))) .eq. "cpl" ) then
+        if ( my_group%id == id_coupler ) then
           !--- This is any coupler task
           if ( associated(atm_grid_cell_area) ) deallocate(atm_grid_cell_area)
           allocate( atm_grid_cell_area(atm_nlon,atm_nlat) )
@@ -3798,7 +3450,7 @@ module com_cpl
           write(6,'(5g24.16)')(atm_grid_cell_area(idx1,1),idx1=1,atm_nlon)
         endif
 
-        if ( trim(adjustl(lowerc(task_info(rank)%group_name))) .eq. "cpl" ) then
+        if ( my_group%id == id_coupler ) then
           !--- This is any coupler task
           if ( associated(atm_lon) ) deallocate(atm_lon)
           allocate( atm_lon(atm_nlon) )
@@ -3840,7 +3492,7 @@ module com_cpl
       !--- Fields send from the AGCM to the coupler
       call bcastGroup(atm_n_send_var, atm_master, MPI_COMM_WORLD)
       if ( atm_n_send_var > 0 ) then
-        if ( trim(adjustl(lowerc(task_info(rank)%group_name))) .ne. "atm" ) then
+        if ( my_group%id /= id_atmosphere ) then
           !--- These field names are defined in the agcm so only allocate
           !--- when we are not in the agcm
           if ( associated(atm_send_var) ) deallocate(atm_send_var)
@@ -3852,7 +3504,7 @@ module com_cpl
       !--- Fields send from the coupler to the AGCM
       call bcastGroup(atm_n_recv_var, atm_master, MPI_COMM_WORLD)
       if ( atm_n_recv_var > 0 ) then
-        if ( trim(adjustl(lowerc(task_info(rank)%group_name))) .ne. "atm" ) then
+        if ( my_group%id /= id_atmosphere ) then
           !--- These field names are defined in the agcm so only allocate
           !--- when we are not in the agcm
           if ( associated(atm_recv_var) ) deallocate(atm_recv_var)
@@ -4209,7 +3861,7 @@ module com_cpl
       deallocate( wrk )
     end subroutine recv_data_rec_r3d
 
-    
+
     !> Send 1D integer data array
     subroutine send_data_rec_i1d (i_data, ibuf, dest, rec_name, dbg)
       integer(kind=8),     intent(in) :: i_data(:) !< Data array to be sent
@@ -4526,7 +4178,6 @@ module com_cpl
         write(strnga,'(9a,i4)') &
           '=== ',cpl_time_string,' ',trim(recvid),' recvs from ', &
           trim(sendid),' --> ',strngb(1:10),' <-- tag=',tag
-!xxx        strngb = trim( format_ibuf(ibuf) )
         strngb = sprint_var_stats(rdata, rdata_size, name=rec_name)
         write(6,'(a,2x,a)') trim(strnga),trim(strngb)
 
@@ -4697,7 +4348,6 @@ module com_cpl
         write(strnga,'(9a,i4)') &
           '=== ',cpl_time_string,' ',trim(sendid),' sends  to  ', &
           trim(recvid),' --> ',strngb(1:10),' <-- tag=',tag
-!xxx        strngb = trim( format_ibuf(ibuf) )
         strngb = sprint_var_stats(rdata, rdata_size, name=rec_name)
         write(6,'(a,2x,a)') trim(strnga),trim(strngb)
 
@@ -5285,28 +4935,15 @@ module com_cpl
       !> The master task rank in MPI_COMM_WORLD that is associated with this group
       integer :: master
 
-      !--- Local
-      integer :: idx
 
-      if ( .not. associated(task_info) ) then
-        write(6,*)"group_leader: task_info is not defined."
-        call err_exit("group_leader",-1)
-      endif
-
-      master = -1
-      do idx=0,size(task_info)-1
-        if ( trim(adjustl(lowerc(task_info(idx)%group_name))) .eq. &
-             trim(adjustl(lowerc(group_name))) ) then
-          !--- All group members will have the same leader so we use the first one
-          master = task_info(idx)%master
-          exit
-        endif
-      enddo
-
-      if (master == -1 ) then
-        write(6,*)"group_leader: Invalid group name ",trim(group_name)
-        call err_exit("group_leader",-2)
-      endif
+      select case ( find_group_index(group_name) )
+      case (id_coupler)
+        master = cpl_master
+      case (id_ocean)
+        master = ocn_master
+      case (id_atmosphere)
+        master = atm_master
+      end select
 
     end function group_leader
 
@@ -5879,8 +5516,7 @@ module com_cpl
       call mpi_comm_rank ( MPI_COMM_WORLD, rank, ierr )
 
       !--- Is this process in the destination group
-      in_group = trim(adjustl(lowerc(task_info(rank)%group_name))) .eq. &
-                 trim(adjustl(lowerc(remote_group)))
+      in_group = my_group%id == find_group_index(remote_group)
 
       if ( rank == src_rank ) then
         !--- Send the data from src_rank
@@ -6017,8 +5653,8 @@ module com_cpl
       if ( in_group ) then
         !--- Do nothing more unless this task is in the destination group
 
-        remote_leader = task_info(rank)%master
-        remote_comm_world = model_group_comm
+        remote_leader = my_group%leader
+        remote_comm_world = my_group%communicator
 
         !--- The master task in the destination group will receive the data sent by src_rank
         if ( rank == remote_leader ) then
@@ -6283,6 +5919,57 @@ module com_cpl
 !==============================================================================
 ! End definition of routines associated with the generic inteface bcast_inter
 !==============================================================================
+
+    !> Return a character string containing a formatted version of ibuf(1:8)
+    function format_ibuf(ibuf) result(fmt_ibuf)
+      integer(kind=8), intent(in) :: ibuf(8)
+      character(len=82) :: fmt_ibuf
+      character(len=4) :: cckind, ccname
+      integer :: idx
+
+      cckind = " "
+      if ( ibuf(1).gt.9999 ) then
+        !--- Assume ibuf1 represents a 4 character string
+        cckind = transfer(ibuf(1),"XXXX")
+        !--- Replace any nulls found in cckind with blanks
+        do idx=1,len(cckind)
+          if ( cckind(idx:idx) .eq. achar(0) ) cckind(idx:idx) = " "
+        enddo
+      else if ( ibuf(1).ge.0 ) then
+        !--- Write the integer value of ibuf1 (up to 4 digits) to cckind
+        write(cckind,'(i4)')ibuf(1)
+      else
+        !--- This could be an error, but carry on anyway
+        cckind = " "
+      endif
+
+      ccname = " "
+      if ( ibuf(3).gt.9999 ) then
+        !--- Assume ibuf3 represents a 4 character string
+        ccname = transfer(ibuf(3),"XXXX")
+        !--- Replace any nulls found in ccname with blanks
+        do idx=1,len(ccname)
+          if ( ccname(idx:idx) .eq. achar(0) ) ccname(idx:idx) = " "
+        enddo
+      else if ( ibuf(3).ge.0 ) then
+        !--- Write the integer value of ibuf3 (up to 4 digits) to ccname
+        write(ccname,'(i4)')ibuf(3)
+      else
+        !--- This could be an error, but carry on anyway
+        ccname = " "
+      endif
+
+      fmt_ibuf = " "
+      if ( len_trim(cckind) <= 0 .and. len_trim(ccname) <= 0 ) then
+        write(fmt_ibuf,'(i10,1x,i10,1x,i10,5i10)')ibuf(1:8)
+      else if ( len_trim(cckind) <= 0 ) then
+        write(fmt_ibuf,'(i10,1x,i10,1x,6x,a4,5i10)')ibuf(1),ibuf(2),ccname,ibuf(4:8)
+      else if ( len_trim(ccname) <= 0 ) then
+        write(fmt_ibuf,'(6x,a4,1x,i10,1x,i10,5i10)')cckind,ibuf(2),ibuf(3),ibuf(4:8)
+      else
+        write(fmt_ibuf,'(6x,a4,1x,i10,1x,6x,a4,5i10)')cckind,ibuf(2),ccname,ibuf(4:8)
+      endif
+    end function format_ibuf
 
 #endif
 
