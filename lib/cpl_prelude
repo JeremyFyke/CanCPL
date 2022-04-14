@@ -26,27 +26,10 @@ echo "#################### Start coupler pre-processing #################"
 # ======================================================
 # Make sure we have necessary variables from parent code
 # ======================================================
-is_defined $cancpl_repo             || bail "cpl_prelude: cancpl_repo must be defined"
-is_defined $cancpl_ver              || bail "cpl_prelude: cancpl_ver must be defined"
 is_defined $model                   || bail "cpl_prelude: model must be defined"
 is_defined $chunk_start_year        || bail "cpl_prelude: chunk_start_year must be defined"
 is_defined $chunk_start_month       || bail "cpl_prelude: chunk_start_month must be defined"
 is_defined $input_rs_date_string    || bail "cpl_prelude: input_rs_date_string must be defined"
-
-# Identify the location of the coupler git repository and the commit within
-# that repository that is associated with the current run
-cancpl_repo=${cancpl_repo:=$CCRNSRC/CanESM/CanCPL}
-cancpl_ver=${cancpl_ver:=''}
-if [ -n "$cancpl_ver" ]; then
-  curr_cancpl_ver=$cancpl_ver
-  # Dereference this commit and ensure we have a full sha1 hash
-  cancpl_ver=`(cd $cancpl_repo; git rev-parse $cancpl_ver)` ||
-      bail "Unable to validate runtime cancpl_ver=$curr_cancpl_ver"
-fi
-export cancpl_ver cancpl_repo
-
-echo "### CanCPL runtime: cancpl_repo   = $cancpl_repo"
-echo "### CanCPL runtime: cancpl_ver    = $cancpl_ver"
 
 # Touch cpl_access_log so that it will exist even if it never gets apppended to
 rm -f cpl_access_log
