@@ -86,10 +86,6 @@ program data_ocn
 !xxx        call send_data_rec(wrk, ibuf, cpl_master, curr_size, curr_tag)
 !xxx      enddo
 
-!xxx#ifdef coupler_ctem
-!xxx      call ctem_ocn2cpl()
-!xxx#endif
-
       !--- XSFX_atm is transferred after ctem data so is added here explictly
       cpl_vinfo = find_cpl_vinfo( name="XSFX_atm" )
       curr_size = cpl_vinfo%size
