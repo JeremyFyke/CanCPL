@@ -2,12 +2,10 @@
 #
 # CPP_CONFIG_FILE 	: pathname for the configuration cpp keys
 # CPP_SIZES_FILE 	: pathname for the size defining cpp keys
-# ESMF_V8			: switch that controls if v8 of ESMF is used or not
 CPP_CONFIG_FILE ?=
 CPP_SIZES_FILE ?=
 MKMF_TEMPLATE ?=
 CPL_EXE ?= cancpl.exe
-ESMF_V8 ?= 0
 JOBS ?= 16
 
 .PHONY = clean
@@ -32,9 +30,6 @@ endif
 
 # add coupler specific compilation flags
 FFLAGS_COUPLER = -I$(CPL_INCLUDE_DIR)
-ifeq ($(ESMF_V8),1)
-FFLAGS_COUPLER += -DESMF_V8
-endif
 
 # link in cpp header files to the include directory
 include/cppdef_config.h: $(CPP_CONFIG_FILE)
@@ -63,7 +58,7 @@ libAGCMdeps.a: $(TARGETS_DEPS) Makefile.AGCMdeps
 # build coupler executable with 64bit flags
 $(CPL_EXE): libdiag.a libAGCMdeps.a $(TARGETS_DEPS)
 	$(MKMF) -t mkmf.template -p $(CPL_EXE) -m Makefile.CPL -l "-L./ -ldiag -lAGCMdeps" -o "$(FFLAGS_COUPLER)" path_names_cancpl
-	make -j$(JOBS) -f Makefile.CPL COMPILE_32BIT=0 COMPILE_WITH_ESMF=1 ESMF_V8=$(ESMF_V8)
+	make -j$(JOBS) -f Makefile.CPL COMPILE_32BIT=0 COMPILE_WITH_ESMF=1
 
 clean:
 	rm -f Makefile.CPL Makefile.AGCMdeps Makefile.CanDIAG *.o *.mod *.lst *.a CPL *.lst.db
