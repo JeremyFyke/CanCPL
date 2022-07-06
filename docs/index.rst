@@ -6,11 +6,14 @@ Welcome to CanCPL's documentation!
 Contents:
 
 .. toctree::
-  :maxdepth: 2
+  :maxdepth: 1
 
-  apiref
   communication
   workflow
+  newgrid
+  coupled_fields
+  future_developments
+  apiref
 
 
 Indices and tables
