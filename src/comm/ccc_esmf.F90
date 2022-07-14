@@ -5589,7 +5589,7 @@ module ccc_esmf
                                                     name=trim(grid_title), &
                                                     rc=rc )
       lnum = __LINE__ ; call handle_ESMF_err(rc, &
-          "Cannot create grid from NEMO coordinates", line=lnum, method=method)
+          "Cannot create grid from AGCM coordinates", line=lnum, method=method)
 
       !--- Allocate storage for the grid center coordinates
       call ESMF_GridAddCoord(grid_list(grid_id), staggerloc=ESMF_STAGGERLOC_CENTER, rc=rc)
