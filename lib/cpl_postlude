@@ -48,16 +48,6 @@ if [ -s cpl_history.nc ]; then
   fi
 fi
 
-# =========================================
-# Bundle Coupler Rank stdout/stderr files
-# =========================================
-mkdir cpl_stdout_stderr_files
-for rank in $(seq ${cpl_rank_range//:/ }); do
-    cp ${RANK_OUTPUT_PRFX}.${rank}.${RANK_OUTPUT_SFX} cpl_stdout_stderr_files/
-done
-tar -czf cpl_stdout_stderr_files.tar.gz cpl_stdout_stderr_files
-rm -rf cpl_stdout_stderr_files
-
 # =====================================================
 # Create a tar archive containing coupler related files
 # =====================================================
@@ -93,8 +83,6 @@ if [ $save_cplrs -eq 1 ]; then
   [ -s cplrs_atm_grid.nc ] && tarlist="$tarlist cplrs_atm_grid.nc"
   cp -f cpl_ocn_grid.nc cplrs_ocn_grid.nc || :
   [ -s cplrs_ocn_grid.nc ] && tarlist="$tarlist cplrs_ocn_grid.nc"
-  cp -r cpl_stdout_stderr_files.tar.gz cplrs_cpl_stdout_stderr_files.tar.gz
-  tarlist="$tarlist cplrs_cpl_stdout_stderr_files.tar.gz"
 
   # It is an error to have found no files to put into the archive
   [ -z "$tarlist" ] && cpl_bail "Unable to find any restart related files"
