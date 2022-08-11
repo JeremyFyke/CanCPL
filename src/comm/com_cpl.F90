@@ -2986,7 +2986,7 @@ module com_cpl
           call err_exit('define_group',-1)
       end select
 
-      !--- Split MPI_COMM_WORLD into sub groups, one group for each of cpl, atm, ocn, ice
+      !--- Split MPI_COMM_WORLD into sub groups, one group for each of cpl, atm, ocn
       !--- Build intra-communicator (group_comm) for local sub-groups
       group_comm = MPI_COMM_NULL
       call mpi_comm_split(MPI_COMM_WORLD, group_id, key, group_comm, ierr)
