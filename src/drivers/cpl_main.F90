@@ -9,10 +9,8 @@ program cpl_main
   use mpi
 
   use ESMF
-  use canam_layer_mod, only : format_ibuf
   use ccc_esmf, only : alarm, cpl_petcount, create_atm_grid_file, create_ocn_grid_file, set_alarms
   use ccc_esmf, only : define_events, get_time_string, handle_ESMF_err, init_esmf, init_grids, regrid_field
-  use calendar_mod, only : noleap_calendar
 
   use com_cpl,  only : atm_grid_desc, canom4_grid_desc, ocn_grid_desc, ice_grid_desc
   use com_cpl,  only : atm_delt, atm_forcing_from_file, atm_kfinal, atm_kount, atm_kount2
@@ -62,7 +60,6 @@ program cpl_main
 
   !--- The coupler clock
   type(ESMF_Clock) :: cpl_clock
-  type(noleap_calendar) :: calendar
 
   !--- Keep track of the number of ringing alarms
   integer(ESMF_KIND_I4) :: ringing_alarm_count = 0
@@ -83,8 +80,28 @@ program cpl_main
   character(len=256) :: strng = " "
   type(cpl_vinfo_t) :: cpl_vinfo
   logical :: trans, found, exists
+  logical :: remote_atm_grid_desc = .false.
+  logical :: remote_ocn_grid_desc = .false.
+  logical :: remote_ice_grid_desc = .false.
 
+  integer(kind=8), parameter :: sec_per_year = 31536000
+  integer(kind=8), parameter :: sec_per_day  =    86400
+  integer(kind=8), parameter :: sec_per_hour =     3600
+  integer(kind=8), parameter :: sec_per_min  =       60
   integer(kind=8) :: secs
+  integer :: ymd_hms(6)
+
+  !--- number of days since Jan 1 0:0:0 to the start of each month
+  integer(kind=8), dimension(12) :: som_day = &
+      (/ 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 /)
+
+  !--- number of days since Jan 1 0:0:0 to the end of each month
+  integer(kind=8), dimension(12) :: eom_day = &
+      (/ 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365 /)
+
+  !--- number of days in each month
+  integer(kind=8), dimension(12) :: days_in_month = &
+      (/ 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 /)
 
   !--- Flag the write of certain debugging output to a file
   logical :: write_dbg_output = .false.
@@ -183,6 +200,34 @@ program cpl_main
   !--- This must be done after ESMF is initialized and grids are defined
   call define_events()
 
+  !--- Define run start and stop times from year/month data
+  !--- present in the namelist main_coupler_par
+  if ( env_run_start_year > -1 .and. env_run_start_month > -1 ) then
+    !--- Note that yy, mm, dd, h, m, s must be assigned integer*4 values in this call
+    start_year  = env_run_start_year
+    start_month = env_run_start_month
+    start_day   = 1
+    call ESMF_TimeSet(env_run_start_time, yy=start_year, mm=start_month, dd=start_day, rc=rc_esmf)
+    call handle_ESMF_err(rc_esmf, "Problem setting env start time in coupler")
+    if ( verbose > -1 ) then
+      call ESMF_TimeGet(env_run_start_time, timeStringISOFrac=time_string)
+      write(6,'(2a)')"=== cpl_main: env_run_start_time: ",trim(time_string)
+    endif
+  endif
+
+  if ( env_run_stop_year > -1 .and. env_run_stop_month > -1 ) then
+    !--- Note that yy, mm, dd, h, m, s must be assigned integer*4 values in this call
+    start_year  = env_run_stop_year
+    start_month = env_run_stop_month
+    start_day   = days_in_month(env_run_stop_month)
+    call ESMF_TimeSet(env_run_stop_time, yy=start_year, mm=start_month, dd=start_day, rc=rc_esmf)
+    call handle_ESMF_err(rc_esmf, "Problem setting env stop time in coupler")
+    if ( verbose > -1 ) then
+      call ESMF_TimeGet(env_run_stop_time, timeStringISOFrac=time_string)
+      write(6,'(2a)')"=== cpl_main:  env_run_stop_time: ",trim(time_string)
+    endif
+  endif
+
   if ( len_trim(env_start) > 0 ) write(6,'(2a)')"=== cpl_main: env_start = ",trim(env_start)
   if ( len_trim(env_model) > 0 ) write(6,'(2a)')"=== cpl_main: env_model = ",trim(env_model)
 
@@ -193,7 +238,7 @@ program cpl_main
     write(6,'(a)')'=== cpl_main: kfinal is less that or equal to kount.'
     write(6,'(a,i12)')'   kount = ',atm_kount
     write(6,'(a,i12)')'  kfinal = ',atm_kfinal
-    error stop "cpl_main: -1"
+    call xit("cpl_main",-1)
   endif
   atm_run_time_secs = (atm_kfinal-atm_kount)*atm_delt
 
@@ -201,7 +246,7 @@ program cpl_main
     write(6,'(a)')'=== cpl_main: nn_itend is less that nn_it000.'
     write(6,'(a,i12)')' nn_it000 = ',nemo_nn_it000
     write(6,'(a,i12)')' nn_itend = ',nemo_nn_itend
-    error stop "cpl_main: -1"
+    call xit("cpl_main",-1)
   endif
   ocn_run_time_secs = (nemo_nn_itend - nemo_nn_it000 + 1) * nemo_rn_rdt
   if ( verbose > -5 ) then
@@ -226,13 +271,13 @@ program cpl_main
     write(6,'(a)')'=== cpl_main: The ocean and the atmosphere have different run times.'
     write(6,'(a,i12,a)')'  ATM is set to run for ',atm_run_time_secs,' seconds'
     write(6,'(a,i12,a)')'  OCN is set to run for ',ocn_run_time_secs,' seconds'
-    error stop "cpl_main: -1"
+    call xit("cpl_main",-1)
   endif
 #endif
 
   if ( atm_run_time_secs < 1 ) then
     write(6,'(a,i12)')'=== cpl_main: Invalid total run time ',atm_run_time_secs
-    error stop "cpl_main: -1"
+    call xit("cpl_main",-1)
   endif
 
   !--- Define the total run time as an ESMF interval variable
@@ -242,9 +287,14 @@ program cpl_main
 
   !--- Set the start_time for this invocation
   !--- The value of secs is seconds since 1-1-1 0:0:0 in the following
-  secs = atm_kount*atm_delt + calendar%seconds_per_year
-  call calendar%secs2ymd(secs, start_year, start_month, start_day, start_hour, start_minute, start_second)
-
+  secs = atm_kount*atm_delt + sec_per_year
+  call secs2ymd(secs, ymd_hms)
+  start_year  = ymd_hms(1)
+  start_month = ymd_hms(2)
+  start_day   = ymd_hms(3)
+  start_hour  = ymd_hms(4)
+  start_minute= ymd_hms(5)
+  start_second= ymd_hms(6)
   !--- Note that yy, mm, dd, h, m, s must be assigned integer*4 values in this call
   call ESMF_TimeSet(start_time, yy=start_year, mm=start_month, dd=start_day, &
                                 h=start_hour, m=start_minute, s=start_second, rc=rc_esmf)
@@ -259,7 +309,9 @@ program cpl_main
   !--- Initialize the string cpl_time_string (found in com_cpl) with the coupler starting time
   !--- and brodacast this value to all tasks
   call ESMF_TimeGet(cpl_start_time, timeStringISOFrac=cpl_time_string)
-  call filterTS(cpl_time_string)
+  do idx=1,len_trim(cpl_time_string)
+    if ( cpl_time_string(idx:idx) .eq. "T" ) cpl_time_string(idx:idx) = " "
+  enddo
   call bcastGroup(cpl_time_string, cpl_master, MPI_COMM_WORLD)
 
   !--- Set the coupler stop time for this invocation
@@ -271,7 +323,7 @@ program cpl_main
   cpl_step = get_cpl_step(idx)
   if ( idx /= 0 ) then
     write(6,*)'=== cpl_main: Problem determining the coupler time step.'
-    error stop "cpl_main: -1"
+    call xit("cpl_main",-1)
   endif
   write(6,'(a,i8,a)')"=== cpl_main: Coupler time step is ",cpl_step," seconds"
   call flush(6)
@@ -315,7 +367,7 @@ program cpl_main
 
   if ( len_trim(cpl_rs_file_name_in) < 1 ) then
     write(6,*)'cpl_main: Input restart file name is blank.'
-    error stop "cpl_main: -2"
+    call xit("cpl_main",-2)
   endif
 
   !--- Ensure that the coupler restart file exists then read it
@@ -338,7 +390,7 @@ program cpl_main
       call restart_write(trim(cpl_rs_file_name_in), time_string, initial=.true.)
     else
       write(6,'(3a)')"=== cpl_main: Coupler restart file ",trim(cpl_rs_file_name_in)," is missing."
-      error stop "cpl_main: -3"
+      call xit("cpl_main",-3)
     endif
   endif
   call restart_read(cpl_rs_file_name_in, time_string)
@@ -377,7 +429,9 @@ program cpl_main
 
     !--- Assign the string cpl_time_string (found in com_cpl) with the current coupler time
     call ESMF_TimeGet(curr_time, timeStringISOFrac=cpl_time_string)
-    call filterTS(cpl_time_string)
+    do idx=1,len_trim(cpl_time_string)
+      if ( cpl_time_string(idx:idx) .eq. "T" ) cpl_time_string(idx:idx) = " "
+    enddo
 
     !--- Assign the number of elasped seconds at the current coupler time
     !--- This will be seconds since 1 coupling interval before the start of month and therefore
@@ -424,6 +478,16 @@ program cpl_main
     call wall_time("process alarms", reset=.true.)
     !--- Process any ringing alarms
     if (ringing_alarm_count > 0) then
+#ifdef DBGbfb
+call ESMF_TimeGet(curr_time, timeStringISOFrac=time_string)
+strng = " "
+if ( len_trim(env_runid) > 0 ) then
+  strng = trim(cpl_rs_file_name_out)//"_"//trim(env_runid)//"_1_"//trim(time_string)
+else
+  strng = trim(cpl_rs_file_name_out)//"_1_"//trim(time_string)
+endif
+call restart_write(strng, time_string)
+#endif
       do idx=1,nevents
         if ( ESMF_AlarmIsRinging( alarm(event(idx)%alarm_index), rc=rc_esmf) ) then
           !--- Take any action required by this alarm
@@ -439,10 +503,20 @@ program cpl_main
 
             !--- Any other non-zero value is an error
             write(6,*)"=== cpl_main: Error in event handler ",evrc
-            error stop "cpl_main: -90"
+            call xit("cpl_main",-90)
           endif
         endif
       enddo
+#ifdef DBGbfb
+call ESMF_TimeGet(curr_time, timeStringISOFrac=time_string)
+strng = " "
+if ( len_trim(env_runid) > 0 ) then
+  strng = trim(cpl_rs_file_name_out)//"_"//trim(env_runid)//"_2_"//trim(time_string)
+else
+  strng = trim(cpl_rs_file_name_out)//"_2_"//trim(time_string)
+endif
+call restart_write(strng, time_string)
+#endif
     endif
     call wall_time("process alarms", verbose=0)
 
@@ -451,9 +525,14 @@ program cpl_main
     !--- is at the end of its coupling cycle and therefore the value of atm_kount2 reflects this.
     !--- The value of secs is seconds since 1-1-1 0:0:0 in the following to be consistent with
     !--- the meaning of KOUNT in the AGCM
-    secs = atm_kount2*atm_delt + calendar%seconds_per_year
-    call calendar%secs2ymd(secs, i4year, i4month, i4day, i4hour, i4minute, i4second)
-
+    secs = atm_kount2*atm_delt + sec_per_year
+    call secs2ymd(secs, ymd_hms)
+    i4year  = ymd_hms(1)
+    i4month = ymd_hms(2)
+    i4day   = ymd_hms(3)
+    i4hour  = ymd_hms(4)
+    i4minute= ymd_hms(5)
+    i4second= ymd_hms(6)
     !--- Note that yy, mm, dd, h, m, s must be assigned integer*4 values in this call
     call ESMF_TimeSet(atm_time, yy=i4year, mm=i4month, dd=i4day, &
                                  h=i4hour, m=i4minute, s=i4second, rc=rc_esmf)
@@ -510,6 +589,55 @@ program cpl_main
 
 contains
 
+  subroutine print_timeInterval(interval)
+    type(ESMF_TimeInterval), intent(in) :: interval
+    character(32) :: strng
+    integer :: i, l
+    strng = " "
+    call ESMF_TimeIntervalGet(interval, timeStringISOFrac=strng)
+    l = 0
+    do i=1,len(strng)
+      select case(strng(i:i))
+        case("P")
+          l = 1
+          strng(i:i) = " "
+        case("Y")
+          strng(i:i) = "-"
+        case("M")
+          if ( l==1 ) strng(i:i) = "-"
+          if ( l==2 ) strng(i:i) = ":"
+        case("D")
+          strng(i:i) = " "
+        case("T")
+          l = 2
+          strng(i:i) = " "
+        case("H")
+          strng(i:i) = ":"
+        case("S")
+          strng(i:i) = " "
+      end select
+    enddo
+    write(6,'(a)')trim(strng)
+  end subroutine print_timeInterval
+
+  function FilterTimeString(strng) result(filtered)
+    character(*), intent(in) :: strng
+
+    !--- Local
+    character(64) :: filtered
+    integer :: i
+
+    filtered = " "
+    filtered = trim(strng)
+    do i=1,len_trim(filtered)
+      select case(filtered(i:i))
+        case("P")
+          filtered(i:i) = " "
+      end select
+    enddo
+
+  end function FilterTimeString
+
   subroutine FilterTS(strng)
     character(*) :: strng
 
@@ -558,7 +686,7 @@ contains
     !--- Coupler events must be defined prior to calling this routine
     if ( nevents <= 0 ) then
       write(6,*)"get_cpl_step: The events array is not defined."
-      error stop "get_cpl_step: -1"
+      call xit("get_cpl_step",-1)
     endif
 
     !--- Put the coupling frequency in seconds for every field transferred
@@ -653,7 +781,7 @@ contains
     if ( .not. found ) then
       write(6,'(a)')'=== cpl_main: Namelist file nl_coupler_par is missing.'
       call flush(6)
-      error stop "cpl_init: -1"
+      call xit("cpl_init",-1)
     endif
     open(95,file='nl_coupler_par',form='formatted')
     read(95,main_coupler_par); rewind(95)
@@ -687,11 +815,17 @@ contains
   end subroutine cpl_init
 
   subroutine execute_event(event_id, clock, evrc)
+    !--- Do what needs to be done for this event
+    implicit none
 
+    !--- The event array index
+    integer :: event_id
 
-    integer,          intent(in   ) :: event_id !< The event array index
-    type(ESMF_Clock), intent(in   ) :: clock !< The coupler clock
-    integer,          intent(  out) :: evrc !< An integer return code (0 == success, 1 == DONE)
+    !--- The coupler clock
+    type(ESMF_Clock) :: clock
+
+    !--- An integer return code (0 == success, 1 == DONE)
+    integer :: evrc
 
     integer(ESMF_KIND_I)  :: rc
     character(32) :: time_string
@@ -906,7 +1040,7 @@ contains
     else
       write(6,'(a,i8)')'transfer_data: Invalid get_master = ',get_master
       call flush(6)
-      error stop "transfer_data: -1"
+      call xit("transfer_data",-1)
     endif
 
     put_prog = " "
@@ -921,13 +1055,13 @@ contains
     else
       write(6,'(a,i8)')'transfer_data: Invalid put_master = ',put_master
       call flush(6)
-      error stop "transfer_data: -2"
+      call xit("transfer_data",-2)
     endif
 
     if ( get_master == put_master ) then
       write(6,'(2a)')'transfer_data: Send and receive is from the same program ',trim(get_prog)
       call flush(6)
-      error stop "transfer_data: -3"
+      call xit("transfer_data",-3)
     endif
 
     if ( verbose > 10 ) then
@@ -948,7 +1082,7 @@ contains
       if ( .not. present(xbuf) ) then
         write(6,'(a)')'transfer_data: xbuf is required for MSG records.'
         call flush(6)
-        error stop "transfer_data: -4"
+        call xit("transfer_data",-4)
       endif
 
       if ( get_master == cpl_master ) then
@@ -973,7 +1107,7 @@ contains
         call store_listRecord(put_name, msg_gid)
         if ( nwrds <= 1 ) then
           write(6,'(3a)')'transfer_data: Unable to read ',trim(put_name),' from storage.'
-          error stop "transfer_data: -5"
+          call xit("transfer_data",-5)
         endif
         xbuf(1:nwrds) = data_ptr(1:nwrds)
         deallocate(data_ptr)
@@ -1050,7 +1184,7 @@ contains
           gid = ocn_gid
         else
           write(6,*)"transfer_data: Invalid put_master for reading ",trim(put_name)
-          error stop "transfer_data: -6"
+          call xit("transfer_data",-6)
         endif
         !--- Reset the group ID for certain variables
         gid = filter_group_ID(put_name, gid)
@@ -1059,7 +1193,7 @@ contains
         nwrds = store_readRecord(put_name, gid, data_ptr, ibuf_ptr, idx=-1)
         if ( nwrds <= 1 ) then
           write(6,'(3a)')'transfer_data: Unable to read ',trim(put_name),' from storage.'
-          error stop "transfer_data: -6"
+          call xit("transfer_data",-6)
         endif
         wrk(1:nwrds) = data_ptr(1:nwrds)
         deallocate(data_ptr)
@@ -1092,7 +1226,7 @@ contains
           write(6,*)"transfer_data: CPL receiving ",trim(get_name)," from ",trim(get_prog), &
                     "  found ",nan_count," Nans"
           call flush(6)
-          error stop "transfer_data: -90"
+          call xit("transfer_data",-90)
         endif
 
       endif
@@ -1154,6 +1288,7 @@ contains
           write(6,'(2a)')"transfer_data: ** WW ** get_name is ",trim(get_name)
           write(6,'(2a)')"transfer_data: ** WW ** put_name is ",trim(put_name)
           call flush(6)
+          !xxx call xit("transfer_data",-3)
         endif
       endif
 
@@ -1169,7 +1304,7 @@ contains
           gid = atm_gid
         else
           write(6,*)"transfer_data: Invalid get_master for reading ",trim(local_put_name)
-          error stop "transfer_data: -6"
+          call xit("transfer_data",-6)
         endif
         !--- Reset the group ID for certain variables
         gid = filter_group_ID(local_put_name, gid)
@@ -1204,7 +1339,7 @@ contains
           write(6,*)"transfer_data: CPL sending ",trim(local_put_name)," to ",trim(put_prog), &
                     "  found ",nan_count," Nans"
           call flush(6)
-          error stop "transfer_data: -91"
+          call xit("transfer_data",-91)
         endif
 
         call send_data_rec(wrk, ibuf, put_master, trim(local_put_name), dbg=ldbg)
@@ -1219,5 +1354,75 @@ contains
 
   end function transfer_data
 
+  subroutine secs2ymd(secs, ymd_hms)
+    !--- Determine year, mon, day, hour, min, sec from total seconds
+    !--- assuming a 365 day calander
+
+    integer(kind=8) :: secs
+    integer :: ymd_hms(6)
+
+    !--- Local
+    integer(kind=8), parameter :: sec_per_year = 31536000
+    integer(kind=8), parameter :: sec_per_day  =    86400
+    integer(kind=8), parameter :: sec_per_hour =     3600
+    integer(kind=8), parameter :: sec_per_min  =       60
+    integer(kind=8), parameter :: one = 1
+
+    integer(kind=8) :: dt, doy, part_secs
+    integer(kind=8) :: year, mon, day, hour, min, sec
+    integer :: idx
+    integer :: verbose = 0
+
+    !--- number of days since Jan 1 0:0:0 to the start of each month
+    integer(kind=8), save, dimension(12) :: som_day = &
+      (/ 0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334 /)
+
+    !--- number of days since Jan 1 0:0:0 to the end of each month
+    integer(kind=8), save, dimension(12) :: eom_day = &
+      (/ 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365 /)
+
+    year = secs/sec_per_year
+
+    !--- Set part_secs to the number of seconds in the last partial year
+    part_secs = mod(secs, sec_per_year)
+
+    !--- current day of the year, as int
+    doy = one + part_secs/sec_per_day
+
+    mon=0
+    do idx=1,12
+      if (doy.le.eom_day(idx)) then
+        mon=idx
+        exit
+      endif
+    enddo
+    if (mon.lt.1 .or. mon.gt.12) then
+      write(6,'(a)')'secs2ymd: Unable to determine month.'
+      call xit("secs2ymd",-1)
+    endif
+
+    !--- Determine day of the current month as int
+    day = doy - som_day(mon)
+
+    !--- Set dt to the number of seconds in the last partial day
+    !--- and the determine partial H,M,S for this day
+    dt = mod(part_secs, sec_per_day)
+    hour = dt/sec_per_hour
+    min  = (dt - hour*sec_per_hour)/sec_per_min
+    sec  = dt - hour*sec_per_hour - min*sec_per_min
+
+    !--- Assign the output array
+    ymd_hms(1) = year
+    ymd_hms(2) = mon
+    ymd_hms(3) = day
+    ymd_hms(4) = hour
+    ymd_hms(5) = min
+    ymd_hms(6) = sec
+
+    if (verbose > 1) then
+      write(6,'(a,i14,a,i4,5(a,i2.2))') "secs2ymd:  secs=",secs, &
+        "   ",year,"-",mon,"-",day," ",hour,":",min,":",sec
+    endif
+  end subroutine secs2ymd
 
 end program cpl_main

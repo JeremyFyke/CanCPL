@@ -6,7 +6,6 @@ module store
 !*******************************************************************************
 
   use com_cpl
-  use canam_layer_mod, only : format_ibuf
 
   implicit none
 

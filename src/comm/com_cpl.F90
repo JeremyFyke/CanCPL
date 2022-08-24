@@ -274,6 +274,26 @@ module com_cpl
   !--- Avoid extra calls to mpi_comm_rank
   integer, public, save :: curr_task = 0
 
+  !> A derived type used to hold details of a data transfer between
+  !! two component modules, sent through the coupler
+  type event_t
+    character(32) ::        get_model = " "
+    character(32) ::        put_model = " "
+    character(32) ::          get_var = " "
+    character(32) ::          put_var = " "
+    character(32) ::    regrid_method = " "
+    character(32) ::  regrid_norm_opt = " "
+    character(64) ::           action = " "
+    integer       ::        freq = -1
+    integer       ::         tag = -1
+    integer       ::       ncopy = -1
+    integer       ::  get_master = -1
+    integer       ::  put_master = -1
+    integer       ::   regrid_id = -1
+    integer       :: alarm_index = -1
+    logical       :: is_msg = .false.
+  end type event_t
+
   integer, save :: nevents = 0 !< The number of events that occur between components
   !> A list of data transfer events between component models
   type(event_t), pointer, save :: event(:)
@@ -2147,7 +2167,7 @@ module com_cpl
         nrec = nrec + 1
         this_event%get_var = "start_cpl2ocn"
         this_event%put_var = "start_cpl2ocn"
-        tmp_event(nrec) = this_event
+        call copy_event_t( this_event, tmp_event(nrec) )
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "Begin Transfer cpl to NEMO"
 
@@ -2156,14 +2176,14 @@ module com_cpl
           nrec = nrec + 1
           this_event%get_var = trim(nemo_recv_var(indx))
           this_event%put_var = trim(nemo_recv_var(indx))
-          tmp_event(nrec) = this_event
+          call copy_event_t( this_event, tmp_event(nrec) )
         enddo
 
         !--- Insert an event to indicate the end of transfers from the coupler to NEMO
         nrec = nrec + 1
         this_event%get_var = "stop_cpl2ocn"
         this_event%put_var = "stop_cpl2ocn"
-        tmp_event(nrec) = this_event
+        call copy_event_t( this_event, tmp_event(nrec) )
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "End Transfer cpl to NEMO"
 
@@ -2211,14 +2231,14 @@ module com_cpl
         nrec = nrec + 1
         this_event%get_var = "MSG"
         this_event%put_var = "MSG"
-        tmp_event(nrec) = this_event
+        call copy_event_t( this_event, tmp_event(nrec) )
         tmp_event(nrec)%is_msg = .true.
 
         !--- Insert an event to indicate the start of transfers from the coupler to the agcm
         nrec = nrec + 1
         this_event%get_var = "start_cpl2atm"
         this_event%put_var = "start_cpl2atm"
-        tmp_event(nrec) = this_event
+        call copy_event_t( this_event, tmp_event(nrec) )
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "Begin Transfer cpl to atm"
 
@@ -2227,14 +2247,14 @@ module com_cpl
           nrec = nrec + 1
           this_event%get_var = trim(atm_recv_var(indx))
           this_event%put_var = trim(atm_recv_var(indx))
-          tmp_event(nrec) = this_event
+          call copy_event_t( this_event, tmp_event(nrec) )
         enddo
 
         !--- Insert an event to indicate the end of transfers from the coupler to the agcm
         nrec = nrec + 1
         this_event%get_var = "stop_cpl2atm"
         this_event%put_var = "stop_cpl2atm"
-        tmp_event(nrec) = this_event
+        call copy_event_t( this_event, tmp_event(nrec) )
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "End Transfer cpl to atm"
 
@@ -2276,7 +2296,7 @@ module com_cpl
         nrec = nrec + 1
         this_event%get_var = "start_ocn2cpl"
         this_event%put_var = "start_ocn2cpl"
-        tmp_event(nrec) = this_event
+        call copy_event_t( this_event, tmp_event(nrec) )
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "Begin Transfer NEMO to cpl"
 
@@ -2285,14 +2305,14 @@ module com_cpl
           nrec = nrec + 1
           this_event%get_var = trim(nemo_send_var(indx))
           this_event%put_var = trim(nemo_send_var(indx))
-          tmp_event(nrec) = this_event
+          call copy_event_t( this_event, tmp_event(nrec) )
         enddo
 
         !--- Insert an event to indicate the end of transfers from NEMO to coupler
         nrec = nrec + 1
         this_event%get_var = "stop_ocn2cpl"
         this_event%put_var = "stop_ocn2cpl"
-        tmp_event(nrec) = this_event
+        call copy_event_t( this_event, tmp_event(nrec) )
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "End Transfer NEMO to cpl"
 
@@ -2341,7 +2361,7 @@ module com_cpl
         nrec = nrec + 1
         this_event%get_var = "start_atm2cpl"
         this_event%put_var = "start_atm2cpl"
-        tmp_event(nrec) = this_event
+        call copy_event_t( this_event, tmp_event(nrec) )
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "Begin Transfer atm to cpl"
 
@@ -2373,21 +2393,21 @@ module com_cpl
           nrec = nrec + 1
           this_event%get_var = trim(atm_send_var(indx))
           this_event%put_var = trim(atm_send_var(indx))
-          tmp_event(nrec) = this_event
+          call copy_event_t( this_event, tmp_event(nrec) )
         enddo
 
         !--- This message event must occur after all variables have been transfered
         nrec = nrec + 1
         this_event%get_var = "MSG"
         this_event%put_var = "MSG"
-        tmp_event(nrec) = this_event
+        call copy_event_t( this_event, tmp_event(nrec) )
         tmp_event(nrec)%is_msg = .true.
 
         !--- Insert an event to indicate the end of transfers from the agcm to the coupler
         nrec = nrec + 1
         this_event%get_var = "stop_atm2cpl"
         this_event%put_var = "stop_atm2cpl"
-        tmp_event(nrec) = this_event
+        call copy_event_t( this_event, tmp_event(nrec) )
         tmp_event(nrec)%is_msg = .true.
         tmp_event(nrec)%action = "End Transfer atm to cpl"
 
@@ -2586,7 +2606,7 @@ module com_cpl
       if ( associated(event) ) nullify(event)
       allocate( event(nevents) )
       do iev=1,nevents
-        event(iev) = tmp_event(iev)
+        call copy_event_t( tmp_event(iev), event(iev) )
         if ( verbose > 10 ) then
 #ifdef use_mpi
           call mpi_comm_rank ( MPI_COMM_WORLD, rank, ierr )
@@ -2594,6 +2614,7 @@ module com_cpl
                rank == atm_master .or. &
                rank == ocn_master ) then
             !--- write(6,*)"init_events_part1: event number ",iev
+            !--- call print_event_t( event(iev) )
             write(6,*)"init_events_part1: event=",iev,"  rank=",rank, &
                       "  ",trim(event(iev)%action), &
                       "  freq=",event(iev)%freq,"  tag=",event(iev)%tag
@@ -2601,7 +2622,7 @@ module com_cpl
           endif
 #else
           write(6,*)"init_events_part1: event number ",iev
-          call ( event(iev)%print() )
+          call print_event_t( event(iev) )
 #endif
         endif
       enddo
