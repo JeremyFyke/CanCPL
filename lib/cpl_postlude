@@ -51,6 +51,11 @@ fi
 # =====================================================
 # Create a tar archive containing coupler related files
 # =====================================================
+# TODO: clean this up. If we expect files to be here,
+#       we should respond PROPERLY if they aren't. Not
+#       just act like everything is okay. We should also
+#       be able to collapse this down notably and limit the
+#       amount of copying..
 save_cplrs=${save_cplrs:=on}
 ToF save_cplrs
 if [ $save_cplrs -eq 1 ]; then
@@ -88,8 +93,7 @@ if [ $save_cplrs -eq 1 ]; then
   # Save the restart archive to RUNPATH
   rm -f NEXT_CPL_RESTART_ARC
   mkdir NEXT_CPL_RESTART_ARC
-  #tar cf NEXT_CPL_RESTART_ARC $tarlist || cpl_bail "Unable to create coupler restart archive"
-  cp $tarlist NEXT_CPL_RESTART_ARC || cpl_bail "Unable to create coupler restart directory"
+  mv $tarlist NEXT_CPL_RESTART_ARC || cpl_bail "Unable to create coupler restart directory"
   if [ -n "$model_rs" ]; then
     # Assume we are running from gcmrun
     save NEXT_CPL_RESTART_ARC ${model_rs}cplrs

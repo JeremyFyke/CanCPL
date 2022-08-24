@@ -26,26 +26,10 @@ echo "#################### Start coupler pre-processing #################"
 # ======================================================
 # Make sure we have necessary variables from parent code
 # ======================================================
-is_defined $cancpl_repo         || bail "cpl_prelude: cancpl_repo must be defined"
-is_defined $cancpl_ver          || bail "cpl_prelude: cancpl_ver must be defined"
-is_defined $model               || bail "cpl_prelude: model must be defined"
-is_defined $chunk_start_year    || bail "cpl_prelude: chunk_start_year must be defined"
-is_defined $chunk_start_month   || bail "cpl_prelude: chunk_start_month must be defined"
-
-# Identify the location of the coupler git repository and the commit within
-# that repository that is associated with the current run
-cancpl_repo=${cancpl_repo:=$CCRNSRC/CanESM/CanCPL}
-cancpl_ver=${cancpl_ver:=''}
-if [ -n "$cancpl_ver" ]; then
-  curr_cancpl_ver=$cancpl_ver
-  # Dereference this commit and ensure we have a full sha1 hash
-  cancpl_ver=`(cd $cancpl_repo; git rev-parse $cancpl_ver)` ||
-      bail "Unable to validate runtime cancpl_ver=$curr_cancpl_ver"
-fi
-export cancpl_ver cancpl_repo
-
-echo "### CanCPL runtime: cancpl_repo   = $cancpl_repo"
-echo "### CanCPL runtime: cancpl_ver    = $cancpl_ver"
+is_defined $model                   || bail "cpl_prelude: model must be defined"
+is_defined $chunk_start_year        || bail "cpl_prelude: chunk_start_year must be defined"
+is_defined $chunk_start_month       || bail "cpl_prelude: chunk_start_month must be defined"
+is_defined $input_rs_date_string    || bail "cpl_prelude: input_rs_date_string must be defined"
 
 # Touch cpl_access_log so that it will exist even if it never gets apppended to
 rm -f cpl_access_log
@@ -60,16 +44,8 @@ require_cplrs=${require_cplrs:=on}
 ToF require_cplrs
 
 # Set coupler restart name
-if (( chunk_start_month == 1 )); then
-    cpl_rs_month=12
-    cpl_rs_year=$(( chunk_start_year - 1 ))
-else
-    cpl_rs_month=$(( chunk_start_month - 1 ))
-    cpl_rs_year=$chunk_start_year
-fi
 cplrs_sfx="cplrs.tar"
-cplrs_date_string=$(printf "%04d_m%02d" $cpl_rs_year $cpl_rs_month) # YYYY_mMM
-cplrs_file=${uxxx}_${runid}_${cplrs_date_string}_${cplrs_sfx}
+cplrs_file=${uxxx}_${runid}_${input_rs_date_string}_${cplrs_sfx}
 
 echo "===== cpl_prelude:  chunk_start_year = $chunk_start_year  chunk_start_month = $chunk_start_month"
 echo "===== cpl_prelude:  model = $model  cplrs_file = $cplrs_file"
@@ -108,7 +84,7 @@ fi
 # ================================
 # executable
 ! is_defined $coupler_exec && bail "coupler_exec must be definied!"
-! is_file $coupler_exec && cp $CCRNSRC/executables/${coupler_exec} .
+! is_file $coupler_exec && cp ${EXEC_STORAGE_DIR}/${coupler_exec} .
 sha1sum $coupler_exec >> cpl_access_log
 
 # namelists

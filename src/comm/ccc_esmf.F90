@@ -107,10 +107,6 @@ module ccc_esmf
   type(ESMF_RouteHandle), save, target :: regrid_rh_list(max_regrid_list) !< Hold the ESMF route handles that calculate
                                                                           !! the regrid weights
 
-#ifndef ESMF_V8
-  type(ESMF_RegridMethod_Flag) :: ESMF_REGRIDMETHOD_CONSERVE_2ND = ESMF_REGRIDMETHOD_CONSERVE
-#endif
-
   !--- Logical variables passed into ESMF routines need to be of the same kind
   !--- as the default logical variable that was compiled into the ESMF library
   !--- On AIX, with the xlf compiler the default logical kind is the same as
