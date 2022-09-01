@@ -213,13 +213,14 @@ module cpl_agcm
                           cell_area,nlon,nlat,pii,earth_radius)
         implicit none
 
+        integer, intent(in) :: nlon, nlat
+        !--- earth_radius must be in meters
+        real(kind=8), intent(in) :: pii, earth_radius
+
         real(kind=8), intent(inout) :: lon_coord(nlon)
         real(kind=8), intent(inout) :: lat_coord(nlat)
         real(kind=8), intent(inout) :: gauss_wgt(nlat)
         real(kind=8), intent(inout) :: cell_area(nlon,nlat)
-        integer, intent(in) :: nlon, nlat
-        !--- earth_radius must be in meters
-        real(kind=8), intent(in) :: pii, earth_radius
 
         !--- Local
         integer :: idx, kdx

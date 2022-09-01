@@ -32,7 +32,7 @@ program cpl_main
   use restart
   use history
   use field_ops
-  use timer
+  use timer, only : wall_time, wall_time_stats
 
   implicit none
 
