@@ -8,9 +8,9 @@
 tmp/
 evaluate/
 coupler_data/
+build/mkmf.template
 build/Makefile.CPL
 build/Makefile.AGCMdeps
 build/Makefile.CanDIAG
-build/CPL
-build/cppdef_config.h
-build/cppdef_sizes.h
+build/cancpl.exe
+build/include/*
