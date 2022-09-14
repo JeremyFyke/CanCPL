@@ -252,6 +252,9 @@ module com_cpl
   !--- Word size for integer parameters used in mpi calls
   integer, parameter :: impi = _IMPI_
 
+  !--- Limit calls to MPI_COMM_RANK
+  integer, public, save :: current_rank
+
   !> Coupling frequencies (in seconds) for each component model
   integer(8), save, public :: cpl_atm_freq = -1 !---  3hrs
   integer(8), save, public :: cpl_ocn_freq = -1 !---  3hrs
@@ -270,9 +273,6 @@ module com_cpl
   integer, parameter :: ictem=9 !> number of CTEM plant functional types
   integer, parameter ::  ignd=3 !> number of SOIL layers
   integer, parameter ::  ican=4 !> number of CLASS plant functional types
-
-  !--- Avoid extra calls to mpi_comm_rank
-  integer, public, save :: curr_task = 0
 
   !> A derived type used to hold details of a data transfer between
   !! two component modules, sent through the coupler
@@ -834,6 +834,53 @@ module com_cpl
       read(96,comm_coupler_par)
       close(96)
 
+      !===============
+      ! verify values
+      !===============
+      select case (nlon_a)
+        case (64, 96, 128, 256)
+          !--- These are expected values
+        case default
+          write(6,'(a,i8,a,i4)') &
+            'init_common_coupler_parameters: Invalid number of longitudes nlon_a = ',nlon_a, &
+            '  on rank ', current_rank
+          call flush(6)
+          call err_exit("init_common_coupler_parameters",-2)
+      end select
+
+      select case (nlat_a)
+        case (32, 48, 64, 128)
+          !--- These are expected values
+        case default
+          write(6,'(a,i8,a,i4)') &
+            'init_common_coupler_parameters: Invalid number of latitudes nlat_a = ',nlat_a, &
+            '  on rank ', current_rank
+          call flush(6)
+          call err_exit("init_common_coupler_parameters",-3)
+      end select
+
+      select case (nlon_o)
+        case (192, 256, 360)
+          !--- These are expected values
+        case default
+          write(6,'(a,i8,a,i4)') &
+            'init_common_coupler_parameters: Invalid number of longitudes nlon_o = ',nlon_o, &
+            '  on rank ', current_rank
+          call flush(6)
+          call err_exit("init_common_coupler_parameters",-4)
+      end select
+
+      select case (nlat_o)
+        case (96, 192, 292)
+          !--- These are expected values
+        case default
+          write(6,'(a,i8,a,i4)') &
+            'init_common_coupler_parameters: Invalid number of latitudes nlat_o = ',nlat_o, &
+            '  on rank ', current_rank
+          call flush(6)
+          call err_exit("init_common_coupler_parameters",-5)
+      end select
+
       !=====================
       ! set inherited values
       !=====================
@@ -857,6 +904,14 @@ module com_cpl
       ! These arrays are tag arrays for specific quantities
       a_mask = (/ 170_4, 170_4, size_atm_grid /)   ! DOESN'T SEEM TO BE USED
       a_flnd = (/ 171_4, 171_4, size_atm_grid /)   ! Only used in ONE call to mpi_putggb2 (can probably be removed)
+
+      !===========================================================
+      ! allocate/initialize the coupler variable list
+      !     which is used by coupler routines to store information
+      !     about all (potentially) transfered variables
+      !===========================================================
+      !     NOTE: this relies on the parameters loaded/defined above (i.e. nlon_a/o nlat_a/o, and size_*_grid)
+      call define_cpl_var_list()
 
     end subroutine init_common_coupler_parameters
 
@@ -2784,12 +2839,6 @@ module com_cpl
 
       call mpi_comm_rank ( MPI_COMM_WORLD, myrank, ierr )
 
-      !--- Assign a global variable containing the current task number
-      curr_task = myrank
-
-      !--- Allocate and populate cpl_var_list
-      call define_cpl_var_list()
-
       !--- Define the mpi real type according to word size on the execution machine
       if ( kind(0.0) == selected_real_kind(13) ) then
         !--- default real is MPI double precisison
@@ -2802,51 +2851,6 @@ module com_cpl
         call flush(6)
         call err_exit("com_mpi_init",-2)
       end if
-
-      !--- Verify that the horizontal grid resolution parameters are reasonable
-      select case (nlon_a)
-        case (64, 96, 128, 256)
-          !--- These are expected values
-        case default
-          write(6,'(a,i8,a,i4)') &
-            'com_mpi_init: Invalid number of longitudes nlon_a = ',nlon_a, &
-            '  on rank ',myrank
-          call flush(6)
-          call err_exit("com_mpi_init",-3)
-      end select
-
-      select case (nlat_a)
-        case (32, 48, 64, 128)
-          !--- These are expected values
-        case default
-          write(6,'(a,i8,a,i4)') &
-            'com_mpi_init: Invalid number of latitudes nlat_a = ',nlat_a, &
-            '  on rank ',myrank
-          call flush(6)
-          call err_exit("com_mpi_init",-4)
-      end select
-
-      select case (nlon_o)
-        case (192, 256, 360)
-          !--- These are expected values
-        case default
-          write(6,'(a,i8,a,i4)') &
-            'com_mpi_init: Invalid number of longitudes nlon_o = ',nlon_o, &
-            '  on rank ',myrank
-          call flush(6)
-          call err_exit("com_mpi_init",-5)
-      end select
-
-      select case (nlat_o)
-        case (96, 192, 292)
-          !--- These are expected values
-        case default
-          write(6,'(a,i8,a,i4)') &
-            'com_mpi_init: Invalid number of latitudes nlat_o = ',nlat_o, &
-            '  on rank ',myrank
-          call flush(6)
-          call err_exit("com_mpi_init",-6)
-      end select
 
       !--- WARNING ABOUT THE XLF COMPILER AND STRING INITIALIZATION ---
       !--- It seems that the xlf compiler (and perhaps others) cannot initialize character
@@ -2905,7 +2909,7 @@ module com_cpl
       if (verbose > 0) then
         call mpi_comm_rank ( MPI_COMM_WORLD, myrank, ierr )
         do idx1=1,nevents
-          write(6,'(a,i3,8a,a,i8,a,i4,a)')' com_mpi_init: event ',idx1, &
+          write(6,'(a,i3,8a,a,i8,a,i4,a)')' cpl_initialize_events: event ',idx1, &
               '  transfer ',trim(event(idx1)%get_model),":",trim(event(idx1)%get_var), &
               ' to ',trim(event(idx1)%put_model),":",trim(event(idx1)%put_var), &
               " freq=",event(idx1)%freq," (on task ",myrank,")"
@@ -2961,6 +2965,7 @@ module com_cpl
 
       !---Determine the rank of the calling process in MPI_COMM_WORLD
       call mpi_comm_rank ( MPI_COMM_WORLD, rank, ierr )
+      current_rank = rank
 
       !---Determine the number of processes in MPI_COMM_WORLD
       call mpi_comm_size ( MPI_COMM_WORLD, nproc, ierr )
