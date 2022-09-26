@@ -122,8 +122,8 @@ module cpl_main_mod
   common /tmp_iocom/ tmp_ibuf,tmp_idat
 
   !--- Machine word size parameters (CCCma specific)
-  integer :: machine, me32o64
-  integer :: intsize, inteflt
+  integer, external :: me32o64, inteflt
+  integer :: intsize, machine
   common /machtyp/ machine, intsize
 
 contains
