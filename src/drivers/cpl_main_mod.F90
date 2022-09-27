@@ -279,11 +279,18 @@ contains
 
   end function get_cpl_step
 
-  subroutine cpl_init()
-    !--- Initialize the coupler
-    !--- Read namelist, process grid description files, etc
+  subroutine read_namelists_and_define_var_list()
+    !===========================================
+    !> @author
+    !> Clint Seinen
+    !> Read namelists and define list of (potentially) transfered variables
+    !
+    !!   Top level of this reads in coupler driver specific namelist.
+    !!   Below, in 'init_common_coupler_parameters' (which is called by all components)
+    !!   read in coupler namelists used across components, as well as define
+    !!   coupler variable list (see define_cpl_var_list)
+    !===========================================
     implicit none
-
     character(len=24) :: momentum_flux, &
                          water_flux,    &
                          heat_flux,     &
@@ -294,6 +301,7 @@ contains
 
     ! Note that the sequencing cannot currently do type assignments in the namelist
     ! Otherwise, it would be simpler to just have the namelist by ocean_regrid%momentum_flux, etc.
+    ! TODO: see if this is still the case
     namelist /ocean_regrid/ momentum_flux, &
                             water_flux,    &
                             heat_flux,     &
@@ -314,8 +322,6 @@ contains
     !--- Read the main_coupler_par namelist file.
     !--- The main_coupler_par namelist is defined in com_cpl
     !--- This must be done prior to the call to define_group
-    !--- The main_coupler_par namelist file name is hard coded to be "nl_coupler_par"
-    !--- Should this be changed so that the user supplies the name???
     inquire(file='nl_coupler_par', exist=found)
     if ( .not. found ) then
       write(6,'(a)')'=== cpl_main: Namelist file nl_coupler_par is missing.'
@@ -340,7 +346,7 @@ contains
     !--- Overwrite atm_grid_desc or ocn_grid_desc files (from main_coupler_par)
     !--- Reading these files may be required again in the future but for now
     !--- overwrite them with blanks so that they will not be used
-    ! CSS question: why not just remove these from the namelist...
+    ! TODO: assess removing this altogether
     atm_grid_desc = " "
     ocn_grid_desc = " "
     ice_grid_desc = " "
@@ -351,7 +357,7 @@ contains
       write(6,ocean_regrid)
     endif
 
-  end subroutine cpl_init
+  end subroutine read_namelists_and_define_var_list
 
   subroutine execute_event(event_id, clock, evrc)
     !--- Do what needs to be done for this event
