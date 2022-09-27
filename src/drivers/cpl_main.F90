@@ -24,8 +24,8 @@ program cpl_main
   !--- Initialization timer
   call wall_time("start-up")
 
-  !--- Initialize ...read namelists, etc
-  call cpl_init()
+  !--- read namelists and define the variable list
+  call read_namelists_and_define_var_list()
 
   !--- Initialize groups for cpl, atm, ocn, ice, ...
   !--- This will, among other things, define cpl_master, atm_master, ocn_master
