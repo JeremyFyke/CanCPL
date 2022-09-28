@@ -254,11 +254,12 @@ module com_cpl
 
   !--- Limit calls to MPI_COMM_RANK
   integer, public, save :: current_rank
+  integer, public, save :: world_size
 
   !> Coupling frequencies (in seconds) for each component model
-  integer(8), save, public :: cpl_atm_freq = -1 !---  3hrs
-  integer(8), save, public :: cpl_ocn_freq = -1 !---  3hrs
-  integer(8), save, public :: cpl_ice_freq = -1 !--- 24hrs
+  integer(8), save, public :: cpl_atm_freq = -1
+  integer(8), save, public :: cpl_ocn_freq = -1
+  integer(8), save, public :: cpl_ice_freq = -1
 
   !--- Group IDs for each component model and other misc groups
   integer, parameter, public :: cpl_gid = 1    !> Group id for the coupler
