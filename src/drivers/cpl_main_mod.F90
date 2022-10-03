@@ -326,7 +326,7 @@ contains
     if ( .not. found ) then
       write(6,'(a)')'=== cpl_main: Namelist file nl_coupler_par is missing.'
       call flush(6)
-      call xit("cpl_init",-1)
+      call xit("read_namelists_and_define_var_list",-1)
     endif
     open(95,file='nl_coupler_par',form='formatted')
     read(95,main_coupler_par); rewind(95)
