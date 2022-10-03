@@ -8,7 +8,7 @@ module cpl_gem_main_mod
     use, intrinsic :: iso_fortran_env
     use mpi
     use com_cpl, only : cpl_master, atm_master, define_group, current_rank, world_size
-    !use cpl_main_mod, only : read_namelists_and_define_var_list
+    use cpl_main_mod, only : read_namelists_and_define_var_list
     
     implicit none
     private
@@ -34,15 +34,13 @@ contains
         !> Perform all coupler initialization steps
         !=========================
         implicit none
-        call MPI_INIT(ierror)
-        call define_group('cpl', mycomm)
-        call MPI_COMM_SIZE(mycomm, mysize, ierror)
-        call MPI_COMM_RANK(MPI_COMM_WORLD, current_rank, ierror)
-        call MPI_COMM_SIZE(MPI_COMM_WORLD, world_size, ierror)
-        write(6,*) 'WORLD SIZE: ', world_size
-        write(6,*) 'CPL SIZE: ', mysize
-        write(6,*) 'ATM MAIN: ', atm_master
-        write(6,*) 'CPL MAIN: ', cpl_master
+
+        ! initialize the communicators and determine main ranks for each component
+        call init_communications()
+
+        ! read the main coupler namelist and initiate the transfer list,
+        !   which defines the POTENTIAL variables to be transfered
+        call read_namelists_and_define_var_list()
 
         ! Get step information from Atmosphere
         ! TODO: think on how this communication would work if we ever think of running
@@ -93,5 +91,26 @@ contains
         write(6,*) 'CanCPL: Shutting down'
         call MPI_FINALIZE(ierror)
     end subroutine cpl_shutdown
+
+    subroutine init_communications()
+        !=====================================
+        !> @author
+        !> Clint Seinen
+        !
+        !> initialize the MPI communications
+        !=====================================
+        implicit none
+
+        call MPI_INIT(ierror)
+        call define_group('cpl', mycomm)
+        call MPI_COMM_SIZE(mycomm, mysize, ierror)
+        call MPI_COMM_RANK(MPI_COMM_WORLD, current_rank, ierror)
+        call MPI_COMM_SIZE(MPI_COMM_WORLD, world_size, ierror)
+        write(6,*) 'WORLD SIZE: ', world_size
+        write(6,*) 'CPL SIZE: ', mysize
+        write(6,*) 'ATM MAIN: ', atm_master
+        write(6,*) 'CPL MAIN: ', cpl_master
+
+    end subroutine init_communications
 
 end module cpl_gem_main_mod
