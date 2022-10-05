@@ -436,7 +436,11 @@ module com_cpl
   type(group_info_t), dimension(3) :: group_info !< Information about each gorup
   type(group_info_t) :: my_group                 !< Holds the information for the group that this task belongs to
   !> model_group_comm is the group intra-communicator returned by mpi_comm_split
+  ! TODO: assess the use of this
   integer(kind=impi), public, save :: model_group_comm =  MPI_COMM_NULL
+
+  !> Communicator to be used across model code (and avoid hard coded MPI_COMM_WORLD)
+  integer(kind=impi), save :: model_communicator = MPI_COMM_NULL
 
   !> True if the MPI communicator has been initialized
   logical, save :: com_mpi_initialized = .false.
@@ -2843,8 +2847,7 @@ module com_cpl
       endif
 
       !--- Define model communicator 
-      model_communicator = MPI_COMM_NULL
-      call MPI_COMM_SPLIT(MPI_COMM_WORLD, 99, 1, model_communicator)
+      call MPI_COMM_SPLIT(MPI_COMM_WORLD, 99, 1, model_communicator, ierr)
 
       !--- Define the mpi real type according to word size on the execution machine
       if ( kind(0.0) == selected_real_kind(13) ) then
