@@ -633,7 +633,7 @@ module history
       integer(kind=8) :: store_time_secs
 
       !--- Currently the coupler uses only 1 mpi task, but this could change
-      call mpi_comm_rank ( MPI_COMM_WORLD, myrank, ierr )
+      call mpi_comm_rank ( model_communicator, myrank, ierr )
 
       !--- Get the number of times that the coupler clock has been advanced
       call ESMF_ClockGet(cpl_clock, advanceCount=cpl_advanceCount, rc=rc_esmf)
