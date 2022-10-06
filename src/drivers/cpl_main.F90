@@ -24,13 +24,13 @@ program cpl_main
   !--- Initialization timer
   call wall_time("start-up")
 
-  !--- read namelists and define the variable list
-  call read_namelists_and_define_var_list()
-
   !--- Initialize groups for cpl, atm, ocn, ice, ...
   !--- This will, among other things, define cpl_master, atm_master, ocn_master
   !--- NOTE: cpl_master is the rank in model_communicator not the rank in cpl_comm
   call define_group('cpl', cpl_comm)
+
+  !--- read namelists and define the variable list
+  call read_namelists_and_define_var_list()
 
   !--- Initialize the coupler event array and broadcast common variables
   !--- cpl_initialize_events will first call cpl_define_global_parameters to
