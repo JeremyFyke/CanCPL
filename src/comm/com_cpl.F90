@@ -221,7 +221,7 @@ module com_cpl
   !--- Define default values for specified_bc, specified_bc_file and
   !--- atm_forcing_from_file based on the value of certain cpp tokens
 #ifdef coupler_specified_bc
-  integer, save, public :: specified_bc = coupler_specified_bc
+  integer(kind=4), save, public :: specified_bc = coupler_specified_bc
 # if coupler_specified_bc > 0
   logical, save, public :: atm_forcing_from_file=.true.
 #  ifdef coupler_specified_bc_file
@@ -238,7 +238,7 @@ module com_cpl
   logical, save, public :: atm_forcing_from_file=.false.
 # endif
 #else
-  integer, save, public :: specified_bc = 0
+  integer(kind=4), save, public :: specified_bc = 0
   character(len=256), save, public :: specified_bc_file = ' '
   logical, save, public :: atm_forcing_from_file=.false.
 #endif
@@ -842,24 +842,24 @@ module com_cpl
       end if
       ! broadcast variables
       ! -- comm_coupler_horz_dims vars
-      call MPI_BCAST(nlon_a, 1, MPI_INTEGER4, cpl_master, model_communicator, ierr)
-      call MPI_BCAST(nlat_a, 1, MPI_INTEGER4, cpl_master, model_communicator, ierr)
-      call MPI_BCAST(olap_a, 1, MPI_INTEGER4, cpl_master, model_communicator, ierr)
-      call MPI_BCAST(nlon_o, 1, MPI_INTEGER4, cpl_master, model_communicator, ierr)
-      call MPI_BCAST(nlat_o, 1, MPI_INTEGER4, cpl_master, model_communicator, ierr)
-      call MPI_BCAST(olap_o, 1, MPI_INTEGER4, cpl_master, model_communicator, ierr)
-      call MPI_BCAST(nlon_i, 1, MPI_INTEGER4, cpl_master, model_communicator, ierr)
-      call MPI_BCAST(nlat_i, 1, MPI_INTEGER4, cpl_master, model_communicator, ierr)
-      call MPI_BCAST(olap_i, 1, MPI_INTEGER4, cpl_master, model_communicator, ierr)
+      call bcastGroup(nlon_a, cpl_master, model_communicator)
+      call bcastGroup(nlat_a, cpl_master, model_communicator)
+      call bcastGroup(olap_a, cpl_master, model_communicator)
+      call bcastGroup(nlon_o, cpl_master, model_communicator)
+      call bcastGroup(nlat_o, cpl_master, model_communicator)
+      call bcastGroup(olap_o, cpl_master, model_communicator)
+      call bcastGroup(nlon_i, cpl_master, model_communicator)
+      call bcastGroup(nlat_i, cpl_master, model_communicator)
+      call bcastGroup(olap_i, cpl_master, model_communicator)
       
       ! -- comm_coupler_par
-      call MPI_BCAST(specified_bc, 1, MPI_INTEGER, cpl_master, model_communicator, ierr)
-      call MPI_BCAST(specified_bc_file, 256, MPI_CHARACTER , cpl_master, model_communicator, ierr)
-      call MPI_BCAST(couple_serial, 1, MPI_LOGICAL, cpl_master, model_communicator, ierr)
-      call MPI_BCAST(coupler_parallel_type, 1, MPI_INTEGER4, cpl_master, model_communicator, ierr)
-      call MPI_BCAST(specified_bc_year_offset, 1, MPI_INTEGER8, cpl_master, model_communicator, ierr)
-      call MPI_BCAST(specified_bc_years_in_loop, 1, MPI_INTEGER8, cpl_master, model_communicator, ierr)
-      call MPI_BCAST(atm_forcing_from_file, 1, MPI_LOGICAL, cpl_master, model_communicator, ierr)
+      call bcastGroup(specified_bc, cpl_master, model_communicator)
+      call bcastGroup(specified_bc_file, cpl_master, model_communicator)
+      call bcastGroup(couple_serial, cpl_master, model_communicator)
+      call bcastGroup(coupler_parallel_type, cpl_master, model_communicator)
+      call bcastGroup(specified_bc_year_offset, cpl_master, model_communicator)
+      call bcastGroup(specified_bc_years_in_loop, cpl_master, model_communicator)
+      call bcastGroup(atm_forcing_from_file, cpl_master, model_communicator)
 
       !===============
       ! verify values
