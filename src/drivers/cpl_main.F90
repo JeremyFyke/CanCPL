@@ -24,13 +24,13 @@ program cpl_main
   !--- Initialization timer
   call wall_time("start-up")
 
-  !--- read namelists and define the variable list
-  call read_namelists_and_define_var_list()
-
   !--- Initialize groups for cpl, atm, ocn, ice, ...
   !--- This will, among other things, define cpl_master, atm_master, ocn_master
-  !--- NOTE: cpl_master is the rank in MPI_COMM_WORLD not the rank in cpl_comm
+  !--- NOTE: cpl_master is the rank in model_communicator not the rank in cpl_comm
   call define_group('cpl', cpl_comm)
+
+  !--- read namelists and define the variable list
+  call read_namelists_and_define_var_list()
 
   !--- Initialize the coupler event array and broadcast common variables
   !--- cpl_initialize_events will first call cpl_define_global_parameters to
@@ -50,8 +50,8 @@ program cpl_main
     call flush(6)
   endif
 
-  !--- Determine the rank of this task in MPI_COMM_WORLD
-  call mpi_comm_rank( MPI_COMM_WORLD, mynode, ierr )
+  !--- Determine the rank of this task in model_communicator
+  call mpi_comm_rank( model_communicator, mynode, ierr )
 
   !--- cpl_PetCount is used in the ccc_esmf module
   cpl_PetCount = nproc
@@ -189,7 +189,7 @@ program cpl_main
   do idx=1,len_trim(cpl_time_string)
     if ( cpl_time_string(idx:idx) .eq. "T" ) cpl_time_string(idx:idx) = " "
   enddo
-  call bcastGroup(cpl_time_string, cpl_master, MPI_COMM_WORLD)
+  call bcastGroup(cpl_time_string, cpl_master, model_communicator)
 
   !--- Set the coupler stop time for this invocation
   cpl_stop_time = start_time + cpl_total_time

@@ -13,7 +13,7 @@ module com_cpl
 
   private
 
-  public :: impi
+  public :: impi, model_communicator
   public :: nlon_a, nlat_a, nlon_o, nlat_o, nlon_i, nlat_i
   public :: olap_a, olap_o, olap_i
   public :: nlon_a_with_olap, nlon_o_with_olap
@@ -84,7 +84,7 @@ module com_cpl
     module procedure send_fld_i1d
   end interface
 
-  !> Broadcast the given field from a single task to all tasks in an MPI_COMM_WORLD
+  !> Broadcast the given field from a single task to all tasks in a group communicator
   interface bcastGroup
     module procedure bcastGroup_Scalar_i4
     module procedure bcastGroup_1d_Array_i4
@@ -221,7 +221,7 @@ module com_cpl
   !--- Define default values for specified_bc, specified_bc_file and
   !--- atm_forcing_from_file based on the value of certain cpp tokens
 #ifdef coupler_specified_bc
-  integer, save, public :: specified_bc = coupler_specified_bc
+  integer(kind=4), save, public :: specified_bc = coupler_specified_bc
 # if coupler_specified_bc > 0
   logical, save, public :: atm_forcing_from_file=.true.
 #  ifdef coupler_specified_bc_file
@@ -238,7 +238,7 @@ module com_cpl
   logical, save, public :: atm_forcing_from_file=.false.
 # endif
 #else
-  integer, save, public :: specified_bc = 0
+  integer(kind=4), save, public :: specified_bc = 0
   character(len=256), save, public :: specified_bc_file = ' '
   logical, save, public :: atm_forcing_from_file=.false.
 #endif
@@ -428,16 +428,20 @@ module com_cpl
   integer(kind=impi), parameter :: nbuf=8
 
   ! The master task associated with each component model
-  ! The *_master variables indicate the rank in MPI_COMM_WORLD not the group rank
-  integer(kind=impi), public, save :: cpl_master=-1 !< Master rank in the MPI_COMM_WORLD for the coupler
-  integer(kind=impi), public, save :: atm_master=-1 !< Master rank in the MPI_COMM_WORLD for the atmosphere
-  integer(kind=impi), public, save :: ocn_master=-1 !< Master rank in the MPI_COMM_WORLD for the ocean
-  integer(kind=impi), public, save :: ice_master=-1 !< Master rank in the MPI_COMM_WORLD for the ice model
+  ! The *_master variables indicate the rank in model_communicator not the group rank
+  integer(kind=impi), public, save :: cpl_master=-1 !< Master rank in the model_communicator for the coupler
+  integer(kind=impi), public, save :: atm_master=-1 !< Master rank in the model_communicator for the atmosphere
+  integer(kind=impi), public, save :: ocn_master=-1 !< Master rank in the model_communicator for the ocean
+  integer(kind=impi), public, save :: ice_master=-1 !< Master rank in the model_communicator for the ice model
 
   type(group_info_t), dimension(3) :: group_info !< Information about each gorup
   type(group_info_t) :: my_group                 !< Holds the information for the group that this task belongs to
   !> model_group_comm is the group intra-communicator returned by mpi_comm_split
+  ! TODO: assess the use of this
   integer(kind=impi), public, save :: model_group_comm =  MPI_COMM_NULL
+
+  !> Communicator to be used across model code (and avoid hard coded MPI_COMM_WORLD)
+  integer(kind=impi), save :: model_communicator = MPI_COMM_NULL
 
   !> True if the MPI communicator has been initialized
   logical, save :: com_mpi_initialized = .false.
@@ -474,7 +478,7 @@ module com_cpl
   !!             = 4 ...cice ice-model used
   !! nemo_nn_ice = nn_ice (a namelist parameter read in nemo)
   !! It is defined in the nemo subroutine cpl_cancpl_init and broadcast to all
-  !! of MPI_COMM_WORLD when the subroutine define_group (defined below) is
+  !! of model_communicator when the subroutine define_group (defined below) is
   !! called by component models
   !! This variable must be typed with a specific size (it cannot be default integer)
   !! since default integer could be of a different size on different mpi processes
@@ -813,17 +817,18 @@ module com_cpl
       logical :: namelist_found
 
       print *, "Initializing common coupler parameters"
-      call flush(6)
+      flush(6)
 
-      !==================
-      ! read in namelists
-      !==================
+      !=============================================================
+      ! read in namelists on the main coupler task and broadcast to
+      !     all model components
+      !=============================================================
       if ( current_rank == cpl_master ) then
           ! check if the namelist exists and bail out if not, else open it
           inquire(file='nl_coupler_par', exist=namelist_found)
           if ( .not. namelist_found ) then
             write(6,'(a)')'=== init_common_coupler_parameters: Namelist file nl_coupler_par is missing.'
-            call flush(6)
+            flush(6)
             call err_exit("init_common_coupler_parameters",-1)
           endif
           open(96,file='nl_coupler_par',form='formatted')
@@ -836,28 +841,26 @@ module com_cpl
           read(96,comm_coupler_par)
           close(96)
       end if
-
       ! broadcast variables
-      !TODO: do we need to broadcast across the comm world? Probably not a good idea...
-      ! comm_coupler_horz_dims vars
-      call MPI_BCAST(nlon_a, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
-      call MPI_BCAST(nlat_a, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
-      call MPI_BCAST(olap_a, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
-      call MPI_BCAST(nlon_o, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
-      call MPI_BCAST(nlat_o, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
-      call MPI_BCAST(olap_o, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
-      call MPI_BCAST(nlon_i, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
-      call MPI_BCAST(nlat_i, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
-      call MPI_BCAST(olap_i, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
-
-      ! comm_coupler_par
-      call MPI_BCAST(specified_bc, 1, MPI_INTEGER, cpl_master, MPI_COMM_WORLD, ierr)
-      call MPI_BCAST(specified_bc_file, 256, MPI_CHARACTER , cpl_master, MPI_COMM_WORLD, ierr)
-      call MPI_BCAST(couple_serial, 1, MPI_LOGICAL, cpl_master, MPI_COMM_WORLD, ierr)
-      call MPI_BCAST(coupler_parallel_type, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
-      call MPI_BCAST(specified_bc_year_offset, 1, MPI_INTEGER8, cpl_master, MPI_COMM_WORLD, ierr)
-      call MPI_BCAST(specified_bc_years_in_loop, 1, MPI_INTEGER8, cpl_master, MPI_COMM_WORLD, ierr)
-      call MPI_BCAST(atm_forcing_from_file, 1, MPI_LOGICAL, cpl_master, MPI_COMM_WORLD, ierr)
+      ! -- comm_coupler_horz_dims vars
+      call bcastGroup(nlon_a, cpl_master, model_communicator)
+      call bcastGroup(nlat_a, cpl_master, model_communicator)
+      call bcastGroup(olap_a, cpl_master, model_communicator)
+      call bcastGroup(nlon_o, cpl_master, model_communicator)
+      call bcastGroup(nlat_o, cpl_master, model_communicator)
+      call bcastGroup(olap_o, cpl_master, model_communicator)
+      call bcastGroup(nlon_i, cpl_master, model_communicator)
+      call bcastGroup(nlat_i, cpl_master, model_communicator)
+      call bcastGroup(olap_i, cpl_master, model_communicator)
+      
+      ! -- comm_coupler_par
+      call bcastGroup(specified_bc, cpl_master, model_communicator)
+      call bcastGroup(specified_bc_file, cpl_master, model_communicator)
+      call bcastGroup(couple_serial, cpl_master, model_communicator)
+      call bcastGroup(coupler_parallel_type, cpl_master, model_communicator)
+      call bcastGroup(specified_bc_year_offset, cpl_master, model_communicator)
+      call bcastGroup(specified_bc_years_in_loop, cpl_master, model_communicator)
+      call bcastGroup(atm_forcing_from_file, cpl_master, model_communicator)
 
       !===============
       ! verify values
@@ -869,7 +872,7 @@ module com_cpl
           write(6,'(a,i8,a,i4)') &
             'init_common_coupler_parameters: Invalid number of longitudes nlon_a = ',nlon_a, &
             '  on rank ', current_rank
-          call flush(6)
+          flush(6)
           call err_exit("init_common_coupler_parameters",-2)
       end select
 
@@ -880,7 +883,7 @@ module com_cpl
           write(6,'(a,i8,a,i4)') &
             'init_common_coupler_parameters: Invalid number of latitudes nlat_a = ',nlat_a, &
             '  on rank ', current_rank
-          call flush(6)
+          flush(6)
           call err_exit("init_common_coupler_parameters",-3)
       end select
 
@@ -891,7 +894,7 @@ module com_cpl
           write(6,'(a,i8,a,i4)') &
             'init_common_coupler_parameters: Invalid number of longitudes nlon_o = ',nlon_o, &
             '  on rank ', current_rank
-          call flush(6)
+          flush(6)
           call err_exit("init_common_coupler_parameters",-4)
       end select
 
@@ -902,7 +905,7 @@ module com_cpl
           write(6,'(a,i8,a,i4)') &
             'init_common_coupler_parameters: Invalid number of latitudes nlat_o = ',nlat_o, &
             '  on rank ', current_rank
-          call flush(6)
+          flush(6)
           call err_exit("init_common_coupler_parameters",-5)
       end select
 
@@ -960,7 +963,7 @@ module com_cpl
       '********************************************************************************'
 
 #ifdef use_mpi
-      call mpi_comm_rank ( MPI_COMM_WORLD, myrank, ierr )
+      call mpi_comm_rank ( model_communicator, myrank, ierr )
 #else
       myrank = 0
 #endif
@@ -2689,7 +2692,7 @@ module com_cpl
         call copy_event_t( tmp_event(iev), event(iev) )
         if ( verbose > 10 ) then
 #ifdef use_mpi
-          call mpi_comm_rank ( MPI_COMM_WORLD, rank, ierr )
+          call mpi_comm_rank ( model_communicator, rank, ierr )
           if ( rank == cpl_master .or. &
                rank == atm_master .or. &
                rank == ocn_master ) then
@@ -2838,9 +2841,14 @@ module com_cpl
 #ifdef use_mpi
     !--- Everthing below this line requires mpi
 
-    !> Initialize MPI-related variables. This subroutine must be called prior to using any variables, procedures
-    !! etc from com_cpl
     subroutine com_mpi_init()
+      !=========================================================================
+      !> Initialize MPI-related variables. This subroutine must be called prior 
+      !     to using any variables, procedures etc from com_cpl
+      !
+      !! It is assumed that this is called by every mpi process within the
+      !! model
+      implicit none
       integer(kind=impi) :: myrank, ierr
       integer :: verbose=0
       logical(kind=impi) :: mpi_init_was_called
@@ -2856,13 +2864,14 @@ module com_cpl
         call mpi_init( ierr )
       else
         if ( verbose > 0 ) then
-          call mpi_comm_rank ( MPI_COMM_WORLD, myrank, ierr )
+          call mpi_comm_rank ( model_communicator, myrank, ierr )
           write(6,'(a,i4)')'com_mpi_init: ** II ** MPI is already initialized on task ',myrank
           call flush(6)
         endif
       endif
 
-      call mpi_comm_rank ( MPI_COMM_WORLD, myrank, ierr )
+      !--- Define model communicator 
+      call MPI_COMM_SPLIT(MPI_COMM_WORLD, 99, 1, model_communicator, ierr)
 
       !--- Define the mpi real type according to word size on the execution machine
       if ( kind(0.0) == selected_real_kind(13) ) then
@@ -2888,6 +2897,7 @@ module com_cpl
       !--- WARNING ABOUT THE XLF COMPILER AND STRING INITIALIZATION ---
 
       if ( verbose > 0 ) then
+        call mpi_comm_rank ( model_communicator, myrank, ierr )
         write(6,'(a,i4)')"com_mpi_init: ** II ** Initialization complete on task ",myrank
         call flush(6)
       endif
@@ -2932,7 +2942,7 @@ module com_cpl
       endif
 
       if (verbose > 0) then
-        call mpi_comm_rank ( MPI_COMM_WORLD, myrank, ierr )
+        call mpi_comm_rank ( model_communicator, myrank, ierr )
         do idx1=1,nevents
           write(6,'(a,i3,8a,a,i8,a,i4,a)')' cpl_initialize_events: event ',idx1, &
               '  transfer ',trim(event(idx1)%get_model),":",trim(event(idx1)%get_var), &
@@ -2988,12 +2998,12 @@ module com_cpl
 
       if ( .not. com_mpi_initialized ) call com_mpi_init()
 
-      !---Determine the rank of the calling process in MPI_COMM_WORLD
-      call mpi_comm_rank ( MPI_COMM_WORLD, rank, ierr )
+      !---Determine the rank of the calling process in model_communicator
+      call mpi_comm_rank ( model_communicator, rank, ierr )
       current_rank = rank
 
-      !---Determine the number of processes in MPI_COMM_WORLD
-      call mpi_comm_size ( MPI_COMM_WORLD, nproc, ierr )
+      !---Determine the number of processes in model_communicator
+      call mpi_comm_size ( model_communicator, nproc, ierr )
 
       key = 1
 
@@ -3016,21 +3026,21 @@ module com_cpl
           call err_exit('define_group',-1)
       end select
 
-      !--- Split MPI_COMM_WORLD into sub groups, one group for each of cpl, atm, ocn
+      !--- Split model_communicator into sub groups, one group for each of cpl, atm, ocn
       !--- Build intra-communicator (group_comm) for local sub-groups
       group_comm = MPI_COMM_NULL
-      call mpi_comm_split(MPI_COMM_WORLD, group_id, key, group_comm, ierr)
+      call mpi_comm_split(model_communicator, group_id, key, group_comm, ierr)
 
-      call mpi_allreduce( local_use_ocn, use_ocn, 1_impi, MPI_LOGICAL, MPI_LOR, MPI_COMM_WORLD, ierr )
-      call mpi_allreduce( local_use_atm, use_atm, 1_impi, MPI_LOGICAL, MPI_LOR, MPI_COMM_WORLD, ierr )
-      call mpi_allreduce( local_use_cpl, use_cpl, 1_impi, MPI_LOGICAL, MPI_LOR, MPI_COMM_WORLD, ierr )
+      call mpi_allreduce( local_use_ocn, use_ocn, 1_impi, MPI_LOGICAL, MPI_LOR, model_communicator, ierr )
+      call mpi_allreduce( local_use_atm, use_atm, 1_impi, MPI_LOGICAL, MPI_LOR, model_communicator, ierr )
+      call mpi_allreduce( local_use_cpl, use_cpl, 1_impi, MPI_LOGICAL, MPI_LOR, model_communicator, ierr )
 
       !--- The group communicator returned by mpi_comm_split will have the same value
-      !--- for every process involved (ie every process in MPI_COMM_WORLD)
+      !--- for every process involved that called it with the same group_id
       !--- Use this group communicator for collective operations that are to be
       !--- isolated to a particular group
       !--- Save the value of the group communicator for use elswhere
-      model_group_comm = group_comm
+      model_group_comm = group_comm ! NOT SURE THIS IS USED ANYWHERE
       if ( verbose > 2 ) then
         write(6,*)"define_group: Task ",rank,"  group_name=",trim(group_name),"  group_comm=",group_comm
         call flush(6)
@@ -3040,7 +3050,7 @@ module com_cpl
       !--- The master task is always the task with the lowest rank
       !--- Note that if a group is not used (e.g. no ocean) then the master task
       !--- associated with that group will be nproc, which is outside the range of
-      !--- mpi tasks in MPI_COMM_WORLD and therefore cannot be used without error
+      !--- mpi tasks in model_communicator and therefore cannot be used without error
       cpl_master = HUGE(cpl_master)
       atm_master = HUGE(atm_master)
       ice_master = HUGE(ice_master)
@@ -3049,28 +3059,28 @@ module com_cpl
       ! Fill out the group_info types based on the tasks in the group communicator
       select case (group_id )
         case (id_coupler)
-          call group_info(id_coupler)%initialize( group_comm, id_coupler )
+          call group_info(id_coupler)%initialize( group_comm, id_coupler, model_communicator )
         case (id_atmosphere)
-          call group_info(id_atmosphere)%initialize( group_comm, id_atmosphere )
+          call group_info(id_atmosphere)%initialize( group_comm, id_atmosphere, model_communicator )
         case (id_ocean)
-          call group_info(id_ocean)%initialize( group_comm, id_ocean )
+          call group_info(id_ocean)%initialize( group_comm, id_ocean, model_communicator )
       end select
 
       ! Define the masters as the lowest rank in the group and sync the group info across all ranks
       if (use_cpl) then
         call mpi_allreduce( group_info(id_coupler)%leader, &
-                            cpl_master, 1, MPI_INTEGER, MPI_MIN, MPI_COMM_WORLD, ierr )
-        call group_info(id_coupler)%broadcast(cpl_master)
+                            cpl_master, 1, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
+        call group_info(id_coupler)%broadcast(cpl_master, model_communicator)
       endif
       if (use_ocn) then
         call mpi_allreduce( group_info(id_ocean)%leader, &
-                            ocn_master, 1, MPI_INTEGER, MPI_MIN, MPI_COMM_WORLD, ierr )
-        call group_info(id_ocean)%broadcast(ocn_master)
+                            ocn_master, 1, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
+        call group_info(id_ocean)%broadcast(ocn_master, model_communicator)
       endif
       if (use_atm) then
         call mpi_allreduce( group_info(id_atmosphere)%leader, &
-                            atm_master, 1, MPI_INTEGER, MPI_MIN, MPI_COMM_WORLD, ierr )
-        call group_info(id_atmosphere)%broadcast(atm_master)
+                            atm_master, 1, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
+        call group_info(id_atmosphere)%broadcast(atm_master, model_communicator)
       endif
 
       ! Save the current group for use by other routines
@@ -3088,7 +3098,7 @@ module com_cpl
       !--- Local
       integer :: idx1
 
-      call mpi_comm_rank ( MPI_COMM_WORLD, rank, ierr )
+      call mpi_comm_rank ( model_communicator, rank, ierr )
 
       if (  rank == cpl_master ) then
         if ( verbose > 1 ) then
@@ -3114,13 +3124,13 @@ module com_cpl
       endif
 
       !--- Variables initially defined on the coupler master task
-      call bcastGroup(cpl_build_commit_id,   cpl_master, MPI_COMM_WORLD)
-      call bcastGroup(cpl_build_repo_path,   cpl_master, MPI_COMM_WORLD)
-      call bcastGroup(cpl_runtime_commit,    cpl_master, MPI_COMM_WORLD)
-      call bcastGroup(cpl_runtime_repo_path, cpl_master, MPI_COMM_WORLD)
-      call bcastGroup(atm_forcing_from_file, cpl_master, MPI_COMM_WORLD)
-      call bcastGroup(couple_serial,         cpl_master, MPI_COMM_WORLD)
-      call bcastGroup(coupler_parallel_type, cpl_master, MPI_COMM_WORLD)
+      call bcastGroup(cpl_build_commit_id,   cpl_master, model_communicator)
+      call bcastGroup(cpl_build_repo_path,   cpl_master, model_communicator)
+      call bcastGroup(cpl_runtime_commit,    cpl_master, model_communicator)
+      call bcastGroup(cpl_runtime_repo_path, cpl_master, model_communicator)
+      call bcastGroup(atm_forcing_from_file, cpl_master, model_communicator)
+      call bcastGroup(couple_serial,         cpl_master, model_communicator)
+      call bcastGroup(coupler_parallel_type, cpl_master, model_communicator)
 
       if ( verbose > 10 ) then
         write(6,*) "cpl_define_global_parameters: rank=",rank, &
@@ -3167,19 +3177,19 @@ module com_cpl
 
 #ifdef use_NEMO
       !--- Variables initially defined on the ocean master task
-      call bcastGroup(nemo_nn_ice,           ocn_master, MPI_COMM_WORLD)
-      call bcastGroup(nemo_ncat,             ocn_master, MPI_COMM_WORLD)
-      call bcastGroup(nemo_rn_rdt,           ocn_master, MPI_COMM_WORLD)
-      call bcastGroup(nemo_nn_fsbc,          ocn_master, MPI_COMM_WORLD)
-      call bcastGroup(nemo_nn_it000,         ocn_master, MPI_COMM_WORLD)
-      call bcastGroup(nemo_nn_itend,         ocn_master, MPI_COMM_WORLD)
-      call bcastGroup(nemo_nn_date0,         ocn_master, MPI_COMM_WORLD)
-      call bcastGroup(nemo_namsbc_cpl_cldes, ocn_master, MPI_COMM_WORLD)
-      call bcastGroup(nemo_commit,           ocn_master, MPI_COMM_WORLD)
-      call bcastGroup(nemo_repo_path,        ocn_master, MPI_COMM_WORLD)
-      call bcastGroup(nemo_config,           ocn_master, MPI_COMM_WORLD)
-      call bcastGroup(nemo_build_cancpl_commit,    ocn_master, MPI_COMM_WORLD)
-      call bcastGroup(nemo_build_cancpl_repo_path, ocn_master, MPI_COMM_WORLD)
+      call bcastGroup(nemo_nn_ice,           ocn_master, model_communicator)
+      call bcastGroup(nemo_ncat,             ocn_master, model_communicator)
+      call bcastGroup(nemo_rn_rdt,           ocn_master, model_communicator)
+      call bcastGroup(nemo_nn_fsbc,          ocn_master, model_communicator)
+      call bcastGroup(nemo_nn_it000,         ocn_master, model_communicator)
+      call bcastGroup(nemo_nn_itend,         ocn_master, model_communicator)
+      call bcastGroup(nemo_nn_date0,         ocn_master, model_communicator)
+      call bcastGroup(nemo_namsbc_cpl_cldes, ocn_master, model_communicator)
+      call bcastGroup(nemo_commit,           ocn_master, model_communicator)
+      call bcastGroup(nemo_repo_path,        ocn_master, model_communicator)
+      call bcastGroup(nemo_config,           ocn_master, model_communicator)
+      call bcastGroup(nemo_build_cancpl_commit,    ocn_master, model_communicator)
+      call bcastGroup(nemo_build_cancpl_repo_path, ocn_master, model_communicator)
 
       if ( verbose > 2 ) then
         write(6,*) "cpl_define_global_parameters: rank=",rank, &
@@ -3190,28 +3200,28 @@ module com_cpl
 
       !--- Fields send from NEMO to the coupler
       !--- These field names are listed in the order they will be transferred
-      call bcastGroup(nemo_n_send_var, ocn_master, MPI_COMM_WORLD)
+      call bcastGroup(nemo_n_send_var, ocn_master, model_communicator)
       if ( nemo_n_send_var > 0 ) then
         if ( my_group%id /= id_ocean ) then
           if ( associated(nemo_send_var) ) deallocate(nemo_send_var)
           allocate( nemo_send_var(nemo_n_send_var) )
         endif
-        call bcastGroup(nemo_send_var, ocn_master, MPI_COMM_WORLD)
+        call bcastGroup(nemo_send_var, ocn_master, model_communicator)
       endif
 
       !--- Fields received by NEMO from the coupler
       !--- These field names are listed in the order they will be transferred
-      call bcastGroup(nemo_n_recv_var, ocn_master, MPI_COMM_WORLD)
+      call bcastGroup(nemo_n_recv_var, ocn_master, model_communicator)
       if ( nemo_n_recv_var > 0 ) then
         if ( my_group%id /= id_ocean ) then
           if ( associated(nemo_recv_var) ) deallocate(nemo_recv_var)
           allocate( nemo_recv_var(nemo_n_recv_var) )
         endif
-        call bcastGroup(nemo_recv_var, ocn_master, MPI_COMM_WORLD)
+        call bcastGroup(nemo_recv_var, ocn_master, model_communicator)
       endif
 
-      call bcastGroup(nemo_jpiglo,     ocn_master, MPI_COMM_WORLD)
-      call bcastGroup(nemo_jpjglo,     ocn_master, MPI_COMM_WORLD)
+      call bcastGroup(nemo_jpiglo,     ocn_master, model_communicator)
+      call bcastGroup(nemo_jpjglo,     ocn_master, model_communicator)
       if ( verbose > 2 ) then
         write(6,*)"cpl_define_global_parameters: nemo_jpiglo,nemo_jpjglo ", &
                   nemo_jpiglo,nemo_jpjglo
@@ -3421,11 +3431,11 @@ module com_cpl
 #endif
 
       !--- Variables initially defined on the atm master task
-      call bcastGroup(atm_delt,    atm_master, MPI_COMM_WORLD)
-      call bcastGroup(atm_kstart,  atm_master, MPI_COMM_WORLD)
-      call bcastGroup(atm_ksteps,  atm_master, MPI_COMM_WORLD)
-      call bcastGroup(atm_kfinal,  atm_master, MPI_COMM_WORLD)
-      call bcastGroup(atm_kount,   atm_master, MPI_COMM_WORLD)
+      call bcastGroup(atm_delt,    atm_master, model_communicator)
+      call bcastGroup(atm_kstart,  atm_master, model_communicator)
+      call bcastGroup(atm_ksteps,  atm_master, model_communicator)
+      call bcastGroup(atm_kfinal,  atm_master, model_communicator)
+      call bcastGroup(atm_kount,   atm_master, model_communicator)
 
       if ( verbose > 5 ) then
         write(6,*) "cpl_define_global_parameters: rank=",rank, &
@@ -3520,7 +3530,7 @@ module com_cpl
       endif
 
       !--- Fields send from the AGCM to the coupler
-      call bcastGroup(atm_n_send_var, atm_master, MPI_COMM_WORLD)
+      call bcastGroup(atm_n_send_var, atm_master, model_communicator)
       if ( atm_n_send_var > 0 ) then
         if ( my_group%id /= id_atmosphere ) then
           !--- These field names are defined in the agcm so only allocate
@@ -3528,11 +3538,11 @@ module com_cpl
           if ( associated(atm_send_var) ) deallocate(atm_send_var)
           allocate( atm_send_var(atm_n_send_var) )
         endif
-        call bcastGroup(atm_send_var, atm_master, MPI_COMM_WORLD)
+        call bcastGroup(atm_send_var, atm_master, model_communicator)
       endif
 
       !--- Fields send from the coupler to the AGCM
-      call bcastGroup(atm_n_recv_var, atm_master, MPI_COMM_WORLD)
+      call bcastGroup(atm_n_recv_var, atm_master, model_communicator)
       if ( atm_n_recv_var > 0 ) then
         if ( my_group%id /= id_atmosphere ) then
           !--- These field names are defined in the agcm so only allocate
@@ -3540,7 +3550,7 @@ module com_cpl
           if ( associated(atm_recv_var) ) deallocate(atm_recv_var)
           allocate( atm_recv_var(atm_n_recv_var) )
         endif
-        call bcastGroup(atm_recv_var, atm_master, MPI_COMM_WORLD)
+        call bcastGroup(atm_recv_var, atm_master, model_communicator)
       endif
 
       if ( verbose > 1 ) then
@@ -3677,7 +3687,7 @@ module com_cpl
       endif
 
       !--- Verify that we are not receiving from self
-      call mpi_comm_rank( MPI_COMM_WORLD, myrank, ierr )
+      call mpi_comm_rank( model_communicator, myrank, ierr )
       if (myrank == rem_proc) call err_exit('VERIFY_NAME',-4)
 
       !--- Communication with another executable is only done from the master task
@@ -4189,7 +4199,7 @@ module com_cpl
       !--- Receive data
       tag_impi = tag
       call mpi_recv( recv_buf, recv_size, curr_real_type, origin, tag_impi, &
-                     MPI_COMM_WORLD, status, ierr )
+                     model_communicator, status, ierr )
 
       !-- Extract ibuf from the array that was received
       ibuf(1:nbuf) = recv_buf(1:nbuf)
@@ -4365,7 +4375,7 @@ module com_cpl
       !--- Send data
       tag_impi = tag
       call mpi_ssend( send_buf, send_size, curr_real_type, destination, &
-                      tag_impi, MPI_COMM_WORLD, ierr )
+                      tag_impi, model_communicator, ierr )
 
       !--- Clean up
       deallocate(send_buf)
@@ -4962,7 +4972,7 @@ module com_cpl
       !> The name of the group
       character(*), intent(in) :: group_name
 
-      !> The master task rank in MPI_COMM_WORLD that is associated with this group
+      !> The master task rank in model_communicator that is associated with this group
       integer :: master
 
 
@@ -5542,8 +5552,8 @@ module com_cpl
           call err_exit("bcast_inter_Any",-4)
       end select
 
-      !---Determine the rank of the calling process in MPI_COMM_WORLD
-      call mpi_comm_rank ( MPI_COMM_WORLD, rank, ierr )
+      !---Determine the rank of the calling process in model_communicator
+      call mpi_comm_rank ( model_communicator, rank, ierr )
 
       !--- Is this process in the destination group
       in_group = my_group%id == find_group_index(remote_group)
@@ -5564,33 +5574,33 @@ module com_cpl
           case (1)  !--- Scalar character
             send_size = len(val_schar)
             call mpi_ssend(val_schar, send_size, MPI_CHARACTER, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (2)  !--- Scalar logical
             send_size = 1
             i4val = 0
             if (val_sbool) i4val = 1
             call mpi_ssend(i4val, send_size, MPI_INTEGER4, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (3)  !--- Scalar integer kind=4
             send_size = 1
             call mpi_ssend(val_si4, send_size, MPI_INTEGER4, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (4)  !--- Scalar integer kind=8
             send_size = 1
             call mpi_ssend(val_si8, send_size, MPI_INTEGER8, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (5)  !--- Scalar real kind=4
             send_size = 1
             call mpi_ssend(val_sr4, send_size, MPI_REAL4, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (6)  !--- Scalar real kind=8
             send_size = 1
             call mpi_ssend(val_sr8, send_size, MPI_REAL8, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (7)  !--- 1D character array
             send_size = len(val_a1char(1)) * size(val_a1char)
             call mpi_ssend(val_a1char, send_size, MPI_CHARACTER, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (8)  !--- 1D logical array
             send_size = size(val_a1bool)
             if ( associated(i4val_a1) ) deallocate(i4val_a1)
@@ -5598,28 +5608,28 @@ module com_cpl
             i4val_a1(:) = 0
             where ( val_a1bool ) i4val_a1 = 1
             call mpi_ssend(i4val_a1, send_size, MPI_INTEGER4, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
             deallocate(i4val_a1)
           case (9)  !--- 1D integer kind=4 array
             send_size = size(val_a1i4)
             call mpi_ssend(val_a1i4, send_size, MPI_INTEGER4, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (10)  !--- 1D integer kind=8 array
             send_size = size(val_a1i8)
             call mpi_ssend(val_a1i8, send_size, MPI_INTEGER8, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (11)  !--- 1D real kind=4 array
             send_size = size(val_a1r4)
             call mpi_ssend(val_a1r4, send_size, MPI_REAL4, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (12)  !--- 1D real kind=8 array
             send_size = size(val_a1r8)
             call mpi_ssend(val_a1r8, send_size, MPI_REAL8, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (13)  !--- 2D character array
             send_size = len(val_a2char(1,1)) * size(val_a2char)
             call mpi_ssend(val_a2char, send_size, MPI_CHARACTER, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (14)  !--- 2D logical array
             send_size = size(val_a2bool)
             if ( associated(i4val_a2) ) deallocate(i4val_a2)
@@ -5627,28 +5637,28 @@ module com_cpl
             i4val_a2(:,:) = 0
             where ( val_a2bool ) i4val_a2 = 1
             call mpi_ssend(i4val_a2, send_size, MPI_INTEGER4, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
             deallocate(i4val_a2)
           case (15)  !--- 2D integer kind=4 array
             send_size = size(val_a2i4)
             call mpi_ssend(val_a2i4, send_size, MPI_INTEGER4, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (16)  !--- 2D integer kind=8 array
             send_size = size(val_a2i8)
             call mpi_ssend(val_a2i8, send_size, MPI_INTEGER8, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (17)  !--- 2D real kind=4 array
             send_size = size(val_a2r4)
             call mpi_ssend(val_a2r4, send_size, MPI_REAL4, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (18)  !--- 2D real kind=8 array
             send_size = size(val_a2r8)
             call mpi_ssend(val_a2r8, send_size, MPI_REAL8, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (19)  !--- 3D character array
             send_size = len(val_a3char(1,1,1)) * size(val_a3char)
             call mpi_ssend(val_a3char, send_size, MPI_CHARACTER, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (20)  !--- 3D logical array
             send_size = size(val_a3bool)
             if ( associated(i4val_a3) ) deallocate(i4val_a3)
@@ -5656,24 +5666,24 @@ module com_cpl
             i4val_a3(:,:,:) = 0
             where ( val_a3bool ) i4val_a3 = 1
             call mpi_ssend(i4val_a3, send_size, MPI_INTEGER4, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
             deallocate(i4val_a3)
           case (21)  !--- 3D integer kind=4 array
             send_size = size(val_a3i4)
             call mpi_ssend(val_a3i4, send_size, MPI_INTEGER4, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (22)  !--- 3D integer kind=8 array
             send_size = size(val_a3i8)
             call mpi_ssend(val_a3i8, send_size, MPI_INTEGER8, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (23)  !--- 3D real kind=4 array
             send_size = size(val_a3r4)
             call mpi_ssend(val_a3r4, send_size, MPI_REAL4, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case (24)  !--- 3D real kind=8 array
             send_size = size(val_a3r8)
             call mpi_ssend(val_a3r8, send_size, MPI_REAL8, &
-                           remote_leader, tag, MPI_COMM_WORLD, ierr )
+                           remote_leader, tag, model_communicator, ierr )
           case default
             write(6,*)": Invalid variable ID ",vid
             call err_exit("bcast_inter_Any",-6)
@@ -5693,116 +5703,116 @@ module com_cpl
             case (1)  !--- Scalar character
               send_size = len(val_schar)
               call mpi_recv(val_schar, send_size, MPI_CHARACTER, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (2)  !--- Scalar logical
               send_size = 1
               call mpi_recv(i4val, send_size, MPI_INTEGER4, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
               val_sbool = .false.
               if (i4val == 1) val_sbool = .true.
             case (3)  !--- Scalar integer kind=4
               send_size = 1
               call mpi_recv(val_si4, send_size, MPI_INTEGER4, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (4)  !--- Scalar integer kind=8
               send_size = 1
               call mpi_recv(val_si8, send_size, MPI_INTEGER8, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (5)  !--- Scalar real kind=4
               send_size = 1
               call mpi_recv(val_sr4, send_size, MPI_REAL4, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (6)  !--- Scalar real kind=8
               send_size = 1
               call mpi_recv(val_sr8, send_size, MPI_REAL8, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (7)  !--- 1D character array
               send_size = len(val_a1char(1)) * size(val_a1char)
               call mpi_recv(val_a1char, send_size, MPI_CHARACTER, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (8)  !--- 1D logical array
               send_size = size(val_a1bool)
               if ( associated(i4val_a1) ) deallocate(i4val_a1)
               allocate( i4val_a1(send_size) )
               call mpi_recv(i4val_a1, send_size, MPI_INTEGER4, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
               val_a1bool(:) = .false.
               where ( i4val_a1 == 1 ) val_a1bool = .true.
               deallocate(i4val_a1)
             case (9)  !--- 1D integer kind=4 array
               send_size = size(val_a1i4)
               call mpi_recv(val_a1i4, send_size, MPI_INTEGER4, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (10)  !--- 1D integer kind=8 array
               send_size = size(val_a1i8)
               call mpi_recv(val_a1i8, send_size, MPI_INTEGER8, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (11)  !--- 1D real kind=4 array
               send_size = size(val_a1r4)
               call mpi_recv(val_a1r4, send_size, MPI_REAL4, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (12)  !--- 1D real kind=8 array
               send_size = size(val_a1r8)
               call mpi_recv(val_a1r8, send_size, MPI_REAL8, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (13)  !--- 2D character array
               send_size = len(val_a2char(1,1)) * size(val_a2char)
               call mpi_recv(val_a2char, send_size, MPI_CHARACTER, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (14)  !--- 2D logical array
               send_size = size(val_a2bool)
               if ( associated(i4val_a2) ) deallocate(i4val_a2)
               allocate( i4val_a2(size(val_a2bool,1),size(val_a2bool,2)) )
               call mpi_recv(i4val_a2, send_size, MPI_INTEGER4, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
               val_a2bool(:,:) = .false.
               where ( i4val_a2 == 1 )  val_a2bool = .true.
               deallocate(i4val_a2)
             case (15)  !--- 2D integer kind=4 array
               send_size = size(val_a2i4)
               call mpi_recv(val_a2i4, send_size, MPI_INTEGER4, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (16)  !--- 2D integer kind=8 array
               send_size = size(val_a2i8)
               call mpi_recv(val_a2i8, send_size, MPI_INTEGER8, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (17)  !--- 2D real kind=4 array
               send_size = size(val_a2r4)
               call mpi_recv(val_a2r4, send_size, MPI_REAL4, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (18)  !--- 2D real kind=8 array
               send_size = size(val_a2r8)
               call mpi_recv(val_a2r8, send_size, MPI_REAL8, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (19)  !--- 3D character array
               send_size = len(val_a3char(1,1,1)) * size(val_a3char)
               call mpi_recv(val_a3char, send_size, MPI_CHARACTER, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (20)  !--- 3D logical array
               send_size = size(val_a3bool)
               if ( associated(i4val_a3) ) deallocate(i4val_a3)
               allocate( i4val_a3(size(val_a3bool,1),size(val_a3bool,2),size(val_a3bool,3)) )
               call mpi_recv(i4val_a3, send_size, MPI_INTEGER4, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
               val_a3bool(:,:,:) = .false.
               where ( i4val_a3 == 1 )  val_a3bool = .true.
               deallocate(i4val_a3)
             case (21)  !--- 3D integer kind=4 array
               send_size = size(val_a3i4)
               call mpi_recv(val_a3i4, send_size, MPI_INTEGER4, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (22)  !--- 3D integer kind=8 array
               send_size = size(val_a3i8)
               call mpi_recv(val_a3i8, send_size, MPI_INTEGER8, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (23)  !--- 3D real kind=4 array
               send_size = size(val_a3r4)
               call mpi_recv(val_a3r4, send_size, MPI_REAL4, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case (24)  !--- 3D real kind=8 array
               send_size = size(val_a3r8)
               call mpi_recv(val_a3r8, send_size, MPI_REAL8, src_rank, &
-                            tag, MPI_COMM_WORLD, status, ierr )
+                            tag, model_communicator, status, ierr )
             case default
               write(6,*)": Invalid variable ID ",vid
               call err_exit("bcast_inter_Any",-7)
