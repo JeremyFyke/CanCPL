@@ -818,22 +818,46 @@ module com_cpl
       !==================
       ! read in namelists
       !==================
-      ! check if the namelist exists and bail out if not, else open it
-      inquire(file='nl_coupler_par', exist=namelist_found)
-      if ( .not. namelist_found ) then
-        write(6,'(a)')'=== init_common_coupler_parameters: Namelist file nl_coupler_par is missing.'
-        call flush(6)
-        call err_exit("init_common_coupler_parameters",-1)
-      endif
-      open(96,file='nl_coupler_par',form='formatted')
+      if ( current_rank == cpl_master ) then
+          ! check if the namelist exists and bail out if not, else open it
+          inquire(file='nl_coupler_par', exist=namelist_found)
+          if ( .not. namelist_found ) then
+            write(6,'(a)')'=== init_common_coupler_parameters: Namelist file nl_coupler_par is missing.'
+            call flush(6)
+            call err_exit("init_common_coupler_parameters",-1)
+          endif
+          open(96,file='nl_coupler_par',form='formatted')
 
-      ! read in the horizontal dimensions
-      read(96,comm_coupler_horz_dims)
-      rewind(96)
+          ! read in the horizontal dimensions
+          read(96,comm_coupler_horz_dims)
+          rewind(96)
 
-      ! read in other config params
-      read(96,comm_coupler_par)
-      close(96)
+          ! read in other config params
+          read(96,comm_coupler_par)
+          close(96)
+      end if
+
+      ! broadcast variables
+      !TODO: do we need to broadcast across the comm world? Probably not a good idea...
+      ! comm_coupler_horz_dims vars
+      call MPI_BCAST(nlon_a, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
+      call MPI_BCAST(nlat_a, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
+      call MPI_BCAST(olap_a, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
+      call MPI_BCAST(nlon_o, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
+      call MPI_BCAST(nlat_o, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
+      call MPI_BCAST(olap_o, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
+      call MPI_BCAST(nlon_i, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
+      call MPI_BCAST(nlat_i, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
+      call MPI_BCAST(olap_i, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
+
+      ! comm_coupler_par
+      call MPI_BCAST(specified_bc, 1, MPI_INTEGER, cpl_master, MPI_COMM_WORLD, ierr)
+      call MPI_BCAST(specified_bc_file, 256, MPI_CHARACTER , cpl_master, MPI_COMM_WORLD, ierr)
+      call MPI_BCAST(couple_serial, 1, MPI_LOGICAL, cpl_master, MPI_COMM_WORLD, ierr)
+      call MPI_BCAST(coupler_parallel_type, 1, MPI_INTEGER4, cpl_master, MPI_COMM_WORLD, ierr)
+      call MPI_BCAST(specified_bc_year_offset, 1, MPI_INTEGER8, cpl_master, MPI_COMM_WORLD, ierr)
+      call MPI_BCAST(specified_bc_years_in_loop, 1, MPI_INTEGER8, cpl_master, MPI_COMM_WORLD, ierr)
+      call MPI_BCAST(atm_forcing_from_file, 1, MPI_LOGICAL, cpl_master, MPI_COMM_WORLD, ierr)
 
       !===============
       ! verify values
