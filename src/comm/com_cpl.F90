@@ -2863,9 +2863,8 @@ module com_cpl
         call mpi_init( ierr )
       else
         if ( verbose > 0 ) then
-          call mpi_comm_rank ( model_communicator, myrank, ierr )
-          write(6,'(a,i4)')'com_mpi_init: ** II ** MPI is already initialized on task ',myrank
-          call flush(6)
+          write(6,'(a,i4)')'com_mpi_init: ** II ** MPI already initialized'
+          flush(6)
         endif
       endif
 
