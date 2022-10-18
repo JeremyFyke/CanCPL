@@ -7,7 +7,7 @@
 module cpl_gem_main_mod
     use, intrinsic :: iso_fortran_env
     use mpi
-    use com_cpl, only : cpl_master, atm_master, define_group, current_rank, world_size
+    use com_cpl, only : cpl_master, atm_master, define_group, current_rank, model_world_size, model_communicator
     use cpl_main_mod, only : read_namelists_and_define_var_list
     
     implicit none
@@ -48,9 +48,9 @@ contains
         if ( current_rank == cpl_master ) then
 
             ! Get atmosphere step information (ocean not yet implemented)
-            call MPI_RECV(atm_step_total, 1, MPI_INT, atm_master, 1, MPI_COMM_WORLD, &
+            call MPI_RECV(atm_step_total, 1, MPI_INT, atm_master, 1, model_communicator, &
                 MPI_STATUS_IGNORE, ierror)
-            call MPI_RECV(atm_step_size, 1, MPI_DOUBLE_PRECISION, atm_master, 2, MPI_COMM_WORLD, &
+            call MPI_RECV(atm_step_size, 1, MPI_DOUBLE_PRECISION, atm_master, 2, model_communicator, &
                 MPI_STATUS_IGNORE, ierror)
             write(6,*) 'CANCPL: running atmosphere for ', atm_step_total, ' steps'
             write(6,*) '   with a step size of ', atm_step_size, ' seconds'
@@ -73,7 +73,7 @@ contains
         write(6,*) 'CANCPL step: ', step_count
         flush(6)
         if ( current_rank == cpl_master ) then
-            call MPI_RECV(atm_step_count, 1, MPI_INT, atm_master, 1, MPI_COMM_WORLD, &
+            call MPI_RECV(atm_step_count, 1, MPI_INT, atm_master, 1, model_communicator, &
                             MPI_STATUS_IGNORE, ierror)
             write(6,*) 'CanCPL: atmosphere tells me its on step ', atm_step_count
             flush(6)
@@ -104,9 +104,9 @@ contains
         call MPI_INIT(ierror)
         call define_group('cpl', mycomm)
         call MPI_COMM_SIZE(mycomm, mysize, ierror)
-        call MPI_COMM_RANK(MPI_COMM_WORLD, current_rank, ierror)
-        call MPI_COMM_SIZE(MPI_COMM_WORLD, world_size, ierror)
-        write(6,*) 'WORLD SIZE: ', world_size
+        call MPI_COMM_RANK(model_communicator, current_rank, ierror)
+        call MPI_COMM_SIZE(model_communicator, model_world_size, ierror)
+        write(6,*) 'MODEL WORLD SIZE: ', model_world_size
         write(6,*) 'CPL SIZE: ', mysize
         write(6,*) 'ATM MAIN: ', atm_master
         write(6,*) 'CPL MAIN: ', cpl_master

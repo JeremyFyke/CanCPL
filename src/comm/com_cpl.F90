@@ -252,9 +252,9 @@ module com_cpl
   !--- Word size for integer parameters used in mpi calls
   integer, parameter :: impi = _IMPI_
 
-  !--- Limit calls to MPI_COMM_RANK
+  !--- Limit calls to MPI_COMM_RANK/SIZE
   integer, public, save :: current_rank
-  integer, public, save :: world_size
+  integer, public, save :: model_world_size
 
   !> Coupling frequencies (in seconds) for each component model
   integer(8), save, public :: cpl_atm_freq = -1
