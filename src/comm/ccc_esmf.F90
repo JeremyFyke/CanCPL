@@ -4535,7 +4535,7 @@ module ccc_esmf
 
         if (verbose > 0) then
           write(6,'(2a)')'init_grids: Initialized atm grid from file ',trim(atm_grid_desc)
-          call flush(6)
+          flush(6)
         endif
 
         if (verbose > 1) then
@@ -4548,7 +4548,7 @@ module ccc_esmf
 
         if (verbose > 0) then
           write(6,'(2a)')'init_grids: Initialized atm grid from coord info passed from the AGCM'
-          call flush(6)
+          flush(6)
         endif
       endif
 

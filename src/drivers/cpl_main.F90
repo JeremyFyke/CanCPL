@@ -47,7 +47,7 @@ program cpl_main
   if (verbose > 2) then
     write(6,'(a,i12,3i8)')'=== cpl_main: cpl_comm, rank, size, cpl_master ', &
                        cpl_comm,rank,nproc,cpl_master
-    call flush(6)
+    flush(6)
   endif
 
   !--- Determine the rank of this task in model_communicator

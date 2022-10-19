@@ -529,14 +529,14 @@ module com_cpl
   !!  16) sn_rcv_co2 % cldes
   character(32), public ::  nemo_namsbc_cpl_cldes(16)
 
-  !--- nemo_glamt, nemo_glamu, nemo_glamv, nemo_glamf are cell center longitudes
+  !--- nemo_glamt, nemo_glamu, nemo_glamv, nemo_glamf are cell center longitudes, or lamda in spherical coords,
   !--- (in degrees) on the global NEMO T,U,V,F grids respectively
   real(kind=8), pointer, public :: nemo_glamt(:,:) !< Longitudes at the T-point of the NEMO grid
   real(kind=8), pointer, public :: nemo_glamu(:,:) !< Longitudes at the U-point of the NEMO grid
   real(kind=8), pointer, public :: nemo_glamv(:,:) !< Longitudes at the V-point of the NEMO grid
   real(kind=8), pointer, public :: nemo_glamf(:,:) !< Longitudes at the F-point of the NEMO grid
 
-  !--- nemo_gphit, nemo_gphiu, nemo_gphiv, nemo_gphif are cell center latitudes
+  !--- nemo_gphit, nemo_gphiu, nemo_gphiv, nemo_gphif are cell center latitudes, or phi in spherical coords,
   !--- (in degrees) on the global NEMO T,U,V,F grids respectively
   real(kind=8), pointer, public :: nemo_gphit(:,:) !< Latitudes at the T-point of the NEMO grid
   real(kind=8), pointer, public :: nemo_gphiu(:,:) !< Latitudes at the U-point of the NEMO grid
@@ -1555,7 +1555,7 @@ module com_cpl
 
       if ( verbose > 1 ) then
         write(6,*)"define_cpl_var_list: IN"
-        call flush(6)
+        flush(6)
       endif
 
       n_atm_vars = 54
