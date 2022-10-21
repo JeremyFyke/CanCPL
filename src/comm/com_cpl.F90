@@ -1,6 +1,5 @@
 !--- cpp defs (set via a combination of canesm.cfg, jobfile, and set_sizes)
 #include "cppdef_config.h"
-#include "cppdef_sizes.h"
 
 !> Common MPI initialization and communication routines and data
 module com_cpl

@@ -15,8 +15,8 @@ before_script:
   - export CONFIGURATION_REPO=$PIPELINE_CACHE/canesm_configurations
   - UPSTREAM=git@gitlab.science.gc.ca:ras003
   - git pull --no-edit $UPSTREAM/CanCPL develop_canesm
-  - test -d $PIPELINE_CACHE/CanESM5         && export CANESM5_SRC=$PIPELINE_CACHE/CanESM5    
-  - test -d $PIPELINE_CACHE/canesm_configurations && export CONFIG_DIR=$PIPELINE_CACHE/canesm_configurations  
+  - test -d $PIPELINE_CACHE/CanESM5         && export CANESM5_SRC=$PIPELINE_CACHE/CanESM5
+  - test -d $PIPELINE_CACHE/canesm_configurations && export CONFIG_DIR=$PIPELINE_CACHE/canesm_configurations
 
 # Clone in or perform any other activities that the rest of the pipeline will need
 setup:clone_dependencies:
@@ -40,7 +40,7 @@ merge:develop_canesm:
 #merge:canam_gem:
 #  stage: merge
 #  variables:
-#    BRANCH_NAME: canam_gem 
+#    BRANCH_NAME: canam_gem
 #  script: *merge_script
 #
 #merge:canam_gem_integration:
@@ -66,13 +66,11 @@ compile:spbc-agcm:32bit:
     # Build CanAM
     - cd CanAM/build
     - cp $CANESM5_SRC/CONFIG/$CPPDEF ./cppdef_config.h
-    - cp $CONFIG_PATH/cppdefs/cppdef_sizes.h ./
     - source comp_env; make AGCM_EXE=$AGCM_EXE AGCM32_BIT=$AGCM_32BIT DEBUG=1
     - cp $AGCM_EXE $CONFIG_PATH/run_directory/executables
     # Build CanCPL
     - cd $CANESM5_SRC/CanCPL/build
     - cp $CANESM5_SRC/CONFIG/$CPPDEF ./cppdef_config.h
-    - cp $CONFIG_PATH/cppdefs/cppdef_sizes.h ./
     - source comp_env; make CPL_EXE=$CPL_EXE DEBUG=1
     - cp $CPL_EXE $CONFIG_PATH/run_directory/executables
 
@@ -100,7 +98,7 @@ compile:pictrl:32bit:
 compile:pictrl:64bit:
   stage: compile
   variables:
-    CONFIG_NAME: "pictrl" 
+    CONFIG_NAME: "pictrl"
     AGCM_32BIT:  "0"
     CPPDEF:      "ESM/cppdefs/cppdefs_64bit_picontrol"
     AGCM_EXE:    "AGCM.pictrl.64bit"
@@ -111,16 +109,16 @@ run:integrate:
   stage: run
   variables:
     CONFIGURATIONS: "spbc-agcm.32bit"
-  script:    
+  script:
     - qsub -Wblock=true -v CONFIG_DIR,CONFIGURATIONS .testing/qsub_integrate.sh
     - if [ $? -ne 0 ]; then cat CanAM_CI.* ; fi
 
 answers:spbc-agcm.32bit:
-  stage: answers 
+  stage: answers
   variables:
     CONFIGURATION: "spbc-agcm.32bit"
-  script:    
-    - cd $CONFIG_DIR/spbc-agcm/answers 
+  script:
+    - cd $CONFIG_DIR/spbc-agcm/answers
     - git diff $CONFIGURATION
     - if [ $? -ne 0 ]; then git diff $CONFIGURATION; fi
 
