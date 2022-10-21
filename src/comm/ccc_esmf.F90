@@ -75,7 +75,6 @@ module ccc_esmf
   integer, save :: id_atm_grid=-1    !< Default grid identifier for the atmosphere
   integer, save :: id_ocn_grid=-1    !< Default grid identifier for NEMO
   integer, save :: id_ice_grid=-1    !< Default grid identifier for the ice model
-  integer, save :: id_canom4_grid=-1 !< Default grid identifier for CanOM
 
   !> Hold all values needed to define a transformation from one grid to another
   type regrid_t
@@ -1539,8 +1538,6 @@ module ccc_esmf
             gids(idx1) = ice_gid
           case ("msg")
             gids(idx1) = msg_gid
-          case ("canom")
-            gids(idx1) = canom_gid
           case default
             gids(idx1) = other_gid
         end select
@@ -4349,7 +4346,7 @@ module ccc_esmf
     end function calc_global_integral
 
     !> Find the grid ID given a grid name and, optionally, a mask If no initialized grid is found then return grid ID
-    !! = 0 unless the grid name is one of atm, ocn, canom (in which case we abort)
+    !! = 0 unless the grid name is one of atm, ocn
     function find_grid_id(grid_name, imask) result(grid_id)
       !--- The name associated with this grid
       character(*) :: grid_name
@@ -4381,14 +4378,6 @@ module ccc_esmf
             call xit("find_grid_id",-2)
           endif
           grid_id = id_ocn_grid
-
-        case ("canom")
-          if ( id_canom4_grid < 0 ) then
-            write(6,'(a)')"find_grid_id: Uninitialized canom grid."
-            call flush(6)
-            call xit("find_grid_id",-3)
-          endif
-          grid_id = id_canom4_grid
 
         case default
           !--- Is this a file name
@@ -4595,22 +4584,6 @@ module ccc_esmf
 
         if (verbose > 1) then
           call print_grid_info( grid_list(id_ice_grid) )
-        endif
-      endif
-
-      !--- Read the default canom grid desciption file if present
-      id_canom4_grid = -1
-      if ( len_trim(canom4_grid_desc) > 0 ) then
-        id_canom4_grid = 4
-        call define_grid_from_file(id_canom4_grid, trim(canom4_grid_desc))
-
-        if (verbose > 0) then
-          write(6,'(2a)')'init_grids: Initialized canom grid from file ',trim(canom4_grid_desc)
-          call flush(6)
-        endif
-
-        if (verbose > 1) then
-          call print_grid_info( grid_list(id_canom4_grid) )
         endif
       endif
 

@@ -10,7 +10,7 @@ module cpl_main_mod
   use ccc_esmf, only : define_events, get_time_string, handle_ESMF_err, init_esmf, init_grids, regrid_field
 
   use com_cpl,  only : model_communicator
-  use com_cpl,  only : atm_grid_desc, canom4_grid_desc, ocn_grid_desc, ice_grid_desc
+  use com_cpl,  only : atm_grid_desc, ocn_grid_desc, ice_grid_desc
   use com_cpl,  only : atm_delt, atm_forcing_from_file, atm_kfinal, atm_kount, atm_kount2
   use com_cpl,  only : atm_kstart, atm_ksteps, atm_master, cpl_day_of_year
   use com_cpl,  only : cpl_hist_file_name, cpl_initialize_events, cpl_master, cpl_rs_file_name_in
@@ -22,7 +22,7 @@ module cpl_main_mod
   use com_cpl,  only : find_cpl_vinfo, format_ibuf, ice_master, msg_gid, ocn_gid, ocn_master
   use com_cpl,  only : impi, cpl_vinfo_t, send_data_rec, recv_data_rec, main_coupler_par, bcastGroup
   use com_cpl,  only : comm_coupler_horz_dims, nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o
-  use com_cpl,  only : nlon_i, nlat_i, olap_i, nlon_canom, nlat_canom, olap_canom
+  use com_cpl,  only : nlon_i, nlat_i, olap_i
   use com_cpl,  only : init_common_coupler_parameters
 
   use ccc_io, only : dump_farray
@@ -351,7 +351,6 @@ contains
     atm_grid_desc = " "
     ocn_grid_desc = " "
     ice_grid_desc = " "
-    canom4_grid_desc = " "
 
     if ( verbose > -10 ) then
       write(6,main_coupler_par)

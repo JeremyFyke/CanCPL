@@ -17,8 +17,7 @@ module com_cpl
   public :: nlon_a, nlat_a, nlon_o, nlat_o, nlon_i, nlat_i
   public :: olap_a, olap_o, olap_i
   public :: nlon_a_with_olap, nlon_o_with_olap
-  public :: nlon_canom, nlat_canom, olap_canom
-  public :: size_atm_grid, size_ocn_grid, size_ice_grid, size_canom_grid
+  public :: size_atm_grid, size_ocn_grid, size_ice_grid
   public :: a_mask, a_flnd
   public :: find_cpl_vinfo
   public :: cpl_vinfo_t
@@ -266,7 +265,6 @@ module com_cpl
   integer, parameter, public :: atm_gid = 3    !> Group id for the atmospheric component
   integer, parameter, public :: ice_gid = 4    !> Group id for the ice model
   integer, parameter, public :: msg_gid = 5    !> Group id for the msg???
-  integer, parameter, public :: canom_gid = 6    !> Group id for the CanOM ocean component
   integer, parameter, public :: other_gid = 7    !> Group id for another, unknown component
 
   !--- CTEM dimension sizes
@@ -671,7 +669,6 @@ module com_cpl
   character(128), public :: atm_grid_desc = " "    !< File describing the grid of the atmosphere
   character(128), public :: ocn_grid_desc = " "    !< File describing the grid of the ocean
   character(128), public :: ice_grid_desc = " "    !< File describing the grid of the ice model
-  character(128), public :: canom4_grid_desc = " " !< File describing the grid of the old ocean model
 
   !> The name of a file containing NEMO "mesh_mask" data
   character(128), public :: nemo_mesh_mask_file = " "
@@ -684,11 +681,6 @@ module com_cpl
   integer(kind=4), public :: atm_grid_idx   = -1
   integer(kind=4), public :: ocn_grid_idx   = -1
   integer(kind=4), public :: ice_grid_idx   = -1
-  integer(kind=4), public :: canom4_grid_idx = -1
-
-  !> The name of a CanESM4 coupler restart file that may be used to bootstrap
-  !!  creation of a CanCPL restart file (used for development only)
-  character(128), public :: canesm4_cpl_restart = " "
 
   !--- If the following variables are defined in the environment at run time
   !--- then they written to the namelist prior to execution
@@ -745,7 +737,7 @@ module com_cpl
   !! multiple programs (i.e. coupler, ocean, and agcm)
   public :: main_coupler_par
   namelist /main_coupler_par/ atm_grid_desc, ocn_grid_desc, ice_grid_desc, &
-        canom4_grid_desc, canesm4_cpl_restart, nemo_mesh_mask_file, agcm_grid_area_file, &
+        nemo_mesh_mask_file, agcm_grid_area_file, &
         cpl_use_initial_conditions, env_model, env_start, env_runid, &
         env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, atm_forcing_from_file, &
@@ -773,16 +765,11 @@ module com_cpl
   integer(kind=4), save :: olap_i           = 0     !< Number of points in the halo region for the ice
   integer(kind=4), save :: nlon_i           = 360   !< Number of points in the zonal direction for the ice
   integer(kind=4), save :: nlat_i           = 292   !< Number of points in the meridional direction for the ice
-  integer(kind=4), save :: nlon_canom       = 256   !< deprecated - should be removed
-  integer(kind=4), save :: nlat_canom       = 192   !< deprecated - should be removed
-  integer(kind=4), save :: olap_canom       = 1     !< deprecated - should be removed
 
   public :: comm_coupler_horz_dims
-  namelist /comm_coupler_horz_dims/ nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o, nlon_i, nlat_i, olap_i, &
-        nlon_canom, nlat_canom, olap_canom  ! canom dims are slated for removal
+  namelist /comm_coupler_horz_dims/ nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o, nlon_i, nlat_i, olap_i
 
   ! total grid sizes (get derived from horz. dims)
-  integer(kind=4), save :: size_canom_grid  !< deprecated - should be removed
   integer(kind=4), save :: size_atm_grid    !< total number of grid points on the atm grid
   integer(kind=4), save :: size_ocn_grid    !< total number of grid points on the ocn grid
   integer(kind=4), save :: size_ice_grid    !< total number of grid points on the ice grid
@@ -924,9 +911,6 @@ module com_cpl
 
       ! number of elements on the ice 2D grid
       size_ice_grid = (nlon_i+olap_i) * nlat_i
-
-      ! OLD ocean 2D grid (why is this still needed?)
-      size_canom_grid = (nlon_canom+olap_canom) * nlat_canom
 
       ! These arrays are tag arrays for specific quantities
       a_mask = (/ 170_4, 170_4, size_atm_grid /)   ! DOESN'T SEEM TO BE USED
@@ -1529,10 +1513,6 @@ module com_cpl
       type(cpl_vinfo_t), pointer :: atm_var_list(:)
       integer :: n_atm_vars
 
-      !--- Temporary space for CCCma's old NCOM based ocean variables
-      type(cpl_vinfo_t), pointer :: oocn_var_list(:)
-      integer :: n_oocn_vars
-
       !--- Temporary space for NEMO variables
       !--- Names associated with these variables are OASIS names
       type(cpl_vinfo_t), pointer :: nemo_var_list(:)
@@ -1673,56 +1653,6 @@ module com_cpl
 
       if ( verbose > 0 ) then
         write(6,*)"define_cpl_var_list: size(atm_var_list)=",size(atm_var_list)
-        call flush(6)
-      endif
-
-      n_oocn_vars = 20
-      nullify(oocn_var_list)
-      allocate( oocn_var_list(n_oocn_vars) )
-      oocn_var_list = &
-      (/ cpl_vinfo_t('DATA_ocn',   'ocn', 200, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "DATA", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('GTX_ocn',    'ocn', 201, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, " GTX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OUFS_ocn',   'ocn', 202, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "OUFS", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OVFS_ocn',   'ocn', 203, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "OVFS", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBEA_ocn',   'ocn', 204, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "OBEA", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBWA_ocn',   'ocn', 205, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "OBWA", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('GT_ocn',     'ocn', 206, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "  GT", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SLT_ocn',    'ocn', 207, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, " SLT", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('UOC_ocn',    'ocn', 210, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, " UOC", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('VOC_ocn',    'ocn', 211, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, " VOC", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('CNV_ocn',    'ocn', 212, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, " CNV", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('PSIB_ocn',   'ocn', 213, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "PSIB", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('UISO_ocn',   'ocn', 214, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "UISO", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('VISO_ocn',   'ocn', 215, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "VISO", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBEI_ocn',   'ocn', 216, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "OBEI", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('ODPX_ocn',   'ocn', 217, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "ODPX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('ODPY_ocn',   'ocn', 218, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "ODPY", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('TR01_ocn',   'ocn', 219, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "TR01", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SST2_ocn',   'ocn', 220, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "SST2", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('HBLM_ocn',   'ocn', 221, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "HBLM", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) )  /)
-
-      if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(oocn_var_list)=",size(oocn_var_list)
         call flush(6)
       endif
 
@@ -1883,30 +1813,6 @@ module com_cpl
          cpl_vinfo_t('Sp_Op8',    'msg', 808, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
          cpl_vinfo_t('Sp_Op9',    'msg', 809, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
          cpl_vinfo_t('Sp_Op10',   'msg', 810, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('SST_canom',  'canom', 811, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
-                     1, -1, " SST", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SLT_canom',  'canom', 812, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
-                     1, -1, " SLT", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OUFS_canom', 'canom', 813, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
-                     1, -1, "OUFS", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OVFS_canom', 'canom', 814, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
-                     1, -1, "OVFS", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBEA_canom', 'canom', 815, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
-                     1, -1, "OBEA", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBWA_canom', 'canom', 816, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
-                     1, -1, "OBWA", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('QSOL_canom', 'canom', 817, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
-                     1, -1, "QSOL", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SICN_canom', 'canom', 818, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
-                     1, -1, "SICN", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('FCOK_canom', 'canom', 819, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
-                     1, -1, "FCOK", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('XCO2_canom', 'canom', 820, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
-                     1, -1, "XCO2", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('P_canom',    'canom', 821, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
-                     1, -1, "   P", regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('XKW_canom',  'canom', 822, size_canom_grid, nlon_canom, nlat_canom, olap_canom, &
-                     1, -1, " XKW", regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('start_cpl2atm', 'msg', 823, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
          cpl_vinfo_t('stop_cpl2atm',  'msg', 824, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
          cpl_vinfo_t('start_atm2cpl', 'msg', 825, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
@@ -1925,7 +1831,7 @@ module com_cpl
         call flush(6)
       endif
 
-      n_cpl_var_list = n_atm_vars + n_oocn_vars + n_ice_vars + n_nemo_vars &
+      n_cpl_var_list = n_atm_vars + n_ice_vars + n_nemo_vars &
                      + n_msg_vars + n_misc_vars
       nullify(cpl_var_list)
       allocate( cpl_var_list(n_cpl_var_list) )
@@ -1934,10 +1840,6 @@ module com_cpl
       do idx = 1,n_atm_vars
         n_list = n_list + 1
         call copy_cpl_vinfo_t( atm_var_list(idx), cpl_var_list(n_list) )
-      enddo
-      do idx = 1,n_oocn_vars
-        n_list = n_list + 1
-        call copy_cpl_vinfo_t( oocn_var_list(idx), cpl_var_list(n_list) )
       enddo
       do idx = 1,n_ice_vars
         n_list = n_list + 1
@@ -1966,7 +1868,7 @@ module com_cpl
         call err_exit("define_cpl_var_list",-1)
       endif
 
-      deallocate( atm_var_list, oocn_var_list, nemo_var_list, ice_var_list, &
+      deallocate( atm_var_list, nemo_var_list, ice_var_list, &
                   msg_var_list, misc_var_list )
 
     end subroutine define_cpl_var_list
