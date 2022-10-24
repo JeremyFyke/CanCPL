@@ -1,5 +1,5 @@
 !--- cpp defs common to all files
-#include "cppdef_config.h"
+#define use_mpi
 !> CCCma specific routines that use ESMF procedures
 module ccc_esmf
 
@@ -2265,11 +2265,6 @@ module ccc_esmf
     !! id_regrid index of the global array regrid_rh_list(:)
     !***************************************************************************
     subroutine define_regrid(id_regrid, use_src_mask, use_dst_mask, ignore_unmapped)
-#undef save_regrid_weights
-#ifdef save_regrid_weights
-      use ESMF_RegridWeightGenMod
-      use ESMF_RegridWeightGenCheckMod
-#endif
       integer, intent(in) :: id_regrid
       logical, intent(in), optional :: use_src_mask
       logical, intent(in), optional :: use_dst_mask
@@ -3355,124 +3350,6 @@ module ccc_esmf
         endif
 
       endif
-
-#ifdef save_regrid_weights
-      !--- Optionally save weights to an external file
-      save_weights_to_file = .true.
-      if ( save_weights_to_file ) then
-
-        !--- Save these weights to an external file
-        write(wgt_file,'(a,i3.3,a)')"regrid_weights",id_regrid,".nc"
-        regrid_list(id_regrid)%wgt_grid_file_name = trim(wgt_file)
-        if (verbose > 10) then
-          write(6,'(2a)')"define_regrid: Creating weights file ",trim(wgt_file)
-          call flush(6)
-        endif
-
-        grid_file_type = grid_desc_file_type(src_grid_file_name)
-        select case (grid_file_type)
-          case (1) !--- A SCRIP format file
-            call read_scrip_grid_file(src_grid_file_name, title=src_grid_title)
-          case (2) !---A NEMO "mesh_mask" format file
-            call read_NEMO_mesh_mask_file(src_grid_file_name, title=src_grid_title)
-          case default
-            write(6,*)'define_regrid: ',trim(src_grid_file_name), &
-                      '  Invalid grid_file_type = ',grid_file_type
-            call xit("define_regrid",-1)
-        end select
-
-        grid_file_type = grid_desc_file_type(dst_grid_file_name)
-        select case (grid_file_type)
-          case (1) !--- A SCRIP format file
-            call read_scrip_grid_file(dst_grid_file_name, title=dst_grid_title)
-          case (2) !---A NEMO "mesh_mask" format file
-            call read_NEMO_mesh_mask_file(dst_grid_file_name, title=dst_grid_title)
-          case default
-            write(6,*)'define_regrid: ',trim(dst_grid_file_name), &
-                      '  Invalid grid_file_type = ',grid_file_type
-            call xit("define_regrid",-1)
-        end select
-
-        wgt_title = " "
-        if ( is_conservative(regrid_method) ) then
-          write(wgt_title,'(4a)')"Weights for conservative remap from ", &
-              trim(src_grid_title)," to ",trim(dst_grid_title)
-        else if ( regrid_method == ESMF_REGRIDMETHOD_BILINEAR ) then
-          write(wgt_title,'(4a)')"Weights for bilinear remap from ", &
-              trim(src_grid_title)," to ",trim(dst_grid_title)
-        else if ( regrid_method == ESMF_REGRIDMETHOD_PATCH ) then
-          write(wgt_title,'(4a)')"Weights for patch recovery remap from ", &
-              trim(src_grid_title)," to ",trim(dst_grid_title)
-        else if ( regrid_method == ESMF_REGRIDMETHOD_NEAREST_STOD ) then
-          write(wgt_title,'(4a)')"Weights for nearest src to dst remap from ", &
-              trim(src_grid_title)," to ",trim(dst_grid_title)
-        else if ( regrid_method == ESMF_REGRIDMETHOD_NEAREST_DTOS ) then
-          write(wgt_title,'(4a)')"Weights for nearest dst to src remap from ", &
-              trim(src_grid_title)," to ",trim(dst_grid_title)
-        else
-          !--- Do not consider this an error
-          write(wgt_title,'(4a)')"Weights for remap from ", &
-              trim(src_grid_title)," to ",trim(dst_grid_title)
-        endif
-        if (verbose > 0) then
-          write(6,'(2a)')"define_regrid: Weights title: ",trim(wgt_title)
-          call flush(6)
-        endif
-
-        if ( is_conservative(regrid_method) ) then
-          !--- This is a conservative remap
-
-          !--- Create the external weights file
-          call ESMF_OutputScripWeightFile (wgt_file, factor_List, factor_Index_List, &
-                             srcFile = trim(src_grid_file_name), &
-                             dstFile = trim(dst_grid_file_name), &
-                         srcFileType = ESMF_FILEFORMAT_SCRIP,    &
-                         dstFileType = ESMF_FILEFORMAT_SCRIP,    &
-                              method = regrid_method,            &
-                            normType = norm_type,                &
-                               title = trim(wgt_title),          &
-                             srcArea = srcArea_out,              &
-                             dstArea = dstArea_out,              &
-                             srcFrac = srcFrac_out,              &
-                             dstFrac = dstFrac_out,              &
-                                  rc = rc)
-          lnum = __LINE__ ; call handle_ESMF_err(rc, &
-              "Unable to write weights file", line=lnum, method=method)
-
-        else
-          !--- This is a non-conservative remap
-
-          !--- Create the external weights file
-          call ESMF_OutputScripWeightFile (wgt_file, factor_List, factor_Index_List, &
-                             srcFile = trim(src_grid_file_name), &
-                             dstFile = trim(dst_grid_file_name), &
-                         srcFileType = ESMF_FILEFORMAT_SCRIP,    &
-                         dstFileType = ESMF_FILEFORMAT_SCRIP,    &
-                              method = regrid_method,            &
-                            normType = norm_type,                &
-                               title = trim(wgt_title),          &
-                                  rc = rc)
-          lnum = __LINE__ ; call handle_ESMF_err(rc, &
-              "Unable to write weights file", line=lnum, method=method)
-
-        endif
-
-!xxx ESMF_RegridWeightGenCheck requires the following modules
-!xxx use ESMF_RegridWeightGenMod
-!xxx use ESMF_RegridWeightGenCheckMod
-!xxx          !--- Print some info generated from this weights file by interpolating
-!xxx          !--- a known function namely (2 + cos(lat)**2 * cos(2*lon))
-!xxx          call ESMF_RegridWeightGenCheck(wgt_file, rc=rc)
-!xxx          lnum = __LINE__ ; call handle_ESMF_err(rc, &
-!xxx              "Problem checking weights", line=lnum, method=method)
-
-        if ( verbose > 0 ) then
-          write(6,'(2a)')'define_regrid: Created weights file ',trim(wgt_file)
-          call flush(6)
-        endif
-
-      endif
-#endif
 
       !--- Release resources used by this routine
 
