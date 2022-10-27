@@ -1,4 +1,3 @@
-#include "cppdef_config.h"
 module field_ops
   !***************************************************************************
   !--- Perform operations on fields found in storage (interpolation, linear
@@ -1235,28 +1234,8 @@ call flush(6)
               call  ReadRecord_nemo_err("VFSO_atm", -1)
 
               !--- Calculate wind stress amplitude on the agcm grid
-#undef taumod_with_ice
-#ifdef taumod_with_ice
-              if ( store_GetIndex("UFSI_atm", atm_gid) > 0 ) then
-                !--- UFSI_atm exists in storage, assume VFSI_atm does as well
-                nwrds = store_readRecord("UFSI_atm", atm_gid, wrk3, idx=-1, pfx=" ")
-                call  ReadRecord_nemo_err("UFSI_atm", -1)
-                nwrds = store_readRecord("VFSI_atm", atm_gid, wrk4, idx=-1, pfx=" ")
-                call  ReadRecord_nemo_err("VFSI_atm", -1)
-                !--- This is SICN interpolated from ocean data at the previous time step
-                nwrds = store_readRecord("SICN_atm", ocn_gid, wrk5, idx=-1, pfx=" ")
-                call  ReadRecord_nemo_err("SICN_atm", -1)
-                wrk1 = (1.0-wrk5) * sqrt(wrk1**2 + wrk2**2) + &
-                            wrk5  * sqrt(wrk3**2 + wrk4**2)
-                src_fld_name = "Mixed sqrt(UFSOI_atm^2+VFSOI_atm^2)"
-              else
-                wrk1 = sqrt(wrk1**2 + wrk2**2)
-                src_fld_name = "sqrt(UFSO_atm^2+VFSO_atm^2)"
-              endif
-#else
               wrk1 = sqrt(wrk1**2 + wrk2**2)
               src_fld_name = "sqrt(UFSO_atm^2+VFSO_atm^2)"
-#endif
 
             else if ( store_GetIndex("OUFS_atm", atm_gid) > 0 ) then
               !--- OUFS_atm and OVFS_atm are non-tiled fields which were use before

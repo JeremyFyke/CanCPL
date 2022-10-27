@@ -1,6 +1,3 @@
-!--- cpp defs common to all files
-#include "cppdef_config.h"
-
 program cpl_main
   !****************************************************************
   !--- Driver for the CCCma climate model coupler
@@ -47,7 +44,7 @@ program cpl_main
   if (verbose > 2) then
     write(6,'(a,i12,3i8)')'=== cpl_main: cpl_comm, rank, size, cpl_master ', &
                        cpl_comm,rank,nproc,cpl_master
-    call flush(6)
+    flush(6)
   endif
 
   !--- Determine the rank of this task in model_communicator
@@ -140,17 +137,17 @@ program cpl_main
     write(6,'(a,i8,a)')"=== cpl_main: OCN run time is ",ocn_run_time_secs," seconds."
     write(6,'(a,l1)')  '=== cpl_main:    atm_forcing_from_file=',atm_forcing_from_file
     write(6,'(a,i8)')  '=== cpl_main: specified_bc_year_offset=',specified_bc_year_offset
-    call flush(6)
+    flush(6)
   endif
 
-#ifdef use_NEMO
-  if ( atm_run_time_secs /= ocn_run_time_secs ) then
-    write(6,'(a)')'=== cpl_main: The ocean and the atmosphere have different run times.'
-    write(6,'(a,i12,a)')'  ATM is set to run for ',atm_run_time_secs,' seconds'
-    write(6,'(a,i12,a)')'  OCN is set to run for ',ocn_run_time_secs,' seconds'
-    call xit("cpl_main",-1)
+  if ( use_nemo ) then
+    if ( atm_run_time_secs /= ocn_run_time_secs ) then
+      write(6,'(a)')'=== cpl_main: The ocean and the atmosphere have different run times.'
+      write(6,'(a,i12,a)')'  ATM is set to run for ',atm_run_time_secs,' seconds'
+      write(6,'(a,i12,a)')'  OCN is set to run for ',ocn_run_time_secs,' seconds'
+      call xit("cpl_main",-1)
+    endif
   endif
-#endif
 
   if ( atm_run_time_secs < 1 ) then
     write(6,'(a,i12)')'=== cpl_main: Invalid total run time ',atm_run_time_secs
@@ -355,16 +352,6 @@ program cpl_main
     call wall_time("process alarms", reset=.true.)
     !--- Process any ringing alarms
     if (ringing_alarm_count > 0) then
-#ifdef DBGbfb
-call ESMF_TimeGet(curr_time, timeStringISOFrac=time_string)
-strng = " "
-if ( len_trim(env_runid) > 0 ) then
-  strng = trim(cpl_rs_file_name_out)//"_"//trim(env_runid)//"_1_"//trim(time_string)
-else
-  strng = trim(cpl_rs_file_name_out)//"_1_"//trim(time_string)
-endif
-call restart_write(strng, time_string)
-#endif
       do idx=1,nevents
         if ( ESMF_AlarmIsRinging( alarm(event(idx)%alarm_index), rc=rc_esmf) ) then
           !--- Take any action required by this alarm
@@ -384,16 +371,6 @@ call restart_write(strng, time_string)
           endif
         endif
       enddo
-#ifdef DBGbfb
-call ESMF_TimeGet(curr_time, timeStringISOFrac=time_string)
-strng = " "
-if ( len_trim(env_runid) > 0 ) then
-  strng = trim(cpl_rs_file_name_out)//"_"//trim(env_runid)//"_2_"//trim(time_string)
-else
-  strng = trim(cpl_rs_file_name_out)//"_2_"//trim(time_string)
-endif
-call restart_write(strng, time_string)
-#endif
     endif
     call wall_time("process alarms", verbose=0)
 

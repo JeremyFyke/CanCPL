@@ -1,4 +1,3 @@
-#include "cppdef_config.h"
 module timer
 
   use mpi
