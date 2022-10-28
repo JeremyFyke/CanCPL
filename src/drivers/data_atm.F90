@@ -38,11 +38,11 @@ program data_atm
   call mpi_comm_size( atm_comm, nproc, ierr )
   write(6,'(a,4i8)')'data_atm: atm_comm, rank, size, atm_master ',atm_comm,rank,nproc,atm_master
 
-  !--- Determine rank in MPI_COMM_WORLD
-  call mpi_comm_rank( MPI_COMM_WORLD, mynode, ierr )
+  !--- Determine rank in model_communicator
+  call mpi_comm_rank( model_communicator, mynode, ierr )
 
   !--- IMPORTANT ---
-  !--- atm_master is the rank in MPI_COMM_WORLD not the rank in atm_comm
+  !--- atm_master is the rank in model_communicator not the rank in atm_comm
   !--- IMPORTANT ---
 
   !--- Initialize ibuf and wrk

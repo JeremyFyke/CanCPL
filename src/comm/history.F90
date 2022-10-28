@@ -1,4 +1,3 @@
-#include "cppdef_config.h"
 module history
   !--- History file related procedures for CanCPL
 
@@ -449,12 +448,6 @@ module history
       enddo
 
       !--- Add variables that are used only in the coupler
-
-#ifdef bulk_in_cpl
-      call register_hist_var("O_dQlwdT", atm_gid)
-      call register_hist_var("O_dQshdT", atm_gid)
-      call register_hist_var("O_dQlhdT", atm_gid)
-#endif
       if ( found_in_event_list("GTICE_atm") ) then
         !--- GTICE_atm will be interpolated onto GTICE_ocn then written to the history file
         call register_hist_var("GTICE_ocn", atm_gid, grid='ocn')
@@ -633,7 +626,7 @@ module history
       integer(kind=8) :: store_time_secs
 
       !--- Currently the coupler uses only 1 mpi task, but this could change
-      call mpi_comm_rank ( MPI_COMM_WORLD, myrank, ierr )
+      call mpi_comm_rank ( model_communicator, myrank, ierr )
 
       !--- Get the number of times that the coupler clock has been advanced
       call ESMF_ClockGet(cpl_clock, advanceCount=cpl_advanceCount, rc=rc_esmf)
@@ -1337,69 +1330,6 @@ call flush(6)
       if ( len_trim(env_runid) > 0 ) then
         ncstat = nf90_put_att(fid, NF90_GLOBAL, "CCCma_runid", trim(env_runid) )
         call nc_error_handler(fid, ncstat, 3, "adding global attribute CCCma_runid")
-      endif
-
-      if ( len_trim(cpl_build_commit_id) > 0 ) then
-        ncstat = nf90_put_att(fid, NF90_GLOBAL, "CanCPL_build_commit", trim(cpl_build_commit_id) )
-        call nc_error_handler(fid, ncstat, 7, "adding global attribute CanCPL_build_commit")
-      endif
-
-      if ( len_trim(cpl_build_repo_path) > 0 ) then
-        ncstat = nf90_put_att(fid, NF90_GLOBAL, "CanCPL_build_repo", trim(cpl_build_repo_path) )
-        call nc_error_handler(fid, ncstat, 8, "adding global attribute CanCPL_build_repo")
-      endif
-
-      if ( len_trim(cpl_runtime_commit) > 0 ) then
-        ncstat = nf90_put_att(fid, NF90_GLOBAL, "CanCPL_runtime_commit", trim(cpl_runtime_commit) )
-        call nc_error_handler(fid, ncstat, 7, "adding global attribute CanCPL_runtime_commit")
-      endif
-
-      if ( len_trim(cpl_runtime_repo_path) > 0 ) then
-        ncstat = nf90_put_att(fid, NF90_GLOBAL, "CanCPL_runtime_repo", trim(cpl_runtime_repo_path) )
-        call nc_error_handler(fid, ncstat, 8, "adding global attribute CanCPL_runtime_repo")
-      endif
-
-      if ( .not. atm_forcing_from_file ) then
-        !--- Do not add any NEMO related meta data when NEMO is not coupled
-        if ( len_trim(nemo_commit) > 0 ) then
-          ncstat = nf90_put_att(fid, NF90_GLOBAL, "NEMO_build_commit", trim(nemo_commit) )
-          call nc_error_handler(fid, ncstat, 7, "adding global attribute NEMO_commit")
-        endif
-
-        if ( len_trim(nemo_repo_path) > 0 ) then
-          ncstat = nf90_put_att(fid, NF90_GLOBAL, "NEMO_build_repo", trim(nemo_repo_path) )
-          call nc_error_handler(fid, ncstat, 8, "adding global attribute NEMO_repo")
-        endif
-
-        if ( len_trim(nemo_config) > 0 ) then
-          ncstat = nf90_put_att(fid, NF90_GLOBAL, "NEMO_build_config", trim(nemo_config) )
-          call nc_error_handler(fid, ncstat, 8, "adding global attribute NEMO_config")
-        endif
-
-        if ( len_trim(nemo_build_cancpl_commit) > 0 ) then
-          ncstat = nf90_put_att(fid, NF90_GLOBAL, "NEMO_build_cancpl_commit", trim(nemo_build_cancpl_commit) )
-          call nc_error_handler(fid, ncstat, 7, "adding global attribute NEMO_build_cancpl_commit")
-        endif
-
-        if ( len_trim(nemo_build_cancpl_repo_path) > 0 ) then
-          ncstat = nf90_put_att(fid, NF90_GLOBAL, "NEMO_build_cancpl_repo", trim(nemo_build_cancpl_repo_path) )
-          call nc_error_handler(fid, ncstat, 8, "adding global attribute NEMO_build_cancpl_repo")
-        endif
-
-        if ( len_trim(nemo_runtime_commit) > 0 ) then
-          ncstat = nf90_put_att(fid, NF90_GLOBAL, "NEMO_runtime_commit", trim(nemo_runtime_commit) )
-          call nc_error_handler(fid, ncstat, 7, "adding global attribute NEMO_runtime_commit")
-        endif
-
-        if ( len_trim(nemo_runtime_repo_path) > 0 ) then
-          ncstat = nf90_put_att(fid, NF90_GLOBAL, "NEMO_runtime_repo", trim(nemo_runtime_repo_path) )
-          call nc_error_handler(fid, ncstat, 8, "adding global attribute NEMO_runtime_repo")
-        endif
-
-        if ( len_trim(nemo_runtime_config) > 0 ) then
-          ncstat = nf90_put_att(fid, NF90_GLOBAL, "NEMO_runtime_config", trim(nemo_runtime_config) )
-          call nc_error_handler(fid, ncstat, 8, "adding global attribute NEMO_runtime_config")
-        endif
       endif
 
       strng = " "

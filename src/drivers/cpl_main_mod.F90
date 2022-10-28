@@ -1,6 +1,3 @@
-!--- cpp defs common to all files
-#include "cppdef_config.h"
-
 module cpl_main_mod
 
   use mpi
@@ -9,19 +6,20 @@ module cpl_main_mod
   use ccc_esmf, only : alarm, cpl_petcount, create_atm_grid_file, create_ocn_grid_file, set_alarms
   use ccc_esmf, only : define_events, get_time_string, handle_ESMF_err, init_esmf, init_grids, regrid_field
 
-  use com_cpl,  only : atm_grid_desc, canom4_grid_desc, ocn_grid_desc, ice_grid_desc
+  use com_cpl,  only : model_communicator
+  use com_cpl,  only : atm_grid_desc, ocn_grid_desc, ice_grid_desc
   use com_cpl,  only : atm_delt, atm_forcing_from_file, atm_kfinal, atm_kount, atm_kount2
   use com_cpl,  only : atm_kstart, atm_ksteps, atm_master, cpl_day_of_year
   use com_cpl,  only : cpl_hist_file_name, cpl_initialize_events, cpl_master, cpl_rs_file_name_in
   use com_cpl,  only : cpl_start_time_secs, cpl_rs_file_name_out, cpl_start_time_secs, cpl_time_step_iter
   use com_cpl,  only : cpl_time_step_secs, cpl_time_string, cpl_use_initial_conditions, cpl_year, define_group
   use com_cpl,  only : env_model, env_run_start_month, env_run_start_year, env_run_stop_month, env_run_stop_year
-  use com_cpl,  only : env_runid, env_start, event, nemo_nn_date0, nemo_nn_it000, nemo_nn_itend, nemo_rn_rdt
+  use com_cpl,  only : env_runid, env_start, event, nemo_nn_date0, nemo_nn_it000, nemo_nn_itend, nemo_rn_rdt, use_nemo
   use com_cpl,  only : nevents, specified_bc_year_offset, atm_gid, atm_kstartc, cpl_elapsed_time_secs, filter_group_ID
   use com_cpl,  only : find_cpl_vinfo, format_ibuf, ice_master, msg_gid, ocn_gid, ocn_master
   use com_cpl,  only : impi, cpl_vinfo_t, send_data_rec, recv_data_rec, main_coupler_par, bcastGroup
   use com_cpl,  only : comm_coupler_horz_dims, nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o
-  use com_cpl,  only : nlon_i, nlat_i, olap_i, nlon_canom, nlat_canom, olap_canom
+  use com_cpl,  only : nlon_i, nlat_i, olap_i
   use com_cpl,  only : init_common_coupler_parameters
 
   use ccc_io, only : dump_farray
@@ -279,11 +277,18 @@ contains
 
   end function get_cpl_step
 
-  subroutine cpl_init()
-    !--- Initialize the coupler
-    !--- Read namelist, process grid description files, etc
+  subroutine read_namelists_and_define_var_list()
+    !===========================================
+    !> @author
+    !> Clint Seinen
+    !> Read namelists and define list of (potentially) transfered variables
+    !
+    !!   Top level of this reads in coupler driver specific namelist.
+    !!   Below, in 'init_common_coupler_parameters' (which is called by all components)
+    !!   read in coupler namelists used across components, as well as define
+    !!   coupler variable list (see define_cpl_var_list)
+    !===========================================
     implicit none
-
     character(len=24) :: momentum_flux, &
                          water_flux,    &
                          heat_flux,     &
@@ -294,6 +299,7 @@ contains
 
     ! Note that the sequencing cannot currently do type assignments in the namelist
     ! Otherwise, it would be simpler to just have the namelist by ocean_regrid%momentum_flux, etc.
+    ! TODO: see if this is still the case
     namelist /ocean_regrid/ momentum_flux, &
                             water_flux,    &
                             heat_flux,     &
@@ -314,13 +320,11 @@ contains
     !--- Read the main_coupler_par namelist file.
     !--- The main_coupler_par namelist is defined in com_cpl
     !--- This must be done prior to the call to define_group
-    !--- The main_coupler_par namelist file name is hard coded to be "nl_coupler_par"
-    !--- Should this be changed so that the user supplies the name???
     inquire(file='nl_coupler_par', exist=found)
     if ( .not. found ) then
       write(6,'(a)')'=== cpl_main: Namelist file nl_coupler_par is missing.'
       call flush(6)
-      call xit("cpl_init",-1)
+      call xit("read_namelists_and_define_var_list",-1)
     endif
     open(95,file='nl_coupler_par',form='formatted')
     read(95,main_coupler_par); rewind(95)
@@ -340,18 +344,17 @@ contains
     !--- Overwrite atm_grid_desc or ocn_grid_desc files (from main_coupler_par)
     !--- Reading these files may be required again in the future but for now
     !--- overwrite them with blanks so that they will not be used
-    ! CSS question: why not just remove these from the namelist...
+    ! TODO: assess removing this altogether
     atm_grid_desc = " "
     ocn_grid_desc = " "
     ice_grid_desc = " "
-    canom4_grid_desc = " "
 
     if ( verbose > -10 ) then
       write(6,main_coupler_par)
       write(6,ocean_regrid)
     endif
 
-  end subroutine cpl_init
+  end subroutine read_namelists_and_define_var_list
 
   subroutine execute_event(event_id, clock, evrc)
     !--- Do what needs to be done for this event
@@ -536,12 +539,7 @@ contains
     integer :: ldbg, nwrds, gid, iu, nan_count
     type(cpl_vinfo_t) :: get_vinfo, put_vinfo
     logical :: is_msg, exists
-#undef DBG_bfb
-#ifdef DBG_bfb
-    logical :: dump_send_and_recv_fields = .true.
-#else
     logical :: dump_send_and_recv_fields = .false.
-#endif
     integer(kind=8) :: cpl_freq
     character(len=32) :: get_prog, put_prog
     character(len=4) :: vname

@@ -41,11 +41,11 @@ program data_ice
   call mpi_comm_size( ice_comm, nproc, ierr )
   write(6,'(a,4i8)')'data_ice: ice_comm, rank, size, ice_master ',ice_comm,rank,nproc,ice_master
 
-  !--- Determine rank in MPI_COMM_WORLD
-  call mpi_comm_rank( MPI_COMM_WORLD, mynode, ierr )
+  !--- Determine rank in model_communicator
+  call mpi_comm_rank( model_communicator, mynode, ierr )
 
   !--- IMPORTANT ---
-  !--- ice_master is the rank in MPI_COMM_WORLD not the rank in ice_comm
+  !--- ice_master is the rank in model_communicator not the rank in ice_comm
   !--- IMPORTANT ---
 
   !--- Initialize ibuf and wrk
