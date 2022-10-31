@@ -1,7 +1,5 @@
 # Makefile that calls mkmf generates all the makefiles and orchestrates compilation of the Coupler
 #
-# CPP_CONFIG_FILE 	: pathname for the configuration cpp keys
-CPP_CONFIG_FILE ?=
 MKMF_TEMPLATE ?=
 CPL_EXE ?= cancpl.exe
 JOBS ?= 16
@@ -13,22 +11,15 @@ MKMFDIR = $(abspath ../../CCCma_tools/mkmf/)
 MKMF = $(MKMFDIR)/bin/mkmf -v
 CPL_INCLUDE_DIR = $(abspath ./include)
 
-TARGETS_DEPS = include/cppdef_config.h mkmf.template
+TARGETS_DEPS = mkmf.template
 
-# warn if no cpp/template files were given
-ifndef CPP_CONFIG_FILE
-$(warning For all targets but 'clean' CPP_CONFIG_FILE must be given to the make call)
-endif
+# warn if no template files were given
 ifndef MKMF_TEMPLATE
 $(warning For all targets but 'clean' MKMF_TEMPLATE must be given at the make call)
 endif
 
 # add coupler specific compilation flags
 FFLAGS_COUPLER = -I$(CPL_INCLUDE_DIR)
-
-# link in cpp header files to the include directory
-include/cppdef_config.h: $(CPP_CONFIG_FILE)
-	ln -sf $(<) $(@)
 
 # link in the general mkmf template along with the component specific one
 mkmf.template: $(MKMF_TEMPLATE)
