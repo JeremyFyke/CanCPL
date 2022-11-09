@@ -1,6 +1,3 @@
-!--- cpp defs common to all files
-#include "cppdef_config.h"
-
 program cpl_main
   !****************************************************************
   !--- Driver for the CCCma climate model coupler
@@ -24,13 +21,13 @@ program cpl_main
   !--- Initialization timer
   call wall_time("start-up")
 
-  !--- Initialize ...read namelists, etc
-  call cpl_init()
-
   !--- Initialize groups for cpl, atm, ocn, ice, ...
   !--- This will, among other things, define cpl_master, atm_master, ocn_master
-  !--- NOTE: cpl_master is the rank in MPI_COMM_WORLD not the rank in cpl_comm
+  !--- NOTE: cpl_master is the rank in model_communicator not the rank in cpl_comm
   call define_group('cpl', cpl_comm)
+
+  !--- read namelists and define the variable list
+  call read_namelists_and_define_var_list()
 
   !--- Initialize the coupler event array and broadcast common variables
   !--- cpl_initialize_events will first call cpl_define_global_parameters to
@@ -47,11 +44,11 @@ program cpl_main
   if (verbose > 2) then
     write(6,'(a,i12,3i8)')'=== cpl_main: cpl_comm, rank, size, cpl_master ', &
                        cpl_comm,rank,nproc,cpl_master
-    call flush(6)
+    flush(6)
   endif
 
-  !--- Determine the rank of this task in MPI_COMM_WORLD
-  call mpi_comm_rank( MPI_COMM_WORLD, mynode, ierr )
+  !--- Determine the rank of this task in model_communicator
+  call mpi_comm_rank( model_communicator, mynode, ierr )
 
   !--- cpl_PetCount is used in the ccc_esmf module
   cpl_PetCount = nproc
@@ -140,17 +137,17 @@ program cpl_main
     write(6,'(a,i8,a)')"=== cpl_main: OCN run time is ",ocn_run_time_secs," seconds."
     write(6,'(a,l1)')  '=== cpl_main:    atm_forcing_from_file=',atm_forcing_from_file
     write(6,'(a,i8)')  '=== cpl_main: specified_bc_year_offset=',specified_bc_year_offset
-    call flush(6)
+    flush(6)
   endif
 
-#ifdef use_NEMO
-  if ( atm_run_time_secs /= ocn_run_time_secs ) then
-    write(6,'(a)')'=== cpl_main: The ocean and the atmosphere have different run times.'
-    write(6,'(a,i12,a)')'  ATM is set to run for ',atm_run_time_secs,' seconds'
-    write(6,'(a,i12,a)')'  OCN is set to run for ',ocn_run_time_secs,' seconds'
-    call xit("cpl_main",-1)
+  if ( use_nemo ) then
+    if ( atm_run_time_secs /= ocn_run_time_secs ) then
+      write(6,'(a)')'=== cpl_main: The ocean and the atmosphere have different run times.'
+      write(6,'(a,i12,a)')'  ATM is set to run for ',atm_run_time_secs,' seconds'
+      write(6,'(a,i12,a)')'  OCN is set to run for ',ocn_run_time_secs,' seconds'
+      call xit("cpl_main",-1)
+    endif
   endif
-#endif
 
   if ( atm_run_time_secs < 1 ) then
     write(6,'(a,i12)')'=== cpl_main: Invalid total run time ',atm_run_time_secs
@@ -189,7 +186,7 @@ program cpl_main
   do idx=1,len_trim(cpl_time_string)
     if ( cpl_time_string(idx:idx) .eq. "T" ) cpl_time_string(idx:idx) = " "
   enddo
-  call bcastGroup(cpl_time_string, cpl_master, MPI_COMM_WORLD)
+  call bcastGroup(cpl_time_string, cpl_master, model_communicator)
 
   !--- Set the coupler stop time for this invocation
   cpl_stop_time = start_time + cpl_total_time
@@ -355,16 +352,6 @@ program cpl_main
     call wall_time("process alarms", reset=.true.)
     !--- Process any ringing alarms
     if (ringing_alarm_count > 0) then
-#ifdef DBGbfb
-call ESMF_TimeGet(curr_time, timeStringISOFrac=time_string)
-strng = " "
-if ( len_trim(env_runid) > 0 ) then
-  strng = trim(cpl_rs_file_name_out)//"_"//trim(env_runid)//"_1_"//trim(time_string)
-else
-  strng = trim(cpl_rs_file_name_out)//"_1_"//trim(time_string)
-endif
-call restart_write(strng, time_string)
-#endif
       do idx=1,nevents
         if ( ESMF_AlarmIsRinging( alarm(event(idx)%alarm_index), rc=rc_esmf) ) then
           !--- Take any action required by this alarm
@@ -384,16 +371,6 @@ call restart_write(strng, time_string)
           endif
         endif
       enddo
-#ifdef DBGbfb
-call ESMF_TimeGet(curr_time, timeStringISOFrac=time_string)
-strng = " "
-if ( len_trim(env_runid) > 0 ) then
-  strng = trim(cpl_rs_file_name_out)//"_"//trim(env_runid)//"_2_"//trim(time_string)
-else
-  strng = trim(cpl_rs_file_name_out)//"_2_"//trim(time_string)
-endif
-call restart_write(strng, time_string)
-#endif
     endif
     call wall_time("process alarms", verbose=0)
 
