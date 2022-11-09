@@ -18,12 +18,13 @@ module cpl_gem_main_mod
     public :: cpl_step
     public :: cpl_shutdown
     integer, public :: step_total, step_count
+    logical, public :: cpl_continue
 
     ! Local
     ! TODO: check if these exist in com_cpl arleady
     integer :: ierror, mycomm, mysize
-    integer :: atm_step_count, atm_step_total
-    real(kind=REAL64) :: atm_step_size !> Atmospheric step size (seconds)
+    integer :: atm_step_count
+    real :: atm_step_size !> Atmospheric step size (seconds)
 
 contains
     subroutine cpl_init()
@@ -46,21 +47,16 @@ contains
         ! TODO: think on how this communication would work if we ever think of running
         !       the coupler on more than one mpi task
         if ( current_rank == cpl_master ) then
-
-            ! Get atmosphere step information (ocean not yet implemented)
-            call MPI_RECV(atm_step_total, 1, MPI_INT, atm_master, 1, model_communicator, &
+            ! Get atmosphere step size (ocean not yet implemented)
+            call MPI_RECV(atm_step_size, 1, MPI_REAL, atm_master, 2, model_communicator, &
                 MPI_STATUS_IGNORE, ierror)
-            call MPI_RECV(atm_step_size, 1, MPI_DOUBLE_PRECISION, atm_master, 2, model_communicator, &
-                MPI_STATUS_IGNORE, ierror)
-            write(6,*) 'CANCPL: running atmosphere for ', atm_step_total, ' steps'
-            write(6,*) '   with a step size of ', atm_step_size, ' seconds'
-
-            ! As of now, we just assume we are "coupling" every atmosphere step
-            step_total = atm_step_total
+            write(6,*) 'CANCPL: running the atmosphere with a step size of ', atm_step_size, ' seconds'
         end if
+
+        cpl_continue = .true.
     end subroutine cpl_init
 
-    subroutine cpl_step
+    subroutine cpl_step()
         !============================
         !> @author
         !> Clint Seinen
@@ -73,9 +69,18 @@ contains
         write(6,*) 'CANCPL step: ', step_count
         flush(6)
         if ( current_rank == cpl_master ) then
-            call MPI_RECV(atm_step_count, 1, MPI_INT, atm_master, 1, model_communicator, &
+            ! first check if the agcm is shutting down
+            call MPI_RECV(cpl_continue, 1, MPI_LOGICAL, atm_master, 999, model_communicator, &
                             MPI_STATUS_IGNORE, ierror)
-            write(6,*) 'CanCPL: atmosphere tells me its on step ', atm_step_count
+
+            ! if not, expect to receive fields from the AGCM
+            if ( cpl_continue ) then
+                call MPI_RECV(atm_step_count, 1, MPI_INT, atm_master, 1, model_communicator, &
+                                MPI_STATUS_IGNORE, ierror)
+                write(6,*) 'CanCPL: atmosphere tells me its on step ', atm_step_count
+            else
+                write(6,*) 'CanCPL: caught terminate signal from AGCM!'
+            end if
             flush(6)
         end if
     end subroutine cpl_step

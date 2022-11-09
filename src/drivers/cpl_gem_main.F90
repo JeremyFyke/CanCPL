@@ -2,10 +2,11 @@
 !   supported!
 program cpl_gem_main
     use cpl_gem_main_mod, only: cpl_init, cpl_step, cpl_shutdown
-    use cpl_gem_main_mod, only: step_count, step_total
+    use cpl_gem_main_mod, only: cpl_continue
     implicit none
     call cpl_init()
-    do step_count = 0, step_total
+    do
+        if ( .not. cpl_continue ) exit
         call cpl_step()
     end do
     call cpl_shutdown()
