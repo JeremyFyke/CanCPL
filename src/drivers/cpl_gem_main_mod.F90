@@ -17,7 +17,7 @@ module cpl_gem_main_mod
     public :: cpl_init
     public :: cpl_step
     public :: cpl_shutdown
-    integer, public :: step_total, step_count
+    integer, public :: step_count
     logical, public :: cpl_continue
 
     ! Local
@@ -54,6 +54,7 @@ contains
         end if
 
         cpl_continue = .true.
+        step_count = 0
     end subroutine cpl_init
 
     subroutine cpl_step()
@@ -64,6 +65,7 @@ contains
         !> Step the coupler and exchange information
         !============================
         implicit none
+        step_count = step_count + 1
         write(6,*) 'Stepping the coupler!'
         write(6,*) 'CANCPL rank: ', current_rank, ' within world'
         write(6,*) 'CANCPL step: ', step_count

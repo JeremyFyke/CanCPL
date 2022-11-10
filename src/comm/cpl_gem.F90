@@ -3,11 +3,25 @@
 module cpl_gem
 
     use mpi
-    use, intrinsic :: iso_fortran_env, only: REAL64, INT64
+    use, intrinsic :: iso_fortran_env, only: REAL64, INT64, REAL32, INT32
 
     implicit none
     private
     public cpl_init_uniform_grid_coords
+    public define_atm_send_list
+    public define_atm_recv_list
+    public agcm_options_type
+    public agcm_options
+
+    ! FUTURE PROOFING FOR MAJOR CONFIGURATION UPDATE IN CANAM
+    !   REMOVE ONCE THE CANAM CODE IS UPDATED AND GET FROM agcm_config_mod
+    !   DIRECTLY
+    !       - currently options are set to match a piControl
+    type :: agcm_options_type
+        logical :: agcm_river_routing
+        logical :: biogeochem
+    end type
+    type(agcm_options_type) :: agcm_options
 
     contains
 
@@ -136,4 +150,175 @@ module cpl_gem
                                  + sin( (latitudes(i) - half_latitude_resolution)*degrees_to_radians ))
         end do
       end subroutine cpl_init_uniform_grid_coords
+
+      subroutine define_atm_send_list(n_vars, send_list, agcm_config_options)
+        !==========================================================
+        !> @author
+        !> Clint Seinen
+        !
+        !> Define the list of variables to be sent to the coupler
+        !   from CanAM-GEM
+        !
+        ! TODO: asses defining this in a config file instead of
+        !       hard coding
+        !==========================================================
+        implicit none
+        type(agcm_options_type), intent(in)  :: agcm_config_options ! agcm configuration options
+        integer(INT32),          intent(out) :: n_vars
+        character(32), pointer,  intent(out) :: send_list(:)        ! ugh.. this shouldn't be a pointer
+
+        ! local vars
+        integer :: i
+        character(32), dimension(50) :: tmp_var ! temporary space to define transfer vars
+
+        n_vars = 0
+
+        !--- Atmosphere-Ocean wind stress (X component)
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "UFSO_atm"
+
+        !--- Atmosphere-Ocean wind stress (Y component)
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "VFSO_atm"
+
+        !--- Atmosphere-Ice wind stress (X component)
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "UFSI_atm"
+
+        !--- Atmosphere-Ocean wind stress (Y component)
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "VFSI_atm"
+
+        !--- Runoff
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "RIVO_atm"
+
+        !--- Solar heat flux over open ocean
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "FSGO_atm"
+
+        !--- Solar heat flux over ice
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "FSGI_atm"
+
+        if ( agcm_config_options%biogeochem ) then
+          !--- Mean sea level pressure
+          n_vars = n_vars + 1
+          tmp_var(n_vars) = "PMSL_atm"
+        endif
+
+        !--- 10 meter wind
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "SWMX_atm"
+
+        if ( agcm_config_options%biogeochem ) then
+          !--- Atmospheric CO2
+          n_vars = n_vars + 1
+          tmp_var(n_vars) = "CO2_atm"
+        endif
+
+        !--- Total heat flux over ocean
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "BEGO_atm"
+
+        !--- P-E over ocean
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "BWGO_atm"
+
+        !--- Total liquid precipitation
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "RAIN_atm"
+
+        !--- Total solid precipitation
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "SNOW_atm"
+
+        !--- P-E over ice
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "BWGI_atm"
+
+        !--- Total heat flux over sea ice
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "BEGI_atm"
+
+        !--- Non-solar sensitivity to temperature (dQns/dT)
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "SLIM_atm"
+
+        !--- Surface temperature over sea ice
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "GTICE_atm"
+
+        !--- Allocate array to hold the list
+        allocate( send_list(n_vars) )
+        do i=1,n_vars
+          send_list(i) = tmp_var(i)
+        enddo
+
+      end subroutine define_atm_send_list
+
+      subroutine define_atm_recv_list(n_vars, recv_list, agcm_config_options, from_file)
+        !==========================================================
+        !> @author
+        !> Clint Seinen
+        !
+        !> Define the list of variables to be received by CanAM-GEM
+        !   from the coupler
+        !
+        ! TODO: asses defining this in a config file instead of
+        !       hard coding
+        !==========================================================
+        implicit none
+        type(agcm_options_type), intent(in)  :: agcm_config_options ! AGCM configuration options
+        logical,                 intent(in)  :: from_file           ! switch specifying if we're receiving from a file or an ocean model
+        integer(INT32),          intent(out) :: n_vars
+        character(32), pointer,  intent(out) :: recv_list(:)        ! ugh.. this shouldn't be a pointer
+
+        ! local vars
+        integer :: i
+        character(32), dimension(50) :: tmp_var ! temp space to define transfer vars
+
+        n_vars = 0
+
+        if ( from_file ) then
+            !--- Ground temperature
+            n_vars = n_vars + 1
+            tmp_var(n_vars) = "GT_atm"
+
+            !--- Sea ice thickness
+            n_vars = n_vars + 1
+            tmp_var(n_vars) = "SIC_atm"
+
+            !--- Sea ice fraction
+            n_vars = n_vars + 1
+            tmp_var(n_vars) = "SICN_atm"
+        else
+            !--- Ground temperature
+            n_vars = n_vars + 1
+            tmp_var(n_vars) = "GT_atm"
+
+            !--- Sea ice thickness
+            n_vars = n_vars + 1
+            tmp_var(n_vars) = "SIC_atm"
+
+            !--- Sea ice fraction
+            n_vars = n_vars + 1
+            tmp_var(n_vars) = "SICN_atm"
+
+            !--- Snow thickness
+            n_vars = n_vars + 1
+            tmp_var(n_vars) = "SNO_atm"
+
+            if ( agcm_config_options%biogeochem) then
+              n_vars = n_vars + 1
+              tmp_var(n_vars) = "CO2flx_atm"
+            endif
+        endif
+
+        allocate( recv_list(n_vars) )
+        do i=1,n_vars
+          recv_list(i) = tmp_var(i)
+        enddo
+
+      end subroutine define_atm_recv_list
 end module cpl_gem
