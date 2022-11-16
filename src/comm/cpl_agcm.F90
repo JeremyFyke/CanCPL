@@ -1,6 +1,7 @@
 module cpl_agcm
   
   use mpi
+  use com_cpl, only : model_communicator
   use com_cpl, only : atm_forcing_from_file, atm_n_recv_var, atm_recv_var
   use com_cpl, only : atm_n_send_var, atm_send_var
   use com_cpl, only : a_flnd, atm_delt, atm_earth_radius, atm_grid_cell_area, atm_gwt, atm_kfinal
@@ -213,13 +214,14 @@ module cpl_agcm
                           cell_area,nlon,nlat,pii,earth_radius)
         implicit none
 
+        integer, intent(in) :: nlon, nlat
+        !--- earth_radius must be in meters
+        real(kind=8), intent(in) :: pii, earth_radius
+
         real(kind=8), intent(inout) :: lon_coord(nlon)
         real(kind=8), intent(inout) :: lat_coord(nlat)
         real(kind=8), intent(inout) :: gauss_wgt(nlat)
         real(kind=8), intent(inout) :: cell_area(nlon,nlat)
-        integer, intent(in) :: nlon, nlat
-        !--- earth_radius must be in meters
-        real(kind=8), intent(in) :: pii, earth_radius
 
         !--- Local
         integer :: idx, kdx
@@ -432,7 +434,7 @@ module cpl_agcm
         deallocate( gll )
 
         !--- Broadcast the initial date and time from the coupler to all tasks
-        call bcastGroup(cpl_time_string, cpl_master, MPI_COMM_WORLD)
+        call bcastGroup(cpl_time_string, cpl_master, model_communicator)
 
       end subroutine coupler_atm_init
 
