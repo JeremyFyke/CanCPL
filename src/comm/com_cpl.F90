@@ -45,6 +45,7 @@ module com_cpl
   public :: recv_data_rec, send_data_rec
   public :: bcastGroup
   public :: bcast_inter
+  public :: err_exit
 
   !> Receive an array from a given rank by record name
   interface recv_data_rec
@@ -361,6 +362,9 @@ module com_cpl
   !> The current coupler day of the year
   integer(4), public, save :: cpl_day_of_year = 1
 
+  !> Switch to say if we are using GEM or the spectral model
+  logical, public :: use_gem = .false.
+
   !> Switch to tell the coupler that nemo is being used
   logical, public :: use_nemo = .true.
 
@@ -645,14 +649,14 @@ module com_cpl
         nemo_mesh_mask_file, agcm_grid_area_file, &
         cpl_use_initial_conditions, env_model, env_start, env_runid, &
         env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month, &
-        cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, atm_forcing_from_file, &
+        cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, &
         cpl_hist_file_name_to_read, landfrac_bug, windstress_remap
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module
   public :: comm_coupler_par
-  namelist /comm_coupler_par/ atm_forcing_from_file, specified_bc_type, specified_bc_file, couple_serial, coupler_parallel_type, &
-                    specified_bc_year_offset, specified_bc_years_in_loop, atm_forcing_from_file, use_nemo
+  namelist /comm_coupler_par/ specified_bc_type, specified_bc_file, couple_serial, coupler_parallel_type, &
+                    specified_bc_year_offset, specified_bc_years_in_loop, atm_forcing_from_file, use_nemo, use_gem
 
   !> size_char_msg is the size of message that will be passed in a
   !! single mpi send or receive when using the MSG array
@@ -745,6 +749,7 @@ module com_cpl
       call bcastGroup(olap_i, cpl_master, model_communicator)
       
       ! -- comm_coupler_par
+      call bcastGroup(use_gem, cpl_master, model_communicator)
       call bcastGroup(use_nemo, cpl_master, model_communicator)
       call bcastGroup(atm_forcing_from_file, cpl_master, model_communicator)
       call bcastGroup(specified_bc_type, cpl_master, model_communicator)
@@ -758,7 +763,7 @@ module com_cpl
       ! verify values
       !===============
       select case (nlon_a)
-        case (64, 96, 128, 256)
+        case (64, 96, 128, 256, 360)
           !--- These are expected values
         case default
           write(6,'(a,i8,a,i4)') &
@@ -769,7 +774,7 @@ module com_cpl
       end select
 
       select case (nlat_a)
-        case (32, 48, 64, 128)
+        case (32, 48, 64, 128, 180)
           !--- These are expected values
         case default
           write(6,'(a,i8,a,i4)') &
@@ -3208,16 +3213,19 @@ module com_cpl
           endif
         else
             write(6,*)"cpl_define_global_parameters: use_nemo = false, but atm_forcing_from_file is ALSO false!" 
-            call err_exit("cpl_define_global_parameters",-1)
+            ! ACTIVATE AGAIN AFTER AMIP MODE IS PROPERLY SUPPORTED
+            !call err_exit("cpl_define_global_parameters",-1)
         endif
       endif
 
       !--- Variables initially defined on the atm master task
       call bcastGroup(atm_delt,    atm_master, model_communicator)
-      call bcastGroup(atm_kstart,  atm_master, model_communicator)
       call bcastGroup(atm_ksteps,  atm_master, model_communicator)
-      call bcastGroup(atm_kfinal,  atm_master, model_communicator)
-      call bcastGroup(atm_kount,   atm_master, model_communicator)
+      if ( .not. use_gem ) then
+          call bcastGroup(atm_kstart,  atm_master, model_communicator)
+          call bcastGroup(atm_kfinal,  atm_master, model_communicator)
+          call bcastGroup(atm_kount,   atm_master, model_communicator)
+      endif
 
       if ( verbose > 5 ) then
         write(6,*) "cpl_define_global_parameters: rank=",rank, &
@@ -3362,6 +3370,7 @@ module com_cpl
         if ( associated(atm_fland) ) deallocate(atm_fland)
         allocate( atm_fland(size(atm_lmask)) )
         call recv_data_rec(atm_fland, ibuf, atm_master, "FLND_atm", dbg=1)
+
         if ( verbose > 1 ) then
           write(6,*)"cpl_define_global_parameters: atm_fland shape   = ",shape(atm_fland)
           write(6,*)"cpl_define_global_parameters: min/max atm_fland = ", &

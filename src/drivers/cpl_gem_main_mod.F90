@@ -8,6 +8,7 @@ module cpl_gem_main_mod
     use, intrinsic :: iso_fortran_env
     use mpi
     use com_cpl, only : cpl_master, atm_master, define_group, current_rank, model_world_size, model_communicator
+    use com_cpl, only : cpl_initialize_events, err_exit
     use cpl_main_mod, only : read_namelists_and_define_var_list
     
     implicit none
@@ -42,6 +43,9 @@ contains
         ! read the main coupler namelist and initiate the transfer list,
         !   which defines the POTENTIAL variables to be transfered
         call read_namelists_and_define_var_list()
+
+        ! initialize transfer event list
+        call cpl_initialize_events()
 
         ! Get step information from Atmosphere
         ! TODO: think on how this communication would work if we ever think of running
