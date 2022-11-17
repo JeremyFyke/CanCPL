@@ -8,6 +8,7 @@ module cpl_gem_main_mod
     use, intrinsic :: iso_fortran_env
     use mpi
     use com_cpl, only : cpl_master, atm_master, define_group, current_rank, model_world_size, model_communicator
+    use com_cpl, only : atm_delt
     use com_cpl, only : cpl_initialize_events, err_exit
     use cpl_main_mod, only : read_namelists_and_define_var_list
     
@@ -25,7 +26,6 @@ module cpl_gem_main_mod
     ! TODO: check if these exist in com_cpl arleady
     integer :: ierror, mycomm, mysize
     integer :: atm_step_count
-    real :: atm_step_size !> Atmospheric step size (seconds)
 
 contains
     subroutine cpl_init()
@@ -47,18 +47,9 @@ contains
         ! initialize transfer event list
         call cpl_initialize_events()
 
-        ! Get step information from Atmosphere
-        ! TODO: think on how this communication would work if we ever think of running
-        !       the coupler on more than one mpi task
-        if ( current_rank == cpl_master ) then
-            ! Get atmosphere step size (ocean not yet implemented)
-            call MPI_RECV(atm_step_size, 1, MPI_REAL, atm_master, 2, model_communicator, &
-                MPI_STATUS_IGNORE, ierror)
-            write(6,*) 'CANCPL: running the atmosphere with a step size of ', atm_step_size, ' seconds'
-        end if
-
         cpl_continue = .true.
         step_count = 0
+        write(6,*) "CanCPL initialized. GEM's step size is ", atm_delt, " seconds"
     end subroutine cpl_init
 
     subroutine cpl_step()

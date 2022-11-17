@@ -3286,8 +3286,10 @@ module com_cpl
           allocate( atm_lon(atm_nlon) )
           if ( associated(atm_lat) ) deallocate(atm_lat)
           allocate( atm_lat(atm_nlat) )
-          if ( associated(atm_gwt) ) deallocate(atm_gwt)
-          allocate( atm_gwt(atm_nlat) )
+          if ( .not. use_gem ) then
+              if ( associated(atm_gwt) ) deallocate(atm_gwt)
+              allocate( atm_gwt(atm_nlat) )
+          endif
         endif
         call bcast_inter(atm_lon, atm_master, "cpl")
         if ( verbose > 1 .and. rank == cpl_master ) then
@@ -3307,16 +3309,17 @@ module com_cpl
           write(6,*)"cpl_define_global_parameters: atm_lat = "
           write(6,'(5g24.16)')atm_lat
         endif
-        call bcast_inter(atm_gwt, atm_master, "cpl")
-        if ( verbose > 1 .and. rank == cpl_master ) then
-          write(6,*)"cpl_define_global_parameters: atm_gwt shape = ",shape(atm_gwt)
-          write(6,*)"cpl_define_global_parameters: atm_gwt   min = ",minval(atm_gwt)
-          write(6,*)"cpl_define_global_parameters: atm_gwt   max = ",maxval(atm_gwt)
-          write(6,*)"cpl_define_global_parameters: atm_gwt  NaNs = ",count(atm_gwt /= atm_gwt)
-          write(6,*)"cpl_define_global_parameters: atm_gwt = "
-          write(6,'(5g24.16)')atm_gwt
+        if ( .not. use_gem ) then
+            call bcast_inter(atm_gwt, atm_master, "cpl")
+            if ( verbose > 1 .and. rank == cpl_master ) then
+              write(6,*)"cpl_define_global_parameters: atm_gwt shape = ",shape(atm_gwt)
+              write(6,*)"cpl_define_global_parameters: atm_gwt   min = ",minval(atm_gwt)
+              write(6,*)"cpl_define_global_parameters: atm_gwt   max = ",maxval(atm_gwt)
+              write(6,*)"cpl_define_global_parameters: atm_gwt  NaNs = ",count(atm_gwt /= atm_gwt)
+              write(6,*)"cpl_define_global_parameters: atm_gwt = "
+              write(6,'(5g24.16)')atm_gwt
+            endif
         endif
-
       endif
 
       !--- Fields send from the AGCM to the coupler
