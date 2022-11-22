@@ -7,10 +7,11 @@
 module cpl_gem_main_mod
     use, intrinsic :: iso_fortran_env
     use mpi
-    use com_cpl, only : cpl_master, atm_master, define_group, current_rank, model_world_size, model_communicator
-    use com_cpl, only : atm_delt
-    use com_cpl, only : cpl_initialize_events, err_exit
-    use cpl_main_mod, only : read_namelists_and_define_var_list
+    use com_cpl,        only : cpl_master, atm_master, define_group, current_rank, model_world_size, model_communicator
+    use com_cpl,        only : atm_delt
+    use com_cpl,        only : cpl_initialize_events, err_exit
+    use ccc_esmf,       only : init_esmf, init_grids
+    use cpl_main_mod,   only : read_namelists_and_define_var_list
     
     implicit none
     private
@@ -46,6 +47,12 @@ contains
 
         ! initialize transfer event list
         call cpl_initialize_events()
+
+        ! initialize ESMF
+        call init_esmf(mycomm, "cpl.log")
+
+        ! create grid objects
+        call init_grids()
 
         cpl_continue = .true.
         step_count = 0
