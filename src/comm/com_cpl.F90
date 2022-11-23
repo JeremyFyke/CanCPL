@@ -895,7 +895,7 @@ module com_cpl
 #ifdef use_mpi
         n4=n
         call system('sleep 3')
-        call mpi_abort(model_group_comm,n4,ierr)
+        call mpi_abort(model_communicator,n4,ierr)
 #endif
         call abort
       endif
