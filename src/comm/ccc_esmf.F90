@@ -834,7 +834,7 @@ module ccc_esmf
       call ncdf_add_dim(fid, dimid(2), "nlat", nlat)
       call ncdf_add_dim(fid, dimid(3), "nlon_corn", nlon_corn)
       call ncdf_add_dim(fid, dimid(4), "nlat_corn", nlat_corn)
-      call ncdf_add_dim(fid, dimid(5), "ccrecl", (nlon+1)*nlat)
+      call ncdf_add_dim(fid, dimid(5), "ccrecl", (nlon+olap_a)*nlat)
 
       !--- Define the earth radius (according to the AGCM) as a global attribute
       call ncdf_add_att(fid, NF90_GLOBAL, "AGCM_earth_radius_in_meters", atm_earth_radius)
@@ -867,17 +867,17 @@ module ccc_esmf
 
       if ( associated(atm_fland) )then
         !--- Define and assign fractional land mask
-        if ( size(atm_fland) /= (nlon+1)*nlat ) then
+        if ( size(atm_fland) /= (nlon+olap_a)*nlat ) then
           write(6,*)"create_atm_grid_file: Unexpected size of atm_fland"
-          write(6,*)"    expected ",(nlon+1)*nlat
+          write(6,*)"    expected ",(nlon+olap_a)*nlat
           write(6,*)"      found ",size(atm_fland)
           call xit("create_atm_grid_file",-1)
         endif
 
         !--- Reformat atm_fland as a 2D array with the overlap longitude removed
         if ( associated(wrk2d) ) deallocate(wrk2d)
-        allocate( wrk2d(nlon+1,nlat) )
-        wrk2d = reshape(atm_fland, (/nlon+1,nlat/))
+        allocate( wrk2d(nlon+olap_a,nlat) )
+        wrk2d = reshape(atm_fland, (/nlon+olap_a,nlat/))
         if ( associated(fland) ) deallocate(fland)
         allocate( fland(nlon,nlat) )
         fland(:,:) = wrk2d(1:nlon,:)
@@ -5440,9 +5440,9 @@ module ccc_esmf
         write(stdout,*) "Cell center longitude size (lon,lat) = ", &
                             size(lons_at_grid_centers, dim=1), size(lons_at_grid_centers, dim=2)
         do i = 1, num_lats
-            lons_at_grid_centers(:,i) = longitudes 
+            lons_at_grid_centers(:,i) = longitudes
         end do
-         
+
         ! LATITUDE AT CENTERS
         call ESMF_GridGetCoord(grid_list(grid_id), coordDim=2, staggerloc = ESMF_STAGGERLOC_CENTER, &
                                 farrayPtr = lats_at_grid_centers, rc = esmf_rc)

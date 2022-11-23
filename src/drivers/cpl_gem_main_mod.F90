@@ -10,7 +10,7 @@ module cpl_gem_main_mod
     use com_cpl,        only : cpl_master, atm_master, define_group, current_rank, model_world_size, model_communicator
     use com_cpl,        only : atm_delt
     use com_cpl,        only : cpl_initialize_events, err_exit
-    use ccc_esmf,       only : init_esmf, init_grids
+    use ccc_esmf,       only : init_esmf, init_grids, create_atm_grid_file, create_ocn_grid_file
     use cpl_main_mod,   only : read_namelists_and_define_var_list
     
     implicit none
@@ -53,6 +53,11 @@ contains
 
         ! create grid objects
         call init_grids()
+
+        ! write the generated grid info to files for the restart
+        ! TODO: assess if this is needed
+        call create_atm_grid_file("cpl_atm_grid.nc")
+        call create_ocn_grid_file("cpl_ocn_grid.nc")
 
         cpl_continue = .true.
         step_count = 0
