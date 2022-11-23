@@ -5,14 +5,18 @@
 !> Routines and Variables for CanCPL driver supporting GEM
 !==============================
 module cpl_gem_main_mod
-    use, intrinsic :: iso_fortran_env
+    use, intrinsic :: iso_fortran_env, only : stdin => input_unit, &
+                                              stdout => output_unit,&
+                                              stderr => error_unit
     use mpi
+    use ESMF
     use com_cpl,        only : cpl_master, atm_master, define_group, current_rank, model_world_size, model_communicator
-    use com_cpl,        only : atm_delt
+    use com_cpl,        only : atm_delt, env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month
     use com_cpl,        only : cpl_initialize_events, err_exit
+    use com_cpl,        only : cpl_time_step_secs
     use ccc_esmf,       only : init_esmf, init_grids, create_atm_grid_file, create_ocn_grid_file
-    use ccc_esmf,       only : define_events
-    use cpl_main_mod,   only : read_namelists_and_define_var_list
+    use ccc_esmf,       only : define_events, handle_ESMF_err, set_alarms
+    use cpl_main_mod,   only : read_namelists_and_define_var_list, get_cpl_step
     
     implicit none
     private
@@ -25,9 +29,14 @@ module cpl_gem_main_mod
     logical, public :: cpl_continue
 
     ! Local
-    ! TODO: check if these exist in com_cpl arleady
     integer :: ierror, mycomm, mysize
     integer :: atm_step_count
+    integer(ESMF_KIND_I), dimension(12) :: days_in_month = &
+        [ 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 ]
+    type(ESMF_Time) :: start_time, stop_time
+    type(ESMF_TimeInterval) :: simulation_length, esmf_time_step
+    type(ESMF_Clock) :: cpl_clock
+
 
 contains
     subroutine cpl_init()
@@ -63,6 +72,12 @@ contains
         ! FINISH defining the (transfer) events array
         ! TODO: assess we we do a partial initialization under cpl_initialize_events...
         call define_events()
+
+        ! initialize clock objects/start time/stop time/coupler step
+        call init_time_keeping()
+
+        ! create alarms for the transfer events
+        call set_alarms(cpl_clock, start_time)
 
         cpl_continue = .true.
         step_count = 0
@@ -131,5 +146,87 @@ contains
         write(6,*) 'CPL MAIN: ', cpl_master
 
     end subroutine init_communications
+
+    subroutine init_time_keeping()
+        !========================================================
+        !> @author
+        !> Clint Seinen
+        !
+        !> Initialize the ESMF Clock, setting start/stop times,
+        !!  and the coupling step
+        !!
+        !!  This currently assumes that we always start at the
+        !!  beginning of the month, and end at the end of a month
+        !!
+        !!  TODO: assess adding comparisons between the runtime for
+        !!          the component models
+        !!
+        !!  TODO: assess if we actually need this cpl_time_string that
+        !!          gets transfered around
+        !!
+        !!  TODO: assess if we need to set cpl_start_time_secs
+        !!
+        !!  TODO: assess if we need to actually use refTime for the clock.
+        !!          The reason why it was in the spectral/cpl driver isn't
+        !!          clear.
+        !!
+        !!  TODO: assess if we can/should move this to ccc_esmf and send
+        !!          in the local vars (start_time,stop_time,cpl_clock,etc.)
+        !!          as inputs.
+        !=========================================================
+        implicit none
+        integer(ESMF_KIND_I) :: rc, start_day, stop_day
+
+        write(stdout,*) "Initializing CanCPL Time keeping"
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Make sure the start/stop time variables have been set
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        if ( (env_run_start_year < 0) .or. (env_run_start_month < 0) .or. &
+             (env_run_stop_year  < 0) .or. (env_run_stop_month  < 0) ) then
+            write(stderr,*) "env_run_[stop|start]_[year|month] must ALL be set!"
+            call err_exit("init_time_keeping", -1)
+        endif
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Initialize the default calendar
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        call ESMF_CalendarSetDefault(ESMF_CALKIND_NOLEAP, rc = rc)
+        call handle_ESMF_err(rc, "Failed to set the default calendar")
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Set start/stop time and simulation length
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        start_day = 1
+        stop_day  = days_in_month(env_run_stop_month)
+        call ESMF_TimeSet(start_time, yy = env_run_start_year, mm = env_run_start_month, &
+                            dd = start_day, rc = rc)
+        call handle_ESMF_err(rc, "Failed to set cpl start_time")
+        call ESMF_TimeSet(stop_time, yy = env_run_stop_year, mm = env_run_stop_month, &
+                            dd = stop_day, rc = rc)
+        call handle_ESMF_err(rc, "Failed to set cpl stop_time")
+        simulation_length = stop_time - start_time
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Get coupler step by inspect coupling interval for all transfer events
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        cpl_time_step_secs = get_cpl_step(rc)
+        if ( rc /= 0 ) then
+            write(stderr,*) "Failed to determine the coupler step size!"
+            call err_exit("init_time_keeping", -1)
+        endif
+        call ESMF_TimeIntervalSet(esmf_time_step, s = int(cpl_time_step_secs, kind=ESMF_KIND_I4), rc = rc)
+        call handle_ESMF_err(rc, "Failed to set cpl esmf_time_step")
+
+        !~~~~~~~~~~~~~~~~~~
+        ! Create the clock!
+        !~~~~~~~~~~~~~~~~~~
+        ! Note that we start one time step back so the clock can be advanced at the beginning
+        !   of each time step
+        cpl_clock = ESMF_ClockCreate(esmf_time_step, startTime = start_time - esmf_time_step , &
+                                                     stopTime = stop_time, &
+                                                     name = "Coupler Clock", &
+                                                     rc = rc)
+    end subroutine init_time_keeping
 
 end module cpl_gem_main_mod
