@@ -11,6 +11,7 @@ module cpl_gem_main_mod
     use com_cpl,        only : atm_delt
     use com_cpl,        only : cpl_initialize_events, err_exit
     use ccc_esmf,       only : init_esmf, init_grids, create_atm_grid_file, create_ocn_grid_file
+    use ccc_esmf,       only : define_events
     use cpl_main_mod,   only : read_namelists_and_define_var_list
     
     implicit none
@@ -58,6 +59,10 @@ contains
         ! TODO: assess if this is needed
         call create_atm_grid_file("cpl_atm_grid.nc")
         call create_ocn_grid_file("cpl_ocn_grid.nc")
+
+        ! FINISH defining the (transfer) events array
+        ! TODO: assess we we do a partial initialization under cpl_initialize_events...
+        call define_events()
 
         cpl_continue = .true.
         step_count = 0
