@@ -14,9 +14,13 @@ module cpl_gem_main_mod
     use com_cpl,        only : atm_delt, env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month
     use com_cpl,        only : cpl_initialize_events, err_exit
     use com_cpl,        only : cpl_time_step_secs
+    use com_cpl,        only : cpl_rs_file_name_in, cpl_hist_file_name
+    use com_cpl,        only : cpl_use_initial_conditions
     use ccc_esmf,       only : init_esmf, init_grids, create_atm_grid_file, create_ocn_grid_file
-    use ccc_esmf,       only : define_events, handle_ESMF_err, set_alarms
+    use ccc_esmf,       only : define_events, handle_ESMF_err, set_alarms, get_time_string
     use cpl_main_mod,   only : read_namelists_and_define_var_list, get_cpl_step
+    use restart,        only : restart_write, restart_read
+    use history,        only : history_write
     
     implicit none
     private
@@ -33,6 +37,7 @@ module cpl_gem_main_mod
     integer :: atm_step_count
     integer(ESMF_KIND_I), dimension(12) :: days_in_month = &
         [ 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 ]
+    character(len=32) :: time_string = ""
     type(ESMF_Time) :: start_time, stop_time
     type(ESMF_TimeInterval) :: simulation_length, esmf_time_step
     type(ESMF_Clock) :: cpl_clock
@@ -78,6 +83,9 @@ contains
 
         ! create alarms for the transfer events
         call set_alarms(cpl_clock, start_time)
+
+        ! initialize coupler fields
+        call init_cpl_fields()
 
         cpl_continue = .true.
         step_count = 0
@@ -229,4 +237,63 @@ contains
                                                      rc = rc)
     end subroutine init_time_keeping
 
+    subroutine init_cpl_fields()
+        !==============================================================
+        !> @author
+        !> Clint Seinen
+        !
+        !> Initialize by reading in a standard restart, or by creating
+        !!  an "initial condition" one and THEN reading it in
+        !!
+        !!  TODO: it seems like useless I/O to write a restart and then
+        !!          read it in.. consider removing this.
+        !!
+        !!  TODO: in the spectral/cancpl driver, it looks like there is
+        !!          the ability to generate a new coupler restart for
+        !!          AMIP, even though the 'cpl_use_initial_conditions'
+        !!          is false. This seems dubious - we will not add that
+        !!          for now, but we can add it if needed. I believe it
+        !!          is never used because we always have a coupler restart
+        !==============================================================
+
+        implicit none
+        logical :: exists
+
+        write(stdout,*) "Initializing CanCPL fields"
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Verify that the filename for the input restart is defined
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        if ( len_trim(cpl_rs_file_name_in) < 1 ) then
+            write(stderr,*) "A filename for the input restart is required! (cpl_rs_file_name_in)"
+            call err_exit("init_cpl_fields", -1)
+        endif
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Check if the restart exists and generate one if desired
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        inquire( file = trim(cpl_rs_file_name_in),  exist = exists )
+        if ( .not. exists ) then
+            if ( cpl_use_initial_conditions ) then
+                time_string = get_time_string(cpl_clock)
+                call restart_write(trim(cpl_rs_file_name_in), time_string, initial=.true.)
+            else
+                write(stderr,*) "Failed to find a coupler restart file, ", trim(cpl_rs_file_name_in)
+                write(stderr,*) "   but cpl_use_initial_conditions is false!"
+                call err_exit("init_cpl_fields", -1)
+            end if
+        end if
+
+        !~~~~~~~~~~~~~~~~~~~
+        ! Read the restart
+        !~~~~~~~~~~~~~~~~~~~
+        call restart_read(cpl_rs_file_name_in, time_string)
+        write(stdout,*) "Fields initialized with date ", time_string
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Write the initialized fields to the history file
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        call history_write(cpl_hist_file_name, cpl_clock)
+        flush(stdout)
+    end subroutine init_cpl_fields
 end module cpl_gem_main_mod
