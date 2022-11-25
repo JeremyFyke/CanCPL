@@ -13,9 +13,10 @@ module cpl_gem_main_mod
     use com_cpl,        only : cpl_master, atm_master, define_group, current_rank, model_world_size, model_communicator
     use com_cpl,        only : atm_delt, env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month
     use com_cpl,        only : cpl_initialize_events, err_exit
-    use com_cpl,        only : cpl_time_step_secs
+    use com_cpl,        only : cpl_time_step_secs, cpl_time_string
     use com_cpl,        only : cpl_rs_file_name_in, cpl_hist_file_name
     use com_cpl,        only : cpl_use_initial_conditions
+    use com_cpl,        only : bcastGroup
     use ccc_esmf,       only : init_esmf, init_grids, create_atm_grid_file, create_ocn_grid_file
     use ccc_esmf,       only : define_events, handle_ESMF_err, set_alarms, get_time_string
     use cpl_main_mod,   only : read_namelists_and_define_var_list, get_cpl_step
@@ -169,9 +170,6 @@ contains
         !!  TODO: assess adding comparisons between the runtime for
         !!          the component models
         !!
-        !!  TODO: assess if we actually need this cpl_time_string that
-        !!          gets transfered around
-        !!
         !!  TODO: assess if we need to set cpl_start_time_secs
         !!
         !!  TODO: assess if we need to actually use refTime for the clock.
@@ -215,6 +213,12 @@ contains
         call handle_ESMF_err(rc, "Failed to set cpl stop_time")
         simulation_length = stop_time - start_time
 
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Convert start time object to a string and communicate it to component models
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        call ESMF_TimeGet(start_time, timeStringISOFrac=cpl_time_string)
+        call bcastGroup(cpl_time_string, cpl_master, model_communicator)
+
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Get coupler step by inspect coupling interval for all transfer events
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -235,6 +239,7 @@ contains
                                                      stopTime = stop_time, &
                                                      name = "Coupler Clock", &
                                                      rc = rc)
+
     end subroutine init_time_keeping
 
     subroutine init_cpl_fields()
