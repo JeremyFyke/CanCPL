@@ -90,7 +90,7 @@ contains
 
         cpl_continue = .true.
         step_count = 0
-        write(6,*) "CanCPL initialized. GEM's step size is ", atm_delt, " seconds"
+        write(stdout,*) "CanCPL initialized. GEM's step size is ", atm_delt, " seconds"
     end subroutine cpl_init
 
     subroutine cpl_step()
@@ -102,10 +102,10 @@ contains
         !============================
         implicit none
         step_count = step_count + 1
-        write(6,*) 'Stepping the coupler!'
-        write(6,*) 'CANCPL rank: ', current_rank, ' within world'
-        write(6,*) 'CANCPL step: ', step_count
-        flush(6)
+        write(stdout,*) 'Stepping the coupler!'
+        write(stdout,*) 'CANCPL rank: ', current_rank, ' within world'
+        write(stdout,*) 'CANCPL step: ', step_count
+        flush(stdout)
         if ( current_rank == cpl_master ) then
             ! first check if the agcm is shutting down
             call MPI_RECV(cpl_continue, 1, MPI_LOGICAL, atm_master, 999, model_communicator, &
@@ -115,11 +115,11 @@ contains
             if ( cpl_continue ) then
                 call MPI_RECV(atm_step_count, 1, MPI_INT, atm_master, 1, model_communicator, &
                                 MPI_STATUS_IGNORE, ierror)
-                write(6,*) 'CanCPL: atmosphere tells me its on step ', atm_step_count
+                write(stdout,*) 'CanCPL: atmosphere tells me its on step ', atm_step_count
             else
-                write(6,*) 'CanCPL: caught terminate signal from AGCM!'
+                write(stdout,*) 'CanCPL: caught terminate signal from AGCM!'
             end if
-            flush(6)
+            flush(stdout)
         end if
     end subroutine cpl_step
 
@@ -131,7 +131,7 @@ contains
         !> Shutdown
         !==========================
         implicit none
-        write(6,*) 'CanCPL: Shutting down'
+        write(stdout,*) 'CanCPL: Shutting down'
         call MPI_FINALIZE(ierror)
     end subroutine cpl_shutdown
 
@@ -149,10 +149,10 @@ contains
         call MPI_COMM_SIZE(mycomm, mysize, ierror)
         call MPI_COMM_RANK(model_communicator, current_rank, ierror)
         call MPI_COMM_SIZE(model_communicator, model_world_size, ierror)
-        write(6,*) 'MODEL WORLD SIZE: ', model_world_size
-        write(6,*) 'CPL SIZE: ', mysize
-        write(6,*) 'ATM MAIN: ', atm_master
-        write(6,*) 'CPL MAIN: ', cpl_master
+        write(stdout,*) 'MODEL WORLD SIZE: ', model_world_size
+        write(stdout,*) 'CPL SIZE: ', mysize
+        write(stdout,*) 'ATM MAIN: ', atm_master
+        write(stdout,*) 'CPL MAIN: ', cpl_master
 
     end subroutine init_communications
 
