@@ -146,8 +146,8 @@ module com_cpl
   integer, parameter :: impi = _IMPI_
 
   !--- Limit calls to MPI_COMM_RANK/SIZE
-  integer, public, save :: current_rank
-  integer, public, save :: model_world_size
+  integer(impi), public, save :: current_rank
+  integer(impi), public, save :: model_world_size
 
   !> Coupling frequencies (in seconds) for each component model
   integer(8), save, public :: cpl_atm_freq = -1
@@ -2691,7 +2691,7 @@ module com_cpl
         curr_real_type = MPI_REAL
       else
         write(6,*)'com_mpi_init: Unable to determine real type to use with MPI.'
-        call flush(6)
+        flush(6)
         call err_exit("com_mpi_init",-2)
       end if
 
@@ -2877,19 +2877,28 @@ module com_cpl
 
       ! Define the masters as the lowest rank in the group and sync the group info across all ranks
       if (use_cpl) then
+        write(6,*) "attempting to broadcast the coupler group info"
         call mpi_allreduce( group_info(id_coupler)%leader, &
                             cpl_master, 1, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
+        write(6,*) "allreduce done"
         call group_info(id_coupler)%broadcast(cpl_master, model_communicator)
+        write(6,*) "broadcasted coupler group info"
       endif
       if (use_ocn) then
+        write(6,*) "attempting to broadcast the ocn group info"
         call mpi_allreduce( group_info(id_ocean)%leader, &
                             ocn_master, 1, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
+        write(6,*) "allreduce done"
         call group_info(id_ocean)%broadcast(ocn_master, model_communicator)
+        write(6,*) "broadcasted ocn group info"
       endif
       if (use_atm) then
+        write(6,*) "attempting to broadcast the atm group info"
         call mpi_allreduce( group_info(id_atmosphere)%leader, &
                             atm_master, 1, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
+        write(6,*) "allreduce done"
         call group_info(id_atmosphere)%broadcast(atm_master, model_communicator)
+        write(6,*) "broadcasted atm group info"
       endif
 
       ! Save the current group for use by other routines

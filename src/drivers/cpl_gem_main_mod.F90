@@ -12,14 +12,16 @@ module cpl_gem_main_mod
     use ESMF
     use com_cpl,        only : cpl_master, atm_master, define_group, current_rank, model_world_size, model_communicator
     use com_cpl,        only : atm_delt, env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month
+    use com_cpl,        only : nevents, event
     use com_cpl,        only : cpl_initialize_events, err_exit
     use com_cpl,        only : cpl_time_step_secs, cpl_time_string
     use com_cpl,        only : cpl_rs_file_name_in, cpl_hist_file_name
     use com_cpl,        only : cpl_use_initial_conditions
-    use com_cpl,        only : bcastGroup
+    use com_cpl,        only : bcastGroup, impi
     use ccc_esmf,       only : init_esmf, init_grids, create_atm_grid_file, create_ocn_grid_file
     use ccc_esmf,       only : define_events, handle_ESMF_err, set_alarms, get_time_string
-    use cpl_main_mod,   only : read_namelists_and_define_var_list, get_cpl_step
+    use ccc_esmf,       only : alarm
+    use cpl_main_mod,   only : read_namelists_and_define_var_list, get_cpl_step, execute_event
     use restart,        only : restart_write, restart_read
     use history,        only : history_write
     
@@ -31,15 +33,14 @@ module cpl_gem_main_mod
     public :: cpl_step
     public :: cpl_shutdown
     integer, public :: step_count
-    logical, public :: cpl_continue
 
     ! Local
-    integer :: ierror, mycomm, mysize
+    integer(impi) :: ierror, mycomm, mysize
     integer :: atm_step_count
     integer(ESMF_KIND_I), dimension(12) :: days_in_month = &
         [ 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 ]
     character(len=32) :: time_string = ""
-    type(ESMF_Time) :: start_time, stop_time
+    type(ESMF_Time) :: start_time, stop_time, current_time
     type(ESMF_TimeInterval) :: simulation_length, esmf_time_step
     type(ESMF_Clock) :: cpl_clock
 
@@ -88,39 +89,80 @@ contains
         ! initialize coupler fields
         call init_cpl_fields()
 
-        cpl_continue = .true.
         step_count = 0
         write(stdout,*) "CanCPL initialized. GEM's step size is ", atm_delt, " seconds"
     end subroutine cpl_init
 
-    subroutine cpl_step()
-        !============================
+    subroutine cpl_step(cpl_continue)
+        !==============================================
         !> @author
         !> Clint Seinen
         !
         !> Step the coupler and exchange information
-        !============================
+        !
+        !   Note that the spectral coupler driver does 
+        !   some weird things with the steps. I.e. for 
+        !   the LAST iteration, it exits the time loop
+        !   before doing any exchanges? It seems to me
+        !   that they should instead do one final exchange
+        !   potentially, and then shut down?
+        !       - assess if my method can work properly
+        !==============================================
+        use com_cpl, only: cpl_ocn_freq
         implicit none
-        step_count = step_count + 1
+        logical, intent(inout)  :: cpl_continue
+        integer(ESMF_KIND_I)    :: esmf_rc, ringing_alarm_count
+        integer                 :: i, event_rc
+
         write(stdout,*) 'Stepping the coupler!'
         write(stdout,*) 'CANCPL rank: ', current_rank, ' within world'
         write(stdout,*) 'CANCPL step: ', step_count
-        flush(stdout)
-        if ( current_rank == cpl_master ) then
-            ! first check if the agcm is shutting down
-            call MPI_RECV(cpl_continue, 1, MPI_LOGICAL, atm_master, 999, model_communicator, &
-                            MPI_STATUS_IGNORE, ierror)
 
-            ! if not, expect to receive fields from the AGCM
-            if ( cpl_continue ) then
-                call MPI_RECV(atm_step_count, 1, MPI_INT, atm_master, 1, model_communicator, &
-                                MPI_STATUS_IGNORE, ierror)
-                write(stdout,*) 'CanCPL: atmosphere tells me its on step ', atm_step_count
-            else
-                write(stdout,*) 'CanCPL: caught terminate signal from AGCM!'
-            end if
-            flush(stdout)
-        end if
+        !~~~~~~~~~~~~~~~
+        ! Init variables
+        !~~~~~~~~~~~~~~~
+        ringing_alarm_count = 0 
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Advance the clock and populate time keeping vars
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! TODO: assess what time keeping variables are needed. There seems to be a bunch
+        !   of fluff in the spectral model
+        !-- advance the clock
+        call ESMF_ClockAdvance(cpl_clock, ringingAlarmCount = ringing_alarm_count, rc = esmf_rc)
+        call handle_ESMF_err(esmf_rc, "cpl_step: Failed to advance the clock!")
+
+        !-- store the new time object
+        call ESMF_ClockGet(cpl_clock, currTime = current_time, rc = esmf_rc)
+        call handle_ESMF_err(esmf_rc, "cpl_step: Failed to get the new ESMF time object!")
+
+        !-- get the new date in string format
+        call ESMF_TimeGet(current_time, timeStringISOFrac = cpl_time_string)
+        write(stdout,*) "Coupler clock's new time: ", trim(adjustl(cpl_time_string))
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Process any ringing alarms (i.e. perform data exchanges)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        if (ringing_alarm_count > 0) then
+            ! figure out which alarms are ringing, execute the event, and turn off the ringer
+            do i = 1, nevents
+                if ( ESMF_AlarmIsRinging( alarm(event(i)%alarm_index), rc = esmf_rc ) ) then
+                    call execute_event(i, cpl_clock, event_rc)
+                    call ESMF_AlarmRingerOff ( alarm(event(i)%alarm_index), rc = esmf_rc )
+                    if ( event_rc /= 0 ) then
+                        ! TODO: assess this weird event_rc = 1 exit status?
+                        write(stderr,*) "cpl_step: problem execute transfer event ", i
+                        call err_exit("cpl_step", -1)
+                    endif
+                endif
+            enddo
+        endif
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Check if this is the last step and update step count
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        cpl_continue = ESMF_ClockIsStopTime(cpl_clock)
+        step_count = step_count + 1
     end subroutine cpl_step
 
     subroutine cpl_shutdown()
@@ -181,7 +223,8 @@ contains
         !!          as inputs.
         !=========================================================
         implicit none
-        integer(ESMF_KIND_I) :: rc, start_day, stop_day
+        integer(ESMF_KIND_I) :: esmf_rc, start_day, stop_day
+        integer :: cancpl_rc
 
         write(stdout,*) "Initializing CanCPL Time keeping"
 
@@ -197,8 +240,8 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Initialize the default calendar
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        call ESMF_CalendarSetDefault(ESMF_CALKIND_NOLEAP, rc = rc)
-        call handle_ESMF_err(rc, "Failed to set the default calendar")
+        call ESMF_CalendarSetDefault(ESMF_CALKIND_NOLEAP, rc = esmf_rc)
+        call handle_ESMF_err(esmf_rc, "Failed to set the default calendar")
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Set start/stop time and simulation length
@@ -206,11 +249,11 @@ contains
         start_day = 1
         stop_day  = days_in_month(env_run_stop_month)
         call ESMF_TimeSet(start_time, yy = env_run_start_year, mm = env_run_start_month, &
-                            dd = start_day, rc = rc)
-        call handle_ESMF_err(rc, "Failed to set cpl start_time")
+                            dd = start_day, rc = esmf_rc)
+        call handle_ESMF_err(esmf_rc, "Failed to set cpl start_time")
         call ESMF_TimeSet(stop_time, yy = env_run_stop_year, mm = env_run_stop_month, &
-                            dd = stop_day, rc = rc)
-        call handle_ESMF_err(rc, "Failed to set cpl stop_time")
+                            dd = stop_day, rc = esmf_rc)
+        call handle_ESMF_err(esmf_rc, "Failed to set cpl stop_time")
         simulation_length = stop_time - start_time
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -222,13 +265,13 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Get coupler step by inspect coupling interval for all transfer events
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        cpl_time_step_secs = get_cpl_step(rc)
-        if ( rc /= 0 ) then
+        cpl_time_step_secs = get_cpl_step(cancpl_rc)
+        if ( cancpl_rc /= 0 ) then
             write(stderr,*) "Failed to determine the coupler step size!"
             call err_exit("init_time_keeping", -1)
         endif
-        call ESMF_TimeIntervalSet(esmf_time_step, s = int(cpl_time_step_secs, kind=ESMF_KIND_I4), rc = rc)
-        call handle_ESMF_err(rc, "Failed to set cpl esmf_time_step")
+        call ESMF_TimeIntervalSet(esmf_time_step, s = int(cpl_time_step_secs, kind=ESMF_KIND_I4), rc = esmf_rc)
+        call handle_ESMF_err(esmf_rc, "Failed to set cpl esmf_time_step")
 
         !~~~~~~~~~~~~~~~~~~
         ! Create the clock!
@@ -238,7 +281,7 @@ contains
         cpl_clock = ESMF_ClockCreate(esmf_time_step, startTime = start_time - esmf_time_step , &
                                                      stopTime = stop_time, &
                                                      name = "Coupler Clock", &
-                                                     rc = rc)
+                                                     rc = esmf_rc)
 
     end subroutine init_time_keeping
 

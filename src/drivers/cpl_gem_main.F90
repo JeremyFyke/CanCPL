@@ -2,12 +2,11 @@
 !   supported!
 program cpl_gem_main
     use cpl_gem_main_mod, only: cpl_init, cpl_step, cpl_shutdown
-    use cpl_gem_main_mod, only: cpl_continue
     implicit none
+    logical :: cpl_continue = .true.
     call cpl_init()
-    do
-        if ( .not. cpl_continue ) exit
-        call cpl_step()
+    do while ( cpl_continue )
+        call cpl_step(cpl_continue)
     end do
     call cpl_shutdown()
 end program cpl_gem_main

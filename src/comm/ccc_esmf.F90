@@ -1194,6 +1194,11 @@ module ccc_esmf
     !> Error handling for ESMF routines
     subroutine handle_ESMF_err(rc, txt, line, method)
 
+      ! TODO: refactor out the need for line to be input as ESMF_KIND_I.. we can
+      !     do any necessary type casting IN THIS routine. Instead of defining
+      !     lnum as a ESMF_KIND_I, and putting lnum = __LINE__ before EVERY call
+      !     to this routine.
+
       integer(ESMF_KIND_I), intent(in) :: rc
       character(*),         intent(in) :: txt
       integer(ESMF_KIND_I), intent(in), optional :: line
@@ -1295,7 +1300,7 @@ module ccc_esmf
     subroutine init_esmf(mpi_group, logname)
 
       !--- The mpi communicator assigned to the group of the invoking routine
-      integer, intent(in) :: mpi_group
+      integer(impi), intent(in) :: mpi_group
 
       !--- The name of the default log file to be created
       character(*), intent(in) :: logname
@@ -5287,9 +5292,9 @@ module ccc_esmf
         !
         !> Define uniform lat/lon grid, and assign it to cpl_grid(grid_id)
         !
-        !!  If no mask is provided, assumes no masking is needed and will
-        !!  apply an integer flag of 1 everywhere, indicating that all cells
-        !!  are to be included in remapping operations.
+        !   If no mask is provided, assumes no masking is needed and will
+        !   apply an integer flag of 1 everywhere, indicating that all cells
+        !   are to be included in remapping operations.
         !=================================================================
         implicit none
 
@@ -5302,9 +5307,10 @@ module ccc_esmf
         integer(ESMF_KIND_I), dimension(:,:), optional, intent(in) :: mask
 
         !~~~ local
-        integer(ESMF_KIND_I)                :: file_id_max, file_id, i, j, esmf_rc
-        integer(ESMF_KIND_I), dimension(2)  :: domain_decomp
-        integer(ESMF_KIND_I)                :: num_lats, num_lons
+        integer                             :: file_id_max, file_id, i, j
+        integer(ESMF_KIND_I)                :: num_lats, num_lons, esmf_rc, line_number
+        integer(ESMF_KIND_I)                :: lon_dim_index, lat_dim_index
+        integer(ESMF_KIND_I), dimension(2)  :: domain_decomp, upper_padding, lower_padding
         real(ESMF_KIND_R8)                  :: lat_resolution, lon_resolution, tmp_diff
         real(ESMF_KIND_R8)                  :: pi, total_area, area_tolerance
         character(128)                      :: strng, sfx, method
@@ -5324,6 +5330,8 @@ module ccc_esmf
         num_lons        = size(longitudes)
         lat_resolution  = 180.0/num_lats
         lon_resolution  = 360.0/num_lons
+        lat_dim_index   = 2 ! second index in 2d arrays represent lat
+        lon_dim_index   = 1 ! first index in 2d arrays represent lon
         method          = "define_uniform_latlon_grid"
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -5402,30 +5410,43 @@ module ccc_esmf
         !           point in the latitude direction
         ! TODO: do we need coordDep* args?
         domain_decomp = (/1,1/) ! currently we assume that we are only using 1 mpi task for the coupler
+        upper_padding = (/0,1/) ! only apply upper limit padding to lats (the non-periodic dim)
+        lower_padding = (/0,0/) ! don't apply any lower limit padding
         write(stdout,*) "Defining a uniform lat/lon grid with nlon,nlat =", num_lons, num_lats
         write(stdout,*) "   lon resolution =", lon_resolution
         write(stdout,*) "   lat resolution =", lat_resolution
         grid_list(grid_id) = ESMF_GridCreate1PeriDim( regDecomp = domain_decomp,            &
                                                       maxIndex  = (/num_lons, num_lats/),   &
                                                       coordSys  = ESMF_COORDSYS_SPH_DEG,    &
-                                                      gridEdgeLWidth = (/0,0/),             & ! apply zero padding along lower bounds in both dimensions
-                                                      gridEdgeUWidth = (/0,1/),             & ! pad dim 2(lats - which are non-periodic) with one extra location
+                                                      gridEdgeLWidth = lower_padding,       &
+                                                      gridEdgeUWidth = upper_padding,       &
                                                       indexflag = ESMF_INDEX_GLOBAL,        & ! when using more than 1 mpi task, this says that GLOBAL indices should be used
                                                       name = cpl_grid(grid_id)%title,       &
                                                       rc = esmf_rc)
-        call handle_ESMF_err(esmf_rc, "Failed to init grid", line = __LINE__ , method = trim(method))
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to init grid", &
+                                        line = line_number, method = trim(method))
 
         ! TODO: assess if these are all needed
-        call ESMF_GridAddCoord(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, rc = esmf_rc)   ! CENTER POINTS
-        call handle_ESMF_err(esmf_rc, "Failed to allocate space for grid centers", line = __LINE__, method = trim(method))
-        call ESMF_GridAddCoord(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CORNER, rc = esmf_rc)   ! CORNER POINTS
-        call handle_ESMF_err(esmf_rc, "Failed to allocate space for grid corners", line = __LINE__, method = trim(method))
-        call ESMF_GridAddItem(grid_list(grid_id), itemflag = ESMF_GRIDITEM_MASK, &                      ! MASK AT CENTER POINTS
+        ! CENTER POINTS
+        call ESMF_GridAddCoord(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, rc = esmf_rc)
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to allocate space for grid centers", &
+                                            line = line_number, method = trim(method))
+        ! CORNER POINTS
+        call ESMF_GridAddCoord(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CORNER, rc = esmf_rc)
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to allocate space for grid corners", &
+                                            line = line_number, method = trim(method))
+
+        ! MASK AT CENTER POINTS
+        call ESMF_GridAddItem(grid_list(grid_id), itemflag = ESMF_GRIDITEM_MASK, &
                                 staggerloc = ESMF_STAGGERLOC_CENTER, rc = esmf_rc)
-        call handle_ESMF_err(esmf_rc, "Failed to allocate space for mask", line = __LINE__, method = trim(method))
-        call ESMF_GridAddItem(grid_list(grid_id), itemflag = ESMF_GRIDITEM_AREA, &                      ! AREA AT CENTER POINTS
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to allocate space for mask", &
+                                line = line_number, method = trim(method))
+
+        ! AREA AT CENTER POINTS
+        call ESMF_GridAddItem(grid_list(grid_id), itemflag = ESMF_GRIDITEM_AREA, &
                                 staggerloc = ESMF_STAGGERLOC_CENTER, rc = esmf_rc)
-        call handle_ESMF_err(esmf_rc, "Failed to allocate space for cell area", line = __LINE__, method = trim(method))
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to allocate space for cell area", &
+                                line = line_number, method = trim(method))
 
         !~~~~~~~~~~~~~~~~~~~~~~~
         ! Assign values to grid
@@ -5433,46 +5454,46 @@ module ccc_esmf
         ! TODO: verify sizes and values. Larry's code does a LOT of checks that don't seem necessary and circular uses of derived
         !   values. Work should be done to verify that they aren't necessary
         ! LONGITUDE AT CENTERS
-        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=1, staggerloc = ESMF_STAGGERLOC_CENTER, &
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=lon_dim_index, staggerloc = ESMF_STAGGERLOC_CENTER, &
                                 farrayPtr = lons_at_grid_centers, rc = esmf_rc)
-        call handle_ESMF_err(esmf_rc, "Failed to retrieve pointer to center longitudes!", &
-                                line = __LINE__, method = trim(method))
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to retrieve pointer to center longitudes!", &
+                                    line = line_number, method = trim(method))
         write(stdout,*) "Cell center longitude size (lon,lat) = ", &
-                            size(lons_at_grid_centers, dim=1), size(lons_at_grid_centers, dim=2)
+                            size(lons_at_grid_centers, dim=lon_dim_index), size(lons_at_grid_centers, dim=lat_dim_index)
         do i = 1, num_lats
             lons_at_grid_centers(:,i) = longitudes
         end do
 
         ! LATITUDE AT CENTERS
-        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=2, staggerloc = ESMF_STAGGERLOC_CENTER, &
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=lat_dim_index, staggerloc = ESMF_STAGGERLOC_CENTER, &
                                 farrayPtr = lats_at_grid_centers, rc = esmf_rc)
-        call handle_ESMF_err(esmf_rc, "Failed to retrieve pointer to center latitudes!", &
-                                line = __LINE__, method = trim(method))
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to retrieve pointer to center latitudes!", &
+                                    line = line_number, method = trim(method))
         write(stdout,*) "Cell center latitude size (lon,lat) = ", &
-                            size(lats_at_grid_centers, dim=1), size(lats_at_grid_centers, dim=2)
+                            size(lats_at_grid_centers, dim=lon_dim_index), size(lats_at_grid_centers, dim=lat_dim_index)
         do i = 1, num_lons
             lats_at_grid_centers(i,:) = latitudes
         end do
 
         ! LONGITUDE AT CORNERS
-        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=1, staggerloc = ESMF_STAGGERLOC_CORNER, &
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=lon_dim_index, staggerloc = ESMF_STAGGERLOC_CORNER, &
                                 farrayPtr = lons_at_grid_corners, rc = esmf_rc)
-        call handle_ESMF_err(esmf_rc, "Failed to retrieve pointer to corner longitudes!", &
-                                line = __LINE__, method = trim(method))
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to retrieve pointer to corner longitudes!", &
+                                    line = line_number, method = trim(method))
         write(stdout,*) "Cell corner longitude size (lon,lat) = ", &
-                            size(lons_at_grid_corners, dim=1), size(lons_at_grid_corners, dim=2)
+                            size(lons_at_grid_corners, dim=lon_dim_index), size(lons_at_grid_corners, dim=lat_dim_index)
         do i = 1, num_lons
             lons_at_grid_corners(i,:) = longitudes(i) - lon_resolution/2.0
         end do
         lons_at_grid_corners(num_lons+1,:) = longitudes(num_lons) + lon_resolution/2.0
 
         ! LATITUDE AT CORNERS
-        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=2, staggerloc = ESMF_STAGGERLOC_CORNER, &
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=lat_dim_index, staggerloc = ESMF_STAGGERLOC_CORNER, &
                                 farrayPtr = lats_at_grid_corners, rc = esmf_rc)
-        call handle_ESMF_err(esmf_rc, "Failed to retrieve pointer to corner latitudes!", &
-                                line = __LINE__, method = trim(method))
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to retrieve pointer to corner latitudes!", &
+                                    line = line_number, method = trim(method))
         write(stdout,*) "Cell corner latitude size (lon,lat) = ", &
-                            size(lats_at_grid_corners, dim=1), size(lats_at_grid_corners, dim=2)
+                            size(lats_at_grid_corners, dim=lon_dim_index), size(lats_at_grid_corners, dim=lat_dim_index)
         do i = 1, num_lats
             lats_at_grid_corners(i,:) = latitudes(i) - lat_resolution/2.0
         end do
@@ -5481,19 +5502,19 @@ module ccc_esmf
         ! MASK AT CENTERS
         call ESMF_GridGetItem(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, &
                                 itemflag = ESMF_GRIDITEM_MASK, farrayPtr = mask_at_grid_centers, rc = esmf_rc)
-        call handle_ESMF_err(esmf_rc, "Failed to retrieve pointer to grid mask (at centers)!", &
-                                line = __LINE__, method = trim(method))
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to retrieve pointer to grid mask (at centers)!", &
+                                    line = line_number, method = trim(method))
         write(stdout,*) "Cell center mask size (lon,lat) = ", &
-                            size(mask_at_grid_centers, dim=1), size(mask_at_grid_centers, dim=2)
+                            size(mask_at_grid_centers, dim=lon_dim_index), size(mask_at_grid_centers, dim=lat_dim_index)
         mask_at_grid_centers = local_mask
 
         ! AREA AT CENTERS (normalized to the unit sphere)
         call ESMF_GridGetItem(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, &
                                 itemflag = ESMF_GRIDITEM_AREA, farrayPtr = area_at_grid_centers, rc = esmf_rc)
-        call handle_ESMF_err(esmf_rc, "Failed to retrieve pointer to grid area (at centers)!", &
-                                line = __LINE__, method = trim(method))
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to retrieve pointer to grid area (at centers)!", &
+                                    line = line_number, method = trim(method))
         write(stdout,*) "Cell center area size (lon,lat) = ", &
-                            size(area_at_grid_centers, dim=1), size(area_at_grid_centers, dim=2)
+                            size(area_at_grid_centers, dim=lon_dim_index), size(area_at_grid_centers, dim=lat_dim_index)
         area_at_grid_centers = unit_sphere_cell_areas
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
