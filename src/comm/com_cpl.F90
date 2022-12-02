@@ -2682,18 +2682,9 @@ module com_cpl
       !--- Define model communicator 
       call MPI_COMM_SPLIT(MPI_COMM_WORLD, 99, 1, model_communicator, ierr)
 
-      !--- Define the mpi real type according to word size on the execution machine
-      if ( kind(0.0) == selected_real_kind(13) ) then
-        !--- default real is MPI double precisison
-        curr_real_type = MPI_DOUBLE_PRECISION
-      else if ( kind(0.0) == selected_real_kind(6) ) then
-        !--- default real is 32 bits
-        curr_real_type = MPI_REAL
-      else
-        write(6,*)'com_mpi_init: Unable to determine real type to use with MPI.'
-        flush(6)
-        call err_exit("com_mpi_init",-2)
-      end if
+      !--- Set the default real type
+      ! We currently assume double precision, regardless of compilation settings
+      curr_real_type = MPI_DOUBLE_PRECISION
 
       !--- WARNING ABOUT THE XLF COMPILER AND STRING INITIALIZATION ---
       !--- It seems that the xlf compiler (and perhaps others) cannot initialize character
@@ -2877,28 +2868,19 @@ module com_cpl
 
       ! Define the masters as the lowest rank in the group and sync the group info across all ranks
       if (use_cpl) then
-        write(6,*) "attempting to broadcast the coupler group info"
         call mpi_allreduce( group_info(id_coupler)%leader, &
                             cpl_master, 1, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
-        write(6,*) "allreduce done"
         call group_info(id_coupler)%broadcast(cpl_master, model_communicator)
-        write(6,*) "broadcasted coupler group info"
       endif
       if (use_ocn) then
-        write(6,*) "attempting to broadcast the ocn group info"
         call mpi_allreduce( group_info(id_ocean)%leader, &
                             ocn_master, 1, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
-        write(6,*) "allreduce done"
         call group_info(id_ocean)%broadcast(ocn_master, model_communicator)
-        write(6,*) "broadcasted ocn group info"
       endif
       if (use_atm) then
-        write(6,*) "attempting to broadcast the atm group info"
         call mpi_allreduce( group_info(id_atmosphere)%leader, &
                             atm_master, 1, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
-        write(6,*) "allreduce done"
         call group_info(id_atmosphere)%broadcast(atm_master, model_communicator)
-        write(6,*) "broadcasted atm group info"
       endif
 
       ! Save the current group for use by other routines
@@ -3946,7 +3928,7 @@ module com_cpl
       integer :: tag
       integer (kind=impi) :: tag_impi
       !--- buffer to contain data that will be received
-      real, dimension(:), allocatable :: recv_buf
+      real(kind=8), dimension(:), allocatable :: recv_buf
       integer :: verbose
       character(len=512) :: strnga, strngb
       integer (kind=impi) :: recv_size
@@ -4117,7 +4099,7 @@ module com_cpl
       integer :: tag
       integer (kind=impi) :: tag_impi
       !--- buffer to contain data that will be sent
-      real, dimension(:), allocatable :: send_buf
+      real(kind=8), dimension(:), allocatable :: send_buf
       integer :: verbose
       character(len=512) :: strnga, strngb
       integer (kind=impi) :: send_size

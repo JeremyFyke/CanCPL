@@ -100,8 +100,8 @@ contains
         !
         !> Step the coupler and exchange information
         !
-        !   Note that the spectral coupler driver does 
-        !   some weird things with the steps. I.e. for 
+        !   Note that the spectral coupler driver does
+        !   some weird things with the steps. I.e. for
         !   the LAST iteration, it exits the time loop
         !   before doing any exchanges? It seems to me
         !   that they should instead do one final exchange
@@ -121,7 +121,7 @@ contains
         !~~~~~~~~~~~~~~~
         ! Init variables
         !~~~~~~~~~~~~~~~
-        ringing_alarm_count = 0 
+        ringing_alarm_count = 0
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Advance the clock and populate time keeping vars

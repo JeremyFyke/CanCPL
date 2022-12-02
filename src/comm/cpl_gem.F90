@@ -370,8 +370,10 @@ module cpl_gem
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
             ! TEMPORARY: allocate the space for the catcher arrays
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-            allocate(sicn(atm_nlon, atm_nlat), sic(atm_nlon, atm_nlat), sno(atm_nlon, atm_nlat),&
-                     gt(atm_nlon, atm_nlat), co2flx(atm_nlon, atm_nlat))
+            if ( myrank == atm_master ) then
+                allocate(sicn(atm_nlon, atm_nlat), sic(atm_nlon, atm_nlat), sno(atm_nlon, atm_nlat),&
+                         gt(atm_nlon, atm_nlat), co2flx(atm_nlon, atm_nlat))
+            endif
 
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
             ! Receive first message event from the coupler
@@ -428,6 +430,7 @@ module cpl_gem
                 end do
                 write(stdout,*) "Fields received!"
             endif
+            deallocate(sicn, sic, sno, gt, co2flx)
 
             !
             ! ONCE READY WE SHOULD UNPACK THE YIN/YANG ARRAYS HERE INTO THE PROPER LOCATIONS
@@ -463,7 +466,7 @@ module cpl_gem
             !
             !====================================================
             use com_cpl, only: atm_nlon, atm_nlat, atm_n_send_var, atm_send_var
-            use com_cpl, only: send_data_rec, cpl_master
+            use com_cpl, only: send_data_rec, cpl_master, model_communicator, atm_master
             use com_cpl, only: err_exit
             implicit none
             integer :: i, myrank, ierr
@@ -475,73 +478,80 @@ module cpl_gem
                                                  bego, bwgo, rain, snow, &
                                                  bwgi, begi, slim, pmsl, co2
 
-            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-            ! Create BS arrays for transfer tests
-            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-            ! TEMPORARY AND TO BE REPLACED BY THE REAL GATHERING OF AGCM ARRAYS
-            !   ONCE AVAILABLE, WE CAN GATHER THE REALY AGCM ARRAYS INTO THESE ARRAYS
-            !   AND SEND THEM. Note that 'send_data_rec' has 3D so it might work to simply
-            !   stack the yin/yang grids and then unpack them in the coupler. Or we can chain
-            !   them as 2d/1d arrays
-            allocate( ufso(atm_nlon,atm_nlat), vfso(atm_nlon,atm_nlat), ufsi(atm_nlon,atm_nlat), &
-                      vfsi(atm_nlon,atm_nlat), rivo(atm_nlon,atm_nlat), fsgo(atm_nlon,atm_nlat), &
-                      fsgi(atm_nlon,atm_nlat), swmx(atm_nlon,atm_nlat), bego(atm_nlon,atm_nlat), &
-                      bwgo(atm_nlon,atm_nlat), rain(atm_nlon,atm_nlat), snow(atm_nlon,atm_nlat), &
-                      bwgi(atm_nlon,atm_nlat), begi(atm_nlon,atm_nlat), slim(atm_nlon,atm_nlat), &
-                      pmsl(atm_nlon,atm_nlat), co2(atm_nlon,atm_nlat) )
-            ufso = 0; vfso = 0; ufsi = 0; vfsi = 0
-            rivo = 0; fsgo = 0; fsgi = 0; swmx = 0
-            bego = 0; bwgo = 0; rain = 0; snow = 0
-            bwgi = 0; begi = 0; slim = 0; pmsl = 0
-            co2 = 0
+            call MPI_COMM_RANK(model_communicator, myrank, ierr)
+            if ( myrank == atm_master) then
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Create BS arrays for transfer tests
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! TEMPORARY AND TO BE REPLACED BY THE REAL GATHERING OF AGCM ARRAYS
+                !   ONCE AVAILABLE, WE CAN GATHER THE REALY AGCM ARRAYS INTO THESE ARRAYS
+                !   AND SEND THEM. Note that 'send_data_rec' has 3D so it might work to simply
+                !   stack the yin/yang grids and then unpack them in the coupler. Or we can chain
+                !   them as 2d/1d arrays
+                allocate( ufso(atm_nlon,atm_nlat), vfso(atm_nlon,atm_nlat), ufsi(atm_nlon,atm_nlat), &
+                          vfsi(atm_nlon,atm_nlat), rivo(atm_nlon,atm_nlat), fsgo(atm_nlon,atm_nlat), &
+                          fsgi(atm_nlon,atm_nlat), swmx(atm_nlon,atm_nlat), bego(atm_nlon,atm_nlat), &
+                          bwgo(atm_nlon,atm_nlat), rain(atm_nlon,atm_nlat), snow(atm_nlon,atm_nlat), &
+                          bwgi(atm_nlon,atm_nlat), begi(atm_nlon,atm_nlat), slim(atm_nlon,atm_nlat), &
+                          pmsl(atm_nlon,atm_nlat), co2(atm_nlon,atm_nlat) )
+                ufso = 0; vfso = 0; ufsi = 0; vfsi = 0
+                rivo = 0; fsgo = 0; fsgi = 0; swmx = 0
+                bego = 0; bwgo = 0; rain = 0; snow = 0
+                bwgi = 0; begi = 0; slim = 0; pmsl = 0
+                co2 = 0
 
-            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-            ! Loop over send list and send to coupler!
-            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-            ! TODO: surely there is a better way to handle this than a case statement...we can
-            !       likely use a derived type that contains the record_name and a pointer to its 
-            !       array.
-            do i = 1, atm_n_send_var
-                select case ( trim(adjustl(atm_send_var(i))) )
-                    case ("UFSO_atm")
-                        call send_data_rec(r_data = ufso, dest = cpl_master, rec_name = "UFSO_atm")
-                    case ("VFSO_atm")
-                        call send_data_rec(r_data = vfso, dest = cpl_master, rec_name = "VFSO_atm")
-                    case ("UFSI_atm")
-                        call send_data_rec(r_data = ufsi, dest = cpl_master, rec_name = "UFSI_atm")
-                    case ("VFSI_atm")
-                        call send_data_rec(r_data = vfsi, dest = cpl_master, rec_name = "VFSI_atm")
-                    case ("RIVO_atm")
-                        call send_data_rec(r_data = rivo, dest = cpl_master, rec_name = "RIVO_atm")
-                    case ("FSGO_atm")
-                        call send_data_rec(r_data = fsgo, dest = cpl_master, rec_name = "FSGO_atm")
-                    case ("FSGI_atm")
-                        call send_data_rec(r_data = fsgi, dest = cpl_master, rec_name = "FSGI_atm")
-                    case ("SWMX_atm")
-                        call send_data_rec(r_data = swmx, dest = cpl_master, rec_name = "SWMX_atm")
-                    case ("BEGO_atm")
-                        call send_data_rec(r_data = bego, dest = cpl_master, rec_name = "BEGO_atm")
-                    case ("BWGO_atm")
-                        call send_data_rec(r_data = bwgo, dest = cpl_master, rec_name = "BWGO_atm")
-                    case ("RAIN_atm")
-                        call send_data_rec(r_data = rain, dest = cpl_master, rec_name = "RAIN_atm")
-                    case ("SNOW_atm")
-                        call send_data_rec(r_data = snow, dest = cpl_master, rec_name = "SNOW_atm")
-                    case ("BWGI_atm")
-                        call send_data_rec(r_data = bwgi, dest = cpl_master, rec_name = "BWGI_atm")
-                    case ("BEGI_atm")
-                        call send_data_rec(r_data = begi, dest = cpl_master, rec_name = "BEGI_atm")
-                    case ("SLIM_atm")
-                        call send_data_rec(r_data = slim, dest = cpl_master, rec_name = "SLIM_atm")
-                    case ("PMSL_atm")
-                        call send_data_rec(r_data = pmsl, dest = cpl_master, rec_name = "PMSL_atm")
-                    case ("CO2_atm")
-                        call send_data_rec(r_data = co2, dest = cpl_master, rec_name = "CO2_atm")
-                    case default
-                        write(stderr,*) "Sending of ", trim(adjustl(atm_send_var(i))), &
-                                        " not supported!" 
-                        call err_exit("cpl_send_fields", -1)
-                end select
-            enddo
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Loop over send list and send to coupler!
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! TODO: surely there is a better way to handle this than a case statement...we can
+                !       likely use a derived type that contains the record_name and a pointer to its 
+                !       array.
+                do i = 1, atm_n_send_var
+                    select case ( trim(adjustl(atm_send_var(i))) )
+                        case ("UFSO_atm")
+                            call send_data_rec(r_data = ufso, dest = cpl_master, rec_name = "UFSO_atm")
+                        case ("VFSO_atm")
+                            call send_data_rec(r_data = vfso, dest = cpl_master, rec_name = "VFSO_atm")
+                        case ("UFSI_atm")
+                            call send_data_rec(r_data = ufsi, dest = cpl_master, rec_name = "UFSI_atm")
+                        case ("VFSI_atm")
+                            call send_data_rec(r_data = vfsi, dest = cpl_master, rec_name = "VFSI_atm")
+                        case ("RIVO_atm")
+                            call send_data_rec(r_data = rivo, dest = cpl_master, rec_name = "RIVO_atm")
+                        case ("FSGO_atm")
+                            call send_data_rec(r_data = fsgo, dest = cpl_master, rec_name = "FSGO_atm")
+                        case ("FSGI_atm")
+                            call send_data_rec(r_data = fsgi, dest = cpl_master, rec_name = "FSGI_atm")
+                        case ("SWMX_atm")
+                            call send_data_rec(r_data = swmx, dest = cpl_master, rec_name = "SWMX_atm")
+                        case ("BEGO_atm")
+                            call send_data_rec(r_data = bego, dest = cpl_master, rec_name = "BEGO_atm")
+                        case ("BWGO_atm")
+                            call send_data_rec(r_data = bwgo, dest = cpl_master, rec_name = "BWGO_atm")
+                        case ("RAIN_atm")
+                            call send_data_rec(r_data = rain, dest = cpl_master, rec_name = "RAIN_atm")
+                        case ("SNOW_atm")
+                            call send_data_rec(r_data = snow, dest = cpl_master, rec_name = "SNOW_atm")
+                        case ("BWGI_atm")
+                            call send_data_rec(r_data = bwgi, dest = cpl_master, rec_name = "BWGI_atm")
+                        case ("BEGI_atm")
+                            call send_data_rec(r_data = begi, dest = cpl_master, rec_name = "BEGI_atm")
+                        case ("SLIM_atm")
+                            call send_data_rec(r_data = slim, dest = cpl_master, rec_name = "SLIM_atm")
+                        case ("PMSL_atm")
+                            call send_data_rec(r_data = pmsl, dest = cpl_master, rec_name = "PMSL_atm")
+                        case ("CO2_atm")
+                            call send_data_rec(r_data = co2, dest = cpl_master, rec_name = "CO2_atm")
+                        case default
+                            write(stderr,*) "Sending of ", trim(adjustl(atm_send_var(i))), &
+                                            " not supported!"
+                            call err_exit("cpl_send_fields", -1)
+                    end select
+                enddo
+
+                write(stdout,*) "Fields sent!"
+                deallocate(ufso, vfso, ufsi, vfsi, rivo, fsgo, fsgi, swmx, bego, bwgo, rain, snow, &
+                            bwgi, begi, slim, pmsl, co2)
+            end if
       end subroutine cpl_send_fields
 end module cpl_gem
