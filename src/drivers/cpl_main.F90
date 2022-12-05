@@ -109,7 +109,7 @@ program cpl_main
   character(len=128) :: dbg_output_name = 'cpl_dbg_output'
 
   !--- Flag the write output to a file
-  logical :: write_cpl_output = .false.
+  logical :: write_cpl_output = .true.
 
   !--- Integer flag to determine amount of diagnostic output to sdtout
   integer :: verbose=1
