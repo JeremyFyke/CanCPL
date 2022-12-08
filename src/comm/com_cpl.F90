@@ -790,7 +790,7 @@ module com_cpl
       end select
 
       select case (nlat_o)
-        case (96, 192, 292)
+        case (96, 192, 292, 332)
           !--- These are expected values
         case default
           write(6,'(a,i8,a,i4)') &
