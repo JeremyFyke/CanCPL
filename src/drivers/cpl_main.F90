@@ -244,6 +244,13 @@ program cpl_main
     call xit("cpl_main",-2)
   endif
 
+  if ( cpl_use_initial_conditions ) then
+      !--- create restart files  with initial conditions (will overwrite the previous one)
+      write(6,'(3a)')"=== cpl_main: Restart file ",trim(cpl_rs_file_name_in), &
+          " created with initial conditions"
+      call restart_write(trim(cpl_rs_file_name_in), time_string, initial=.true.)
+  endif 
+
   !--- Ensure that the coupler restart file exists then read it
   inquire( file=trim(cpl_rs_file_name_in), exist=exists )
   if ( exists ) then
