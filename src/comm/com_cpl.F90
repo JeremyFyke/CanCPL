@@ -45,6 +45,7 @@ module com_cpl
   public :: recv_data_rec, send_data_rec
   public :: bcastGroup
   public :: bcast_inter
+  public :: err_exit
 
   !> Receive an array from a given rank by record name
   interface recv_data_rec
@@ -144,13 +145,14 @@ module com_cpl
   !--- Word size for integer parameters used in mpi calls
   integer, parameter :: impi = _IMPI_
 
-  !--- Limit calls to MPI_COMM_RANK
-  integer, public, save :: current_rank
+  !--- Limit calls to MPI_COMM_RANK/SIZE
+  integer(impi), public, save :: current_rank
+  integer(impi), public, save :: model_world_size
 
   !> Coupling frequencies (in seconds) for each component model
-  integer(8), save, public :: cpl_atm_freq = -1 !---  3hrs
-  integer(8), save, public :: cpl_ocn_freq = -1 !---  3hrs
-  integer(8), save, public :: cpl_ice_freq = -1 !--- 24hrs
+  integer(8), save, public :: cpl_atm_freq = -1
+  integer(8), save, public :: cpl_ocn_freq = -1
+  integer(8), save, public :: cpl_ice_freq = -1
 
   !--- Group IDs for each component model and other misc groups
   integer, parameter, public :: cpl_gid = 1    !> Group id for the coupler
@@ -359,6 +361,9 @@ module com_cpl
 
   !> The current coupler day of the year
   integer(4), public, save :: cpl_day_of_year = 1
+
+  !> Switch to say if we are using GEM or the spectral model
+  logical, public :: use_gem = .false.
 
   !> Switch to tell the coupler that nemo is being used
   logical, public :: use_nemo = .true.
@@ -644,14 +649,14 @@ module com_cpl
         nemo_mesh_mask_file, agcm_grid_area_file, &
         cpl_use_initial_conditions, env_model, env_start, env_runid, &
         env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month, &
-        cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, atm_forcing_from_file, &
+        cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, &
         cpl_hist_file_name_to_read, landfrac_bug, windstress_remap
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module
   public :: comm_coupler_par
-  namelist /comm_coupler_par/ atm_forcing_from_file, specified_bc_type, specified_bc_file, couple_serial, coupler_parallel_type, &
-                    specified_bc_year_offset, specified_bc_years_in_loop, atm_forcing_from_file, use_nemo
+  namelist /comm_coupler_par/ specified_bc_type, specified_bc_file, couple_serial, coupler_parallel_type, &
+                    specified_bc_year_offset, specified_bc_years_in_loop, atm_forcing_from_file, use_nemo, use_gem
 
   !> size_char_msg is the size of message that will be passed in a
   !! single mpi send or receive when using the MSG array
@@ -744,6 +749,7 @@ module com_cpl
       call bcastGroup(olap_i, cpl_master, model_communicator)
 
       ! -- comm_coupler_par
+      call bcastGroup(use_gem, cpl_master, model_communicator)
       call bcastGroup(use_nemo, cpl_master, model_communicator)
       call bcastGroup(atm_forcing_from_file, cpl_master, model_communicator)
       call bcastGroup(specified_bc_type, cpl_master, model_communicator)
@@ -757,7 +763,7 @@ module com_cpl
       ! verify values
       !===============
       select case (nlon_a)
-        case (64, 96, 128, 256)
+        case (64, 96, 128, 256, 360)
           !--- These are expected values
         case default
           write(6,'(a,i8,a,i4)') &
@@ -768,7 +774,7 @@ module com_cpl
       end select
 
       select case (nlat_a)
-        case (32, 48, 64, 128)
+        case (32, 48, 64, 128, 180)
           !--- These are expected values
         case default
           write(6,'(a,i8,a,i4)') &
@@ -889,7 +895,7 @@ module com_cpl
 #ifdef use_mpi
         n4=n
         call system('sleep 3')
-        call mpi_abort(model_group_comm,n4,ierr)
+        call mpi_abort(model_communicator,n4,ierr)
 #endif
         call abort
       endif
@@ -2676,18 +2682,9 @@ module com_cpl
       !--- Define model communicator
       call MPI_COMM_SPLIT(MPI_COMM_WORLD, 99, 1, model_communicator, ierr)
 
-      !--- Define the mpi real type according to word size on the execution machine
-      if ( kind(0.0) == selected_real_kind(13) ) then
-        !--- default real is MPI double precisison
-        curr_real_type = MPI_DOUBLE_PRECISION
-      else if ( kind(0.0) == selected_real_kind(6) ) then
-        !--- default real is 32 bits
-        curr_real_type = MPI_REAL
-      else
-        write(6,*)'com_mpi_init: Unable to determine real type to use with MPI.'
-        call flush(6)
-        call err_exit("com_mpi_init",-2)
-      end if
+      !--- Set the default real type
+      ! We currently assume double precision, regardless of compilation settings
+      curr_real_type = MPI_DOUBLE_PRECISION
 
       !--- WARNING ABOUT THE XLF COMPILER AND STRING INITIALIZATION ---
       !--- It seems that the xlf compiler (and perhaps others) cannot initialize character
@@ -3207,16 +3204,19 @@ module com_cpl
           endif
         else
             write(6,*)"cpl_define_global_parameters: use_nemo = false, but atm_forcing_from_file is ALSO false!"
-            call err_exit("cpl_define_global_parameters",-1)
+            ! ACTIVATE AGAIN AFTER AMIP MODE IS PROPERLY SUPPORTED
+            !call err_exit("cpl_define_global_parameters",-1)
         endif
       endif
 
       !--- Variables initially defined on the atm master task
       call bcastGroup(atm_delt,    atm_master, model_communicator)
-      call bcastGroup(atm_kstart,  atm_master, model_communicator)
       call bcastGroup(atm_ksteps,  atm_master, model_communicator)
-      call bcastGroup(atm_kfinal,  atm_master, model_communicator)
-      call bcastGroup(atm_kount,   atm_master, model_communicator)
+      if ( .not. use_gem ) then
+          call bcastGroup(atm_kstart,  atm_master, model_communicator)
+          call bcastGroup(atm_kfinal,  atm_master, model_communicator)
+          call bcastGroup(atm_kount,   atm_master, model_communicator)
+      endif
 
       if ( verbose > 5 ) then
         write(6,*) "cpl_define_global_parameters: rank=",rank, &
@@ -3277,8 +3277,10 @@ module com_cpl
           allocate( atm_lon(atm_nlon) )
           if ( associated(atm_lat) ) deallocate(atm_lat)
           allocate( atm_lat(atm_nlat) )
-          if ( associated(atm_gwt) ) deallocate(atm_gwt)
-          allocate( atm_gwt(atm_nlat) )
+          if ( .not. use_gem ) then
+              if ( associated(atm_gwt) ) deallocate(atm_gwt)
+              allocate( atm_gwt(atm_nlat) )
+          endif
         endif
         call bcast_inter(atm_lon, atm_master, "cpl")
         if ( verbose > 1 .and. rank == cpl_master ) then
@@ -3298,16 +3300,17 @@ module com_cpl
           write(6,*)"cpl_define_global_parameters: atm_lat = "
           write(6,'(5g24.16)')atm_lat
         endif
-        call bcast_inter(atm_gwt, atm_master, "cpl")
-        if ( verbose > 1 .and. rank == cpl_master ) then
-          write(6,*)"cpl_define_global_parameters: atm_gwt shape = ",shape(atm_gwt)
-          write(6,*)"cpl_define_global_parameters: atm_gwt   min = ",minval(atm_gwt)
-          write(6,*)"cpl_define_global_parameters: atm_gwt   max = ",maxval(atm_gwt)
-          write(6,*)"cpl_define_global_parameters: atm_gwt  NaNs = ",count(atm_gwt /= atm_gwt)
-          write(6,*)"cpl_define_global_parameters: atm_gwt = "
-          write(6,'(5g24.16)')atm_gwt
+        if ( .not. use_gem ) then
+            call bcast_inter(atm_gwt, atm_master, "cpl")
+            if ( verbose > 1 .and. rank == cpl_master ) then
+              write(6,*)"cpl_define_global_parameters: atm_gwt shape = ",shape(atm_gwt)
+              write(6,*)"cpl_define_global_parameters: atm_gwt   min = ",minval(atm_gwt)
+              write(6,*)"cpl_define_global_parameters: atm_gwt   max = ",maxval(atm_gwt)
+              write(6,*)"cpl_define_global_parameters: atm_gwt  NaNs = ",count(atm_gwt /= atm_gwt)
+              write(6,*)"cpl_define_global_parameters: atm_gwt = "
+              write(6,'(5g24.16)')atm_gwt
+            endif
         endif
-
       endif
 
       !--- Fields send from the AGCM to the coupler
@@ -3361,6 +3364,7 @@ module com_cpl
         if ( associated(atm_fland) ) deallocate(atm_fland)
         allocate( atm_fland(size(atm_lmask)) )
         call recv_data_rec(atm_fland, ibuf, atm_master, "FLND_atm", dbg=1)
+
         if ( verbose > 1 ) then
           write(6,*)"cpl_define_global_parameters: atm_fland shape   = ",shape(atm_fland)
           write(6,*)"cpl_define_global_parameters: min/max atm_fland = ", &
@@ -3924,7 +3928,7 @@ module com_cpl
       integer :: tag
       integer (kind=impi) :: tag_impi
       !--- buffer to contain data that will be received
-      real, dimension(:), allocatable :: recv_buf
+      real(kind=8), dimension(:), allocatable :: recv_buf
       integer :: verbose
       character(len=512) :: strnga, strngb
       integer (kind=impi) :: recv_size
@@ -4095,7 +4099,7 @@ module com_cpl
       integer :: tag
       integer (kind=impi) :: tag_impi
       !--- buffer to contain data that will be sent
-      real, dimension(:), allocatable :: send_buf
+      real(kind=8), dimension(:), allocatable :: send_buf
       integer :: verbose
       character(len=512) :: strnga, strngb
       integer (kind=impi) :: send_size

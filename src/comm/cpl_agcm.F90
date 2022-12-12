@@ -320,6 +320,7 @@ module cpl_agcm
 
       end subroutine coupler_atm_coords
 
+
       !******************************************************************
       !--- Initialize atm specific coupler elements and define the list
       !--- of variables that are transfered (sent or received) between
@@ -656,7 +657,7 @@ module cpl_agcm
               if ( mynode == atm_master ) then
                 !--- This field is only defined on the AGCM master task so
                 !--- it does not require a gather prior to transmission
-                call send_data_rec(rivogrd, cpl_master, "RIVO_atm")
+                call send_data_rec(real(rivogrd, kind=8), cpl_master, "RIVO_atm")
                 RIVOGRD = 0.0
               endif
 

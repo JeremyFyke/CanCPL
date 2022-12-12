@@ -1,0 +1,557 @@
+! Cap for coupling to GEM
+!   Gets compiled into the physics interface within GEM
+module cpl_gem
+
+    use mpi
+    use, intrinsic :: iso_fortran_env, only: REAL64, INT64, REAL32, INT32, &
+                                             stdin => input_unit,   &
+                                             stdout => output_unit, &
+                                             stderr => error_unit
+
+    implicit none
+    private
+    public cpl_init_uniform_grid_coords
+    public define_atm_send_list
+    public define_atm_recv_list
+    public agcm_options_type
+    public agcm_options
+    public cpl_send_fields
+    public cpl_recv_fields
+
+    ! FUTURE PROOFING FOR MAJOR CONFIGURATION UPDATE IN CANAM
+    !   REMOVE ONCE THE CANAM CODE IS UPDATED AND GET FROM agcm_config_mod
+    !   DIRECTLY
+    !       - currently options are set to match a piControl
+    type :: agcm_options_type
+        logical :: agcm_river_routing
+        logical :: biogeochem
+    end type
+    type(agcm_options_type) :: agcm_options
+
+    contains
+
+    subroutine cpl_init_uniform_grid_coords(number_of_longitudes, number_of_latitudes, &
+                                                latitudes, longitudes, cell_areas, &
+                                                pi, earths_radius, usr_long_offset, usr_lat_offset)
+        !============================================================
+        !> @author
+        !> Clint Seinen
+        !
+        !> Initialize the AGCM grid coordinates
+        !
+        !
+        ! Define the fundamental grid coordinate/parameter arrays,
+        ! where the longitudes and latitudes are defined at the
+        ! grid centers.
+        !
+        ! The optional parameters long_offset, and lat_offset can
+        ! be used to offset the starting values. If not given,
+        ! defaults to half the resolution (i.e. 0.5 degrees for a 1 degree grid)
+        !
+        ! Grid Area Calculation:
+        !
+        !  To calculate the grid area, we rely on the standard integral for surface
+        !      area on a sphere, in spherical coordinates:
+        !
+        !      A = \int_{theta1}^{theta2} \int_{phi1}^{phi2} R^2 sin(phi) dphi dtheta
+        !
+        !  where theta is longitude in radians, and phi = (pi/2 - latitude), if latitude
+        !  is in radians, and R is the radius of the earth.
+        !
+        !  Evaluating the integral in terms of theta and phi, you get:
+        !
+        !      A = R^2 * ( -cos(phi2) + cos(phi1) ) * ( theta2 - theta2 )
+        !
+        !  Then calling long/lat in radians, rlon, and rlat, respectively, write it as
+        !
+        !      A = R^2 * ( -cos(pi/2 - rlat2) + cos(pi/2 - rlat1) ) * (rlon2 - rlon1)
+        !
+        !  and finally, noting the following:
+        !      * cos(pi/2 - theta) = sin(theta)
+        !      * that area is always positive
+        !  and converting to degrees, we get
+        !
+        !      A = R^2 * (pi/180) * abs[ ( -sin(lat2 * pi/180) + sin(lat1 * pi/180) ) * (lon2 - lon1) ]
+        !
+        ! TODO: CHANGE THIS SO THE GRID AREA CALCULATION DOESN'T USE THE
+        !       SPHERICAL SURFACE AREA CALCULATION AND INSTEAD USES ARC-LENGTHS
+        !       AND ASSUMES A FLAT QUADRILATERAL (trapezoid in the context of a 
+        !       uniform lat/lon grid)
+        !============================================================
+        implicit none
+
+        ! INPUTS
+        integer(INT64), intent(in) :: number_of_longitudes
+        integer(INT64), intent(in) :: number_of_latitudes
+        real(REAL64), intent(in) :: pi
+        real(REAL64), intent(in) :: earths_radius
+        real(REAL64), intent(in), optional :: usr_long_offset
+        real(REAL64), intent(in), optional :: usr_lat_offset
+
+        ! OUTPUTS
+        !   TO DO: refactor the coupler to not use pointers like this. They're just 
+        !           being used as inefficient allocatable arrays
+        real(REAL64), intent(out), pointer, dimension(:)   :: longitudes
+        real(REAL64), intent(out), pointer, dimension(:)   :: latitudes
+        real(REAL64), intent(out), pointer, dimension(:,:) :: cell_areas
+
+        ! LOCAL
+        integer :: i,j
+        real :: longitude_resolution
+        real :: latitude_resolution
+        real :: half_latitude_resolution
+        real :: long_offset
+        real :: lat_offset
+        real :: degrees_to_radians
+        real :: area_calc_constant
+
+        ! check that the given number of long/lats divides the globe up evenly
+        if ( modulo(360_INT64, number_of_longitudes) /= 0 ) then
+          write(6,*) "The given number of longitudes ", number_of_longitudes
+          write(6,*) "  does not divide evenly into 360!"
+          call xit("cpl_init_uniform_grid_coords", -1)
+        end if
+        if ( modulo(180_INT64, number_of_latitudes) /= 0 ) then
+          write(6,*) "The given number of latitudes ", number_of_latitudes
+          write(6,*) "  does not divide evenly into 180!"
+          call xit("cpl_init_uniform_grid_coords", -2)
+        end if
+
+        ! determine the longitude/latitude resolutions
+        longitude_resolution = 360/number_of_longitudes
+        latitude_resolution  = 180/number_of_latitudes
+        half_latitude_resolution = latitude_resolution/2
+
+        ! set the starting offsets
+        if ( present(usr_long_offset) ) then
+          long_offset = usr_long_offset
+        else
+          long_offset = longitude_resolution*0.5
+        end if
+        if ( present(usr_lat_offset) ) then
+          lat_offset = usr_lat_offset
+        else
+          lat_offset = latitude_resolution*0.5
+        end if
+
+        ! allocate arrays
+        allocate(longitudes(number_of_longitudes),  &
+                 latitudes(number_of_latitudes),    &
+                 cell_areas(number_of_longitudes, number_of_latitudes))
+
+        ! populate lon/lat arrays
+        !   where long is [0,360], and lat is [-90,90]
+        do i = 1,number_of_longitudes
+          longitudes(i) = (i-1)*longitude_resolution + long_offset
+        end do
+        do i = 1,number_of_latitudes
+          latitudes(i) = (i-1)*latitude_resolution + lat_offset - 90
+        end do
+
+        ! calculate cell areas
+        degrees_to_radians = pi/180
+        area_calc_constant = (earths_radius**2) * ( longitude_resolution * degrees_to_radians )
+        do i = 1,number_of_latitudes
+          ! areas across for each latitude band
+          cell_areas(:,i) = area_calc_constant * &
+                            abs( - sin( (latitudes(i) + half_latitude_resolution)*degrees_to_radians ) &
+                                 + sin( (latitudes(i) - half_latitude_resolution)*degrees_to_radians ))
+        end do
+      end subroutine cpl_init_uniform_grid_coords
+
+      subroutine define_atm_send_list(n_vars, send_list, agcm_config_options)
+        !==========================================================
+        !> @author
+        !> Clint Seinen
+        !
+        !> Define the list of variables to be sent to the coupler
+        !   from CanAM-GEM
+        !
+        ! TODO: asses defining this in a config file instead of
+        !       hard coding
+        !==========================================================
+        implicit none
+        type(agcm_options_type), intent(in)  :: agcm_config_options ! agcm configuration options
+        integer(INT32),          intent(out) :: n_vars
+        character(32), pointer,  intent(out) :: send_list(:)        ! ugh.. this shouldn't be a pointer
+
+        ! local vars
+        integer :: i
+        character(32), dimension(50) :: tmp_var ! temporary space to define transfer vars
+
+        n_vars = 0
+
+        !--- Atmosphere-Ocean wind stress (X component)
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "UFSO_atm"
+
+        !--- Atmosphere-Ocean wind stress (Y component)
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "VFSO_atm"
+
+        !--- Atmosphere-Ice wind stress (X component)
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "UFSI_atm"
+
+        !--- Atmosphere-Ocean wind stress (Y component)
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "VFSI_atm"
+
+        !--- Runoff
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "RIVO_atm"
+
+        !--- Solar heat flux over open ocean
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "FSGO_atm"
+
+        !--- Solar heat flux over ice
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "FSGI_atm"
+
+        if ( agcm_config_options%biogeochem ) then
+          !--- Mean sea level pressure
+          n_vars = n_vars + 1
+          tmp_var(n_vars) = "PMSL_atm"
+        endif
+
+        !--- 10 meter wind
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "SWMX_atm"
+
+        if ( agcm_config_options%biogeochem ) then
+          !--- Atmospheric CO2
+          n_vars = n_vars + 1
+          tmp_var(n_vars) = "CO2_atm"
+        endif
+
+        !--- Total heat flux over ocean
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "BEGO_atm"
+
+        !--- P-E over ocean
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "BWGO_atm"
+
+        !--- Total liquid precipitation
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "RAIN_atm"
+
+        !--- Total solid precipitation
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "SNOW_atm"
+
+        !--- P-E over ice
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "BWGI_atm"
+
+        !--- Total heat flux over sea ice
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "BEGI_atm"
+
+        !--- Non-solar sensitivity to temperature (dQns/dT)
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "SLIM_atm"
+
+        !--- Surface temperature over sea ice
+        n_vars = n_vars + 1
+        tmp_var(n_vars) = "GTICE_atm"
+
+        !--- Allocate array to hold the list
+        allocate( send_list(n_vars) )
+        do i=1,n_vars
+          send_list(i) = tmp_var(i)
+        enddo
+
+      end subroutine define_atm_send_list
+
+      subroutine define_atm_recv_list(n_vars, recv_list, agcm_config_options, from_file)
+        !==========================================================
+        !> @author
+        !> Clint Seinen
+        !
+        !> Define the list of variables to be received by CanAM-GEM
+        !   from the coupler
+        !
+        ! TODO: asses defining this in a config file instead of
+        !       hard coding
+        !==========================================================
+        implicit none
+        type(agcm_options_type), intent(in)  :: agcm_config_options ! AGCM configuration options
+        logical,                 intent(in)  :: from_file           ! switch specifying if we're receiving from a file or an ocean model
+        integer(INT32),          intent(out) :: n_vars
+        character(32), pointer,  intent(out) :: recv_list(:)        ! ugh.. this shouldn't be a pointer
+
+        ! local vars
+        integer :: i
+        character(32), dimension(50) :: tmp_var ! temp space to define transfer vars
+
+        n_vars = 0
+
+        if ( from_file ) then
+            !--- Ground temperature
+            n_vars = n_vars + 1
+            tmp_var(n_vars) = "GT_atm"
+
+            !--- Sea ice thickness
+            n_vars = n_vars + 1
+            tmp_var(n_vars) = "SIC_atm"
+
+            !--- Sea ice fraction
+            n_vars = n_vars + 1
+            tmp_var(n_vars) = "SICN_atm"
+        else
+            !--- Ground temperature
+            n_vars = n_vars + 1
+            tmp_var(n_vars) = "GT_atm"
+
+            !--- Sea ice thickness
+            n_vars = n_vars + 1
+            tmp_var(n_vars) = "SIC_atm"
+
+            !--- Sea ice fraction
+            n_vars = n_vars + 1
+            tmp_var(n_vars) = "SICN_atm"
+
+            !--- Snow thickness
+            n_vars = n_vars + 1
+            tmp_var(n_vars) = "SNO_atm"
+
+            if ( agcm_config_options%biogeochem) then
+              n_vars = n_vars + 1
+              tmp_var(n_vars) = "CO2flx_atm"
+            endif
+        endif
+
+        allocate( recv_list(n_vars) )
+        do i=1,n_vars
+          recv_list(i) = tmp_var(i)
+        enddo
+
+      end subroutine define_atm_recv_list
+
+      subroutine cpl_recv_fields()
+            !======================================================================================
+            !> @author
+            !> Clint Seinen
+            !
+            !> Recieve fields from the coupler
+            !
+            !   Fields received:
+            !
+            !       SICN    -> sea ice fraction
+            !       SIC     -> ice water equivalent of sea ice (avg over ocn and ice)
+            !       SNO     -> snow water equivalent over sea ice
+            !       GT      -> sea surface temperatures
+            !       CO2flx  -> CO2 flux
+            !
+            !   For now, we'll just be using local arrays to catch the communication from the coupler.
+            !   Once we are able to access the proper arrays in the bus, we will get the data
+            !   and store them there.
+            !
+            !   Note that ibuf is just used here to satisfy the coupler interfaces
+            !
+            !   TODO: assess if there is there is a cleaner way to split communication between 
+            !           root only coms, and ALL agcm task comms. For instance we need to use
+            !           bcast_inter for the cpl_time_string/cpl_elapsed_time_secs
+            !
+            !======================================================================================
+            use com_cpl, only: atm_nlon, atm_nlat, atm_n_recv_var, atm_recv_var
+            use com_cpl, only: bcast_inter, recv_data_rec, cpl_master, atm_master, model_communicator
+            use com_cpl, only: cpl_time_string, cpl_elapsed_time_secs
+            use com_cpl, only: err_exit
+            implicit none
+            real(kind = REAL64), dimension(:,:), allocatable :: sicn, sic, sno, gt, co2flx ! WE SHOULDN'T NEED TO ALLOCATE THESE
+            integer :: i, myrank, ierr
+            integer(kind = INT64), dimension(8) :: ibuf, msg
+
+            call MPI_COMM_RANK(model_communicator, myrank, ierr)
+
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            ! TEMPORARY: allocate the space for the catcher arrays
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            if ( myrank == atm_master ) then
+                allocate(sicn(atm_nlon, atm_nlat), sic(atm_nlon, atm_nlat), sno(atm_nlon, atm_nlat),&
+                         gt(atm_nlon, atm_nlat), co2flx(atm_nlon, atm_nlat))
+            endif
+
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            ! Receive first message event from the coupler
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            !TODO: assess this further.. it seems superfluous, but it necessary to satisfy the coupler
+            !   events array. It MIGHT serve a functional purpose. Historically,
+            !   this looks like it was used to help decide about shutting down the agcm or not? If this
+            !   is truly needed, it needs to be made MUCH MORE CLEAR.
+            if ( myrank == atm_master ) then
+                call recv_data_rec(msg, cpl_master, "MSG")
+            endif
+            
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            ! Get time information from the coupler
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            call bcast_inter(cpl_time_string, cpl_master, "atm")
+            call bcast_inter(cpl_elapsed_time_secs, cpl_master, "atm")
+
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            ! Loop through receive list and get data!
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            ! TODO: SURELY we dont really need a case statement here? I feel like we can loop
+            !       over a derived type of some kind..
+            ! TODO: is there a better way to trim leading and trailing spaces in fortran?
+            if ( myrank == atm_master ) then
+                write(stdout,*) "Receiving coupler fields at ", trim(cpl_time_string)
+                do i = 1, atm_n_recv_var 
+                    select case ( trim(adjustl(atm_recv_var(i))) )
+                        case ("GT_atm")
+                            call recv_data_rec(r_data = gt, ibuf = ibuf, &
+                                                origin = cpl_master, &
+                                                rec_name = "GT_atm")
+                        case ("SIC_atm")
+                            call recv_data_rec(r_data = sic, ibuf = ibuf, &
+                                                origin = cpl_master, &
+                                                rec_name = "SIC_atm")
+                        case ("SICN_atm")
+                            call recv_data_rec(r_data = sicn, ibuf = ibuf, &
+                                                origin = cpl_master, &
+                                                rec_name = "SICN_atm")
+                        case ("SNO_atm")
+                            call recv_data_rec(r_data = sno, ibuf = ibuf, &
+                                                origin = cpl_master, &
+                                                rec_name = "SNO_atm")
+                        case ("CO2flx_atm")
+                            call recv_data_rec(r_data = co2flx, ibuf = ibuf, &
+                                                origin = cpl_master, &
+                                                rec_name = "CO2flx_atm")
+                        case default
+                            write(stderr,*) "Receiving of ", trim(adjustl(atm_recv_var(i))), &
+                                            " not supported!" 
+                            call err_exit("cpl_recv_fields", -1)
+                    end select
+                end do
+                write(stdout,*) "Fields received!"
+            endif
+            deallocate(sicn, sic, sno, gt, co2flx)
+
+            !
+            ! ONCE READY WE SHOULD UNPACK THE YIN/YANG ARRAYS HERE INTO THE PROPER LOCATIONS
+            !
+      end subroutine cpl_recv_fields
+            
+      subroutine cpl_send_fields()
+            !====================================================
+            !> @author
+            !> Clint Seinen
+            !
+            !> Send fields to the coupler
+            !
+            !   Fields sent:
+            !
+            !       UFSO_atm    -> atm-ocn wind stress (x)
+            !       VFSO_atm    -> atm-ocn wind stress (y)
+            !       UFSI_atm    -> atm-ice wind stress (x)
+            !       VFSI_atm    -> atm-ice wind stress (y)
+            !       FSGO_atm    -> solar heat flux over ocean
+            !       FSGI_atm    -> solar heat flux over ice
+            !       BEGO_atm    -> total heat flux over ocean
+            !       BEGI_atm    -> total heat flux over sea ice
+            !       RAIN_atm    -> total liquid precipitation
+            !       SNOW_atm    -> total solid precipitation
+            !       BWGO_atm    -> ocean freshwater budge (P-E)
+            !       BWGI_atm    -> sea ice fresh water budget
+            !       SLIM_atm    -> non-solar sensitivity to temperature over sea ice
+            !       RIVO_atm    -> river discharge
+            !       SWMX_atm    -> mixed 10 meter wind
+            !       PMSL_atm    -> mean sea level pressure
+            !       CO2_atm     -> atm co2 concentration
+            !
+            !====================================================
+            use com_cpl, only: atm_nlon, atm_nlat, atm_n_send_var, atm_send_var
+            use com_cpl, only: send_data_rec, cpl_master, model_communicator, atm_master
+            use com_cpl, only: err_exit
+            implicit none
+            integer :: i, myrank, ierr
+
+            ! TEMPORARY BS ARRAYS
+            !   currently alloctable so we can set them to atm_nlat/atm_nlon
+            real(kind = REAL64), dimension(:,:), allocatable :: ufso, vfso, ufsi, vfsi, &
+                                                 rivo, fsgo, fsgi, swmx, &
+                                                 bego, bwgo, rain, snow, &
+                                                 bwgi, begi, slim, pmsl, co2
+
+            call MPI_COMM_RANK(model_communicator, myrank, ierr)
+            if ( myrank == atm_master) then
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Create BS arrays for transfer tests
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! TEMPORARY AND TO BE REPLACED BY THE REAL GATHERING OF AGCM ARRAYS
+                !   ONCE AVAILABLE, WE CAN GATHER THE REALY AGCM ARRAYS INTO THESE ARRAYS
+                !   AND SEND THEM. Note that 'send_data_rec' has 3D so it might work to simply
+                !   stack the yin/yang grids and then unpack them in the coupler. Or we can chain
+                !   them as 2d/1d arrays
+                allocate( ufso(atm_nlon,atm_nlat), vfso(atm_nlon,atm_nlat), ufsi(atm_nlon,atm_nlat), &
+                          vfsi(atm_nlon,atm_nlat), rivo(atm_nlon,atm_nlat), fsgo(atm_nlon,atm_nlat), &
+                          fsgi(atm_nlon,atm_nlat), swmx(atm_nlon,atm_nlat), bego(atm_nlon,atm_nlat), &
+                          bwgo(atm_nlon,atm_nlat), rain(atm_nlon,atm_nlat), snow(atm_nlon,atm_nlat), &
+                          bwgi(atm_nlon,atm_nlat), begi(atm_nlon,atm_nlat), slim(atm_nlon,atm_nlat), &
+                          pmsl(atm_nlon,atm_nlat), co2(atm_nlon,atm_nlat) )
+                ufso = 0; vfso = 0; ufsi = 0; vfsi = 0
+                rivo = 0; fsgo = 0; fsgi = 0; swmx = 0
+                bego = 0; bwgo = 0; rain = 0; snow = 0
+                bwgi = 0; begi = 0; slim = 0; pmsl = 0
+                co2 = 0
+
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Loop over send list and send to coupler!
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! TODO: surely there is a better way to handle this than a case statement...we can
+                !       likely use a derived type that contains the record_name and a pointer to its 
+                !       array.
+                do i = 1, atm_n_send_var
+                    select case ( trim(adjustl(atm_send_var(i))) )
+                        case ("UFSO_atm")
+                            call send_data_rec(r_data = ufso, dest = cpl_master, rec_name = "UFSO_atm")
+                        case ("VFSO_atm")
+                            call send_data_rec(r_data = vfso, dest = cpl_master, rec_name = "VFSO_atm")
+                        case ("UFSI_atm")
+                            call send_data_rec(r_data = ufsi, dest = cpl_master, rec_name = "UFSI_atm")
+                        case ("VFSI_atm")
+                            call send_data_rec(r_data = vfsi, dest = cpl_master, rec_name = "VFSI_atm")
+                        case ("RIVO_atm")
+                            call send_data_rec(r_data = rivo, dest = cpl_master, rec_name = "RIVO_atm")
+                        case ("FSGO_atm")
+                            call send_data_rec(r_data = fsgo, dest = cpl_master, rec_name = "FSGO_atm")
+                        case ("FSGI_atm")
+                            call send_data_rec(r_data = fsgi, dest = cpl_master, rec_name = "FSGI_atm")
+                        case ("SWMX_atm")
+                            call send_data_rec(r_data = swmx, dest = cpl_master, rec_name = "SWMX_atm")
+                        case ("BEGO_atm")
+                            call send_data_rec(r_data = bego, dest = cpl_master, rec_name = "BEGO_atm")
+                        case ("BWGO_atm")
+                            call send_data_rec(r_data = bwgo, dest = cpl_master, rec_name = "BWGO_atm")
+                        case ("RAIN_atm")
+                            call send_data_rec(r_data = rain, dest = cpl_master, rec_name = "RAIN_atm")
+                        case ("SNOW_atm")
+                            call send_data_rec(r_data = snow, dest = cpl_master, rec_name = "SNOW_atm")
+                        case ("BWGI_atm")
+                            call send_data_rec(r_data = bwgi, dest = cpl_master, rec_name = "BWGI_atm")
+                        case ("BEGI_atm")
+                            call send_data_rec(r_data = begi, dest = cpl_master, rec_name = "BEGI_atm")
+                        case ("SLIM_atm")
+                            call send_data_rec(r_data = slim, dest = cpl_master, rec_name = "SLIM_atm")
+                        case ("PMSL_atm")
+                            call send_data_rec(r_data = pmsl, dest = cpl_master, rec_name = "PMSL_atm")
+                        case ("CO2_atm")
+                            call send_data_rec(r_data = co2, dest = cpl_master, rec_name = "CO2_atm")
+                        case default
+                            write(stderr,*) "Sending of ", trim(adjustl(atm_send_var(i))), &
+                                            " not supported!"
+                            call err_exit("cpl_send_fields", -1)
+                    end select
+                enddo
+
+                write(stdout,*) "Fields sent!"
+                deallocate(ufso, vfso, ufsi, vfsi, rivo, fsgo, fsgi, swmx, bego, bwgo, rain, snow, &
+                            bwgi, begi, slim, pmsl, co2)
+            end if
+      end subroutine cpl_send_fields
+end module cpl_gem
