@@ -253,10 +253,6 @@ module cpl_gem
         n_vars = n_vars + 1
         tmp_var(n_vars) = "SLIM_atm"
 
-        !--- Surface temperature over sea ice
-        n_vars = n_vars + 1
-        tmp_var(n_vars) = "GTICE_atm"
-
         !--- Allocate array to hold the list
         allocate( send_list(n_vars) )
         do i=1,n_vars
@@ -429,8 +425,8 @@ module cpl_gem
                     end select
                 end do
                 write(stdout,*) "Fields received!"
+                deallocate(sicn, sic, sno, gt, co2flx)
             endif
-            deallocate(sicn, sic, sno, gt, co2flx)
 
             !
             ! ONCE READY WE SHOULD UNPACK THE YIN/YANG ARRAYS HERE INTO THE PROPER LOCATIONS
@@ -470,6 +466,7 @@ module cpl_gem
             use com_cpl, only: err_exit
             implicit none
             integer :: i, myrank, ierr
+            integer(kind = INT64) :: msg(8)
 
             ! TEMPORARY BS ARRAYS
             !   currently alloctable so we can set them to atm_nlat/atm_nlon
@@ -552,6 +549,23 @@ module cpl_gem
                 write(stdout,*) "Fields sent!"
                 deallocate(ufso, vfso, ufsi, vfsi, rivo, fsgo, fsgi, swmx, bego, bwgo, rain, snow, &
                             bwgi, begi, slim, pmsl, co2)
+
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Send message that is expected by the coupler
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! TODO: assess if we can remove this.. or at least make this much more clear
+                !
+                !   In the coupler it expects a message array with (see execute_event):
+                !       msg(1) : day of year
+                !       msg(2) : num days since start of sim
+                !       msg(3) : present month
+                !       msg(4) : some integer representation of "DONE" if the simulation is done?
+                !       msg(5) : time step
+                !       msg(6) : DELT
+                !       msg(7) : time step
+                !   but for now just spoof it and see if it makes any difference
+                msg(:) = 1
+                call send_data_rec(msg, cpl_master, "MSG")
             end if
       end subroutine cpl_send_fields
 end module cpl_gem

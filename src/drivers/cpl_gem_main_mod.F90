@@ -161,7 +161,9 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Check if this is the last step and update step count
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        cpl_continue = ESMF_ClockIsStopTime(cpl_clock)
+        if ( ESMF_ClockIsStopTime(cpl_clock) ) then
+            cpl_continue = .false.
+        end if
         step_count = step_count + 1
     end subroutine cpl_step
 
@@ -277,7 +279,7 @@ contains
         ! Create the clock!
         !~~~~~~~~~~~~~~~~~~
         ! Note that we start one time step back so the clock can be advanced at the beginning
-        !   of each time step
+        !   of each time step, including the first
         cpl_clock = ESMF_ClockCreate(esmf_time_step, startTime = start_time - esmf_time_step , &
                                                      stopTime = stop_time, &
                                                      name = "Coupler Clock", &
