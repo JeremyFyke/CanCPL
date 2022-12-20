@@ -1,12 +1,13 @@
 ! Cap for coupling to GEM
 !   Gets compiled into the physics interface within GEM
-module cpl_gem
+module cancpl_gem
 
     use mpi
     use, intrinsic :: iso_fortran_env, only: REAL64, INT64, REAL32, INT32, &
                                              stdin => input_unit,   &
                                              stdout => output_unit, &
                                              stderr => error_unit
+    use com_cpl, only: err_exit
 
     implicit none
     private
@@ -32,7 +33,7 @@ module cpl_gem
 
     subroutine cpl_init_uniform_grid_coords(number_of_longitudes, number_of_latitudes, &
                                                 latitudes, longitudes, cell_areas, &
-                                                pi, earths_radius, usr_long_offset, usr_lat_offset)
+                                                earths_radius, usr_long_offset, usr_lat_offset)
         !============================================================
         !> @author
         !> Clint Seinen
@@ -83,7 +84,6 @@ module cpl_gem
         ! INPUTS
         integer(INT64), intent(in) :: number_of_longitudes
         integer(INT64), intent(in) :: number_of_latitudes
-        real(REAL64), intent(in) :: pi
         real(REAL64), intent(in) :: earths_radius
         real(REAL64), intent(in), optional :: usr_long_offset
         real(REAL64), intent(in), optional :: usr_lat_offset
@@ -104,17 +104,21 @@ module cpl_gem
         real :: lat_offset
         real :: degrees_to_radians
         real :: area_calc_constant
+        real(REAL64) :: pi
+
+        ! define pi
+        pi = 4*atan(1.0_8)
 
         ! check that the given number of long/lats divides the globe up evenly
         if ( modulo(360_INT64, number_of_longitudes) /= 0 ) then
           write(6,*) "The given number of longitudes ", number_of_longitudes
           write(6,*) "  does not divide evenly into 360!"
-          call xit("cpl_init_uniform_grid_coords", -1)
+          call err_exit("cpl_init_uniform_grid_coords", -1)
         end if
         if ( modulo(180_INT64, number_of_latitudes) /= 0 ) then
           write(6,*) "The given number of latitudes ", number_of_latitudes
           write(6,*) "  does not divide evenly into 180!"
-          call xit("cpl_init_uniform_grid_coords", -2)
+          call err_exit("cpl_init_uniform_grid_coords", -2)
         end if
 
         ! determine the longitude/latitude resolutions
@@ -253,10 +257,6 @@ module cpl_gem
         n_vars = n_vars + 1
         tmp_var(n_vars) = "SLIM_atm"
 
-        !--- Surface temperature over sea ice
-        n_vars = n_vars + 1
-        tmp_var(n_vars) = "GTICE_atm"
-
         !--- Allocate array to hold the list
         allocate( send_list(n_vars) )
         do i=1,n_vars
@@ -359,7 +359,6 @@ module cpl_gem
             use com_cpl, only: atm_nlon, atm_nlat, atm_n_recv_var, atm_recv_var
             use com_cpl, only: bcast_inter, recv_data_rec, cpl_master, atm_master, model_communicator
             use com_cpl, only: cpl_time_string, cpl_elapsed_time_secs
-            use com_cpl, only: err_exit
             implicit none
             real(kind = REAL64), dimension(:,:), allocatable :: sicn, sic, sno, gt, co2flx ! WE SHOULDN'T NEED TO ALLOCATE THESE
             integer :: i, myrank, ierr
@@ -429,8 +428,8 @@ module cpl_gem
                     end select
                 end do
                 write(stdout,*) "Fields received!"
+                deallocate(sicn, sic, sno, gt, co2flx)
             endif
-            deallocate(sicn, sic, sno, gt, co2flx)
 
             !
             ! ONCE READY WE SHOULD UNPACK THE YIN/YANG ARRAYS HERE INTO THE PROPER LOCATIONS
@@ -470,6 +469,7 @@ module cpl_gem
             use com_cpl, only: err_exit
             implicit none
             integer :: i, myrank, ierr
+            integer(kind = INT64) :: msg(8)
 
             ! TEMPORARY BS ARRAYS
             !   currently alloctable so we can set them to atm_nlat/atm_nlon
@@ -549,9 +549,26 @@ module cpl_gem
                     end select
                 enddo
 
-                write(stdout,*) "Fields sent!"
                 deallocate(ufso, vfso, ufsi, vfsi, rivo, fsgo, fsgi, swmx, bego, bwgo, rain, snow, &
                             bwgi, begi, slim, pmsl, co2)
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Send message that is expected by the coupler
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! TODO: assess if we can remove this.. or at least make this much more clear
+                !
+                !   In the coupler it expects a message array with (see execute_event):
+                !       msg(1) : day of year
+                !       msg(2) : num days since start of sim
+                !       msg(3) : present month
+                !       msg(4) : some integer representation of "DONE" if the simulation is done?
+                !       msg(5) : time step
+                !       msg(6) : DELT
+                !       msg(7) : time step
+                !   but for now just spoof it and see if it makes any difference
+                msg(:) = 1
+                call send_data_rec(msg, cpl_master, "MSG")
+
+                write(stdout,*) "Fields sent!"
             end if
       end subroutine cpl_send_fields
-end module cpl_gem
+end module cancpl_gem

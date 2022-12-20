@@ -161,7 +161,9 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Check if this is the last step and update step count
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        cpl_continue = ESMF_ClockIsStopTime(cpl_clock)
+        if ( ESMF_ClockIsStopTime(cpl_clock) ) then
+            cpl_continue = .false.
+        end if
         step_count = step_count + 1
     end subroutine cpl_step
 
