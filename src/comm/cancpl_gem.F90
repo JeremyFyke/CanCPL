@@ -11,25 +11,120 @@ module cancpl_gem
 
     implicit none
     private
-    public cpl_init_uniform_grid_coords
-    public define_atm_send_list
-    public define_atm_recv_list
-    public agcm_options_type
-    public agcm_options
-    public cpl_send_fields
-    public cpl_recv_fields
-
-    ! FUTURE PROOFING FOR MAJOR CONFIGURATION UPDATE IN CANAM
-    !   REMOVE ONCE THE CANAM CODE IS UPDATED AND GET FROM agcm_config_mod
-    !   DIRECTLY
-    !       - currently options are set to match a piControl
-    type :: agcm_options_type
-        logical :: agcm_river_routing
-        logical :: biogeochem
-    end type
-    type(agcm_options_type) :: agcm_options
+    public cpl_cancpl_init
+    public cpl_cancpl_send_fields
+    public cpl_cancpl_recv_fields
 
     contains
+
+    subroutine cpl_cancpl_init( number_of_longitudes, number_of_latitudes, earths_radius, agcm_timestep,    &
+                                number_of_steps_between_coupling, with_biogeochem,                          &
+                                model_comm )
+        !=====================================================================
+        !> @author
+        !> Clint Seinen
+        !
+        !> Initialize CanCPL variables/fields to support CanCPL communication
+        !
+        !=====================================================================
+        ! VARIABLE IMPORT
+        use com_cpl, only: model_communicator, atm_master, cpl_master
+        use com_cpl, only: atm_earth_radius, atm_nlon, atm_nlat, atm_delt, atm_ksteps
+        use com_cpl, only: atm_lat, atm_lon, atm_grid_cell_area
+        use com_cpl, only: atm_n_send_var, atm_send_var, atm_n_recv_var, atm_recv_var
+        use com_cpl, only: atm_forcing_from_file
+        use com_cpl, only: cpl_time_string
+
+        ! SUBROUTINE/FUNCTION IMPORT
+        use com_cpl, only: init_common_coupler_parameters, cpl_initialize_events
+        use com_cpl, only: send_data_rec, bcastGroup
+        implicit none
+
+        ! INPUTS
+        integer(kind = INT64),  intent(in) :: number_of_longitudes, number_of_latitudes , &
+                                                number_of_steps_between_coupling
+        real(kind = REAL64),    intent(in) :: earths_radius, agcm_timestep
+        logical,                intent(in) :: with_biogeochem
+
+        ! OUTPUTS
+        integer, intent(out) :: model_comm ! we currently kick this back out so it can be used within the interface
+
+        ! LOCAL
+        integer :: myrank, ierror, i, j, indx
+
+        ! TEMPORARY FRACTIONAL LAND MASK
+        real(REAL64), allocatable, dimension(:)   :: temp_frac_land_mask
+
+        model_comm = model_communicator
+        call MPI_COMM_RANK(model_communicator, myrank, ierror)
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Set necessary coupler parameters, from inputs
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        atm_earth_radius = earths_radius
+        atm_nlon = number_of_longitudes
+        atm_nlat = number_of_latitudes
+        atm_delt = int(agcm_timestep,8)
+        atm_ksteps = number_of_steps_between_coupling
+        write(stdout,*) "Setting up GEM coupling communication for every", atm_ksteps, "steps"
+        write(stdout,*) "   at ", atm_delt, " seconds for every step"
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! load common coupler namelist params
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        call init_common_coupler_parameters()
+
+        !~~~~~~~~~~~~~~~~~~
+        ! init grid arrays
+        !~~~~~~~~~~~~~~~~~~
+        call cpl_init_uniform_grid_coords(  number_of_longitudes = atm_nlon,    &
+                                            number_of_latitudes = atm_nlat,     &
+                                            latitudes = atm_lat,                &
+                                            longitudes = atm_lon,               &
+                                            cell_areas = atm_grid_cell_area,    &
+                                            earths_radius = atm_earth_radius) 
+
+        !~~~~~~~~~~~~~~~~~~~~~~~
+        ! Define transfer lists
+        !~~~~~~~~~~~~~~~~~~~~~~~
+        ! TODO: how should the send list be handled for AMIP runs (where we send nothing)
+        call define_atm_send_list(n_vars = atm_n_send_var, send_list = atm_send_var, &
+                                    with_biogeochem = with_biogeochem)
+        call define_atm_recv_list(n_vars = atm_n_recv_var, recv_list = atm_recv_var, &
+                                    with_biogeochem = with_biogeochem,               &
+                                    from_file = atm_forcing_from_file)
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Initialize the events list
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        call cpl_initialize_events()
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Transfer fractional land mask to coupler
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! HERE WE CREATE BS FRACTIONAL LAND MASK ARRAYS - once we have the real one, we will send that
+        allocate(temp_frac_land_mask(atm_nlon*atm_nlat))
+        temp_frac_land_mask = 0
+        do i = 1,atm_nlon
+            do j = 1,atm_nlat
+                indx = atm_nlon*(j-1) + i
+                if ( i == j ) then
+                    temp_frac_land_mask(indx) = 1
+                end if
+            end do
+        end do
+        if ( myrank == atm_master ) then
+            call send_data_rec(rdata=temp_frac_land_mask, dest=cpl_master, rec_name="FLND_atm", dbg=1)
+        endif
+        deallocate(temp_frac_land_mask)
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Receive intialized time information from the coupler
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        call bcastGroup(cpl_time_string, cpl_master, model_communicator)
+        write(stdout,*) "CANCPL time string intializted to: ", cpl_time_string
+        return
+    end subroutine cpl_cancpl_init
 
     subroutine cpl_init_uniform_grid_coords(number_of_longitudes, number_of_latitudes, &
                                                 latitudes, longitudes, cell_areas, &
@@ -163,7 +258,7 @@ module cancpl_gem
         end do
       end subroutine cpl_init_uniform_grid_coords
 
-      subroutine define_atm_send_list(n_vars, send_list, agcm_config_options)
+      subroutine define_atm_send_list(n_vars, send_list, with_biogeochem)
         !==========================================================
         !> @author
         !> Clint Seinen
@@ -175,7 +270,7 @@ module cancpl_gem
         !       hard coding
         !==========================================================
         implicit none
-        type(agcm_options_type), intent(in)  :: agcm_config_options ! agcm configuration options
+        logical,                 intent(in)  :: with_biogeochem
         integer(INT32),          intent(out) :: n_vars
         character(32), pointer,  intent(out) :: send_list(:)        ! ugh.. this shouldn't be a pointer
 
@@ -213,7 +308,7 @@ module cancpl_gem
         n_vars = n_vars + 1
         tmp_var(n_vars) = "FSGI_atm"
 
-        if ( agcm_config_options%biogeochem ) then
+        if ( with_biogeochem ) then
           !--- Mean sea level pressure
           n_vars = n_vars + 1
           tmp_var(n_vars) = "PMSL_atm"
@@ -223,7 +318,7 @@ module cancpl_gem
         n_vars = n_vars + 1
         tmp_var(n_vars) = "SWMX_atm"
 
-        if ( agcm_config_options%biogeochem ) then
+        if ( with_biogeochem ) then
           !--- Atmospheric CO2
           n_vars = n_vars + 1
           tmp_var(n_vars) = "CO2_atm"
@@ -265,7 +360,7 @@ module cancpl_gem
 
       end subroutine define_atm_send_list
 
-      subroutine define_atm_recv_list(n_vars, recv_list, agcm_config_options, from_file)
+      subroutine define_atm_recv_list(n_vars, recv_list, with_biogeochem, from_file)
         !==========================================================
         !> @author
         !> Clint Seinen
@@ -277,7 +372,7 @@ module cancpl_gem
         !       hard coding
         !==========================================================
         implicit none
-        type(agcm_options_type), intent(in)  :: agcm_config_options ! AGCM configuration options
+        logical,                 intent(in)  :: with_biogeochem
         logical,                 intent(in)  :: from_file           ! switch specifying if we're receiving from a file or an ocean model
         integer(INT32),          intent(out) :: n_vars
         character(32), pointer,  intent(out) :: recv_list(:)        ! ugh.. this shouldn't be a pointer
@@ -317,7 +412,7 @@ module cancpl_gem
             n_vars = n_vars + 1
             tmp_var(n_vars) = "SNO_atm"
 
-            if ( agcm_config_options%biogeochem) then
+            if ( with_biogeochem ) then
               n_vars = n_vars + 1
               tmp_var(n_vars) = "CO2flx_atm"
             endif
@@ -330,7 +425,7 @@ module cancpl_gem
 
       end subroutine define_atm_recv_list
 
-      subroutine cpl_recv_fields()
+      subroutine cpl_cancpl_recv_fields()
             !======================================================================================
             !> @author
             !> Clint Seinen
@@ -434,9 +529,9 @@ module cancpl_gem
             !
             ! ONCE READY WE SHOULD UNPACK THE YIN/YANG ARRAYS HERE INTO THE PROPER LOCATIONS
             !
-      end subroutine cpl_recv_fields
+      end subroutine cpl_cancpl_recv_fields
             
-      subroutine cpl_send_fields()
+      subroutine cpl_cancpl_send_fields()
             !====================================================
             !> @author
             !> Clint Seinen
@@ -570,5 +665,5 @@ module cancpl_gem
 
                 write(stdout,*) "Fields sent!"
             end if
-      end subroutine cpl_send_fields
+      end subroutine cpl_cancpl_send_fields
 end module cancpl_gem
