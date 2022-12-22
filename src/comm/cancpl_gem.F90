@@ -425,6 +425,74 @@ module cancpl_gem
 
       end subroutine define_atm_recv_list
 
+      subroutine cancpl_send_fld(fld, fld_name)
+            !============================================================
+            !> @author
+            !> Clint Seinen
+            !
+            !> Wrapper routine to fundamental send routine within CanCPL
+            !============================================================
+            use com_cpl, only: send_data_rec, cpl_master
+            implicit none
+            
+            ! INPUTS
+            real, dimension(:,:),   intent(in) :: fld
+            character(32),          intent(in) :: fld_name
+
+            ! LOCAL
+            real(kind = REAL64), dimension(:,:), allocatable :: send_buffer
+            integer :: size_dim1, size_dim2
+
+            ! create double precision transfer buffer
+            size_dim1 = size(fld, dim=1)
+            size_dim2 = size(fld, dim=2)
+            allocate(send_buffer(size_dim1,size_dim2))
+            send_buffer = fld
+
+            ! send
+            call send_data_rec(r_data = send_buffer, dest = cpl_master, &
+                                rec_name = trim(fld_name))
+            
+            ! cleanup
+            deallocate(send_buffer)
+      end subroutine cancpl_send_fld
+
+      subroutine cancpl_recv_fld(fld, fld_name)
+            !==============================================================
+            !> @author
+            !> Clint Seinen
+            !
+            !> Wrapper routine to fundamental receive routine within CanCPL
+            !==============================================================
+            use com_cpl, only: recv_data_rec, cpl_master
+            implicit none
+
+            ! INPUTS/OUTPUTS
+            real, dimension(:,:),   intent(inout) :: fld
+            character(32),          intent(in)    :: fld_name
+
+            ! LOCAL
+            real(kind = REAL64), dimension(:,:), allocatable :: recv_buffer
+            integer :: size_dim1, size_dim2
+            integer(kind = INT64), dimension(8) :: ibuf
+
+            ! create the double precision recv buffer
+            size_dim1 = size(fld, dim=1)
+            size_dim2 = size(fld, dim=2)
+            allocate(recv_buffer(size_dim1, size_dim2))
+
+            ! receive
+            call recv_data_rec(r_data = recv_buffer, ibuf = ibuf, origin = cpl_master, &
+                                rec_name = trim(fld_name))
+
+            ! place in output
+            fld = recv_buffer
+
+            ! cleanup
+            deallocate(recv_buffer)
+
+      end subroutine cancpl_recv_fld
+
       subroutine cpl_cancpl_recv_fields()
             !======================================================================================
             !> @author
