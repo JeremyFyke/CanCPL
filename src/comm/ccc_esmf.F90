@@ -73,11 +73,14 @@ module ccc_esmf
   type(ESMF_Grid),  pointer, save :: grid_list(:) => null()
   type(cpl_grid_t), pointer, save :: cpl_grid(:) => null()
 
-  !> The default grid for each component model is assigned an index in this
-  !--- list (currently id_atm_grid, id_ocn_grid, id_ice_grid).
-  integer, save :: id_atm_grid=-1    !< Default grid identifier for the atmosphere
-  integer, save :: id_ocn_grid=-1    !< Default grid identifier for NEMO
-  integer, save :: id_ice_grid=-1    !< Default grid identifier for the ice model
+  !> The default grid for each component model is assigned an index grid_list and cpl_grid
+  !     TODO: we're not thrilled about adding hard-coded ids for yin/yang grids, but this currently
+  !             seems necessary in order to easily add multiple grid support without major refactoring
+  integer :: id_atm_grid        = -1    !< grid identifier for the atm grid for single grid models (i.e. spectral)
+  integer :: id_atm_yin_grid    = -1    !< grid identifier for the atm yin grid
+  integer :: id_atm_yang_grid   = -1    !< grid identifier for the atm yang grid
+  integer :: id_ocn_grid        = -1    !< grid identifier for NEMO
+  integer :: id_ice_grid        = -1    !< grid identifier for the ice model
   integer, save :: id_river_grid=-1  !< Default grid identifier for river grid (rerouting scheme)
 
   !> Hold all values needed to define a transformation from one grid to another
