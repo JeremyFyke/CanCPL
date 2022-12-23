@@ -14,12 +14,15 @@ module cancpl_gem
     public cpl_cancpl_init
     public cpl_cancpl_send_fields
     public cpl_cancpl_recv_fields
+    public cancpl_recv_fld
+    public cancpl_send_fld
 
     contains
 
     subroutine cpl_cancpl_init( number_of_longitudes, number_of_latitudes, earths_radius, agcm_timestep,    &
-                                number_of_steps_between_coupling, with_biogeochem,                          &
-                                model_comm )
+                                atm_lat_gem, atm_lon_gem, cell_area_gem,                                    &
+                                n_send_vars, send_vars, n_recv_vars, recv_vars,                        &
+                                number_of_steps_between_coupling, with_biogeochem )
         !=====================================================================
         !> @author
         !> Clint Seinen
@@ -44,10 +47,13 @@ module cancpl_gem
         integer(kind = INT64),  intent(in) :: number_of_longitudes, number_of_latitudes , &
                                                 number_of_steps_between_coupling
         real(kind = REAL64),    intent(in) :: earths_radius, agcm_timestep
+        real(kind = REAL32),    intent(in) :: atm_lat_gem(number_of_longitudes, number_of_latitudes)
+        real(kind = REAL32),    intent(in) :: atm_lon_gem(number_of_longitudes, number_of_latitudes)
+        real(kind = REAL32),    intent(in) :: cell_area_gem(number_of_longitudes, number_of_latitudes)
         logical,                intent(in) :: with_biogeochem
-
-        ! OUTPUTS
-        integer, intent(out) :: model_comm ! we currently kick this back out so it can be used within the interface
+        integer,                intent(in) :: n_send_vars, n_recv_vars
+        character(len=16), dimension(n_send_vars), intent(in) :: send_vars
+        character(len=16), dimension(n_recv_vars), intent(in) :: recv_vars
 
         ! LOCAL
         integer :: myrank, ierror, i, j, indx
@@ -55,7 +61,6 @@ module cancpl_gem
         ! TEMPORARY FRACTIONAL LAND MASK
         real(REAL64), allocatable, dimension(:)   :: temp_frac_land_mask
 
-        model_comm = model_communicator
         call MPI_COMM_RANK(model_communicator, myrank, ierror)
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -82,17 +87,19 @@ module cancpl_gem
                                             latitudes = atm_lat,                &
                                             longitudes = atm_lon,               &
                                             cell_areas = atm_grid_cell_area,    &
-                                            earths_radius = atm_earth_radius) 
+                                            earths_radius = atm_earth_radius)
 
         !~~~~~~~~~~~~~~~~~~~~~~~
         ! Define transfer lists
         !~~~~~~~~~~~~~~~~~~~~~~~
-        ! TODO: how should the send list be handled for AMIP runs (where we send nothing)
-        call define_atm_send_list(n_vars = atm_n_send_var, send_list = atm_send_var, &
-                                    with_biogeochem = with_biogeochem)
-        call define_atm_recv_list(n_vars = atm_n_recv_var, recv_list = atm_recv_var, &
-                                    with_biogeochem = with_biogeochem,               &
-                                    from_file = atm_forcing_from_file)
+        atm_n_recv_var = n_recv_vars
+        atm_n_send_var = n_send_vars
+        do i = 1, n_recv_vars
+           atm_recv_var(i) = trim(recv_vars(i)) // "_atm"
+        end do
+        do i = 1, n_send_vars
+           atm_send_var(i) = trim(send_vars(i)) // "_atm"
+        end do
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Initialize the events list
@@ -171,7 +178,7 @@ module cancpl_gem
         !
         ! TODO: CHANGE THIS SO THE GRID AREA CALCULATION DOESN'T USE THE
         !       SPHERICAL SURFACE AREA CALCULATION AND INSTEAD USES ARC-LENGTHS
-        !       AND ASSUMES A FLAT QUADRILATERAL (trapezoid in the context of a 
+        !       AND ASSUMES A FLAT QUADRILATERAL (trapezoid in the context of a
         !       uniform lat/lon grid)
         !============================================================
         implicit none
@@ -184,7 +191,7 @@ module cancpl_gem
         real(REAL64), intent(in), optional :: usr_lat_offset
 
         ! OUTPUTS
-        !   TO DO: refactor the coupler to not use pointers like this. They're just 
+        !   TO DO: refactor the coupler to not use pointers like this. They're just
         !           being used as inefficient allocatable arrays
         real(REAL64), intent(out), pointer, dimension(:)   :: longitudes
         real(REAL64), intent(out), pointer, dimension(:)   :: latitudes
@@ -258,172 +265,76 @@ module cancpl_gem
         end do
       end subroutine cpl_init_uniform_grid_coords
 
-      subroutine define_atm_send_list(n_vars, send_list, with_biogeochem)
-        !==========================================================
-        !> @author
-        !> Clint Seinen
-        !
-        !> Define the list of variables to be sent to the coupler
-        !   from CanAM-GEM
-        !
-        ! TODO: asses defining this in a config file instead of
-        !       hard coding
-        !==========================================================
-        implicit none
-        logical,                 intent(in)  :: with_biogeochem
-        integer(INT32),          intent(out) :: n_vars
-        character(32), pointer,  intent(out) :: send_list(:)        ! ugh.. this shouldn't be a pointer
+      subroutine cancpl_send_fld(fld, fld_name)
+            !============================================================
+            !> @author
+            !> Clint Seinen
+            !
+            !> Wrapper routine to fundamental send routine within CanCPL
+            !============================================================
+            use com_cpl, only: send_data_rec, cpl_master
+            implicit none
 
-        ! local vars
-        integer :: i
-        character(32), dimension(50) :: tmp_var ! temporary space to define transfer vars
+            ! INPUTS
+            real, dimension(:,:),   intent(in) :: fld
+            character(16),          intent(in) :: fld_name
 
-        n_vars = 0
+            ! LOCAL
+            real(kind = REAL64), dimension(:,:), allocatable :: send_buffer
+            integer :: size_dim1, size_dim2
 
-        !--- Atmosphere-Ocean wind stress (X component)
-        n_vars = n_vars + 1
-        tmp_var(n_vars) = "UFSO_atm"
+            ! create double precision transfer buffer
+            size_dim1 = size(fld, dim=1)
+            size_dim2 = size(fld, dim=2)
+            allocate(send_buffer(size_dim1,size_dim2))
+            send_buffer = fld
 
-        !--- Atmosphere-Ocean wind stress (Y component)
-        n_vars = n_vars + 1
-        tmp_var(n_vars) = "VFSO_atm"
+            ! send
+            call send_data_rec(r_data = send_buffer, dest = cpl_master, &
+                                rec_name = trim(fld_name))
 
-        !--- Atmosphere-Ice wind stress (X component)
-        n_vars = n_vars + 1
-        tmp_var(n_vars) = "UFSI_atm"
+            ! cleanup
+            deallocate(send_buffer)
 
-        !--- Atmosphere-Ocean wind stress (Y component)
-        n_vars = n_vars + 1
-        tmp_var(n_vars) = "VFSI_atm"
+            return
+      end subroutine cancpl_send_fld
 
-        !--- Runoff
-        n_vars = n_vars + 1
-        tmp_var(n_vars) = "RIVO_atm"
+      subroutine cancpl_recv_fld(fld, fld_name)
+            !==============================================================
+            !> @author
+            !> Clint Seinen
+            !
+            !> Wrapper routine to fundamental receive routine within CanCPL
+            !==============================================================
+            use com_cpl, only: recv_data_rec, cpl_master
+            implicit none
 
-        !--- Solar heat flux over open ocean
-        n_vars = n_vars + 1
-        tmp_var(n_vars) = "FSGO_atm"
+            ! INPUTS/OUTPUTS
+            real, dimension(:,:),   intent(inout) :: fld
+            character(16),          intent(in)    :: fld_name
 
-        !--- Solar heat flux over ice
-        n_vars = n_vars + 1
-        tmp_var(n_vars) = "FSGI_atm"
+            ! LOCAL
+            real(kind = REAL64), dimension(:,:), allocatable :: recv_buffer
+            integer :: size_dim1, size_dim2
+            integer(kind = INT64), dimension(8) :: ibuf
 
-        if ( with_biogeochem ) then
-          !--- Mean sea level pressure
-          n_vars = n_vars + 1
-          tmp_var(n_vars) = "PMSL_atm"
-        endif
+            ! create the double precision recv buffer
+            size_dim1 = size(fld, dim=1)
+            size_dim2 = size(fld, dim=2)
+            allocate(recv_buffer(size_dim1, size_dim2))
 
-        !--- 10 meter wind
-        n_vars = n_vars + 1
-        tmp_var(n_vars) = "SWMX_atm"
+            ! receive
+            call recv_data_rec(r_data = recv_buffer, ibuf = ibuf, origin = cpl_master, &
+                                rec_name = trim(fld_name))
 
-        if ( with_biogeochem ) then
-          !--- Atmospheric CO2
-          n_vars = n_vars + 1
-          tmp_var(n_vars) = "CO2_atm"
-        endif
+            ! place in output
+            fld = recv_buffer
 
-        !--- Total heat flux over ocean
-        n_vars = n_vars + 1
-        tmp_var(n_vars) = "BEGO_atm"
+            ! cleanup
+            deallocate(recv_buffer)
 
-        !--- P-E over ocean
-        n_vars = n_vars + 1
-        tmp_var(n_vars) = "BWGO_atm"
-
-        !--- Total liquid precipitation
-        n_vars = n_vars + 1
-        tmp_var(n_vars) = "RAIN_atm"
-
-        !--- Total solid precipitation
-        n_vars = n_vars + 1
-        tmp_var(n_vars) = "SNOW_atm"
-
-        !--- P-E over ice
-        n_vars = n_vars + 1
-        tmp_var(n_vars) = "BWGI_atm"
-
-        !--- Total heat flux over sea ice
-        n_vars = n_vars + 1
-        tmp_var(n_vars) = "BEGI_atm"
-
-        !--- Non-solar sensitivity to temperature (dQns/dT)
-        n_vars = n_vars + 1
-        tmp_var(n_vars) = "SLIM_atm"
-
-        !--- Allocate array to hold the list
-        allocate( send_list(n_vars) )
-        do i=1,n_vars
-          send_list(i) = tmp_var(i)
-        enddo
-
-      end subroutine define_atm_send_list
-
-      subroutine define_atm_recv_list(n_vars, recv_list, with_biogeochem, from_file)
-        !==========================================================
-        !> @author
-        !> Clint Seinen
-        !
-        !> Define the list of variables to be received by CanAM-GEM
-        !   from the coupler
-        !
-        ! TODO: asses defining this in a config file instead of
-        !       hard coding
-        !==========================================================
-        implicit none
-        logical,                 intent(in)  :: with_biogeochem
-        logical,                 intent(in)  :: from_file           ! switch specifying if we're receiving from a file or an ocean model
-        integer(INT32),          intent(out) :: n_vars
-        character(32), pointer,  intent(out) :: recv_list(:)        ! ugh.. this shouldn't be a pointer
-
-        ! local vars
-        integer :: i
-        character(32), dimension(50) :: tmp_var ! temp space to define transfer vars
-
-        n_vars = 0
-
-        if ( from_file ) then
-            !--- Ground temperature
-            n_vars = n_vars + 1
-            tmp_var(n_vars) = "GT_atm"
-
-            !--- Sea ice thickness
-            n_vars = n_vars + 1
-            tmp_var(n_vars) = "SIC_atm"
-
-            !--- Sea ice fraction
-            n_vars = n_vars + 1
-            tmp_var(n_vars) = "SICN_atm"
-        else
-            !--- Ground temperature
-            n_vars = n_vars + 1
-            tmp_var(n_vars) = "GT_atm"
-
-            !--- Sea ice thickness
-            n_vars = n_vars + 1
-            tmp_var(n_vars) = "SIC_atm"
-
-            !--- Sea ice fraction
-            n_vars = n_vars + 1
-            tmp_var(n_vars) = "SICN_atm"
-
-            !--- Snow thickness
-            n_vars = n_vars + 1
-            tmp_var(n_vars) = "SNO_atm"
-
-            if ( with_biogeochem ) then
-              n_vars = n_vars + 1
-              tmp_var(n_vars) = "CO2flx_atm"
-            endif
-        endif
-
-        allocate( recv_list(n_vars) )
-        do i=1,n_vars
-          recv_list(i) = tmp_var(i)
-        enddo
-
-      end subroutine define_atm_recv_list
+            return
+      end subroutine cancpl_recv_fld
 
       subroutine cancpl_send_fld(fld, fld_name)
             !============================================================
@@ -514,7 +425,7 @@ module cancpl_gem
             !
             !   Note that ibuf is just used here to satisfy the coupler interfaces
             !
-            !   TODO: assess if there is there is a cleaner way to split communication between 
+            !   TODO: assess if there is there is a cleaner way to split communication between
             !           root only coms, and ALL agcm task comms. For instance we need to use
             !           bcast_inter for the cpl_time_string/cpl_elapsed_time_secs
             !
@@ -547,7 +458,7 @@ module cancpl_gem
             if ( myrank == atm_master ) then
                 call recv_data_rec(msg, cpl_master, "MSG")
             endif
-            
+
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
             ! Get time information from the coupler
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -562,7 +473,7 @@ module cancpl_gem
             ! TODO: is there a better way to trim leading and trailing spaces in fortran?
             if ( myrank == atm_master ) then
                 write(stdout,*) "Receiving coupler fields at ", trim(cpl_time_string)
-                do i = 1, atm_n_recv_var 
+                do i = 1, atm_n_recv_var
                     select case ( trim(adjustl(atm_recv_var(i))) )
                         case ("GT_atm")
                             call recv_data_rec(r_data = gt, ibuf = ibuf, &
@@ -586,7 +497,7 @@ module cancpl_gem
                                                 rec_name = "CO2flx_atm")
                         case default
                             write(stderr,*) "Receiving of ", trim(adjustl(atm_recv_var(i))), &
-                                            " not supported!" 
+                                            " not supported!"
                             call err_exit("cpl_recv_fields", -1)
                     end select
                 end do
@@ -598,7 +509,7 @@ module cancpl_gem
             ! ONCE READY WE SHOULD UNPACK THE YIN/YANG ARRAYS HERE INTO THE PROPER LOCATIONS
             !
       end subroutine cpl_cancpl_recv_fields
-            
+
       subroutine cpl_cancpl_send_fields()
             !====================================================
             !> @author
@@ -667,7 +578,7 @@ module cancpl_gem
                 ! Loop over send list and send to coupler!
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! TODO: surely there is a better way to handle this than a case statement...we can
-                !       likely use a derived type that contains the record_name and a pointer to its 
+                !       likely use a derived type that contains the record_name and a pointer to its
                 !       array.
                 do i = 1, atm_n_send_var
                     select case ( trim(adjustl(atm_send_var(i))) )
