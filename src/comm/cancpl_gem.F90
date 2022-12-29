@@ -71,6 +71,7 @@ contains
         model_comm = model_communicator
         agcm_root  = atm_master
         call MPI_COMM_RANK(model_communicator, myrank, ierror)
+        method = "cpl_cancpl_init"
 
         !~~~~~~~~~~~~~~~~~
         ! Set timing info
