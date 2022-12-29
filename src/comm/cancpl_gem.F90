@@ -17,17 +17,32 @@ module cancpl_gem
     public cancpl_send_fld
     public cancpl_recv_fld
 
+    ! set precision params
+    integer, parameter :: dp  = REAL64
+    integer, parameter :: sp  = REAL32
+    integer, parameter :: idp = INT64
+    integer, parameter :: isp = INT32
+
     contains
 
-    subroutine cpl_cancpl_init( number_of_longitudes, number_of_latitudes, earths_radius, agcm_timestep,    &
+    subroutine cpl_cancpl_init( number_of_longitudes, number_of_latitudes, yinyang_center_lats, &
+                                yinyang_center_lons, yinyang_corner_lats, yinyang_corner_lons,  &
+                                yinyang_cell_areas, earths_radius, agcm_timestep,               &
                                 number_of_steps_between_coupling, with_biogeochem, model_comm)
-        !=====================================================================
+        !====================================================================================
         !> @author
         !> Clint Seinen
         !
-        !> Initialize CanCPL variables/fields to support CanCPL communication
+        !> Initialize CanCPL variables/fields to support CanCPL communication with CanAM-GEM
         !
-        !=====================================================================
+        ! TODO:
+        !       - remove setting/communication of spectral grid spec arrays:
+        !           - atm_lat
+        !           - atm_lon
+        !           - atm_grid_cell_area
+        !       - set atm_nlon and atm_nlat properly once ready to turn on the yin/yang transfer
+        !
+        !====================================================================================
         ! VARIABLE IMPORT
         use com_cpl, only: model_communicator, atm_master, cpl_master
         use com_cpl, only: atm_earth_radius, atm_nlon, atm_nlat, atm_delt, atm_ksteps
@@ -39,31 +54,34 @@ module cancpl_gem
         ! SUBROUTINE/FUNCTION IMPORT
         use com_cpl, only: init_common_coupler_parameters, cpl_initialize_events
         use com_cpl, only: send_data_rec, bcastGroup
+        use com_cpl, only: err_exit
         implicit none
 
         ! ARGS
-        integer(kind = INT64),  intent(in) :: number_of_longitudes, number_of_latitudes , &
-                                                number_of_steps_between_coupling
-        real(kind = REAL64),    intent(in   ) :: earths_radius, agcm_timestep
-        logical,                intent(in   ) :: with_biogeochem
-        integer,                intent(  out) :: model_comm
-
+        integer(kind = isp),             intent(in   ) :: number_of_longitudes, number_of_latitudes
+        integer(kind = isp),             intent(in   ) :: number_of_steps_between_coupling
+        real(kind = dp),                 intent(in   ) :: earths_radius, agcm_timestep
+        logical,                         intent(in   ) :: with_biogeochem
+        integer,                         intent(  out) :: model_comm
+        real(kind = sp), dimension(:,:), intent(in   ) :: yinyang_center_lons, yinyang_center_lats
+        real(kind = sp), dimension(:,:), intent(in   ) :: yinyang_corner_lons, yinyang_corner_lats
+        real(kind = sp), dimension(:,:), intent(in   ) :: yinyang_cell_areas
 
         ! LOCAL
         integer :: myrank, ierror, i, j, indx
+        character(32) :: method
 
         ! TEMPORARY FRACTIONAL LAND MASK
         real(REAL64), allocatable, dimension(:)   :: temp_frac_land_mask
 
         model_comm = model_communicator ! kick this out to be used in the interface
         call MPI_COMM_RANK(model_communicator, myrank, ierror)
+        method = "cpl_cancpl_init"
 
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ! Set necessary coupler parameters, from inputs
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        atm_earth_radius = earths_radius
-        atm_nlon = number_of_longitudes
-        atm_nlat = number_of_latitudes
+        !~~~~~~~~~~~~~~~~~
+        ! Set timing info
+        !~~~~~~~~~~~~~~~~~
+        ! Timing info
         atm_delt = int(agcm_timestep,8)
         atm_ksteps = number_of_steps_between_coupling
         write(stdout,*) "Setting up GEM coupling communication for every", atm_ksteps, "steps"
@@ -77,6 +95,17 @@ module cancpl_gem
         !~~~~~~~~~~~~~~~~~~
         ! init grid arrays
         !~~~~~~~~~~~~~~~~~~
+        call cpl_init_yinyang_grid_coords(  yinyang_center_lons = yinyang_center_lons, &
+                                            yinyang_center_lats = yinyang_center_lats, &
+                                            yinyang_corner_lons = yinyang_corner_lons, &
+                                            yinyang_corner_lats = yinyang_corner_lats, &
+                                            yinyang_cell_areas  = yinyang_cell_areas,  &
+                                            num_lats_per_grid   = 303,                 &
+                                            num_lons_per_grid   = 115,                 &
+                                            earths_radius       = earths_radius)
+
+        atm_nlon = number_of_longitudes
+        atm_nlat = number_of_latitudes
         call cpl_init_uniform_grid_coords(  number_of_longitudes = atm_nlon,    &
                                             number_of_latitudes = atm_nlat,     &
                                             latitudes = atm_lat,                &
@@ -125,6 +154,116 @@ module cancpl_gem
         write(stdout,*) "CANCPL time string intializted to: ", cpl_time_string
         return
     end subroutine cpl_cancpl_init
+
+    subroutine cpl_init_yinyang_grid_coords(yinyang_center_lons, yinyang_center_lats, yinyang_corner_lons,  &
+                                                yinyang_corner_lats, yinyang_cell_areas, num_lats_per_grid, &
+                                                num_lons_per_grid, earths_radius)
+        !============================================================================================
+        !> @author
+        !> Clint Seinen
+        !
+        !> Initialize AGCM Yin-Yang grid information,
+        !   within com_cpl.F90 that are necessary
+        !   for CanCPL to know the dimensions
+        !
+        ! This routine assumes that each yinyang_* array contains the info for BOTH the yin and yang
+        !   grids, with the first (1:num_lons_per_grid,1:num_lats_per_grid) being the Yin grid and
+        !   the next (1:num_lons_per_grid,num_lats_per_grid+1:(2*num_lats_per_grid)) being the Yang
+        !   grid.
+        !
+        !   Note that for the corners there will be one more element in each direction.
+        !
+        !   PS: I don't like needing to copy the input arrays here, but note that the yinyang_ arrays
+        !       aren't module level variables, so their space will be freed up when they leave scope.
+        !       However, at some point we hope to refactor the coupler so we don't need to set
+        !       com_cpl variables, but this would require a new communication paradigm for the
+        !       initialization
+        !=============================================================================================
+        ! VARIABLE IMPORT
+        use com_cpl, only: atm_corner_lats_yin, atm_corner_lons_yin, atm_corner_lats_yang, atm_corner_lons_yang
+        use com_cpl, only: atm_center_lats_yin, atm_center_lons_yin, atm_center_lats_yang, atm_center_lons_yang
+        use com_cpl, only: atm_cell_areas_yin, atm_cell_areas_yang
+        use com_cpl, only: atm_nlon, atm_nlat
+        use com_cpl, only: atm_earths_radius
+
+        ! ROUTINE IMPORT
+        use com_cpl, only: err_exit
+        implicit none
+
+        ! ARGS
+        real(kind = sp), dimension(:,:), intent(in) :: yinyang_center_lons, yinyang_center_lats
+        real(kind = sp), dimension(:,:), intent(in) :: yinyang_corner_lons, yinyang_corner_lats
+        real(kind = sp), dimension(:,:), intent(in) :: yinyang_cell_areas
+        real(kind = dp),                 intent(in) :: earths_radius
+        integer(kind = isp),             intent(in) :: num_lons_per_grid, num_lats_per_grid ! within each local area model(LAM)
+
+        ! LOCAL
+        character(32) :: method
+        method = "cpl_init_yinyang_grid_coords"
+
+        ! Set trivial scalars
+        atm_earth_radius = earths_radius
+        atm_nlon = num_lons_per_grid
+        atm_nlat = num_lats_per_grid
+
+        ! verify that we have right, stacked, lat/lon array sizes
+        if ( size(yinyang_center_lons,1) /= atm_nlon ) .or. ( size(yinyang_center_lons,2) /= 2*atm_nlat ) then
+            write(stderr,*) "size mismatch!"
+            write(stderr,*) "   expected yinyang center lons as ", atm_nlon, "x", 2*atm_nlat
+            write(stderr,*) "                           but got ", size(yinyang_center_lons,1), "x", size(yinyang_center_lons,2)
+            call err_exit(method, -1)
+        endif
+        if ( size(yinyang_center_lats,1) /= atm_nlon ) .or. ( size(yinyang_center_lats,2) /= 2*atm_nlat ) then
+            write(stderr,*) "Size mismatch!"
+            write(stderr,*) "   Expected yinyang center lats as ", atm_nlon, "x", 2*atm_nlat
+            write(stderr,*) "                           but got ", size(yinyang_center_lats,1), "x", size(yinyang_center_lats,2)
+            call err_exit(method, -2)
+        endif
+        if ( size(yinyang_corner_lons,1) /= atm_nlon+1 ) .or. ( size(yinyang_corner_lons,2) /= 2*(atm_nlat+1) ) then
+            write(stderr,*) "size mismatch!"
+            write(stderr,*) "   expected yinyang corner lons as ", atm_nlon+1, "x", 2*(atm_nlat+1)
+            write(stderr,*) "                           but got ", size(yinyang_corner_lons,1), "x", size(yinyang_corner_lons,2)
+            call err_exit(method, -3)
+        endif
+        if ( size(yinyang_corner_lats,1) /= atm_nlon+1 ) .or. ( size(yinyang_corner_lats,2) /= 2*(atm_nlat+1) ) then
+            write(stderr,*) "size mismatch!"
+            write(stderr,*) "   expected yinyang corner lats as ", atm_nlon+1, "x", 2*(atm_nlat+1)
+            write(stderr,*) "                           but got ", size(yinyang_corner_lats,1), "x", size(yinyang_corner_lats,2)
+            call err_exit(method, -4)
+        endif
+        if ( size(yinyang_cell_areas,1) /= atm_nlon ) .or. ( size(yinyang_cell_areas,2) /= 2*atm_nlat ) then
+            write(stderr,*) "size mismatch!"
+            write(stderr,*) "   expected yinyang cell areas as ", atm_nlon, "x", 2*atm_nlat
+            write(stderr,*) "                          but got ", size(yinyang_cell_areas,1), "x", size(yinyang_cell_areas,2)
+            call err_exit(method, -5)
+        endif
+
+        ! allocate the yin/yang grid arrays
+        allocate(atm_center_lats_yin(atm_nlon  ,atm_nlat  ),
+                 atm_center_lons_yin(atm_nlon  ,atm_nlat  ),
+                 atm_corner_lats_yin(atm_nlon+1,atm_nlat+1),
+                 atm_corner_lons_yin(atm_nlon+1,atm_nlat+1),
+                 atm_cell_areas_yin (atm_nlon  ,atm_nlat  ))
+
+        allocate(atm_center_lats_yang(atm_nlon  ,atm_nlat  ),
+                 atm_center_lons_yang(atm_nlon  ,atm_nlat  ),
+                 atm_corner_lats_yang(atm_nlon+1,atm_nlat+1),
+                 atm_corner_lons_yang(atm_nlon+1,atm_nlat+1),
+                 atm_cell_areas_yang (atm_nlon  ,atm_nlat  ))
+
+        ! set values!
+        atm_center_lats_yin = yinyang_center_lats(:,1:atm_nlat  )
+        atm_center_lons_yin = yinyang_center_lons(:,1:atm_nlat  )
+        atm_corner_lats_yin = yinyang_corner_lats(:,1:atm_nlat+1)
+        atm_corner_lons_yin = yinyang_corner_lons(:,1:atm_nlat+1)
+        atm_cell_areas_yin  = yinyang_cell_areas (:,1:atm_nlat  )
+
+        atm_center_lats_yang = yinyang_center_lats(:,atm_nlat+1:2* atm_nlat   )
+        atm_center_lons_yang = yinyang_center_lons(:,atm_nlat+1:2* atm_nlat   )
+        atm_corner_lats_yang = yinyang_corner_lats(:,atm_nlat+2:2*(atm_nlat+1))
+        atm_corner_lons_yang = yinyang_corner_lons(:,atm_nlat+2:2*(atm_nlat+1))
+        atm_cell_areas_yang  = yinyang_cell_areas (:,atm_nlat+1:2* atm_nlat   )
+    end subroutine cpl_init_yinyang_grid_coords
 
     subroutine cpl_init_uniform_grid_coords(number_of_longitudes, number_of_latitudes, &
                                                 latitudes, longitudes, cell_areas, &

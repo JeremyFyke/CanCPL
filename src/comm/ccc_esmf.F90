@@ -4425,6 +4425,21 @@ module ccc_esmf
             call define_uniform_latlon_grid(grid_id = id_atm_grid, grid_title = "AGCM Grid",                    &
                                             latitudes = atm_lat, longitudes = atm_lon,                          &
                                             unit_sphere_cell_areas = atm_grid_cell_area/(atm_earth_radius**2))
+
+            id_atm_yin_grid  = 3
+            id_atm_yang_grid = 4
+            call define_esmf_grid(grid_id = id_atm_yin_grid, grid_title = "AGCM Yin Grid", grid_type = "noperi", &
+                                        center_latitudes  = atm_center_lats_yin, &
+                                        center_longitudes = atm_center_lons_yin, &
+                                        corner_latitudes  = atm_corner_lats_yin, &
+                                        corner_longitudes = atm_corner_lons_yin, &
+                                        normalized_cell_areas = atm_cell_areas_yin/(atm_earth_radius**2))
+            call define_esmf_grid(grid_id = id_atm_yang_grid, grid_title = "AGCM Yang Grid", grid_type = "noperi", &
+                                        center_latitudes  = atm_center_lats_yang, &
+                                        center_longitudes = atm_center_lons_yang, &
+                                        corner_latitudes  = atm_corner_lats_yang, &
+                                        corner_longitudes = atm_corner_lons_yang, &
+                                        normalized_cell_areas = atm_cell_areas_yang/(atm_earth_radius**2))
         else
             call define_grid_from_agcm_coords(id_atm_grid)
             if (verbose > 0) then
@@ -5288,8 +5303,8 @@ module ccc_esmf
 
     end function agcm_coords_available
 
-    subroutine define_esmf_grid(grid_id, grid_title, grid_type, latitudes, longitudes, &
-                                latitude_bounds, longitude_bounds, mask, normalized_cell_areas)
+    subroutine define_esmf_grid(grid_id, grid_title, grid_type, center_latitudes, center_longitudes, &
+                                corner_latitudes, corner_longitudes, mask, normalized_cell_areas)
 
         !===========================================================
         !> @author
@@ -5310,10 +5325,10 @@ module ccc_esmf
         integer,                                        intent(in) :: grid_id
         character(len=*),                               intent(in) :: grid_title
         character(len=*),                               intent(in) :: grid_type             ! Either '1peri' or 'noperi'
-        real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: latitudes             ! @ cell centers
-        real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: longitudes            ! @ cell centers
-        real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: latitude_bounds       ! @ cell corners
-        real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: longitude_bounds      ! @ cell corners
+        real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: center_latitudes
+        real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: center_longitudes
+        real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: corner_latitudes
+        real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: corner_longitudes
         real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: normalized_cell_areas ! normalized by RadiusOfEarth**2
         integer(ESMF_KIND_I), dimension(:,:), optional, intent(in) :: mask                  ! @ cell centers
 
@@ -5342,11 +5357,11 @@ module ccc_esmf
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Note that we don't verify the bounds because the dimension size will
         !   depend on the grid type
-        num_lons = size(latitudes, dim=1)
-        num_lats = size(latitudes, dim=2)
+        num_lons = size(center_latitudes, dim=1)
+        num_lats = size(center_latitudes, dim=2)
 
         ! Longitude
-        if ((size(longitudes,1) /= num_lons) .or. (size(longitudes,2) /= num_lats)) then
+        if ((size(center_longitudes,1) /= num_lons) .or. (size(center_longitudes,2) /= num_lats)) then
             write(stderr,*) "The given longitudes shape does not match the given latitude array!"
             call err_exit(method,-1)
         end if
@@ -5461,7 +5476,7 @@ module ccc_esmf
         if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
         write(stdout,*) "Cell center longitude size (lon,lat) = ", &
                             size(pt_lons_at_grid_centers, dim=1), size(pt_lons_at_grid_centers, dim=2)
-        pt_lons_at_grid_centers = longitudes(:,:)
+        pt_lons_at_grid_centers = center_longitudes(:,:)
 
         ! LATITUDE AT CENTERS
         call ESMF_GridGetCoord(grid_list(grid_id), coordDim=2, staggerloc = ESMF_STAGGERLOC_CENTER, &
@@ -5469,7 +5484,7 @@ module ccc_esmf
         if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
         write(stdout,*) "Cell center latitude size (lon,lat) = ", &
                             size(pt_lats_at_grid_centers, dim=1), size(pt_lats_at_grid_centers, dim=2)
-        pt_lats_at_grid_centers = latitudes(:,:)
+        pt_lats_at_grid_centers = center_latitudes(:,:)
 
         ! LONGITUDE AT CORNERS
         call ESMF_GridGetCoord(grid_list(grid_id), coordDim=1, staggerloc = ESMF_STAGGERLOC_CORNER, &
@@ -5477,7 +5492,7 @@ module ccc_esmf
         if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
         write(stdout,*) "Cell corner longitude size (lon,lat) = ", &
                             size(pt_lons_at_grid_corners, dim=1), size(pt_lons_at_grid_corners, dim=2)
-        pt_lons_at_grid_corners = longitude_bounds(:,:)
+        pt_lons_at_grid_corners = corner_longitudes(:,:)
 
         ! LATITUDE AT CORNERS
         call ESMF_GridGetCoord(grid_list(grid_id), coordDim=2, staggerloc = ESMF_STAGGERLOC_CORNER, &
@@ -5485,7 +5500,7 @@ module ccc_esmf
         if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
         write(stdout,*) "Cell corner latitude size (lon,lat) = ", &
                             size(pt_lats_at_grid_corners, dim=1), size(pt_lats_at_grid_corners, dim=2)
-        pt_lats_at_grid_corners = latitude_bounds(:,:)
+        pt_lats_at_grid_corners = corner_latitudes(:,:)
 
         ! MASK AT CENTERS
         call ESMF_GridGetItem(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, &
