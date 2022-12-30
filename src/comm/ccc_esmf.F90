@@ -4420,20 +4420,20 @@ module ccc_esmf
       else
         !--- Define the atm grid using coordinate info passed from the AGCM at runtime
         !TODO: Think on a better way to branch this
-        id_atm_grid = 1
         if ( use_gem ) then
-            call define_uniform_latlon_grid(grid_id = id_atm_grid, grid_title = "AGCM Grid",                    &
-                                            latitudes = atm_lat, longitudes = atm_lon,                          &
-                                            unit_sphere_cell_areas = atm_grid_cell_area/(atm_earth_radius**2))
+            !id_atm_grid = 1
+            !call define_uniform_latlon_grid(grid_id = id_atm_grid, grid_title = "AGCM Grid",                    &
+            !                                latitudes = atm_lat, longitudes = atm_lon,                          &
+            !                                unit_sphere_cell_areas = atm_grid_cell_area/(atm_earth_radius**2))
 
             id_atm_yin_grid  = 3
-            id_atm_yang_grid = 4
             call define_esmf_grid(grid_id = id_atm_yin_grid, grid_title = "AGCM Yin Grid", grid_type = "noperi", &
                                         center_latitudes  = atm_center_lats_yin, &
                                         center_longitudes = atm_center_lons_yin, &
                                         corner_latitudes  = atm_corner_lats_yin, &
                                         corner_longitudes = atm_corner_lons_yin, &
                                         normalized_cell_areas = atm_cell_areas_yin/(atm_earth_radius**2))
+            id_atm_yang_grid = 4
             call define_esmf_grid(grid_id = id_atm_yang_grid, grid_title = "AGCM Yang Grid", grid_type = "noperi", &
                                         center_latitudes  = atm_center_lats_yang, &
                                         center_longitudes = atm_center_lons_yang, &
@@ -4441,6 +4441,7 @@ module ccc_esmf
                                         corner_longitudes = atm_corner_lons_yang, &
                                         normalized_cell_areas = atm_cell_areas_yang/(atm_earth_radius**2))
         else
+            id_atm_grid = 1
             call define_grid_from_agcm_coords(id_atm_grid)
             if (verbose > 0) then
               write(6,'(2a)')'init_grids: Initialized atm grid from coord info passed from the AGCM'

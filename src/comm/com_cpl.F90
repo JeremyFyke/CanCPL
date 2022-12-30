@@ -505,16 +505,16 @@ module com_cpl
   real(kind=8), pointer, public :: atm_grid_cell_area(:,:)  !> Atmosphere grid cell area
 
   !! Yin-Yang atm model specific grid params
-  real(kind=8), allocatable, dimension(:,:) :: atm_center_lats_yin
-  real(kind=8), allocatable, dimension(:,:) :: atm_center_lons_yin
-  real(kind=8), allocatable, dimension(:,:) :: atm_corner_lats_yin
-  real(kind=8), allocatable, dimension(:,:) :: atm_corner_lons_yin
-  real(kind=8), allocatable, dimension(:,:) :: atm_cell_areas_yin
-  real(kind=8), allocatable, dimension(:,:) :: atm_center_lats_yang
-  real(kind=8), allocatable, dimension(:,:) :: atm_center_lons_yang
-  real(kind=8), allocatable, dimension(:,:) :: atm_corner_lats_yang
-  real(kind=8), allocatable, dimension(:,:) :: atm_corner_lons_yang
-  real(kind=8), allocatable, dimension(:,:) :: atm_cell_areas_yang
+  real(kind=8), allocatable, dimension(:,:), public :: atm_center_lats_yin
+  real(kind=8), allocatable, dimension(:,:), public :: atm_center_lons_yin
+  real(kind=8), allocatable, dimension(:,:), public :: atm_corner_lats_yin
+  real(kind=8), allocatable, dimension(:,:), public :: atm_corner_lons_yin
+  real(kind=8), allocatable, dimension(:,:), public :: atm_cell_areas_yin
+  real(kind=8), allocatable, dimension(:,:), public :: atm_center_lats_yang
+  real(kind=8), allocatable, dimension(:,:), public :: atm_center_lons_yang
+  real(kind=8), allocatable, dimension(:,:), public :: atm_corner_lats_yang
+  real(kind=8), allocatable, dimension(:,:), public :: atm_corner_lons_yang
+  real(kind=8), allocatable, dimension(:,:), public :: atm_cell_areas_yang
 
   !> atm_kount is the time step index used in the AGCM
   integer(kind=8), public :: atm_kount = -1
@@ -764,53 +764,6 @@ module com_cpl
       call bcastGroup(coupler_parallel_type, cpl_master, model_communicator)
       call bcastGroup(specified_bc_year_offset, cpl_master, model_communicator)
       call bcastGroup(specified_bc_years_in_loop, cpl_master, model_communicator)
-
-      !===============
-      ! verify values
-      !===============
-      select case (nlon_a)
-        case (64, 96, 128, 256, 360)
-          !--- These are expected values
-        case default
-          write(6,'(a,i8,a,i4)') &
-            'init_common_coupler_parameters: Invalid number of longitudes nlon_a = ',nlon_a, &
-            '  on rank ', current_rank
-          flush(6)
-          call err_exit("init_common_coupler_parameters",-2)
-      end select
-
-      select case (nlat_a)
-        case (32, 48, 64, 128, 180)
-          !--- These are expected values
-        case default
-          write(6,'(a,i8,a,i4)') &
-            'init_common_coupler_parameters: Invalid number of latitudes nlat_a = ',nlat_a, &
-            '  on rank ', current_rank
-          flush(6)
-          call err_exit("init_common_coupler_parameters",-3)
-      end select
-
-      select case (nlon_o)
-        case (192, 256, 360)
-          !--- These are expected values
-        case default
-          write(6,'(a,i8,a,i4)') &
-            'init_common_coupler_parameters: Invalid number of longitudes nlon_o = ',nlon_o, &
-            '  on rank ', current_rank
-          flush(6)
-          call err_exit("init_common_coupler_parameters",-4)
-      end select
-
-      select case (nlat_o)
-        case (96, 192, 292)
-          !--- These are expected values
-        case default
-          write(6,'(a,i8,a,i4)') &
-            'init_common_coupler_parameters: Invalid number of latitudes nlat_o = ',nlat_o, &
-            '  on rank ', current_rank
-          flush(6)
-          call err_exit("init_common_coupler_parameters",-5)
-      end select
 
       !=====================
       ! set inherited values
@@ -3090,15 +3043,6 @@ module com_cpl
 
         if ( my_group%id == id_coupler ) then
           ! Allocate space on coupler tasks
-          if ( associated(atm_grid_cell_area) ) deallocate(atm_grid_cell_area)
-          allocate( atm_grid_cell_area(atm_nlon,atm_nlat) )
-          if ( associated(atm_lon) ) deallocate(atm_lon)
-          allocate( atm_lon(atm_nlon) )
-          if ( associated(atm_lat) ) deallocate(atm_lat)
-          allocate( atm_lat(atm_nlat) )
-
-          ! TODO: move above pointer allocation to here once we start using
-          !     the GEM grid
           if ( use_gem ) then
             allocate(atm_cell_areas_yin  (atm_nlon  ,atm_nlat  ), &
                      atm_cell_areas_yang (atm_nlon  ,atm_nlat  ), &
@@ -3111,18 +3055,18 @@ module com_cpl
                      atm_corner_lats_yang(atm_nlon+1,atm_nlat+1), &
                      atm_corner_lons_yang(atm_nlon+1,atm_nlat+1))
           else
+              if ( associated(atm_grid_cell_area) ) deallocate(atm_grid_cell_area)
+              allocate( atm_grid_cell_area(atm_nlon,atm_nlat) )
+              if ( associated(atm_lon) ) deallocate(atm_lon)
+              allocate( atm_lon(atm_nlon) )
+              if ( associated(atm_lat) ) deallocate(atm_lat)
+              allocate( atm_lat(atm_nlat) )
               if ( associated(atm_gwt) ) deallocate(atm_gwt)
               allocate( atm_gwt(atm_nlat) )
           endif
         endif
 
         ! Communicate arrays from AGCM root to all coupler tasks
-        call bcast_inter(atm_grid_cell_area, atm_master, "cpl")
-        call bcast_inter(atm_lon, atm_master, "cpl")
-        call bcast_inter(atm_lat, atm_master, "cpl")
-
-        ! TODO: move the above communication into the branching once we
-        !     start using the GEM grid
         if ( use_gem ) then
           call bcast_inter(atm_cell_areas_yin, atm_master, "cpl")
           call bcast_inter(atm_cell_areas_yang, atm_master, "cpl")
@@ -3135,6 +3079,9 @@ module com_cpl
           call bcast_inter(atm_corner_lats_yang, atm_master, "cpl")
           call bcast_inter(atm_corner_lons_yang, atm_master, "cpl")
         else
+          call bcast_inter(atm_grid_cell_area, atm_master, "cpl")
+          call bcast_inter(atm_lon, atm_master, "cpl")
+          call bcast_inter(atm_lat, atm_master, "cpl")
           call bcast_inter(atm_gwt, atm_master, "cpl")
         endif
       endif

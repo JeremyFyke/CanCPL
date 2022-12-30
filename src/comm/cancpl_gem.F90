@@ -54,13 +54,12 @@ module cancpl_gem
         ! SUBROUTINE/FUNCTION IMPORT
         use com_cpl, only: init_common_coupler_parameters, cpl_initialize_events
         use com_cpl, only: send_data_rec, bcastGroup
-        use com_cpl, only: err_exit
         implicit none
 
         ! ARGS
-        integer(kind = isp),             intent(in   ) :: number_of_longitudes, number_of_latitudes
-        integer(kind = isp),             intent(in   ) :: number_of_steps_between_coupling
-        real(kind = dp),                 intent(in   ) :: earths_radius, agcm_timestep
+        integer,                         intent(in   ) :: number_of_longitudes, number_of_latitudes
+        integer,                         intent(in   ) :: number_of_steps_between_coupling
+        real,                            intent(in   ) :: earths_radius, agcm_timestep
         logical,                         intent(in   ) :: with_biogeochem
         integer,                         intent(  out) :: model_comm
         real(kind = sp), dimension(:,:), intent(in   ) :: yinyang_center_lons, yinyang_center_lats
@@ -76,13 +75,12 @@ module cancpl_gem
 
         model_comm = model_communicator ! kick this out to be used in the interface
         call MPI_COMM_RANK(model_communicator, myrank, ierror)
-        method = "cpl_cancpl_init"
 
         !~~~~~~~~~~~~~~~~~
         ! Set timing info
         !~~~~~~~~~~~~~~~~~
         ! Timing info
-        atm_delt = int(agcm_timestep,8)
+        atm_delt = agcm_timestep
         atm_ksteps = number_of_steps_between_coupling
         write(stdout,*) "Setting up GEM coupling communication for every", atm_ksteps, "steps"
         write(stdout,*) "   at ", atm_delt, " seconds for every step"
@@ -92,26 +90,26 @@ module cancpl_gem
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         call init_common_coupler_parameters()
 
-        !~~~~~~~~~~~~~~~~~~
-        ! init grid arrays
-        !~~~~~~~~~~~~~~~~~~
-        call cpl_init_yinyang_grid_coords(  yinyang_center_lons = yinyang_center_lons, &
-                                            yinyang_center_lats = yinyang_center_lats, &
-                                            yinyang_corner_lons = yinyang_corner_lons, &
-                                            yinyang_corner_lats = yinyang_corner_lats, &
-                                            yinyang_cell_areas  = yinyang_cell_areas,  &
-                                            num_lats_per_grid   = 303,                 &
-                                            num_lons_per_grid   = 115,                 &
-                                            earths_radius       = earths_radius)
+        if ( myrank == atm_master) then
+            !~~~~~~~~~~~~~~~~~~
+            ! init grid arrays
+            !~~~~~~~~~~~~~~~~~~
+            call cpl_init_yinyang_grid_coords(  yinyang_center_lons = yinyang_center_lons, &
+                                                yinyang_center_lats = yinyang_center_lats, &
+                                                yinyang_corner_lons = yinyang_corner_lons, &
+                                                yinyang_corner_lats = yinyang_corner_lats, &
+                                                yinyang_cell_areas  = yinyang_cell_areas,  &
+                                                num_lats_per_grid   = number_of_latitudes, &
+                                                num_lons_per_grid   = number_of_longitudes,&
+                                                earths_radius       = earths_radius)
 
-        atm_nlon = number_of_longitudes
-        atm_nlat = number_of_latitudes
-        call cpl_init_uniform_grid_coords(  number_of_longitudes = atm_nlon,    &
-                                            number_of_latitudes = atm_nlat,     &
-                                            latitudes = atm_lat,                &
-                                            longitudes = atm_lon,               &
-                                            cell_areas = atm_grid_cell_area,    &
-                                            earths_radius = atm_earth_radius)
+            !call cpl_init_uniform_grid_coords(  number_of_longitudes = atm_nlon,    &
+            !                                    number_of_latitudes = atm_nlat,     &
+            !                                    latitudes = atm_lat,                &
+            !                                    longitudes = atm_lon,               &
+            !                                    cell_areas = atm_grid_cell_area,    &
+            !                                    earths_radius = atm_earth_radius)
+        end if
 
         !~~~~~~~~~~~~~~~~~~~~~~~
         ! Define transfer lists
@@ -132,20 +130,20 @@ module cancpl_gem
         ! Transfer fractional land mask to coupler
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! HERE WE CREATE BS FRACTIONAL LAND MASK ARRAYS - once we have the real one, we will send that
-        allocate(temp_frac_land_mask(atm_nlon*atm_nlat))
-        temp_frac_land_mask = 0
-        do i = 1,atm_nlon
-            do j = 1,atm_nlat
-                indx = atm_nlon*(j-1) + i
-                if ( i == j ) then
-                    temp_frac_land_mask(indx) = 1
-                end if
-            end do
-        end do
         if ( myrank == atm_master ) then
+            allocate(temp_frac_land_mask(atm_nlon*atm_nlat))
+            temp_frac_land_mask = 0
+            do i = 1,atm_nlon
+                do j = 1,atm_nlat
+                    indx = atm_nlon*(j-1) + i
+                    if ( i == j ) then
+                        temp_frac_land_mask(indx) = 1
+                    end if
+                end do
+            end do
             call send_data_rec(rdata=temp_frac_land_mask, dest=cpl_master, rec_name="FLND_atm", dbg=1)
+            deallocate(temp_frac_land_mask)
         endif
-        deallocate(temp_frac_land_mask)
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Receive intialized time information from the coupler
@@ -184,7 +182,7 @@ module cancpl_gem
         use com_cpl, only: atm_center_lats_yin, atm_center_lons_yin, atm_center_lats_yang, atm_center_lons_yang
         use com_cpl, only: atm_cell_areas_yin, atm_cell_areas_yang
         use com_cpl, only: atm_nlon, atm_nlat
-        use com_cpl, only: atm_earths_radius
+        use com_cpl, only: atm_earth_radius
 
         ! ROUTINE IMPORT
         use com_cpl, only: err_exit
@@ -194,7 +192,7 @@ module cancpl_gem
         real(kind = sp), dimension(:,:), intent(in) :: yinyang_center_lons, yinyang_center_lats
         real(kind = sp), dimension(:,:), intent(in) :: yinyang_corner_lons, yinyang_corner_lats
         real(kind = sp), dimension(:,:), intent(in) :: yinyang_cell_areas
-        real(kind = dp),                 intent(in) :: earths_radius
+        real,                            intent(in) :: earths_radius
         integer(kind = isp),             intent(in) :: num_lons_per_grid, num_lats_per_grid ! within each local area model(LAM)
 
         ! LOCAL
@@ -207,31 +205,31 @@ module cancpl_gem
         atm_nlat = num_lats_per_grid
 
         ! verify that we have right, stacked, lat/lon array sizes
-        if ( size(yinyang_center_lons,1) /= atm_nlon ) .or. ( size(yinyang_center_lons,2) /= 2*atm_nlat ) then
+        if ( size(yinyang_center_lons,1) /= atm_nlon .or. size(yinyang_center_lons,2) /= 2*atm_nlat ) then
             write(stderr,*) "size mismatch!"
             write(stderr,*) "   expected yinyang center lons as ", atm_nlon, "x", 2*atm_nlat
             write(stderr,*) "                           but got ", size(yinyang_center_lons,1), "x", size(yinyang_center_lons,2)
             call err_exit(method, -1)
         endif
-        if ( size(yinyang_center_lats,1) /= atm_nlon ) .or. ( size(yinyang_center_lats,2) /= 2*atm_nlat ) then
+        if ( size(yinyang_center_lats,1) /= atm_nlon .or. size(yinyang_center_lats,2) /= 2*atm_nlat ) then
             write(stderr,*) "Size mismatch!"
             write(stderr,*) "   Expected yinyang center lats as ", atm_nlon, "x", 2*atm_nlat
             write(stderr,*) "                           but got ", size(yinyang_center_lats,1), "x", size(yinyang_center_lats,2)
             call err_exit(method, -2)
         endif
-        if ( size(yinyang_corner_lons,1) /= atm_nlon+1 ) .or. ( size(yinyang_corner_lons,2) /= 2*(atm_nlat+1) ) then
+        if ( size(yinyang_corner_lons,1) /= atm_nlon+1 .or. size(yinyang_corner_lons,2) /= 2*(atm_nlat+1) ) then
             write(stderr,*) "size mismatch!"
             write(stderr,*) "   expected yinyang corner lons as ", atm_nlon+1, "x", 2*(atm_nlat+1)
             write(stderr,*) "                           but got ", size(yinyang_corner_lons,1), "x", size(yinyang_corner_lons,2)
             call err_exit(method, -3)
         endif
-        if ( size(yinyang_corner_lats,1) /= atm_nlon+1 ) .or. ( size(yinyang_corner_lats,2) /= 2*(atm_nlat+1) ) then
+        if ( size(yinyang_corner_lats,1) /= atm_nlon+1 .or. size(yinyang_corner_lats,2) /= 2*(atm_nlat+1) ) then
             write(stderr,*) "size mismatch!"
             write(stderr,*) "   expected yinyang corner lats as ", atm_nlon+1, "x", 2*(atm_nlat+1)
             write(stderr,*) "                           but got ", size(yinyang_corner_lats,1), "x", size(yinyang_corner_lats,2)
             call err_exit(method, -4)
         endif
-        if ( size(yinyang_cell_areas,1) /= atm_nlon ) .or. ( size(yinyang_cell_areas,2) /= 2*atm_nlat ) then
+        if ( size(yinyang_cell_areas,1) /= atm_nlon .or. size(yinyang_cell_areas,2) /= 2*atm_nlat ) then
             write(stderr,*) "size mismatch!"
             write(stderr,*) "   expected yinyang cell areas as ", atm_nlon, "x", 2*atm_nlat
             write(stderr,*) "                          but got ", size(yinyang_cell_areas,1), "x", size(yinyang_cell_areas,2)
@@ -239,16 +237,16 @@ module cancpl_gem
         endif
 
         ! allocate the yin/yang grid arrays
-        allocate(atm_center_lats_yin(atm_nlon  ,atm_nlat  ),
-                 atm_center_lons_yin(atm_nlon  ,atm_nlat  ),
-                 atm_corner_lats_yin(atm_nlon+1,atm_nlat+1),
-                 atm_corner_lons_yin(atm_nlon+1,atm_nlat+1),
+        allocate(atm_center_lats_yin(atm_nlon  ,atm_nlat  ), &
+                 atm_center_lons_yin(atm_nlon  ,atm_nlat  ), &
+                 atm_corner_lats_yin(atm_nlon+1,atm_nlat+1), &
+                 atm_corner_lons_yin(atm_nlon+1,atm_nlat+1), &
                  atm_cell_areas_yin (atm_nlon  ,atm_nlat  ))
 
-        allocate(atm_center_lats_yang(atm_nlon  ,atm_nlat  ),
-                 atm_center_lons_yang(atm_nlon  ,atm_nlat  ),
-                 atm_corner_lats_yang(atm_nlon+1,atm_nlat+1),
-                 atm_corner_lons_yang(atm_nlon+1,atm_nlat+1),
+        allocate(atm_center_lats_yang(atm_nlon  ,atm_nlat  ), &
+                 atm_center_lons_yang(atm_nlon  ,atm_nlat  ), &
+                 atm_corner_lats_yang(atm_nlon+1,atm_nlat+1), &
+                 atm_corner_lons_yang(atm_nlon+1,atm_nlat+1), &
                  atm_cell_areas_yang (atm_nlon  ,atm_nlat  ))
 
         ! set values!
@@ -344,16 +342,16 @@ module cancpl_gem
         pi = 4*atan(1.0_8)
 
         ! check that the given number of long/lats divides the globe up evenly
-        if ( modulo(360_INT64, number_of_longitudes) /= 0 ) then
-          write(6,*) "The given number of longitudes ", number_of_longitudes
-          write(6,*) "  does not divide evenly into 360!"
-          call err_exit("cpl_init_uniform_grid_coords", -1)
-        end if
-        if ( modulo(180_INT64, number_of_latitudes) /= 0 ) then
-          write(6,*) "The given number of latitudes ", number_of_latitudes
-          write(6,*) "  does not divide evenly into 180!"
-          call err_exit("cpl_init_uniform_grid_coords", -2)
-        end if
+        !if ( modulo(360_INT64, number_of_longitudes) /= 0 ) then
+        !  write(6,*) "The given number of longitudes ", number_of_longitudes
+        !  write(6,*) "  does not divide evenly into 360!"
+        !  call err_exit("cpl_init_uniform_grid_coords", -1)
+        !end if
+        !if ( modulo(180_INT64, number_of_latitudes) /= 0 ) then
+        !  write(6,*) "The given number of latitudes ", number_of_latitudes
+        !  write(6,*) "  does not divide evenly into 180!"
+        !  call err_exit("cpl_init_uniform_grid_coords", -2)
+        !end if
 
         ! determine the longitude/latitude resolutions
         longitude_resolution = 360/number_of_longitudes
