@@ -3,6 +3,9 @@
 module com_cpl
 
   use mpi
+  use, intrinsic :: iso_fortran_env, only : stdin => input_unit, &
+                                            stdout => output_unit, &
+                                            stderr => error_unit
   use mpi_types_mod, only : group_info_t, id_coupler, id_ocean, id_atmosphere
   use, intrinsic :: iso_fortran_env, only : REAL64, INT64, REAL32, INT32, &
                                             stdin  => input_unit,         &
@@ -18,7 +21,6 @@ module com_cpl
   public :: olap_a, olap_o, olap_i
   public :: nlon_a_with_olap, nlon_o_with_olap
   public :: size_atm_grid, size_ocn_grid, size_ice_grid, size_rvr_grid
-  public :: a_mask, a_flnd
   public :: find_cpl_vinfo
   public :: cpl_vinfo_t
   public :: copy_cpl_vinfo_t
@@ -232,40 +234,40 @@ module com_cpl
   !! that is passed via MPI at run time
   type cpl_vinfo_t
     !> A unique name used to identify this record
-    character(len=32) :: name = " "
+    character(len=32) :: name = ""
 
     !> A string to identify the horizontal grid associated with this variable
-    character(len=128) :: grid = " "
+    character(len=128) :: grid = ""
 
     !> Integer tag used in mpi calls (tags must be unique for all records)
-    integer(kind=impi) :: tag = -1
+    integer(kind=impi) :: tag
 
     !> The number of words passed during each MPI send or receive
     !! The size is defined in terms of nlon, nlat and olap as follows
     !!    size == (nlon+olap) * nlat
-    integer :: size = -1
+    integer :: size
 
     !> The number of longitudes in the associated grid
     !! This will NOT include any overlap (cyclic) longitude
-    integer :: nlon = -1
+    integer :: nlon
 
     !> The number of latitudes in the associated grid
-    integer :: nlat = -1
+    integer :: nlat
 
     !> The number of overlapping longitudes
-    integer :: olap = 0
+    integer :: olap
 
     !> The number of instances of this field to be passed sequentially
-    integer :: ncopy = -1
+    integer :: ncopy
 
     !> The coupling frequency in seconds
-    integer :: freq = -1
+    integer :: freq
 
     !> The 4 character CCCma variable name (ie ibuf3 as char)
-    character(len=4) :: ccc_name = " "
+    character(len=4) :: ccc_name = ""
 
     !> Infomation about regridding this variable
-    type(regrid_info_t) :: regrid = regrid_info_t('conservative', 'fracarea', .false.)
+    type(regrid_info_t) :: regrid
 
   end type cpl_vinfo_t
 
@@ -710,13 +712,6 @@ module com_cpl
   integer(kind=4), save :: size_ice_grid    !< total number of grid points on the ice grid
   integer(kind=4), save :: size_rvr_grid    !< total number of grid points on the river routing grid ( only populated if in-cpl routing is used )
 
-  ! These arrays define integer tags associated with certain records
-  ! that are passed via MPI
-  ! Going forward, they have been replaced by cpl_var_list defined above.
-  !--- Records on the atm grid
-  integer(kind=8), dimension(3), save :: a_mask
-  integer(kind=8), dimension(3), save :: a_flnd
-
   !--- member is defined here for compatability with the old recv_fld and send_fld
   !--- which should be avoided in preference for the new recv_data_rec and send_data_rec
   character(len=8) :: member(0:1000)
@@ -740,65 +735,39 @@ module com_cpl
       implicit none
       logical :: namelist_found
 
-      print *, "Initializing common coupler parameters"
-      flush(6)
+      write(stdout,*) "Initializing common coupler parameters"
 
-      !=============================================================
-      ! read in namelists on the main coupler task and broadcast to
-      !     all model components
-      !=============================================================
-      if ( current_rank == cpl_master ) then
-          ! check if the namelist exists and bail out if not, else open it
-          inquire(file='nl_coupler_par', exist=namelist_found)
-          if ( .not. namelist_found ) then
-            write(6,'(a)')'=== init_common_coupler_parameters: Namelist file nl_coupler_par is missing.'
-            flush(6)
-            call err_exit("init_common_coupler_parameters",-1)
-          endif
-          open(96,file='nl_coupler_par',form='formatted')
+      !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      ! read in dimensions and coupler configuration namelists
+      !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      ! check if the namelist exists and bail out if not, else open it
+      inquire(file='nl_coupler_par', exist=namelist_found)
+      if ( .not. namelist_found ) then
+        write(stderr,'(a)')'=== init_common_coupler_parameters: Namelist file nl_coupler_par is missing.'
+        flush(stderr)
+        call err_exit("init_common_coupler_parameters",-1)
+      endif
+      open(96,file='nl_coupler_par',form='formatted')
 
-          ! read in the horizontal dimensions
-          read(96,comm_coupler_horz_dims)
-          rewind(96)
+      ! read in the horizontal dimensions
+      read(96,comm_coupler_horz_dims)
+      rewind(96)
 
-          ! read in other config params
-          read(96,comm_coupler_par)
-          close(96)
-      end if
-      ! broadcast variables
-      ! -- comm_coupler_horz_dims vars
-      call bcastGroup(nlon_a, cpl_master, model_communicator)
-      call bcastGroup(nlat_a, cpl_master, model_communicator)
-      call bcastGroup(olap_a, cpl_master, model_communicator)
-      call bcastGroup(nlon_o, cpl_master, model_communicator)
-      call bcastGroup(nlat_o, cpl_master, model_communicator)
-      call bcastGroup(olap_o, cpl_master, model_communicator)
-      call bcastGroup(nlon_i, cpl_master, model_communicator)
-      call bcastGroup(nlat_i, cpl_master, model_communicator)
-      call bcastGroup(olap_i, cpl_master, model_communicator)
+      ! read in other config params
+      read(96,comm_coupler_par)
+      close(96)
 
-      ! -- comm_coupler_par
-      call bcastGroup(use_nemo, cpl_master, model_communicator)
-      call bcastGroup(atm_forcing_from_file, cpl_master, model_communicator)
-      call bcastGroup(specified_bc_type, cpl_master, model_communicator)
-      call bcastGroup(specified_bc_file, cpl_master, model_communicator)
-      call bcastGroup(couple_serial, cpl_master, model_communicator)
-      call bcastGroup(coupler_parallel_type, cpl_master, model_communicator)
-      call bcastGroup(specified_bc_year_offset, cpl_master, model_communicator)
-      call bcastGroup(specified_bc_years_in_loop, cpl_master, model_communicator)
-      call bcastGroup(cpl_verbosity, cpl_master, model_communicator)
-
-      !===============
+      !~~~~~~~~~~~~~~~
       ! verify values
-      !===============
+      !~~~~~~~~~~~~~~~
       select case (nlon_a)
         case (64, 96, 128, 256)
           !--- These are expected values
         case default
-          write(6,'(a,i8,a,i4)') &
+          write(stderr,'(a,i8,a,i4)') &
             'init_common_coupler_parameters: Invalid number of longitudes nlon_a = ',nlon_a, &
             '  on rank ', current_rank
-          flush(6)
+          flush(stderr)
           call err_exit("init_common_coupler_parameters",-2)
       end select
 
@@ -806,10 +775,10 @@ module com_cpl
         case (32, 48, 64, 128)
           !--- These are expected values
         case default
-          write(6,'(a,i8,a,i4)') &
+          write(stderr,'(a,i8,a,i4)') &
             'init_common_coupler_parameters: Invalid number of latitudes nlat_a = ',nlat_a, &
             '  on rank ', current_rank
-          flush(6)
+          flush(stderr)
           call err_exit("init_common_coupler_parameters",-3)
       end select
 
@@ -817,10 +786,10 @@ module com_cpl
         case ( 360,1440)
           !--- These are expected values
         case default
-          write(6,'(a,i8,a,i4)') &
+          write(stderr,'(a,i8,a,i4)') &
             'init_common_coupler_parameters: Invalid number of longitudes nlon_o = ',nlon_o, &
             '  on rank ', current_rank
-          flush(6)
+          flush(stderr)
           call err_exit("init_common_coupler_parameters",-4)
       end select
 
@@ -828,10 +797,10 @@ module com_cpl
         case ( 331, 1206)
           !--- These are expected values
         case default
-          write(6,'(a,i8,a,i4)') &
+          write(stderr,'(a,i8,a,i4)') &
             'init_common_coupler_parameters: Invalid number of latitudes nlat_o = ',nlat_o, &
             '  on rank ', current_rank
-          flush(6)
+          flush(stderr)
           call err_exit("init_common_coupler_parameters",-5)
       end select
 
@@ -852,18 +821,11 @@ module com_cpl
       ! number of elements on the ice 2D grid
       size_ice_grid = (nlon_i+olap_i) * nlat_i
 
-      ! These arrays are tag arrays for specific quantities
-      a_mask = (/ 170_4, 170_4, size_atm_grid /)   ! DOESN'T SEEM TO BE USED
-      a_flnd = (/ 171_4, 171_4, size_atm_grid /)   ! Only used in ONE call to mpi_putggb2 (can probably be removed)
-
-      !===========================================================
-      ! allocate/initialize the coupler variable list
-      !     which is used by coupler routines to store information
-      !     about all (potentially) transfered variables
-      !===========================================================
-      !     NOTE: this relies on the parameters loaded/defined above (i.e. nlon_a/o nlat_a/o, and size_*_grid)
-      call define_cpl_var_list()
-
+      !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      ! read in variable list namelists and populate global var information
+      !     as well as component specific send/recv lists
+      !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      call define_cpl_var_lists()
     end subroutine init_common_coupler_parameters
 
     !***************************************************************************
@@ -1443,377 +1405,268 @@ module com_cpl
       flush(6)
     end subroutine print_cpl_vinfo_t
 
-    !> Define the list of all fields that may be coupled
-    subroutine define_cpl_var_list()
-      !--- cpl_var_list is an array containing info about all known variables.
-      !--- NOTE: Every "name" (ie the first entry of each cpl_vinfo_t type assignment)
-      !---       as well as every "tag" found in cpl_var_list MUST be unique.
+    !> Populate variable list information
+    subroutine define_cpl_var_lists()
+        !=====================================================
+        !> @author
+        !> Clint Seinen
+        !
+        !> Read expected variable lists from input namelist
+        !=====================================================
+        implicit none
 
-      !--- Temporary space for ATM variables
-      type(cpl_vinfo_t), pointer :: atm_var_list(:)
-      integer :: n_atm_vars
+        ! Type that will define how variable behaviour
+        type variable_transfer_info
+            character(32)       :: name     = ""
+            character(32)       :: ccc_name = ""
+            character(32)       :: transfer_info = ""
+            type(regrid_info_t) :: regrid_options = regrid_info_t("","",.false.)
+        end type
 
-      !--- Temporary space for NEMO variables
-      !--- Names associated with these variables are OASIS names
-      type(cpl_vinfo_t), pointer :: nemo_var_list(:)
-      integer :: n_nemo_vars
+        ! Type that will define basic message behaviour
+        !   (for when CanCPL sends signals/string messages to components)
+        type msg_transfer_info
+            character(32) :: name = ""
+            character(32) :: ccc_name = ""
+            character(32) :: msg_type = ""
+        end type
 
-      !--- Temporary space for ICE variables
-      type(cpl_vinfo_t), pointer :: ice_var_list(:)
-      integer :: n_ice_vars
+        ! temporary locations that we will read variable info into, directly from namelists
+        type(variable_transfer_info), allocatable, dimension(:) :: atm_var_list
+        type(variable_transfer_info), allocatable, dimension(:) :: ocn_var_list
+        type(msg_transfer_info),      allocatable, dimension(:) :: msg_list
 
-      !--- Temporary space for MISC variables
-      type(cpl_vinfo_t), pointer :: misc_var_list(:)
-      integer :: n_misc_vars
+        ! default variable types
+        type(cpl_vinfo_t) :: default_atm_var
+        type(cpl_vinfo_t) :: default_ocn_var
+        type(cpl_vinfo_t) :: default_signal
+        type(cpl_vinfo_t) :: default_msg
 
-      !--- Temporary space for MSG variables
-      type(cpl_vinfo_t), pointer :: msg_var_list(:)
-      integer :: n_msg_vars
+        ! number of variables to expect
+        integer :: num_transfer_vars
+        integer :: num_atm_vars
+        integer :: num_ocn_vars
+        integer :: num_msgs
 
-      integer :: n_list, idx, n_cpl_var_list
-      integer :: verbose=0
+        ! storage places to build the send/receive lists
+        character(32), dimension(100) :: tmp_ocn2cpl_list, tmp_atm2cpl_list
+        character(32), dimension(100) :: tmp_cpl2ocn_list, tmp_cpl2atm_list
+        integer :: mpi_tag, var_count
+        logical :: namelist_found
+        character(len=:), allocatable :: method
+        integer :: i
 
-      if ( verbose > 1 ) then
-        write(stdout,*)"define_cpl_var_list: IN"
-        flush(stdout)
-      endif
+        namelist /variable_info/  num_atm_vars, num_ocn_vars, num_msgs
+        namelist /variable_lists/ atm_var_list, ocn_var_list, msg_list
 
-      n_atm_vars = 55
-      nullify(atm_var_list)
-      allocate( atm_var_list(n_atm_vars) )
-      atm_var_list = &
-      (/ cpl_vinfo_t('DATA_atm',   'atm', 100, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "DATA", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('GC_atm',     'atm', 102, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "  GC", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('GT_atm',     'atm', 103, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "  GT", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SIC_atm',    'atm', 104, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, " SIC", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OUFS_atm',   'atm', 105, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OUFS", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OVFS_atm',   'atm', 106, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OVFS", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SNO_atm',    'atm', 108, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, " SNO", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('UOC_atm',    'atm', 110, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, " UOC", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('VOC_atm',    'atm', 111, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, " VOC", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('UICE_atm',   'atm', 112, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "UICE", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('VICE_atm',   'atm', 113, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "VICE", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('GTX_atm',    'atm', 114, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, " GTX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SLTX_atm',   'atm', 115, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SLTX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('HADP_atm',   'atm', 116, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "HADP", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('MADP_atm',   'atm', 117, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "MADP", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('YGWO_atm',   'atm', 118, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "YGWO", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('YGWS_atm',   'atm', 119, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "YGWS", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('YSWO_atm',   'atm', 120, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "YSWO", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('YSWS_atm',   'atm', 121, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "YSWS", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('YSWI_atm',   'atm', 122, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "YSWI", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('YDEP_atm',   'atm', 123, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "YDEP", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('ROFO_atm',   'atm', 124, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "ROFO", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('ROF_atm',    'atm', 125, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "ROFO", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SICN_atm',   'atm', 126, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SICN", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBEI_atm',   'atm', 127, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OBEI", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OFSG_atm',   'atm', 128, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OFSG", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('PMSL_atm',   'atm', 129, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "PMSL", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SWMX_atm',   'atm', 130, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SWMX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('XSRF_atm',   'atm', 131, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSRF", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('XSFX_atm',   'atm', 132, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSFX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('NAOD_atm',   'atm', 159, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XXXX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('BEGO_atm',   'atm', 162, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "BEGO", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('RAIN_atm',   'atm', 163, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "RAIN", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SNOW_atm',   'atm', 164, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SNOW", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('HFLI_atm',   'atm', 165, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "HFLI", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('BWGO_atm',   'atm', 166, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "BWGO", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('HSEA_atm',   'atm', 167, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "HSEA", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('BEGI_atm',   'atm', 168, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "BEGI", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SLIM_atm',   'atm', 169, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SLIM", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SLIMlw_atm',   'atm', 6101, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SLIM", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SLIMsh_atm',   'atm', 6102, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SLIM", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SLIMlh_atm',   'atm', 6103, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SLIM", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('MASK_atm',   'atm', 170, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "MASK", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('FLND_atm',   'atm', 171, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "FLND", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('UFSO_atm',   'atm', 172, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "UFSO", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('VFSO_atm',   'atm', 173, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "VFSO", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('UFSI_atm',   'atm', 174, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "UFSI", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('VFSI_atm',   'atm', 175, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "VFSI", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('FSGO_atm',   'atm', 176, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "FSGO", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('FSGI_atm',   'atm', 177, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "FSGI", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('CO2_atm',    'atm', 178, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSRF", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('CO2flx_atm', 'atm', 179, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSFX", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('RIVO_atm',   'atm', 180, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "RIVO", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('BWGI_atm',   'atm', 181, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "BWGI", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('GTIO_atm',   'atm', 182, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -2, "GTIO", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ) /)
+        method = "define_cpl_var_list"
 
-      if ( verbose > 0 ) then
-        write(stdout,*)"define_cpl_var_list: size(atm_var_list)=",size(atm_var_list)
-        flush(stdout)
-      endif
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! define default variable types
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        default_atm_var%name = ""
+        default_atm_var%ccc_name = ""
+        default_atm_var%grid = "atm"
+        default_atm_var%size = size_atm_grid
+        default_atm_var%nlon = nlon_a
+        default_atm_var%nlat = nlat_a
+        default_atm_var%olap = olap_a
+        default_atm_var%ncopy = 1
+        default_atm_var%freq = -1 ! seems like a silly default..
+        default_atm_var%regrid = default_regrid
 
-      n_ice_vars = 1
-      nullify(ice_var_list)
-      allocate( ice_var_list(n_ice_vars) )
-      ice_var_list = &
-      (/ cpl_vinfo_t('DATA_ice',   'ice', 300, size_ice_grid, nlon_i, nlat_i, olap_i, 1, -1, "DATA", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) )  /)
+        default_ocn_var%name = ""
+        default_ocn_var%ccc_name = ""
+        default_ocn_var%grid = "ocn"
+        default_ocn_var%size = size_ocn_grid
+        default_ocn_var%nlon = nlon_o
+        default_ocn_var%nlat = nlat_o
+        default_ocn_var%olap = olap_o
+        default_ocn_var%ncopy = 1
+        default_ocn_var%freq = -1 ! seems like a silly default..
+        default_ocn_var%regrid = default_regrid
 
-      if ( verbose > 0 ) then
-        write(stdout,*)"define_cpl_var_list: size(ice_var_list)=",size(ice_var_list)
-        flush(stdout)
-      endif
+        default_msg%name = ""
+        default_msg%ccc_name = ""
+        default_msg%grid = "msg"
+        default_msg%size = size_char_msg
+        default_msg%nlon = size_char_msg
+        default_msg%nlat = 1
+        default_msg%olap = 0
+        default_msg%ncopy = 1
+        default_msg%freq = -1
+        default_msg%regrid = default_regrid
 
-      n_nemo_vars = 53
-      nullify(nemo_var_list)
-      allocate( nemo_var_list(n_nemo_vars) )
-      nemo_var_list = &
-      (/ cpl_vinfo_t('DATA_nemo', 'ocn', 400, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OIceFrc',   'ocn', 401, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_SSTSST',  'ocn', 402, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_TepIce',  'ocn', 403, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_TepMix',  'ocn', 404, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_AlbIce',  'ocn', 405, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_AlbMix',  'ocn', 406, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OIceTck',   'ocn', 407, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OSnwTck',   'ocn', 408, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_IVelx1',  'ocn', 409, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_IVely1',  'ocn', 410, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_IVelz1',  'ocn', 411, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_IVelx1',  'ocn', 412, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_IVely1',  'ocn', 413, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_IVelz1',  'ocn', 414, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_CO2FLX',  'ocn', 415, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_OTaux1',  'ocn', 416, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_OTauy1',  'ocn', 417, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_OTauz1',  'ocn', 418, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_OTaux2',  'ocn', 419, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_OTauy2',  'ocn', 420, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_OTauz2',  'ocn', 421, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_ITaux1',  'ocn', 422, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_ITauy1',  'ocn', 423, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_ITauz1',  'ocn', 424, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_ITaux2',  'ocn', 425, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_ITauy2',  'ocn', 426, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_ITauz2',  'ocn', 427, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_QsrOce',  'ocn', 428, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_QsrIce',  'ocn', 429, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_QsrMix',  'ocn', 430, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_QnsOce',  'ocn', 431, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_QnsIce',  'ocn', 432, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_QnsMix',  'ocn', 433, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OTotRain',  'ocn', 434, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OTotSnow',  'ocn', 435, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OTotEvap',  'ocn', 436, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OIceEvap',  'ocn', 437, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OSubMPre',  'ocn', 438, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OISubMSn',  'ocn', 439, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OOEvaMPr',  'ocn', 440, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_Wind10',  'ocn', 441, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_dQnsdT',  'ocn', 442, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_dQlwdT',  'ocn',6104, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_dQshdT',  'ocn',6104, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_dQlhdT',  'ocn',6106, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_Runoff',  'ocn', 443, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OCalving',  'ocn', 444, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_TauMod',  'ocn', 445, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_AtmCO2',  'ocn', 446, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OTopMlt',   'ocn', 447, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBotMlt',   'ocn', 448, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) ), &
-         cpl_vinfo_t('O_MSLP',   'ocn', 449, size_ocn_grid, nlon_o, nlat_o, olap_o, 1, -1, "NEMO", &
-                     regrid_info_t('conservative', 'fracarea', .false.) )  /)
+        default_signal%name = ""
+        default_signal%ccc_name = ""
+        default_signal%grid = "msg"
+        default_signal%size = 1
+        default_signal%nlon = 1
+        default_signal%nlat = 1
+        default_signal%olap = 0
+        default_signal%ncopy = 1
+        default_signal%ncopy = -1
+        default_signal%regrid = default_regrid
 
-      if ( verbose > 0 ) then
-        write(stdout,*)"define_cpl_var_list: size(nemo_var_list)=",size(nemo_var_list)
-        flush(stdout)
-      endif
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Check if the namelist is present and open it
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        inquire(file='nl_coupler_par', exist=namelist_found)
+        if ( .not. namelist_found ) then
+            write(stderr,*) method, " nl_coupler_par missing!"
+            call err_exit(method, -1)
+        endif
+        open(96, file='nl_coupler_par')
 
-      n_msg_vars = 5
-      nullify(msg_var_list)
-      allocate( msg_var_list(n_msg_vars) )
-      msg_var_list = &
-      (/ cpl_vinfo_t('MSG',      'msg', 900, size_char_msg, size_char_msg, 1, 0, 1, -1, " MSG", default_regrid ), &
-         cpl_vinfo_t('MSG_ocn',  'msg', 901, size_char_msg, size_char_msg, 1, 0, 1, -1, "MSGO", default_regrid ), &
-         cpl_vinfo_t('MSG_atm',  'msg', 902, size_char_msg, size_char_msg, 1, 0, 1, -1, "MSGA", default_regrid ), &
-         cpl_vinfo_t('MSG_ice',  'msg', 903, size_char_msg, size_char_msg, 1, 0, 1, -1, "MSGI", default_regrid ), &
-         cpl_vinfo_t('MSG_nemo', 'msg', 904, size_char_msg, size_char_msg, 1, 0, 1, -1, "MSGN", default_regrid )  /)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! read in variable numbers, allocate lists
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        read(96, variable_info)
+        allocate(atm_var_list(num_atm_vars), &
+                 ocn_var_list(num_ocn_vars), &
+                 msg_list(num_msgs))
+        num_transfer_vars = num_atm_vars + num_ocn_vars + num_msgs
 
-      if ( verbose > 0 ) then
-        write(stdout,*)"define_cpl_var_list: size(msg_var_list)=",size(msg_var_list)
-        flush(stdout)
-      endif
+        !~~~~~~~~~~~~~~~~~~~~~~~
+        ! read in variable lists
+        !~~~~~~~~~~~~~~~~~~~~~~~
+        read(96, variable_lists)
 
-      n_misc_vars = 22
-      nullify(misc_var_list)
-      allocate( misc_var_list(n_misc_vars) )
-      misc_var_list = &
-      (/ cpl_vinfo_t('Sp_Op1',    'msg', 801, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('Sp_Op2',    'msg', 802, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('Sp_Op3',    'msg', 803, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('Sp_Op4',    'msg', 804, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('Sp_Op5',    'msg', 805, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('Sp_Op6',    'msg', 806, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('Sp_Op7',    'msg', 807, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('Sp_Op8',    'msg', 808, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('Sp_Op9',    'msg', 809, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('Sp_Op10',   'msg', 810, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('start_cpl2atm', 'msg', 823, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('stop_cpl2atm',  'msg', 824, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('start_atm2cpl', 'msg', 825, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('stop_atm2cpl',  'msg', 826, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('start_cpl2ocn', 'msg', 827, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('stop_cpl2ocn',  'msg', 828, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('start_ocn2cpl', 'msg', 829, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('stop_ocn2cpl',  'msg', 830, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('start_cpl2ice', 'msg', 831, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('stop_cpl2ice',  'msg', 832, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('start_ice2cpl', 'msg', 833, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ), &
-         cpl_vinfo_t('stop_ice2cpl',  'msg', 834, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ) /)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! populate the global variable/msg list
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-      if ( verbose > 0 ) then
-        write(stdout,*)"define_cpl_var_list: size(misc_var_list)=",size(misc_var_list)
-        flush(stdout)
-      endif
+        ! first initialize counters for variable transfers and tag
+        nemo_n_recv_var = 0 ! num vars that the ocean will receive from the coupler
+        nemo_n_send_var = 0 ! num vars that the ocean will send to the coupler
+        atm_n_recv_var  = 0 ! num vars that the atm will receive from the coupler
+        atm_n_send_var  = 0 ! num vars taht the atm will send to the coupler
+        mpi_tag = 100       ! will be the uniqe mpi tag
+        var_count = 1
 
-      n_cpl_var_list = n_atm_vars + n_ice_vars + n_nemo_vars &
-                     + n_msg_vars + n_misc_vars
-      nullify(cpl_var_list)
-      allocate( cpl_var_list(n_cpl_var_list) )
+        ! allocate space for all variable/msgs
+        allocate(cpl_var_list(num_transfer_vars))
 
-      n_list = 0
-      do idx = 1,n_atm_vars
-        n_list = n_list + 1
-        call copy_cpl_vinfo_t( atm_var_list(idx), cpl_var_list(n_list) )
-      enddo
-      do idx = 1,n_ice_vars
-        n_list = n_list + 1
-        call copy_cpl_vinfo_t( ice_var_list(idx), cpl_var_list(n_list) )
-      enddo
-      do idx = 1,n_nemo_vars
-        n_list = n_list + 1
-        call copy_cpl_vinfo_t( nemo_var_list(idx), cpl_var_list(n_list) )
-      enddo
-      do idx = 1,n_misc_vars
-        n_list = n_list + 1
-        call copy_cpl_vinfo_t( misc_var_list(idx), cpl_var_list(n_list) )
-      enddo
-      do idx = 1,n_msg_vars
-        n_list = n_list + 1
-        call copy_cpl_vinfo_t( msg_var_list(idx), cpl_var_list(n_list) )
-      enddo
+        ! Variable lists
+        !------------------------
+        tmp_atm2cpl_list(:) = ""
+        tmp_cpl2atm_list(:) = ""
+        do i = 1, num_atm_vars
 
-      if ( verbose > 0 ) then
-        write(stdout,*)"define_cpl_var_list: size(cpl_var_list)=",size(cpl_var_list)
-        flush(stdout)
-      endif
+            ! Check if this is part of the main send/receive operations
+            select case ( trim(adjustl(atm_var_list(i)%transfer_info)) )
+                case ("send_to_cpl")
+                    atm_n_send_var                   = atm_n_send_var + 1
+                    cpl_var_list(var_count)          = default_atm_var
+                    tmp_atm2cpl_list(atm_n_send_var) = trim(adjustl(atm_var_list(i)%name))
+                case ("rcv_from_cpl")
+                    atm_n_recv_var                   = atm_n_recv_var + 1
+                    cpl_var_list(var_count)          = default_atm_var
+                    tmp_cpl2atm_list(atm_n_recv_var) = trim(adjustl(atm_var_list(i)%name))
+                case ("misc")
+                    cpl_var_list(var_count)          = default_atm_var
+                case default
+                    write(stderr,*) "Illegal transfer_info field for", &
+                        trim(adjustl(atm_var_list(i)%name)), "in nl_coupler_par's atm_var_list"
+                    write(stderr,*) "   expected 'send_to_cpl', 'rcv_from_cpl', 'misc'"
+                    call err_exit(method,-2)
+            end select
 
-      if ( n_list /= n_cpl_var_list ) then
-        write(stderr,*)'define_cpl_var_list: Size mismatch.'
-        call err_exit("define_cpl_var_list",-1)
-      endif
+            ! set deltas on the defaults
+            cpl_var_list(var_count)%tag      = mpi_tag
+            cpl_var_list(var_count)%name     = atm_var_list(i)%name
+            cpl_var_list(var_count)%ccc_name = atm_var_list(i)%ccc_name
+            cpl_var_list(var_count)%regrid   = atm_var_list(i)%regrid_options
 
-      deallocate( atm_var_list, nemo_var_list, ice_var_list, &
-                  msg_var_list, misc_var_list )
+            ! increment counters
+            var_count = var_count + 1
+            mpi_tag   = mpi_tag + 1
+        end do
 
-    end subroutine define_cpl_var_list
+        tmp_ocn2cpl_list(:) = ""
+        tmp_cpl2ocn_list(:) = ""
+        do i = 1, num_ocn_vars
+
+            ! Check if this is part of the main send/receive operations
+            select case ( trim(adjustl(ocn_var_list(i)%transfer_info)) )
+                case ("send_to_cpl")
+                    nemo_n_send_var                   = nemo_n_send_var + 1
+                    cpl_var_list(var_count)           = default_ocn_var
+                    tmp_ocn2cpl_list(nemo_n_send_var) = trim(adjustl(ocn_var_list(i)%name))
+                case ("rcv_from_cpl")
+                    nemo_n_recv_var                   = nemo_n_recv_var + 1
+                    cpl_var_list(var_count)           = default_ocn_var
+                    tmp_cpl2ocn_list(nemo_n_recv_var) = trim(adjustl(ocn_var_list(i)%name))
+                case ("misc")
+                    cpl_var_list(var_count)           = default_ocn_var
+                case default
+                    write(stderr,*) "Illegal transfer_info field for", &
+                        trim(adjustl(ocn_var_list(i)%name)), "in nl_coupler_par's ocn_var_list"
+                    write(stderr,*) "   expected 'atm2cpl', 'cpl2atm', 'ocn2cpl', or 'cpl2ocn'"
+                    call err_exit(method,-2)
+            end select
+
+            ! set deltas on the defaults
+            cpl_var_list(var_count)%tag      = mpi_tag
+            cpl_var_list(var_count)%name     = ocn_var_list(i)%name
+            cpl_var_list(var_count)%ccc_name = ocn_var_list(i)%ccc_name
+            cpl_var_list(var_count)%regrid   = ocn_var_list(i)%regrid_options
+
+            ! increment counters
+            var_count = var_count + 1
+            mpi_tag   = mpi_tag + 1
+        end do
+
+        ! allocate atm send/receive lists with appropriate variables
+        allocate(atm_send_var(atm_n_send_var),   atm_recv_var(atm_n_recv_var),&
+                 nemo_send_var(nemo_n_send_var), nemo_recv_var(nemo_n_recv_var))
+        write(stdout,*) "AGCM sending", atm_n_send_var, " vars"
+        do i = 1, atm_n_send_var
+            atm_send_var(i) = tmp_atm2cpl_list(i)
+            write(stdout,*) "   ", atm_send_var(i)
+        end do
+        write(stdout,*) "AGCM receiving", atm_n_recv_var, " vars"
+        do i = 1, atm_n_recv_var
+            atm_recv_var(i) = tmp_cpl2atm_list(i)
+            write(stdout,*) "   ", atm_recv_var(i)
+        end do
+        write(stdout,*) "OCN sending", nemo_n_send_var, " vars"
+        do i = 1, nemo_n_send_var
+            nemo_send_var(i) = tmp_ocn2cpl_list(i)
+            write(stdout,*) "   ", nemo_send_var(i)
+        end do
+        write(stdout,*) "OCN receiving", nemo_n_recv_var, " vars"
+        do i = 1, nemo_n_recv_var
+            nemo_recv_var(i) = tmp_cpl2ocn_list(i)
+            write(stdout,*) "   ", nemo_recv_var(i)
+        end do
+
+        ! msg list
+        !---------
+        do i = 1, num_msgs
+            ! set template
+            select case(trim(adjustl(msg_list(i)%msg_type)))
+                case("signal")
+                    cpl_var_list(var_count) = default_signal
+                case("char_msg")
+                    cpl_var_list(var_count) = default_msg
+                case default
+                    write(stderr,*) "Illegal msg_type field for", &
+                                msg_list(i)%name, "in nl_coupler_par"
+                    write(stderr,*) "   expected 'signal' or 'char_msg'"
+                    call err_exit(method,-3)
+            end select
+
+            ! set deltas on template
+            cpl_var_list(var_count)%name     = msg_list(i)%name
+            cpl_var_list(var_count)%ccc_name = msg_list(i)%ccc_name
+            cpl_var_list(var_count)%tag      = mpi_tag
+
+            ! increment counters
+            var_count = var_count + 1
+            mpi_tag   = mpi_tag + 1
+        end do
+    end subroutine define_cpl_var_lists
 
     !> Add an new entry to cpl_var_list
     subroutine add_cpl_var(new_var, exists, verbosity)
@@ -2981,28 +2834,6 @@ module com_cpl
           flush(6)
         endif
 
-        !--- Fields send from NEMO to the coupler
-        !--- These field names are listed in the order they will be transferred
-        call bcastGroup(nemo_n_send_var, ocn_master, model_communicator)
-        if ( nemo_n_send_var > 0 ) then
-          if ( my_group%id /= id_ocean ) then
-            if ( associated(nemo_send_var) ) deallocate(nemo_send_var)
-            allocate( nemo_send_var(nemo_n_send_var) )
-          endif
-          call bcastGroup(nemo_send_var, ocn_master, model_communicator)
-        endif
-
-        !--- Fields received by NEMO from the coupler
-        !--- These field names are listed in the order they will be transferred
-        call bcastGroup(nemo_n_recv_var, ocn_master, model_communicator)
-        if ( nemo_n_recv_var > 0 ) then
-          if ( my_group%id /= id_ocean ) then
-            if ( associated(nemo_recv_var) ) deallocate(nemo_recv_var)
-            allocate( nemo_recv_var(nemo_n_recv_var) )
-          endif
-          call bcastGroup(nemo_recv_var, ocn_master, model_communicator)
-        endif
-
         call bcastGroup(nemo_jpiglo,     ocn_master, model_communicator)
         call bcastGroup(nemo_jpjglo,     ocn_master, model_communicator)
         if ( verbose > 2 ) then
@@ -3360,45 +3191,6 @@ module com_cpl
           write(6,'(5g24.16)')atm_gwt
         endif
 
-      endif
-
-      !--- Fields send from the AGCM to the coupler
-      call bcastGroup(atm_n_send_var, atm_master, model_communicator)
-      if ( atm_n_send_var > 0 ) then
-        if ( my_group%id /= id_atmosphere ) then
-          !--- These field names are defined in the agcm so only allocate
-          !--- when we are not in the agcm
-          if ( associated(atm_send_var) ) deallocate(atm_send_var)
-          allocate( atm_send_var(atm_n_send_var) )
-        endif
-        call bcastGroup(atm_send_var, atm_master, model_communicator)
-      endif
-
-      !--- Fields send from the coupler to the AGCM
-      call bcastGroup(atm_n_recv_var, atm_master, model_communicator)
-      if ( atm_n_recv_var > 0 ) then
-        if ( my_group%id /= id_atmosphere ) then
-          !--- These field names are defined in the agcm so only allocate
-          !--- when we are not in the agcm
-          if ( associated(atm_recv_var) ) deallocate(atm_recv_var)
-          allocate( atm_recv_var(atm_n_recv_var) )
-        endif
-        call bcastGroup(atm_recv_var, atm_master, model_communicator)
-      endif
-
-      if ( verbose > 1 ) then
-        write(6,*) "cpl_define_global_parameters: rank=",rank, &
-            "  atm_n_send_var=",atm_n_send_var,"  atm_n_recv_var=",atm_n_recv_var
-        if ( atm_n_send_var > 0 ) then
-          write(6,*) "cpl_define_global_parameters: atm_send_var"
-          write(6,'(5(2x,a))')(atm_send_var(idx1),idx1=1,atm_n_send_var)
-          flush(6)
-        endif
-        if ( atm_n_recv_var > 0 ) then
-          write(6,*) "cpl_define_global_parameters: atm_recv_var"
-          write(6,'(5(2x,a))')(atm_recv_var(idx1),idx1=1,atm_n_recv_var)
-          flush(6)
-        endif
       endif
 
       !--- Land mask from the AGCM
