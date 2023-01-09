@@ -4,7 +4,7 @@ module cpl_agcm
   use com_cpl, only : model_communicator
   use com_cpl, only : atm_forcing_from_file, atm_n_recv_var, atm_recv_var
   use com_cpl, only : atm_n_send_var, atm_send_var
-  use com_cpl, only : a_flnd, atm_delt, atm_earth_radius, atm_grid_cell_area, atm_gwt, atm_kfinal
+  use com_cpl, only : atm_delt, atm_earth_radius, atm_grid_cell_area, atm_gwt, atm_kfinal
   use com_cpl, only : atm_kount, atm_kstart, atm_ksteps, atm_lat, atm_lon, atm_nlat, atm_nlon
   use com_cpl, only : cpl_initialize_events, cpl_master, cpl_time_string
   use com_cpl, only : cpl_elapsed_time_secs, find_cpl_vinfo, atm_master, cpl_vinfo_t
@@ -23,185 +23,6 @@ module cpl_agcm
   logical, save, private :: cpl_river_runoff = .false.
 
   contains
-
-      !******************************************************************
-      !--- Define the list of variables received by the agcm from the coupler
-      !******************************************************************
-      subroutine define_atm_recv_var(verbose)
-
-        integer :: verbose
-
-        !--- Local
-        integer :: indx
-        character(32) :: tmp_var(100)
-
-        tmp_var(:) = " "
-        atm_n_recv_var = 0
-
-        if ( atm_forcing_from_file ) then
-          !--- AGCM forcing data is being read from a file in the coupler
-
-          !--- Ground temperature
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "GT_atm"
-
-          !--- Sea ice thickness
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SIC_atm"
-
-          !--- Sea ice fraction
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SICN_atm"
-
-        else
-
-          !--- Ground temperature
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "GT_atm"
-
-          !--- Sea ice thickness
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SIC_atm"
-
-          !--- Sea ice fraction
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SICN_atm"
-
-          !--- Snow thickness
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SNO_atm"
-
-          if ( cpl_carbon ) then
-            atm_n_recv_var = atm_n_recv_var + 1
-            tmp_var(atm_n_recv_var) = "CO2flx_atm"
-          endif
-
-        endif
-
-        if ( associated(atm_recv_var) ) deallocate(atm_recv_var)
-        allocate( atm_recv_var(atm_n_recv_var) )
-        do indx=1,atm_n_recv_var
-          atm_recv_var(indx) = tmp_var(indx)
-        enddo
-
-        if ( verbose > 0 ) then
-          write(6,*)"define_atm_recv_var: atm_n_recv_var=",atm_n_recv_var
-          write(6,'(5(2x,a))')atm_recv_var(1:atm_n_recv_var)
-          call flush(6)
-        endif
-
-      end subroutine define_atm_recv_var
-
-      !******************************************************************
-      !--- Define the list of variables sent by the agcm to the coupler
-      !******************************************************************
-      subroutine define_atm_send_var(verbose)
-
-        integer :: verbose
-
-        !--- Local
-        integer :: indx
-        character(32) :: tmp_var(100)
-
-        tmp_var(:) = " "
-        atm_n_send_var =  0
-
-        !--- Atmosphere-Ocean wind stress (X component)
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "UFSO_atm"
-
-        !--- Atmosphere-Ocean wind stress (Y component)
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "VFSO_atm"
-
-        !--- Atmosphere-Ice wind stress (X component)
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "UFSI_atm"
-
-        !--- Atmosphere-Ocean wind stress (Y component)
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "VFSI_atm"
-
-        !--- Runoff
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "RIVO_atm"
-
-        !--- Solar heat flux over open ocean
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "FSGO_atm"
-
-        !--- Solar heat flux over ice
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "FSGI_atm"
-
-        if ( cpl_carbon ) then
-          !--- Mean sea level pressure
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "PMSL_atm"
-        endif
-
-        !--- 10 meter wind
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "SWMX_atm"
-
-        if ( cpl_carbon ) then
-          !--- Atmospheric CO2
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "CO2_atm"
-        endif
-
-        !--- The folowing fields are required for NEMO
-        !--- but are not used by the old ocean model (CanOM4)
-
-        !--- Total heat flux over ocean
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "BEGO_atm"
-
-        !--- P-E over ocean
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "BWGO_atm"
-
-        !--- Total liquid precipitation
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "RAIN_atm"
-
-        !--- Total solid precipitation
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "SNOW_atm"
-
-        !--- P-E over ice
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "BWGI_atm"
-
-        !--- Total heat flux over sea ice
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "BEGI_atm"
-
-!CICE      !--- Conductive heat flux over sea ice
-!CICE      atm_n_send_var = atm_n_send_var + 1
-!CICE      tmp_var(atm_n_send_var) = "HSEA_atm"
-
-        !--- Non-solar sensitivity to temperature (dQns/dT)
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "SLIM_atm"
-
-        !--- Surface temperature over sea ice
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "GTICE_atm"
-
-        if ( associated(atm_send_var) ) deallocate(atm_send_var)
-        allocate( atm_send_var(atm_n_send_var) )
-        do indx=1,atm_n_send_var
-          atm_send_var(indx) = tmp_var(indx)
-        enddo
-
-        if ( verbose > 0 ) then
-          write(6,*)"define_atm_send_var: atm_n_send_var=",atm_n_send_var
-          write(6,'(5(2x,a))')atm_send_var(1:atm_n_send_var)
-          call flush(6)
-        endif
-
-      end subroutine define_atm_send_var
 
       !******************************************************************
       !--- Given the gaussian latitudes and weights from a call to the
@@ -350,6 +171,8 @@ module cpl_agcm
         real :: wrks(1)
         real, pointer :: gll(:)
         integer :: nc4to8
+        type(cpl_vinfo_t)       :: flnd_info
+        integer, dimension(3)   :: flnd_tag_array
 
         !--- Define switches that determine if carbon and/or river runoff
         !--- fields are to be passed through the coupler
@@ -415,21 +238,23 @@ module cpl_agcm
         allocate( atm_grid_cell_area(atm_nlon,atm_nlat) )
         atm_grid_cell_area = cell_area
 
-        !--- Define the list of fields sent and received by the atm
-        !--- These lists will be broadcast to the coupler in the
-        !--- following call to cpl_initialize_events
-        call define_atm_send_var(0)
-        call define_atm_recv_var(0)
-
         !--- Initialize coupler variables, broadcast atm variables
         call cpl_initialize_events()
 
         !--- Temporary space for the following transfer
         allocate( gll((atm_nlon+1)*ilat) )
 
-       !--- Send the AGCM fractional land mask to the coupler
+        !--- Send the AGCM fractional land mask to the coupler
+        ! First define the tag array for legacy communication routine
+        flnd_info = find_cpl_vinfo( name = "FLND_atm" )
+        flnd_tag_array(1) = flnd_info%tag
+        flnd_tag_array(2) = flnd_info%tag
+        flnd_tag_array(2) = flnd_info%size
+
+        ! send
         CALL MPI_PUTGGB2(FLNDPAK,atm_nlon+1,ILAT,0,0,1,0, &
-                         NC4TO8("FLND"),1,GLL,WRKS,a_flnd)
+                         NC4TO8("FLND"),1,GLL,WRKS, &
+                         flnd_tag_array)
 
         deallocate( gll )
 

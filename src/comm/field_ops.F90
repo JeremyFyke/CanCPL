@@ -51,19 +51,6 @@ module field_ops
   !--- Have these lists been initialized or not
   logical, save :: ops_initialized = .false.
 
-  !> Store all methods used to regrid from the coupler to the ocean
-   type ocean_regrid_t
-    character(len=24) ::  momentum_flux !< Method for momentum fluxes (e.g. wind stress)
-    character(len=24) ::  water_flux    !< Method for freshwater fluxes (e.g. precip/evap)
-    character(len=24) ::  heat_flux     !< Method for heat fluxes and related quantities (e.g. insolation)
-    character(len=24) ::  windspeed     !< Method for wind speed modulus (not stress)
-    character(len=24) ::  ice_melt      !< Method for ice melt quantities
-    character(len=24) ::  pressure      !< Method for sea level pressure
-    character(len=24) ::  tracer        !< Method for tracer concentrations (here atmospheric CO2)
-  end type ocean_regrid_t
-
-  type(ocean_regrid_t), public, save :: ocean_regrid_methods
-
   !--- ESMF related
   integer(ESMF_KIND_I) :: lnum
   integer(ESMF_KIND_I) :: rc
@@ -632,7 +619,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("UFSO_atm", wrk1, "O_OTaux1", wrk2, ocean_regrid_methods%momentum_flux)
+            call local_regrid_Field("UFSO_atm", wrk1, "O_OTaux1", wrk2)
 
           case ("O_OTauy1")
             !--- Atmosphere-Ocean wind stress (jpr_oty1)
@@ -646,7 +633,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("VFSO_atm", wrk1, "O_OTauy1", wrk2, ocean_regrid_methods%momentum_flux)
+            call local_regrid_Field("VFSO_atm", wrk1, "O_OTauy1", wrk2)
 
           case ("O_OTaux2")
             !--- Atmosphere-Ocean wind stress (jpr_otx2)
@@ -664,7 +651,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("OUFS_atm", wrk1, "O_OTaux2", wrk2, ocean_regrid_methods%momentum_flux)
+            call local_regrid_Field("OUFS_atm", wrk1, "O_OTaux2", wrk2)
 
           case ("O_OTauy2")
             !--- Atmosphere-Ocean wind stress (jpr_oty2)
@@ -682,7 +669,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("OVFS_atm", wrk1, "O_OTauy2", wrk2, ocean_regrid_methods%momentum_flux)
+            call local_regrid_Field("OVFS_atm", wrk1, "O_OTauy2", wrk2)
 
           case ("O_ITaux1")
             !--- Atmosphere-Ice wind stress (jpr_itx1)
@@ -696,7 +683,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("UFSI_atm", wrk1, "O_ITaux1", wrk2, ocean_regrid_methods%momentum_flux)
+            call local_regrid_Field("UFSI_atm", wrk1, "O_ITaux1", wrk2)
 
             if ( .false. .and. store_GetIndex("OIceFrc", ocn_gid) > 0 ) then
               !--- Get most recent sea ice fraction on the NEMO grid
@@ -719,7 +706,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("VFSI_atm", wrk1, "O_ITauy1", wrk2, ocean_regrid_methods%momentum_flux)
+            call local_regrid_Field("VFSI_atm", wrk1, "O_ITauy1", wrk2)
 
             if ( .false. .and. store_GetIndex("OIceFrc", ocn_gid) > 0 ) then
               !--- Get most recent sea ice fraction on the NEMO grid
@@ -746,7 +733,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("OUFS_atm", wrk1, "O_ITaux2", wrk2, ocean_regrid_methods%momentum_flux)
+            call local_regrid_Field("OUFS_atm", wrk1, "O_ITaux2", wrk2)
 
             if ( .false. .and. store_GetIndex("OIceFrc", ocn_gid) > 0 ) then
               !--- Get most recent sea ice fraction on the NEMO grid
@@ -773,7 +760,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("OVFS_atm", wrk1, "O_ITauy2", wrk2, ocean_regrid_methods%momentum_flux)
+            call local_regrid_Field("OVFS_atm", wrk1, "O_ITauy2", wrk2)
 
             if ( .false. .and. store_GetIndex("OIceFrc", ocn_gid) > 0 ) then
               !--- Get most recent sea ice fraction on the NEMO grid
@@ -793,7 +780,7 @@ module field_ops
             call  ReadRecord_nemo_err("FSGO_atm", -1)
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("FSGO_atm", wrk1, "O_QsrOce", wrk2, ocean_regrid_methods%heat_flux)
+            call local_regrid_Field("FSGO_atm", wrk1, "O_QsrOce", wrk2)
 
           case ("O_QsrIce")
             !--- Solar heat flux over ice (jpr_qsrice=14)
@@ -804,7 +791,7 @@ module field_ops
             call  ReadRecord_nemo_err("FSGI_atm", -1)
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("FSGI_atm", wrk1, "O_QsrIce", wrk2, ocean_regrid_methods%heat_flux)
+            call local_regrid_Field("FSGI_atm", wrk1, "O_QsrIce", wrk2)
 
           case ("O_QsrMix")
             !--- Mixed Solar heat flux over ocean (jpr_qsrmix=15)
@@ -829,7 +816,7 @@ module field_ops
             wrk1 = (1.0_8-wrk3)*wrk1 + wrk3*wrk2
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("FSGO_atm", wrk1, "O_QsrMix", wrk2, ocean_regrid_methods%heat_flux)
+            call local_regrid_Field("FSGO_atm", wrk1, "O_QsrMix", wrk2)
 
           case ("O_QnsOce")
             !--- Non-Solar heat flux over ocean (jpr_qnsoce=16)
@@ -847,7 +834,7 @@ module field_ops
             wrk1 = wrk2 - wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("BEGO_atm", wrk1, "O_QnsOce", wrk2, ocean_regrid_methods%heat_flux)
+            call local_regrid_Field("BEGO_atm", wrk1, "O_QnsOce", wrk2)
 
           case ("O_QnsIce")
             !--- Non-Solar heat flux over ice (jpr_qnsice=17)
@@ -865,7 +852,7 @@ module field_ops
             wrk1 = wrk2 - wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("BEGI_atm", wrk1, "O_QnsIce", wrk2, ocean_regrid_methods%heat_flux)
+            call local_regrid_Field("BEGI_atm", wrk1, "O_QnsIce", wrk2)
 
           case ("O_QnsMix")
             !--- Mixed Non-Solar heat flux over ocean (jpr_qnsmix=18)
@@ -900,7 +887,7 @@ module field_ops
             wrk1 = (1.0_8-wrk5)*wrk1 + wrk5*wrk3
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("FSGO_atm", wrk1, "O_QnsMix", wrk2, ocean_regrid_methods%heat_flux)
+            call local_regrid_Field("FSGO_atm", wrk1, "O_QnsMix", wrk2)
 
           case ("OTotRain")
             !--- Total liquid precipitation (jpr_rain=19)
@@ -911,7 +898,7 @@ module field_ops
             call  ReadRecord_nemo_err("RAIN_atm", -1)
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("RAIN_atm", wrk1, "OTotRain", wrk2, ocean_regrid_methods%water_flux)
+            call local_regrid_Field("RAIN_atm", wrk1, "OTotRain", wrk2)
 
             !--- Rain rate must be zero or positive
             !--- Interpolation can result in small negative values
@@ -930,7 +917,7 @@ module field_ops
             call  ReadRecord_nemo_err("SNOW_atm", -1)
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("SNOW_atm", wrk1, "OTotSnow", wrk2, ocean_regrid_methods%water_flux)
+            call local_regrid_Field("SNOW_atm", wrk1, "OTotSnow", wrk2)
 
             !--- Snow rate must be zero or positive
             !--- Interpolation can result in small negative values
@@ -965,7 +952,7 @@ module field_ops
             wrk1 = wrk1 + wrk2 - wrk3 - wrk4
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("RAIN_atm", wrk1, "OTotEvap", wrk2, ocean_regrid_methods%water_flux)
+            call local_regrid_Field("RAIN_atm", wrk1, "OTotEvap", wrk2)
 
           case ("OIceEvap")
             !--- Evaporation over ice (jpr_ievp=22)
@@ -982,7 +969,7 @@ module field_ops
             !--- RAIN + SNOW - BWGI
             wrk1 = wrk2 + wrk3 - wrk1
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("BWGI_atm", wrk1, "OIceEvap", wrk2, ocean_regrid_methods%water_flux)
+            call local_regrid_Field("BWGI_atm", wrk1, "OIceEvap", wrk2)
 
             if ( cice_flux_per_unit_area ) then
               if ( store_GetIndex("OIceFrc", ocn_gid) > 0 ) then
@@ -1010,7 +997,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("BWGI_atm", wrk1, "OSubMPre", wrk2, ocean_regrid_methods%water_flux)
+            call local_regrid_Field("BWGI_atm", wrk1, "OSubMPre", wrk2)
 
           case ("OISubMSn")
             !--- Ice freshwater budget  (jpr_semp=24)
@@ -1029,7 +1016,7 @@ module field_ops
             wrk1 = wrk2 - wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("BWGI_atm", wrk1, "OISubMSn", wrk2, ocean_regrid_methods%water_flux)
+            call local_regrid_Field("BWGI_atm", wrk1, "OISubMSn", wrk2)
 
             if ( cice_flux_per_unit_area ) then
               if ( store_GetIndex("OIceFrc", ocn_gid) > 0 ) then
@@ -1054,7 +1041,7 @@ module field_ops
             wrk1 = -wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("BWGO_atm", wrk1, "OOEvaMPr", wrk2, ocean_regrid_methods%water_flux)
+            call local_regrid_Field("BWGO_atm", wrk1, "OOEvaMPr", wrk2)
 
           case ("O_Wind10")
             !--- 10 meter wind (jpr_w10m=26)
@@ -1065,7 +1052,7 @@ module field_ops
             call  ReadRecord_nemo_err("SWMX_atm", -1)
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("SWMX_atm", wrk1, "O_Wind10", wrk2, ocean_regrid_methods%windspeed)
+            call local_regrid_Field("SWMX_atm", wrk1, "O_Wind10", wrk2)
 
           case ("O_dQnsdT")
             !--- non-Solar sensitivity over ice (jpr_dqnsdt=27)
@@ -1076,13 +1063,13 @@ module field_ops
             call  ReadRecord_nemo_err("SLIM_atm", -1)
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("SLIM_atm", wrk1, "O_dQnsdT", wrk2, ocean_regrid_methods%heat_flux)
+            call local_regrid_Field("SLIM_atm", wrk1, "O_dQnsdT", wrk2)
 
             if ( store_GetIndex("SLIMlw_atm", anygid) > 0 ) then
               !--- Also interpolate component terms of O_dQnsdT that are passed from the atm
               nwrds = store_readRecord("SLIMlw_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
-                call local_regrid_Field("SLIMlw_atm", wrk1, "O_dQlwdT", wrk3, ocean_regrid_methods%heat_flux)
+                call local_regrid_Field("SLIMlw_atm", wrk1, "O_dQlwdT", wrk3)
                 gid = filter_group_ID("O_dQlwdT", atm_gid)
                 call store_AppendRecord("O_dQlwdT", gid, wrk3, create=.true.)
               endif
@@ -1091,7 +1078,7 @@ module field_ops
             if ( store_GetIndex("SLIMsh_atm", anygid) > 0 ) then
               nwrds = store_readRecord("SLIMsh_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
-                call local_regrid_Field("SLIMsh_atm", wrk1, "O_dQshdT", wrk3, ocean_regrid_methods%heat_flux)
+                call local_regrid_Field("SLIMsh_atm", wrk1, "O_dQshdT", wrk3)
                 gid = filter_group_ID("O_dQshdT", atm_gid)
                 call store_AppendRecord("O_dQshdT", gid, wrk3, create=.true.)
               endif
@@ -1100,7 +1087,7 @@ module field_ops
             if ( store_GetIndex("SLIMlh_atm", anygid) > 0 ) then
               nwrds = store_readRecord("SLIMlh_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
-                call local_regrid_Field("SLIMlh_atm", wrk1, "O_dQlhdT", wrk3, ocean_regrid_methods%heat_flux)
+                call local_regrid_Field("SLIMlh_atm", wrk1, "O_dQlhdT", wrk3)
                 gid = filter_group_ID("O_dQlhdT", atm_gid)
                 call store_AppendRecord("O_dQlhdT", gid, wrk3, create=.true.)
               endif
@@ -1121,9 +1108,9 @@ module field_ops
                   endif
                   !--- wrk1 = GTICE_atm * SICN_atm
                   wrk1 = wrk1*wrk3
-                  call local_regrid_Field("GTICE_atm", wrk1, "GTICE_ocn", wrk4, ocean_regrid_methods%heat_flux)
+                  call local_regrid_Field("GTICE_atm", wrk1, "GTICE_ocn", wrk4)
                   !--- wrk3 = SICN_atm
-                  call local_regrid_Field("GTICE_atm", wrk3, "GTICE_ocn", wrk5, ocean_regrid_methods%heat_flux)
+                  call local_regrid_Field("GTICE_atm", wrk3, "GTICE_ocn", wrk5)
                   where (wrk5 >  0.0) wrk4 = wrk4/wrk5
                   where (wrk5 <= 0.0) wrk4 = 0.0_8
                   gid = filter_group_ID("GTICE_ocn", atm_gid)
@@ -1172,7 +1159,7 @@ module field_ops
             call  ReadRecord_nemo_err("RIVO_atm", -1)
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("RIVO_atm", wrk1, "O_Runoff", wrk2, ocean_regrid_methods%water_flux)
+            call local_regrid_Field("RIVO_atm", wrk1, "O_Runoff", wrk2)
 
             if ( size(wrk2) /= nemo_jpiglo*nemo_jpjglo ) then
               write(6,*)"prepare_nemo_fields: runoff_spreading grid size mismatch"
@@ -1260,7 +1247,7 @@ call flush(6)
 
             !--- This should actually be calculated from the remapped field for consistency
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("UFSO_atm", wrk1, "O_TauMod", wrk2, ocean_regrid_methods%momentum_flux )
+            call local_regrid_Field("UFSO_atm", wrk1, "O_TauMod", wrk2)
 
           case ("O_AtmCO2")
             !--- CO2 concentration sent from the atm to NEMO (jpr_co2=31)
@@ -1275,7 +1262,7 @@ write(6,'(2(a,g18.8))')"CO2_atm: Received from AGCM  min=",minval(wrk1),"  max="
             wrk1 = co2_mmr2ppm * wrk1
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("CO2_atm", wrk1, "O_AtmCO2", wrk2, ocean_regrid_methods%tracer)
+            call local_regrid_Field("CO2_atm", wrk1, "O_AtmCO2", wrk2)
 
 write(6,'(2(a,g18.8))')"O_AtmCO2: Sent to NEMO  min=",minval(wrk2),"  max=",maxval(wrk2)
 call flush(6)
@@ -1293,7 +1280,7 @@ write(6,'(2(a,g18.8))')"PMSL_atm: Received from AGCM  min=",minval(wrk1),"  max=
             wrk1 = wrk1/1013.25_8
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("PMSL_atm", wrk1, "O_MSLP", wrk2, ocean_regrid_methods%pressure)
+            call local_regrid_Field("PMSL_atm", wrk1, "O_MSLP", wrk2)
 
 write(6,'(2(a,g18.8))')"O_MSLP: Sent to NEMO  min=",minval(wrk2),"  max=",maxval(wrk2)
 call flush(6)
@@ -1308,7 +1295,7 @@ call flush(6)
             call  ReadRecord_nemo_err("BEGI_atm", -1)
 
             !--- Interpolate this onto the NEMO grid
-            call local_regrid_Field("BEGI_atm", wrk1, "OTopMlt", wrk2, ocean_regrid_methods%ice_melt)
+            call local_regrid_Field("BEGI_atm", wrk1, "OTopMlt", wrk2)
 
             if ( cice_flux_per_unit_area ) then
               if ( store_GetIndex("OIceFrc", ocn_gid) > 0 ) then
@@ -1334,7 +1321,7 @@ call flush(6)
             src_fld_name = "HSEA_atm"
 
             !--- Interpolate this onto the NEMO grid
-            call local_regrid_Field("HSEA_atm", wrk1, "OBotMlt", wrk2, ocean_regrid_methods%ice_melt)
+            call local_regrid_Field("HSEA_atm", wrk1, "OBotMlt", wrk2)
 
             if ( cice_flux_per_unit_area ) then
               if ( store_GetIndex("OIceFrc", ocn_gid) > 0 ) then
@@ -1377,29 +1364,27 @@ call flush(6)
 
       contains
 
-        subroutine local_regrid_field(src_name, src_data, dst_name, dst_data, methin)
+        subroutine local_regrid_field(src_name, src_data, dst_name, dst_data)
           character(*) :: src_name, dst_name
-          character(*), optional :: methin
-          character(len=32) :: rmmethod
+          type(cpl_vinfo_t) :: var_info
           real(kind=8), intent(inout), pointer :: src_data(:), dst_data(:)
 
           if ( len_trim(src_fld_name) < 1 ) then
             src_fld_name = trim(src_name)
           endif
 
-          if (present(methin)) then
-             rmmethod=trim(methin)
-          else
-             rmmethod="conservative"
-          endif
+          ! get variable information
+          var_info = find_cpl_vinfo(name = trim(adjustl(src_name)))
 
-
-          !--- Conservative-fracarea remap from AGCM to NEMO grid with land values on
+          !--- Remap from AGCM to NEMO grid with land values on
           !--- the NEMO grid masked (land does not take part in the remap calculation)
-          call regrid_Field(src_name, src_data, dst_name, dst_data, &
-                            method=trim(rmmethod), norm_type="fracarea", &
-                            src_fld_name=trim(src_fld_name), &
-                            dst_mask_values=(/0/), missing_value=0.0_8)
+          call regrid_Field(src_name, src_data, dst_name, dst_data,     &
+                            method          = var_info%regrid%method,   &
+                            norm_type       = var_info%regrid%norm_opt, &
+                            src_fld_name    = trim(src_fld_name),       &
+                            use_dst_mask    = .true.,                   &
+                            dst_mask_values = (/0/),                    &
+                            missing_value   = 0.0_8)
 
         end subroutine local_regrid_field
 
@@ -1722,18 +1707,25 @@ call flush(6)
 
         subroutine local_regrid_field(src_name, src_data, dst_name, dst_data)
           character(*) :: src_name, dst_name
+          type(cpl_vinfo_t) :: var_info
           real(kind=8), intent(inout), pointer :: src_data(:), dst_data(:)
 
           if ( len_trim(src_fld_name) < 1 ) then
             src_fld_name = trim(src_name)
           endif
 
-          !--- Conservative-fracarea remap from NEMO to AGCM grid with land values on
+          ! get variable information
+          var_info = find_cpl_vinfo(name = trim(adjustl(src_name)))
+
+          !--- Remap from NEMO to AGCM grid with land values on
           !--- the NEMO grid masked (land does not take part in the remap calculation)
-          call regrid_Field(src_name, src_data, dst_name, dst_data, &
-                            method="conservative", norm_type="fracarea", &
-                            src_fld_name=trim(src_fld_name), &
-                            src_mask_values=(/0/), missing_value=0.0_8)
+          call regrid_Field(src_name, src_data, dst_name, dst_data,         &
+                                method          = var_info%regrid%method,   &
+                                norm_type       = var_info%regrid%norm_opt, &
+                                src_fld_name    = trim(src_fld_name),       &
+                                use_src_mask    = .true.,                   &
+                                src_mask_values = (/0/),                    &
+                                missing_value   = 0.0_8)
 
         end subroutine local_regrid_field
 
