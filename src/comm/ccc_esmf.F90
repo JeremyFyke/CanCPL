@@ -3186,7 +3186,8 @@ module ccc_esmf
           tmp_vinfo%ccc_name = "AREA"
           tmp_vinfo%regrid%method   = trim(map_method)
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
-          tmp_vinfo%regrid%masked   = local_use_src_mask
+          tmp_vinfo%regrid%use_src_mask = local_use_src_mask
+          tmp_vinfo%regrid%use_dst_mask = local_use_dst_mask
           !--- Add this variable defintion
           call add_cpl_var(tmp_vinfo, exists=0)
           nullify( tmp_vinfo )
@@ -3240,7 +3241,8 @@ module ccc_esmf
           tmp_vinfo%ccc_name = "AREA"
           tmp_vinfo%regrid%method   = trim(map_method)
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
-          tmp_vinfo%regrid%masked   = local_use_dst_mask
+          tmp_vinfo%regrid%use_src_mask = local_use_src_mask
+          tmp_vinfo%regrid%use_dst_mask = local_use_dst_mask
           !--- Add this variable defintion
           call add_cpl_var(tmp_vinfo, exists=0)
           nullify( tmp_vinfo )
@@ -3288,7 +3290,8 @@ module ccc_esmf
           tmp_vinfo%ccc_name = "SFRC"
           tmp_vinfo%regrid%method   = trim(map_method)
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
-          tmp_vinfo%regrid%masked   = local_use_src_mask
+          tmp_vinfo%regrid%use_src_mask = local_use_src_mask
+          tmp_vinfo%regrid%use_dst_mask = local_use_dst_mask
           !--- Add this variable defintion
           call add_cpl_var(tmp_vinfo, exists=0)
           nullify( tmp_vinfo )
@@ -3336,7 +3339,9 @@ module ccc_esmf
           tmp_vinfo%ccc_name = "DFRC"
           tmp_vinfo%regrid%method   = trim(map_method)
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
-          tmp_vinfo%regrid%masked   = local_use_dst_mask
+          tmp_vinfo%regrid%use_src_mask = local_use_src_mask
+          tmp_vinfo%regrid%use_dst_mask = local_use_dst_mask
+
           !--- Add this variable defintion
           call add_cpl_var(tmp_vinfo, exists=0)
           nullify( tmp_vinfo )

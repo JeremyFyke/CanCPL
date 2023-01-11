@@ -215,19 +215,15 @@ module com_cpl
     !!     destArea
     character(64) :: norm_opt = 'fracarea'
 
-    !> Logical flag to indicate whether or not land/ocean masks supplied
-    !! in the grid description file will be used during the creation
-    !! of interpolation weights and associated map info
-    !! masked = T means mask found in the grid desc file will be used
-    !! masked = F means mask will not be used (ie all grid points will
-    !!            participate in the weights calculation)
-    logical :: masked = .false.
+    !> Logical flags to indicate how masks should be used
+    logical :: use_src_mask = .false.
+    logical :: use_dst_mask = .false.
 
   end type regrid_info_t
 
   !> Define the default options used for regridding
   type(regrid_info_t), save :: &
-    default_regrid = regrid_info_t('conservative', 'fracarea', .false.)
+    default_regrid = regrid_info_t('conservative', 'fracarea', .false., .false.)
 
   !> A derived type used to hold information associated with a variable
   !! that is passed via MPI at run time
@@ -1345,9 +1341,10 @@ module com_cpl
       to%ncopy    = from%ncopy
       to%freq     = from%freq
       to%ccc_name = from%ccc_name
-      to%regrid%method   = from%regrid%method
-      to%regrid%norm_opt = from%regrid%norm_opt
-      to%regrid%masked   = from%regrid%masked
+      to%regrid%method       = from%regrid%method
+      to%regrid%norm_opt     = from%regrid%norm_opt
+      to%regrid%use_src_mask = from%regrid%use_src_mask
+      to%regrid%use_dst_mask = from%regrid%use_dst_mask
     end subroutine copy_cpl_vinfo_t
 
 
@@ -1364,9 +1361,10 @@ module com_cpl
       write(6,'(a,i8)')'   ncopy = ',vinfo%ncopy
       write(6,'(a,i8)')'    freq = ',vinfo%freq
       write(6,'(2a)')  'ccc_name = ',trim(vinfo%ccc_name)
-      write(6,'(2a)')  'regrid%   method = ',trim(vinfo%regrid%method)
-      write(6,'(2a)')  'regrid% norm_opt = ',trim(vinfo%regrid%norm_opt)
-      write(6,'(a,l1)')'regrid%   masked = ',vinfo%regrid%masked
+      write(6,'(2a)')  'regrid%       method = ',trim(vinfo%regrid%method)
+      write(6,'(2a)')  'regrid%     norm_opt = ',trim(vinfo%regrid%norm_opt)
+      write(6,'(a,l1)')'regrid% use_src_mask = ',vinfo%regrid%use_src_mask
+      write(6,'(a,l1)')'regrid% use_dst_mask = ',vinfo%regrid%use_dst_mask
       call flush(6)
     end subroutine print_cpl_vinfo_t
 
@@ -1385,7 +1383,7 @@ module com_cpl
             character(32)       :: name     = ""
             character(32)       :: ccc_name = ""
             character(32)       :: transfer_info = ""
-            type(regrid_info_t) :: regrid_options = regrid_info_t("","",.false.)
+            type(regrid_info_t) :: regrid_options = regrid_info_t("","",.false.,.false.)
         end type
 
         ! Type that will define basic message behaviour
@@ -1855,9 +1853,10 @@ module com_cpl
           tmp_vinfo%ncopy    = 1
           tmp_vinfo%freq     = 0
           tmp_vinfo%ccc_name = name(1:n)
-          tmp_vinfo%regrid%method   = 'conservative'
-          tmp_vinfo%regrid%norm_opt = 'fracarea'
-          tmp_vinfo%regrid%masked   = .false.
+          tmp_vinfo%regrid%method       = 'conservative'
+          tmp_vinfo%regrid%norm_opt     = 'fracarea'
+          tmp_vinfo%regrid%use_src_mask = .false.
+          tmp_vinfo%regrid%use_dst_mask = .false.
           !--- Add this variable defintion
           call add_cpl_var(tmp_vinfo, exists=0)
         case ("ocn")
@@ -1871,9 +1870,10 @@ module com_cpl
           tmp_vinfo%ncopy    = 1
           tmp_vinfo%freq     = 0
           tmp_vinfo%ccc_name = name(1:n)
-          tmp_vinfo%regrid%method   = 'conservative'
-          tmp_vinfo%regrid%norm_opt = 'fracarea'
-          tmp_vinfo%regrid%masked   = .false.
+          tmp_vinfo%regrid%method       = 'conservative'
+          tmp_vinfo%regrid%norm_opt     = 'fracarea'
+          tmp_vinfo%regrid%use_src_mask = .false.
+          tmp_vinfo%regrid%use_dst_mask = .false.
           !--- Add this variable defintion
           call add_cpl_var(tmp_vinfo, exists=0)
         case default
@@ -2082,7 +2082,6 @@ module com_cpl
       type(event_t) :: this_event
       integer :: indx
       character(4) :: cccname
-      logical :: create_missing_name
 
       !--- A temporary variable used to create new entries in cpl_var_list
       type(cpl_vinfo_t), pointer :: tmp_vinfo
@@ -2108,30 +2107,7 @@ module com_cpl
         tmp_event(nrec)%action = "Begin Transfer atm to cpl"
 
         !--- Insert an event for each variable that is to be transfered agcm to cpl
-        create_missing_name = .true.
         do indx=1,atm_n_send_var
-          if ( create_missing_name ) then
-            if ( .not. cpl_var_name_exists(atm_send_var(indx)) ) then
-              allocate( tmp_vinfo )
-              tmp_vinfo%name     = trim(atm_send_var(indx))
-              tmp_vinfo%grid     = "atm"
-              tmp_vinfo%tag      = cpl_var_new_tag(6000)
-              tmp_vinfo%size     = size_atm_grid
-              tmp_vinfo%nlon     = nlon_a
-              tmp_vinfo%nlat     = nlat_a
-              tmp_vinfo%olap     = olap_a
-              tmp_vinfo%ncopy    = 1
-              tmp_vinfo%freq     = cpl_atm_freq
-              cccname = atm_send_var(indx)(1:4)
-              tmp_vinfo%ccc_name = adjustr(cccname)
-              tmp_vinfo%regrid%method   = this_event%regrid_method
-              tmp_vinfo%regrid%norm_opt = this_event%regrid_norm_opt
-              tmp_vinfo%regrid%masked   = .false.
-              !--- Add this variable defintion
-              call add_cpl_var(tmp_vinfo, exists=0)
-              nullify( tmp_vinfo )
-            endif
-          endif
           nrec = nrec + 1
           this_event%get_var = trim(atm_send_var(indx))
           this_event%put_var = trim(atm_send_var(indx))
@@ -2434,7 +2410,8 @@ module com_cpl
       vinfo%ccc_name = " "
       vinfo%regrid%method   = " "
       vinfo%regrid%norm_opt = " "
-      vinfo%regrid%masked   = .false.
+      vinfo%regrid%use_src_mask = .false.
+      vinfo%regrid%use_dst_mask = .false.
 
       indx = -1
       if ( present(list_index) ) list_index=-1

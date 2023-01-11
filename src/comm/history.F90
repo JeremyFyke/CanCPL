@@ -332,7 +332,8 @@ module history
           curr_vinfo%ccc_name = "XXX"
           curr_vinfo%regrid%method   = "conservative"
           curr_vinfo%regrid%norm_opt = "fracarea"
-          curr_vinfo%regrid%masked   = .false.
+          curr_vinfo%regrid%use_src_mask = .false.
+          curr_vinfo%regrid%use_dst_mask = .false.
           select case( trim(adjustl(grid)) )
             case( "atm" )
               curr_vinfo%freq     = cpl_atm_freq
@@ -1769,7 +1770,8 @@ call flush(6)
         tmp_vinfo%ccc_name = "OMSK"
         tmp_vinfo%regrid%method   = 'bilinear'
         tmp_vinfo%regrid%norm_opt = 'fracarea'
-        tmp_vinfo%regrid%masked   = .false.
+        tmp_vinfo%regrid%use_src_mask = .false.
+        tmp_vinfo%regrid%use_dst_mask = .false.
         !--- Add this variable defintion
         call add_cpl_var(tmp_vinfo, exists=0)
         nullify( tmp_vinfo )
