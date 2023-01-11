@@ -1373,8 +1373,8 @@ call flush(6)
             src_fld_name = trim(src_name)
           endif
 
-          ! get variable information
-          var_info = find_cpl_vinfo(name = trim(adjustl(src_name)))
+          ! get regrid info for destination variable
+          var_info = find_cpl_vinfo(name = trim(adjustl(dst_name)))
 
           !--- Remap from AGCM to NEMO grid with land values on
           !--- the NEMO grid masked (land does not take part in the remap calculation)
@@ -1714,8 +1714,8 @@ call flush(6)
             src_fld_name = trim(src_name)
           endif
 
-          ! get variable information
-          var_info = find_cpl_vinfo(name = trim(adjustl(src_name)))
+          ! get regrid information for destination variable
+          var_info = find_cpl_vinfo(name = trim(adjustl(dst_name)))
 
           !--- Remap from NEMO to AGCM grid with land values on
           !--- the NEMO grid masked (land does not take part in the remap calculation)
