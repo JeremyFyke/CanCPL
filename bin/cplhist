@@ -12,6 +12,7 @@
 #     -smin    ...create a file containing 1D time series of min over all lat/lon
 #     -smax    ...create a file containing 1D time series of max over all lat/lon
 #     -savg    ...create a file containing 1D time series of avg over all lat/lon
+#     -savg_o  ...create a file containing 1D time series of avg over lat/lon over the ocean
 #     -tmin    ...create a file containing 2D grid of min over all time
 #     -tmax    ...create a file containing 2D grid of max over all time
 #     -tavg    ...create a file containing 2D grid of avg over all time
@@ -29,6 +30,10 @@
 ###################################################################################
 #
 # Larry Solheim ...Jun,2016
+#
+# Update by Nicolas Lambert, Dec 2022
+#       - Change the average calculation to include the cell area (weigthed average).  
+#       - Include the ocean mask and the surface area in the calculation of the savg_o
 
 Runame=$(basename $0)
 FULLPATH=$(readlink -f $0)
@@ -45,7 +50,7 @@ usage() {
 
 # By default all variables except mask_atm and mask_ocn are included
 # This default may be changed via the "-v" command line option
-vars="-x -v mask_atm,mask_ocn"
+#vars="-x -v mask_atm,mask_ocn"
 user_set_vars=0
 
 # List variables and meta data if the "-l" command line option is provided
@@ -60,10 +65,13 @@ atmv=0
 # Determine the difference of adjacent files as they appear on the command line
 diff_file=0
 
+#create tmp directory
+mkdir -p /tmp/$(whoami)/
 # Initialize output types
 smin=0
 smax=0
 savg=0
+savg_o=0
 tmin=0
 tmax=0
 tavg=0
@@ -79,11 +87,12 @@ while [[ $1 =~ ^- ]]; do
   opt=${1#-}
   case $opt in
     l) list=1; shift ;;
-    s) smin=1; smax=1; savg=1; user_set_out=1; shift ;;
+    s) smin=1; smax=1; savg=1; savg_o=1; user_set_out=1; shift ;;
     t) tmin=1; tmax=1; tavg=1; user_set_out=1; shift ;;
     smin) smin=1; user_set_out=1; shift ;;
     smax) smax=1; user_set_out=1; shift ;;
     savg) savg=1; user_set_out=1; shift ;;
+    savg_o) savg_o=1; user_set_out=1; shift ;;
     show) show_smin=1; show_smax=1; show_savg=1; shift ;;
     tmin) tmin=1; user_set_out=1; shift ;;
     tmax) tmax=1; user_set_out=1; shift ;;
@@ -93,11 +102,11 @@ while [[ $1 =~ ^- ]]; do
           # The next command line arg is the variable list
           shift
           [ -z "${1#-}" ] && { echo "Missing arg for -v"; exit 1; }
-          vars="-v ${1#-}"
+          vars="${1#-}"
           shift
         else
           # The variable list is part of this command line arg
-          vars="-v ${opt#v}"
+          vars="${opt#v}"
           shift
         fi
         user_set_vars=1
@@ -111,21 +120,18 @@ if [ $user_set_out -eq 0 ]; then
   tavg=1
 fi
 
-if [ $user_set_vars -eq 1 ]; then
-  # Always append lon_ocn,lat_ocn to the list of output variables unless the
-  # default for vars is used (appending lon_ocn,lat_ocn to the default value
-  # of vars would exclude these variables rather than include them)
-  vars="${vars},lon_ocn,lat_ocn"
+make_new_file=1 # make new file as default
+[ $# -eq 0 ] && { echo "No file names were supplied on the command line."; usage; }
+[ $# -eq 1 ] && { echo "One files in the argument. New variables appended."; make_new_file=0; }
+if [[ $# -ne 3 ]] && [[ $diff_file -eq 1 ]] ; then 
+  echo "\"-diff\" option needs three files in the argument (file1 - file2 => file3) "
+   usage;
 fi
 
-[ $# -eq 0 ] && { echo "No file names were supplied on the command line."; usage; }
+cplhist=$1
+cplhist_out="${@: -1}"
 
-# All remaining command line args should be coupler history file names
-filea=''
-fileb=''
-for cplhist in "$@"; do
-  [ -z "$cplhist" ] && { echo "Empty command line arg"; exit 1; }
-  [ -s "$cplhist" ] || { echo "File $cplhist is missing or empty"; exit 1; }
+[ -s "$cplhist" ] || { echo "File $cplhist is missing or empty"; exit 1; }
 
   # If a variable list is requested then list (ie ncdump) each file and exit
   if [ $list -eq 1 ]; then
@@ -133,70 +139,94 @@ for cplhist in "$@"; do
     continue
   fi
 
-  if [ $diff_file -eq 1 ]; then
-    # Read 2 files at a time and then difference them
-    if [ -z "$filea" ]; then
-      filea=$cplhist
-      continue
-    elif [ -z "$fileb" ]; then
-      fileb=$cplhist
+if [ $diff_file -eq 1 ]; then
+    filea=$1
+    fileb=$2
+fi
+
+  [ $make_new_file -eq 1 ] && ncks -O -v time $cplhist $cplhist_out && \
+       echo "Created $cplhist_out"
+
+  # loop over all $var
+  for var in $(echo $vars | tr "," "\n")
+  do 
+    # detecting if this is an ocean variables or an atmospheric variable from nlon_o or lon_a
+    if [[ ! -z "$(ncdump -h $cplhist | grep -m 1 -w $var | grep -w nlon_o)" ]] ;then
+      variable_type='ocn'
+    elif [[ ! -z "$(ncdump -h $cplhist | grep -m 1 -w $var | grep -w lon_a)" ]] ;then
+      variable_type='atm'
+    fi
+    echo Process $var "(" variable_type=$variable_type ")"
+
+    if [ $diff_file -eq 1 ]; then
+      ncdiff -O -v $var $filea $fileb $cplhist_out
+      cplhist=$cplhist_out
+    fi
+  
+    if [ $smin -eq 1 ]; then
+      # Find the minimum value over lat/lon for each time element
+      ncwa -O -I -v $var -y min -a lat_a,lon_a,nlat_o,nlon_o $cplhist $cplhist_out
+    fi
+  
+    if [ $smax -eq 1 ]; then
+      # Find the maximum value over lat/lon for each time element
+      ncwa -O -I -v $var -y max -a lat_a,lon_a,nlat_o,nlon_o $cplhist $cplhist_out
+    fi
+  
+    if [ $savg -eq 1 ]; then
+      # Find the average value over lat/lon for each time element (weighted average)
+      if [[ "$variable_type" == "atm" ]]; then #use atm area
+        ncks -O -v ${var},atm_grid_cell_area $cplhist /tmp/$(whoami)/tmp.nc 
+        ncap2 -A -s "tmpv=${var}*atm_grid_cell_area; ${var}_savg=tmpv.total(\$lon_a,\$lat_a)/atm_grid_cell_area.total(\$lon_a,\$lat_a);" /tmp/$(whoami)/tmp.nc $cplhist_out
+        ncks -O -x -v tmpv,${var},atm_grid_cell_area $cplhist_out $cplhist_out
+      fi
+      if [[ "$variable_type" == "ocn" ]]; then #use ocn area
+        ncks -O -v ${var},ocn_grid_cell_area $cplhist /tmp/$(whoami)/tmp.nc 
+        ncap2 -A -s "tmpv=${var}*ocn_grid_cell_area; ${var}_savg=tmpv.total(\$nlon_o,\$nlat_o)/ocn_grid_cell_area.total(\$nlon_o,\$nlat_o);" /tmp/$(whoami)/tmp.nc $cplhist_out
+        ncks -O -x -v tmpv,${var},ocn_grid_cell_area $cplhist_out $cplhist_out
+      fi
+      rm -f /tmp/$(whoami)/tmp.nc
+     
+      if [ $show_savg -eq 1 ]; then
+        # Show the first 3 times for each spatially averaged variable
+        ncks -H $cplhist_out | sed -n '/time\[[012]\]/p'
+      fi
+    fi
+  
+    if [ $savg_o -eq 1 ]; then
+      # Find the average value over lat/lon for each time element (weighted average)
+      if [[ "$variable_type" == "atm" ]]; then #use atm area
+        ncks -O -v ${var},atm_grid_cell_area $cplhist /tmp/$(whoami)/tmp.nc 
+        ncks -O -v ${var},atm_grid_cell_area,fland_atm $cplhist /tmp/$(whoami)/tmp.nc 
+        ncap2 -A -s "tmpv=${var}*atm_grid_cell_area*fland_atm; tmpa=atm_grid_cell_area*fland_atm; ${var}_savgo=tmpv.total(\$lon_a,\$lat_a)/tmpa.total(\$lon_a,\$lat_a);" /tmp/$(whoami)/tmp.nc $cplhist_out
+        ncks -O -x -v tmpv,tmpa,${var},atm_grid_cell_area,fland_atm $cplhist_out $cplhist_out
+      fi
+      if [[ "$variable_type" == "ocn" ]]; then #use ocn area
+        ncks -O -v ${var},ocn_grid_cell_area,mask_ocn $cplhist /tmp/$(whoami)/tmp.nc 
+        ncap2 -A -s "tmpv=${var}*ocn_grid_cell_area*mask_ocn; tmpa=ocn_grid_cell_area*mask_ocn; ${var}_savgo=tmpv.total(\$nlon_o,\$nlat_o)/tmpa.total(\$nlon_o,\$nlat_o);" /tmp/$(whoami)/tmp.nc $cplhist_out
+        ncks -O -x -v tmpv,tmpa,${var},ocn_grid_cell_area,mask_ocn $cplhist_out $cplhist_out
+      fi
+      ncatted -O -a savg_o,${var}_savgo,a,c,"Space average on ocean only" $cplhist_out $cplhist_out
+      rm -f /tmp/$(whoami)/tmp.nc
+     
+      if [ $show_savg -eq 1 ]; then
+        # Show the first 3 times for each spatially averaged variable
+        ncks -H $cplhist_out | sed -n '/time\[[012]\]/p'
+      fi
     fi
 
-    cplhist=${filea%.nc}--${fileb%.nc}.nc
-    ncdiff -O $vars $filea $fileb $cplhist
-  fi
-  # Reset these after reading every second command line arg
-  filea=''
-  fileb=''
-
-  # echo "processing $cplhist"
-
-  # Define output file names
-  # Existing files by these names will be overwritten
-  smin_cplhist=${cplhist%.nc}_smin.nc
-  smax_cplhist=${cplhist%.nc}_smax.nc
-  savg_cplhist=${cplhist%.nc}_savg.nc
-  tmin_cplhist=${cplhist%.nc}_tmin.nc
-  tmax_cplhist=${cplhist%.nc}_tmax.nc
-  tavg_cplhist=${cplhist%.nc}_tavg.nc
-
-  if [ $smin -eq 1 ]; then
-    # Find the minimum value over lat/lon for each time element
-    ncwa -O -I $vars -y min -a lat_a,lon_a,nlat_o,nlon_o $cplhist $smin_cplhist
-    echo "Created $smin_cplhist"
-  fi
-
-  if [ $smax -eq 1 ]; then
-    # Find the maximum value over lat/lon for each time element
-    ncwa -O -I $vars -y max -a lat_a,lon_a,nlat_o,nlon_o $cplhist $smax_cplhist
-    echo "Created $smax_cplhist"
-  fi
-
-  if [ $savg -eq 1 ]; then
-    # Find the average value over lat/lon for each time element
-    ncwa -O -I  $vars -a lat_a,lon_a,nlat_o,nlon_o $cplhist $savg_cplhist
-    echo "Created $savg_cplhist"
-    if [ $show_savg -eq 1 ]; then
-      # Show the first 3 times for each spatially averaged variable
-      ncks -H $savg_cplhist | sed -n '/time\[[012]\]/p'
+    if [ $tmin -eq 1 ]; then
+      # Find the minimum value over time for each time element
+      ncwa -A -I -v $var -y min -a time $cplhist $cplhist_out
     fi
-  fi
 
-  if [ $tmin -eq 1 ]; then
-    # Find the minimum value over time for each time element
-    ncwa -O -I $vars -y min -a time $cplhist $tmin_cplhist
-    echo "Created $tmin_cplhist"
-  fi
-
-  if [ $tmax -eq 1 ]; then
-    # Find the maximum value over time for each time element
-    ncwa -O -I $vars -y max -a time $cplhist $tmax_cplhist
-    echo "Created $tmax_cplhist"
-  fi
-
-  if [ $tavg -eq 1 ]; then
-    # Find the average value over time for each time element
-    ncwa -O -I $vars -a time $cplhist $tavg_cplhist
-    echo "Created $tavg_cplhist"
-  fi
-done
+    if [ $tmax -eq 1 ]; then
+      # Find the maximum value over time for each time element
+      ncwa -A -I -v $var -y max -a time $cplhist $cplhist_out
+    fi
+  
+    if [ $tavg -eq 1 ]; then
+      # Find the average value over time for each time element
+      ncwa -A -I -v $var -a time $cplhist $cplhist_out
+    fi
+  done
