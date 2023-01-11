@@ -173,8 +173,6 @@ module com_cpl
     character(32) ::        put_model = " "
     character(32) ::          get_var = " "
     character(32) ::          put_var = " "
-    character(32) ::    regrid_method = " "
-    character(32) ::  regrid_norm_opt = " "
     character(64) ::           action = " "
     integer       ::        freq = -1
     integer       ::         tag = -1
@@ -1297,8 +1295,6 @@ module com_cpl
       to%put_model       = from%put_model
       to%get_var         = from%get_var
       to%put_var         = from%put_var
-      to%regrid_method   = from%regrid_method
-      to%regrid_norm_opt = from%regrid_norm_opt
       to%action          = from%action
       to%freq            = from%freq
       to%tag             = from%tag
@@ -1317,8 +1313,6 @@ module com_cpl
       write(6,'(2a)')  '       put_model = ',trim(event%put_model)
       write(6,'(2a)')  '         get_var = ',trim(event%get_var)
       write(6,'(2a)')  '         get_var = ',trim(event%put_var)
-      write(6,'(2a)')  ' regrid_method   = ',trim(event%regrid_method)
-      write(6,'(2a)')  ' regrid_norm_opt = ',trim(event%regrid_norm_opt)
       write(6,'(2a)')  '          action = ',trim(event%action)
       write(6,'(a,i8)')'        freq = ',event%freq
       write(6,'(a,i8)')'         tag = ',event%tag
@@ -1901,8 +1895,6 @@ module com_cpl
         !--- Set defaults for certain elements (some may be reset below)
         this_event%get_model = "cpl"
         this_event%put_model = "ocn"
-        this_event%regrid_method = "conservative"
-        this_event%regrid_norm_opt = "fracarea"
         this_event%is_msg = .false.
         this_event%action = " "
         this_event%freq = cpl_ocn_freq  !--- cpl_ocn_freq is defined above
@@ -1960,8 +1952,6 @@ module com_cpl
         !--- Set defaults for certain elements (some may be reset below)
         this_event%get_model = "cpl"
         this_event%put_model = "atm"
-        this_event%regrid_method   = "conservative"
-        this_event%regrid_norm_opt = "fracarea"
         this_event%is_msg = .false.
         this_event%action = " "
         this_event%freq = cpl_atm_freq  !--- cpl_atm_freq is defined above
@@ -2029,8 +2019,6 @@ module com_cpl
         !--- Set defaults for certain elements (some may be reset below)
         this_event%get_model = "ocn"
         this_event%put_model = "cpl"
-        this_event%regrid_method = "conservative"
-        this_event%regrid_norm_opt = "fracarea"
         this_event%is_msg = .false.
         this_event%action = " "
         this_event%freq = cpl_ocn_freq  !--- cpl_ocn_freq is defined above
@@ -2082,7 +2070,6 @@ module com_cpl
       type(event_t) :: this_event
       integer :: indx
       character(4) :: cccname
-      logical :: create_missing_name
 
       !--- A temporary variable used to create new entries in cpl_var_list
       type(cpl_vinfo_t), pointer :: tmp_vinfo
@@ -2093,8 +2080,6 @@ module com_cpl
         !--- Set defaults for certain elements (some may be reset below)
         this_event%get_model = "atm"
         this_event%put_model = "cpl"
-        this_event%regrid_method   = "conservative"
-        this_event%regrid_norm_opt = "fracarea"
         this_event%is_msg = .false.
         this_event%action = " "
         this_event%freq = cpl_atm_freq  !--- cpl_atm_freq is defined above
@@ -2108,30 +2093,7 @@ module com_cpl
         tmp_event(nrec)%action = "Begin Transfer atm to cpl"
 
         !--- Insert an event for each variable that is to be transfered agcm to cpl
-        create_missing_name = .true.
         do indx=1,atm_n_send_var
-          if ( create_missing_name ) then
-            if ( .not. cpl_var_name_exists(atm_send_var(indx)) ) then
-              allocate( tmp_vinfo )
-              tmp_vinfo%name     = trim(atm_send_var(indx))
-              tmp_vinfo%grid     = "atm"
-              tmp_vinfo%tag      = cpl_var_new_tag(6000)
-              tmp_vinfo%size     = size_atm_grid
-              tmp_vinfo%nlon     = nlon_a
-              tmp_vinfo%nlat     = nlat_a
-              tmp_vinfo%olap     = olap_a
-              tmp_vinfo%ncopy    = 1
-              tmp_vinfo%freq     = cpl_atm_freq
-              cccname = atm_send_var(indx)(1:4)
-              tmp_vinfo%ccc_name = adjustr(cccname)
-              tmp_vinfo%regrid%method   = this_event%regrid_method
-              tmp_vinfo%regrid%norm_opt = this_event%regrid_norm_opt
-              tmp_vinfo%regrid%masked   = .false.
-              !--- Add this variable defintion
-              call add_cpl_var(tmp_vinfo, exists=0)
-              nullify( tmp_vinfo )
-            endif
-          endif
           nrec = nrec + 1
           this_event%get_var = trim(atm_send_var(indx))
           this_event%put_var = trim(atm_send_var(indx))
@@ -2320,10 +2282,6 @@ module com_cpl
 
         !--- Set the MPI tag used with put_var (the same tag must be used with get_var)
         cpl_var_list(indx)%tag =  tag
-
-        !--- Set the regrid method and normalization type for put_var in the master list
-        cpl_var_list(indx)%regrid%method   = tmp_event(iev)%regrid_method
-        cpl_var_list(indx)%regrid%norm_opt = tmp_event(iev)%regrid_norm_opt
 
         !--- Assign ncopy from get_var
         tmp_event(iev)%ncopy  = get_vinfo % ncopy
