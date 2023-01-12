@@ -1711,7 +1711,10 @@ call flush(6)
           local_src_fld_name = trim(src_name)
       endif
 
-      var_info = find_cpl_vinfo(name = trim(adjustl(src_name)))
+      ! get regrid info for the destination variable (defined in nl_coupler_par)
+      var_info = find_cpl_vinfo(name = trim(adjustl(dst_name)))
+
+      ! regrid!
       call regrid_Field(src_name, src_data, dst_name, dst_data,             &
                             method          = var_info%regrid%method,       &
                             norm_type       = var_info%regrid%norm_opt,     &

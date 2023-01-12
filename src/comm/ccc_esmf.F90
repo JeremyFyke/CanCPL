@@ -1405,16 +1405,6 @@ module ccc_esmf
         get_vinfo = find_cpl_vinfo( name=trim(adjustl(event(idx1)%get_var)) )
         put_vinfo = find_cpl_vinfo( name=trim(adjustl(event(idx1)%put_var)) )
 
-        !--- Set a default regrid method if not set by the user
-        if ( len_trim(event(idx1)%regrid_method) < 1 ) then
-          event(idx1)%regrid_method = trim(adjustl( put_vinfo%regrid%method ))
-        endif
-
-        !--- Set a default regrid norm type if not set by the user
-        if ( len_trim(event(idx1)%regrid_norm_opt) < 1 ) then
-          event(idx1)%regrid_norm_opt = "fracarea"
-        endif
-
         !--- Initialize the regrid_id to zero
         event(idx1)%regrid_id = 0
 
