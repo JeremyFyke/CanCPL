@@ -1506,7 +1506,7 @@ module com_cpl
         tmp_atm2cpl_list(:) = ""
         tmp_cpl2atm_list(:) = ""
         do i = 1, temp_array_size
-            if ( trim(adjustl(atm_var_list(i)%name) /= "Not Defined" ))
+            if ( trim(adjustl(atm_var_list(i)%name)) /= "Not Defined" ) then
                 ! increment counters
                 var_count = var_count + 1
                 mpi_tag   = mpi_tag + 1
@@ -1515,14 +1515,14 @@ module com_cpl
                 select case ( trim(adjustl(atm_var_list(i)%transfer_info)) )
                     case ("send_to_cpl")
                         atm_n_send_var                   = atm_n_send_var + 1
-                        cpl_var_list(var_count)          = default_atm_var
+                        tmp_var_list(var_count)          = default_atm_var
                         tmp_atm2cpl_list(atm_n_send_var) = trim(adjustl(atm_var_list(i)%name))
                     case ("rcv_from_cpl")
                         atm_n_recv_var                   = atm_n_recv_var + 1
-                        cpl_var_list(var_count)          = default_atm_var
+                        tmp_var_list(var_count)          = default_atm_var
                         tmp_cpl2atm_list(atm_n_recv_var) = trim(adjustl(atm_var_list(i)%name))
                     case ("misc")
-                        cpl_var_list(var_count)          = default_atm_var
+                        tmp_var_list(var_count)          = default_atm_var
                     case default
                         write(stderr,*) "   Illegal transfer_info field for", &
                             trim(adjustl(atm_var_list(i)%name)), "in nl_coupler_par's atm_var_list"
@@ -1530,7 +1530,7 @@ module com_cpl
                         call err_exit(method,-2)
                 end select
 
-                ! set deltas on the defaults
+                ! set deltas on the default variable objects
                 tmp_var_list(var_count)%tag      = mpi_tag
                 tmp_var_list(var_count)%name     = atm_var_list(i)%name
                 tmp_var_list(var_count)%ccc_name = atm_var_list(i)%ccc_name
@@ -1543,7 +1543,7 @@ module com_cpl
         tmp_ocn2cpl_list(:) = ""
         tmp_cpl2ocn_list(:) = ""
         do i = 1, temp_array_size
-            if ( trim(adjustl(ocn_var_list(i)%name) /= "Not Defined" ))
+            if ( trim(adjustl(ocn_var_list(i)%name)) /= "Not Defined" ) then
                 ! increment counters
                 var_count = var_count + 1
                 mpi_tag   = mpi_tag + 1
@@ -1552,14 +1552,14 @@ module com_cpl
                 select case ( trim(adjustl(ocn_var_list(i)%transfer_info)) )
                     case ("send_to_cpl")
                         nemo_n_send_var                   = nemo_n_send_var + 1
-                        cpl_var_list(var_count)           = default_ocn_var
+                        tmp_var_list(var_count)           = default_ocn_var
                         tmp_ocn2cpl_list(nemo_n_send_var) = trim(adjustl(ocn_var_list(i)%name))
                     case ("rcv_from_cpl")
                         nemo_n_recv_var                   = nemo_n_recv_var + 1
-                        cpl_var_list(var_count)           = default_ocn_var
+                        tmp_var_list(var_count)           = default_ocn_var
                         tmp_cpl2ocn_list(nemo_n_recv_var) = trim(adjustl(ocn_var_list(i)%name))
                     case ("misc")
-                        cpl_var_list(var_count)           = default_ocn_var
+                        tmp_var_list(var_count)           = default_ocn_var
                     case default
                         write(stderr,*) "   Illegal transfer_info field for", &
                             trim(adjustl(ocn_var_list(i)%name)), "in nl_coupler_par's ocn_var_list"
@@ -1586,9 +1586,9 @@ module com_cpl
                 ! What type of message is this
                 select case(trim(adjustl(msg_list(i)%msg_type)))
                     case("signal")
-                        cpl_var_list(var_count) = default_signal
+                        tmp_var_list(var_count) = default_signal
                     case("char_msg")
-                        cpl_var_list(var_count) = default_msg
+                        tmp_var_list(var_count) = default_msg
                     case default
                         write(stderr,*) "   Illegal msg_type field for", &
                                     msg_list(i)%name, "in nl_coupler_par"

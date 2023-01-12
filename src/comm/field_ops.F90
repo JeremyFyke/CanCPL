@@ -1564,8 +1564,8 @@ call flush(6)
             !xxx nwrds = store_readRecord("OSnwTck", ocn_gid, wrk1, time=store_time)
             nwrds = store_readRecord("OSnwTck", ocn_gid, wrk1, idx=-1)
             call  ReadRecord_agcm_err("OSnwTck", -1)
-write(6,'(2(a,g18.8))')"SNO_atm: Received OSnwTck from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
-write(6,*)"SNO_atm: desc = ",trim(adjustl(nemo_namsbc_cpl_cldes(3)))
+            write(6,'(2(a,g18.8))')"SNO_atm: Received OSnwTck from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
+            write(6,*)"SNO_atm: desc = ",trim(adjustl(nemo_namsbc_cpl_cldes(3)))
 
             !--- nemo_namsbc_cpl_cldes(3) is sn_snd_thick%cldes sent from NEMO
             select case ( trim(adjustl(nemo_namsbc_cpl_cldes(3))) )
@@ -1623,7 +1623,7 @@ write(6,*)"SNO_atm: desc = ",trim(adjustl(nemo_namsbc_cpl_cldes(3)))
 
             !--- Interpolation can lead to small negative values
             where ( wrk2 < 0.0 ) wrk2 = 0.0
-write(6,'(2(a,g18.8))')"SNO_atm: Sending SNO_atm to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
+            write(6,'(2(a,g18.8))')"SNO_atm: Sending SNO_atm to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
 
           case ("CO2flx_atm")
             !--- CO2 flux received from NEMO and sent to the AGCM
@@ -1631,7 +1631,7 @@ write(6,'(2(a,g18.8))')"SNO_atm: Sending SNO_atm to AGCM  min=",minval(wrk2),"  
             nwrds = store_readRecord("O_CO2FLX", ocn_gid, wrk1, idx=-1)
             call  ReadRecord_agcm_err("O_CO2FLX", -1)
 
-write(6,'(2(a,g18.8))')"O_CO2FLX: Received from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
+            write(6,'(2(a,g18.8))')"O_CO2FLX: Received from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
 
             !--- Convert from (mol C m-2 s-1) to (kg CO2 m-2 s-1), and switch to +ve up (*-1)
             wrk1 = wrk1*0.044011*-1.0
@@ -1639,8 +1639,7 @@ write(6,'(2(a,g18.8))')"O_CO2FLX: Received from NEMO  min=",minval(wrk1),"  max=
             !--- Interpolate this onto the ATM grid
             call local_regrid_Field("O_CO2FLX", wrk1, "CO2flx_atm", wrk2, src_fld_name)
 
-write(6,'(2(a,g18.8))')"CO2flx_atm: Sent to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
-call flush(6)
+            write(6,'(2(a,g18.8))')"CO2flx_atm: Sent to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
 
           case ("RES_atm")
             !--- Residual over lakes
@@ -1694,35 +1693,47 @@ call flush(6)
 
     end subroutine prepare_agcm_fields
 
-    subroutine local_regrid_field(src_name, src_data, dst_name, dst_data)
-      ! inputs/outputs
-      character(*), intent(in   )           :: src_name, dst_name
-      character(*), intent(in   ), optional :: src_fld_name ! field that can be used to alter the name ESMF uses for this field
-      real(kind=8), intent(inout), pointer  :: src_data(:), dst_data(:)
+    subroutine local_regrid_field(src_name, src_data, dst_name, dst_data, src_fld_name)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Local interface for call to regrid_Field(byname)
+        !
+        !   Note that 'src_fld_name' is typically used when
+        !   the src_data is some intermediate array (i.e.
+        !   maybe a sum of two vars) and we want to make that
+        !   clear. The reason why we can't just change
+        !   src_name, is because src_name is used to get
+        !   info about the source grid from the cpl_var_list,
+        !   so it needs to be a variable that exists within the
+        !   list, which wouldn't include these intermediate vars
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-      ! local
-      type(cpl_vinfo_t) :: var_info
-      character(*) :: local_src_fld_name
+        ! inputs/outputs
+        character(*), intent(in   )           :: src_name, dst_name
+        character(*), intent(in   ), optional :: src_fld_name ! field that can be used to alter the name ESMF uses for the source
+        real(kind=8), intent(inout), pointer  :: src_data(:), dst_data(:)
 
-      ! check for explicit src field name to use when creating the ESMF field
-      if ( present(src_fld_name) ) .and. ( len_trim(src_fld_name) >= 1 ) then
-          local_src_fld_name = trim(src_fld_name)
-      else
-          local_src_fld_name = trim(src_name)
-      endif
+        ! local
+        type(cpl_vinfo_t) :: var_info
+        character(64) :: local_src_fld_name
 
-      ! get regrid info for the destination variable (defined in nl_coupler_par)
-      var_info = find_cpl_vinfo(name = trim(adjustl(dst_name)))
+        ! check for explicit src field name to use when creating the ESMF field
+        if ( present(src_fld_name) .and. ( len_trim(src_fld_name) >= 1 )) then
+            local_src_fld_name = trim(src_fld_name)
+        else
+            local_src_fld_name = trim(src_name)
+        endif
 
-      ! regrid!
-      call regrid_Field(src_name, src_data, dst_name, dst_data,             &
-                            method          = var_info%regrid%method,       &
-                            norm_type       = var_info%regrid%norm_opt,     &
-                            use_src_mask    = var_info%regrid%use_src_mask, &
-                            use_dst_mask    = var_info%regrid%use_dst_mask, &
-                            src_fld_name    = local_src_fld_name,           &
-                            missing_value   = 0.0_8)
+        ! get regrid info for the destination variable (defined in nl_coupler_par)
+        var_info = find_cpl_vinfo(name = trim(adjustl(dst_name)))
 
+        ! regrid!
+        call regrid_Field(src_name, src_data, dst_name, dst_data,             &
+                              method          = var_info%regrid%method,       &
+                              norm_type       = var_info%regrid%norm_opt,     &
+                              use_src_mask    = var_info%regrid%use_src_mask, &
+                              use_dst_mask    = var_info%regrid%use_dst_mask, &
+                              src_fld_name    = trim(local_src_fld_name),     &
+                              missing_value   = 0.0_8)
     end subroutine local_regrid_field
 
     subroutine replace_field(name, nt, wrk)
