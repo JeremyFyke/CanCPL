@@ -1372,9 +1372,14 @@ module com_cpl
         !=====================================================
         implicit none
 
+        ! Define hard coded size of temporary arrays that will hold
+        !   the preprocessed var lists before being stored in properly
+        !   sized output arrays (currently module level)
+        integer, parameter :: temp_array_size = 100
+
         ! Type that will define how variable behaviour
         type variable_transfer_info
-            character(32)       :: name     = ""
+            character(32)       :: name     = "Not Defined"
             character(32)       :: ccc_name = ""
             character(32)       :: transfer_info = ""
             type(regrid_info_t) :: regrid_options = regrid_info_t("","",.false.,.false.)
@@ -1383,15 +1388,15 @@ module com_cpl
         ! Type that will define basic message behaviour
         !   (for when CanCPL sends signals/string messages to components)
         type msg_transfer_info
-            character(32) :: name = ""
+            character(32) :: name = "Not Defined"
             character(32) :: ccc_name = ""
             character(32) :: msg_type = ""
         end type
 
         ! temporary locations that we will read variable info into, directly from namelists
-        type(variable_transfer_info), allocatable, dimension(:) :: atm_var_list
-        type(variable_transfer_info), allocatable, dimension(:) :: ocn_var_list
-        type(msg_transfer_info),      allocatable, dimension(:) :: msg_list
+        type(variable_transfer_info), dimension(temp_array_size) :: atm_var_list
+        type(variable_transfer_info), dimension(temp_array_size) :: ocn_var_list
+        type(msg_transfer_info),      dimension(temp_array_size) :: msg_list
 
         ! default variable types
         type(cpl_vinfo_t) :: default_atm_var
@@ -1399,24 +1404,27 @@ module com_cpl
         type(cpl_vinfo_t) :: default_signal
         type(cpl_vinfo_t) :: default_msg
 
-        ! number of variables to expect
-        integer :: num_transfer_vars
-        integer :: num_atm_vars
-        integer :: num_ocn_vars
-        integer :: num_msgs
+        ! number of variables/messages that actually get used
+        integer :: num_cpl_vars_or_msgs
 
         ! storage places to build the send/receive lists
-        character(32), dimension(100) :: tmp_ocn2cpl_list, tmp_atm2cpl_list
-        character(32), dimension(100) :: tmp_cpl2ocn_list, tmp_cpl2atm_list
+        character(32), dimension(temp_array_size)     :: tmp_ocn2cpl_list, tmp_atm2cpl_list
+        character(32), dimension(temp_array_size)     :: tmp_cpl2ocn_list, tmp_cpl2atm_list
+
+        ! storage place to build array of vinfo types before
+        !   storing in a properly sized module level var
+        type(cpl_vinfo_t), dimension(temp_array_size) :: tmp_var_list
+
+        ! local vars
         integer :: mpi_tag, var_count
         logical :: namelist_found
         character(len=:), allocatable :: method
         integer :: i
 
-        namelist /variable_info/  num_atm_vars, num_ocn_vars, num_msgs
         namelist /variable_lists/ atm_var_list, ocn_var_list, msg_list
 
         method = "define_cpl_var_list"
+        write(stdout,*) method, ": Defining variables lists...."
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! define default variable types
@@ -1429,7 +1437,7 @@ module com_cpl
         default_atm_var%nlat = nlat_a
         default_atm_var%olap = olap_a
         default_atm_var%ncopy = 1
-        default_atm_var%freq = -1 ! seems like a silly default..
+        default_atm_var%freq = -1
         default_atm_var%regrid = default_regrid
 
         default_ocn_var%name = ""
@@ -1440,7 +1448,7 @@ module com_cpl
         default_ocn_var%nlat = nlat_o
         default_ocn_var%olap = olap_o
         default_ocn_var%ncopy = 1
-        default_ocn_var%freq = -1 ! seems like a silly default..
+        default_ocn_var%freq = -1
         default_ocn_var%regrid = default_regrid
 
         default_msg%name = ""
@@ -1475,154 +1483,161 @@ module com_cpl
         endif
         open(96, file='nl_coupler_par')
 
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ! read in variable numbers, allocate lists
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        read(96, variable_info)
-        allocate(atm_var_list(num_atm_vars), &
-                 ocn_var_list(num_ocn_vars), &
-                 msg_list(num_msgs))
-        num_transfer_vars = num_atm_vars + num_ocn_vars + num_msgs
-
         !~~~~~~~~~~~~~~~~~~~~~~~
         ! read in variable lists
         !~~~~~~~~~~~~~~~~~~~~~~~
         read(96, variable_lists)
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ! populate the global variable/msg list
+        ! Process input lists and populate temporary
+        !   staging arrays
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-        ! first initialize counters for variable transfers and tag
+        ! initialize counters
         nemo_n_recv_var = 0 ! num vars that the ocean will receive from the coupler
         nemo_n_send_var = 0 ! num vars that the ocean will send to the coupler
         atm_n_recv_var  = 0 ! num vars that the atm will receive from the coupler
-        atm_n_send_var  = 0 ! num vars taht the atm will send to the coupler
-        mpi_tag = 100       ! will be the uniqe mpi tag
-        var_count = 1
+        atm_n_send_var  = 0 ! num vars that the atm will send to the coupler
+        mpi_tag = 99        ! will be the uniqe mpi tag (first tag will be 100)
+        var_count = 0
 
-        ! allocate space for all variable/msgs
-        allocate(cpl_var_list(num_transfer_vars))
-
-        ! Variable lists
-        !------------------------
+        ! Atm variables
+        !--------------
         tmp_atm2cpl_list(:) = ""
         tmp_cpl2atm_list(:) = ""
-        do i = 1, num_atm_vars
+        do i = 1, temp_array_size
+            if ( trim(adjustl(atm_var_list(i)%name) /= "Not Defined" ))
+                ! increment counters
+                var_count = var_count + 1
+                mpi_tag   = mpi_tag + 1
 
-            ! Check if this is part of the main send/receive operations
-            select case ( trim(adjustl(atm_var_list(i)%transfer_info)) )
-                case ("send_to_cpl")
-                    atm_n_send_var                   = atm_n_send_var + 1
-                    cpl_var_list(var_count)          = default_atm_var
-                    tmp_atm2cpl_list(atm_n_send_var) = trim(adjustl(atm_var_list(i)%name))
-                case ("rcv_from_cpl")
-                    atm_n_recv_var                   = atm_n_recv_var + 1
-                    cpl_var_list(var_count)          = default_atm_var
-                    tmp_cpl2atm_list(atm_n_recv_var) = trim(adjustl(atm_var_list(i)%name))
-                case ("misc")
-                    cpl_var_list(var_count)          = default_atm_var
-                case default
-                    write(stderr,*) "Illegal transfer_info field for", &
-                        trim(adjustl(atm_var_list(i)%name)), "in nl_coupler_par's atm_var_list"
-                    write(stderr,*) "   expected 'send_to_cpl', 'rcv_from_cpl', 'misc'"
-                    call err_exit(method,-2)
-            end select
+                ! How is this var to be used
+                select case ( trim(adjustl(atm_var_list(i)%transfer_info)) )
+                    case ("send_to_cpl")
+                        atm_n_send_var                   = atm_n_send_var + 1
+                        cpl_var_list(var_count)          = default_atm_var
+                        tmp_atm2cpl_list(atm_n_send_var) = trim(adjustl(atm_var_list(i)%name))
+                    case ("rcv_from_cpl")
+                        atm_n_recv_var                   = atm_n_recv_var + 1
+                        cpl_var_list(var_count)          = default_atm_var
+                        tmp_cpl2atm_list(atm_n_recv_var) = trim(adjustl(atm_var_list(i)%name))
+                    case ("misc")
+                        cpl_var_list(var_count)          = default_atm_var
+                    case default
+                        write(stderr,*) "   Illegal transfer_info field for", &
+                            trim(adjustl(atm_var_list(i)%name)), "in nl_coupler_par's atm_var_list"
+                        write(stderr,*) "       expected 'send_to_cpl', 'rcv_from_cpl', 'misc'"
+                        call err_exit(method,-2)
+                end select
 
-            ! set deltas on the defaults
-            cpl_var_list(var_count)%tag      = mpi_tag
-            cpl_var_list(var_count)%name     = atm_var_list(i)%name
-            cpl_var_list(var_count)%ccc_name = atm_var_list(i)%ccc_name
-            cpl_var_list(var_count)%regrid   = atm_var_list(i)%regrid_options
-
-            ! increment counters
-            var_count = var_count + 1
-            mpi_tag   = mpi_tag + 1
+                ! set deltas on the defaults
+                tmp_var_list(var_count)%tag      = mpi_tag
+                tmp_var_list(var_count)%name     = atm_var_list(i)%name
+                tmp_var_list(var_count)%ccc_name = atm_var_list(i)%ccc_name
+                tmp_var_list(var_count)%regrid   = atm_var_list(i)%regrid_options
+            end if
         end do
 
+        ! Ocn variables
+        !--------------
         tmp_ocn2cpl_list(:) = ""
         tmp_cpl2ocn_list(:) = ""
-        do i = 1, num_ocn_vars
+        do i = 1, temp_array_size
+            if ( trim(adjustl(ocn_var_list(i)%name) /= "Not Defined" ))
+                ! increment counters
+                var_count = var_count + 1
+                mpi_tag   = mpi_tag + 1
 
-            ! Check if this is part of the main send/receive operations
-            select case ( trim(adjustl(ocn_var_list(i)%transfer_info)) )
-                case ("send_to_cpl")
-                    nemo_n_send_var                   = nemo_n_send_var + 1
-                    cpl_var_list(var_count)           = default_ocn_var
-                    tmp_ocn2cpl_list(nemo_n_send_var) = trim(adjustl(ocn_var_list(i)%name))
-                case ("rcv_from_cpl")
-                    nemo_n_recv_var                   = nemo_n_recv_var + 1
-                    cpl_var_list(var_count)           = default_ocn_var
-                    tmp_cpl2ocn_list(nemo_n_recv_var) = trim(adjustl(ocn_var_list(i)%name))
-                case ("misc")
-                    cpl_var_list(var_count)           = default_ocn_var
-                case default
-                    write(stderr,*) "Illegal transfer_info field for", &
-                        trim(adjustl(ocn_var_list(i)%name)), "in nl_coupler_par's ocn_var_list"
-                    write(stderr,*) "   expected 'atm2cpl', 'cpl2atm', 'ocn2cpl', or 'cpl2ocn'"
-                    call err_exit(method,-2)
-            end select
+                ! How is the var to be used?
+                select case ( trim(adjustl(ocn_var_list(i)%transfer_info)) )
+                    case ("send_to_cpl")
+                        nemo_n_send_var                   = nemo_n_send_var + 1
+                        cpl_var_list(var_count)           = default_ocn_var
+                        tmp_ocn2cpl_list(nemo_n_send_var) = trim(adjustl(ocn_var_list(i)%name))
+                    case ("rcv_from_cpl")
+                        nemo_n_recv_var                   = nemo_n_recv_var + 1
+                        cpl_var_list(var_count)           = default_ocn_var
+                        tmp_cpl2ocn_list(nemo_n_recv_var) = trim(adjustl(ocn_var_list(i)%name))
+                    case ("misc")
+                        cpl_var_list(var_count)           = default_ocn_var
+                    case default
+                        write(stderr,*) "   Illegal transfer_info field for", &
+                            trim(adjustl(ocn_var_list(i)%name)), "in nl_coupler_par's ocn_var_list"
+                        write(stderr,*) "       expected 'atm2cpl', 'cpl2atm', 'ocn2cpl', or 'cpl2ocn'"
+                        call err_exit(method,-2)
+                end select
 
-            ! set deltas on the defaults
-            cpl_var_list(var_count)%tag      = mpi_tag
-            cpl_var_list(var_count)%name     = ocn_var_list(i)%name
-            cpl_var_list(var_count)%ccc_name = ocn_var_list(i)%ccc_name
-            cpl_var_list(var_count)%regrid   = ocn_var_list(i)%regrid_options
-
-            ! increment counters
-            var_count = var_count + 1
-            mpi_tag   = mpi_tag + 1
-        end do
-
-        ! allocate atm send/receive lists with appropriate variables
-        allocate(atm_send_var(atm_n_send_var),   atm_recv_var(atm_n_recv_var),&
-                 nemo_send_var(nemo_n_send_var), nemo_recv_var(nemo_n_recv_var))
-        write(stdout,*) "AGCM sending", atm_n_send_var, " vars"
-        do i = 1, atm_n_send_var
-            atm_send_var(i) = tmp_atm2cpl_list(i)
-            write(stdout,*) "   ", atm_send_var(i)
-        end do
-        write(stdout,*) "AGCM receiving", atm_n_recv_var, " vars"
-        do i = 1, atm_n_recv_var
-            atm_recv_var(i) = tmp_cpl2atm_list(i)
-            write(stdout,*) "   ", atm_recv_var(i)
-        end do
-        write(stdout,*) "OCN sending", nemo_n_send_var, " vars"
-        do i = 1, nemo_n_send_var
-            nemo_send_var(i) = tmp_ocn2cpl_list(i)
-            write(stdout,*) "   ", nemo_send_var(i)
-        end do
-        write(stdout,*) "OCN receiving", nemo_n_recv_var, " vars"
-        do i = 1, nemo_n_recv_var
-            nemo_recv_var(i) = tmp_cpl2ocn_list(i)
-            write(stdout,*) "   ", nemo_recv_var(i)
+                ! set deltas on the defaults
+                tmp_var_list(var_count)%tag      = mpi_tag
+                tmp_var_list(var_count)%name     = ocn_var_list(i)%name
+                tmp_var_list(var_count)%ccc_name = ocn_var_list(i)%ccc_name
+                tmp_var_list(var_count)%regrid   = ocn_var_list(i)%regrid_options
+            end if
         end do
 
         ! msg list
         !---------
-        do i = 1, num_msgs
-            ! set template
-            select case(trim(adjustl(msg_list(i)%msg_type)))
-                case("signal")
-                    cpl_var_list(var_count) = default_signal
-                case("char_msg")
-                    cpl_var_list(var_count) = default_msg
-                case default
-                    write(stderr,*) "Illegal msg_type field for", &
-                                msg_list(i)%name, "in nl_coupler_par"
-                    write(stderr,*) "   expected 'signal' or 'char_msg'"
-                    call err_exit(method,-3)
-            end select
+        do i = 1, temp_array_size
+            if ( trim(adjustl(msg_list(i)%name)) /= "Not Defined" ) then
+                ! increment counters
+                var_count = var_count + 1
+                mpi_tag   = mpi_tag + 1
 
-            ! set deltas on template
-            cpl_var_list(var_count)%name     = msg_list(i)%name
-            cpl_var_list(var_count)%ccc_name = msg_list(i)%ccc_name
-            cpl_var_list(var_count)%tag      = mpi_tag
+                ! What type of message is this
+                select case(trim(adjustl(msg_list(i)%msg_type)))
+                    case("signal")
+                        cpl_var_list(var_count) = default_signal
+                    case("char_msg")
+                        cpl_var_list(var_count) = default_msg
+                    case default
+                        write(stderr,*) "   Illegal msg_type field for", &
+                                    msg_list(i)%name, "in nl_coupler_par"
+                        write(stderr,*) "       expected 'signal' or 'char_msg'"
+                        call err_exit(method,-3)
+                end select
 
-            ! increment counters
-            var_count = var_count + 1
-            mpi_tag   = mpi_tag + 1
+                ! set deltas on template
+                tmp_var_list(var_count)%name     = msg_list(i)%name
+                tmp_var_list(var_count)%ccc_name = msg_list(i)%ccc_name
+                tmp_var_list(var_count)%tag      = mpi_tag
+            end if
         end do
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Allocate adequate space in persistent output arrays
+        !   and populate
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! General variable/msg info array
+        write(stdout, *) "  Found ", var_count, " different variables"
+        allocate(cpl_var_list(var_count))
+        do i = 1, var_count
+            call copy_cpl_vinfo_t(tmp_var_list(i), cpl_var_list(i)) 
+        end do
+
+        ! Send/Receive arrays
+        allocate(atm_send_var(atm_n_send_var),   atm_recv_var(atm_n_recv_var),&
+                 nemo_send_var(nemo_n_send_var), nemo_recv_var(nemo_n_recv_var))
+        write(stdout,*) "   AGCM sending", atm_n_send_var, " vars"
+        do i = 1, atm_n_send_var
+            atm_send_var(i) = tmp_atm2cpl_list(i)
+            write(stdout,*) "       ", atm_send_var(i)
+        end do
+        write(stdout,*) "   AGCM receiving", atm_n_recv_var, " vars"
+        do i = 1, atm_n_recv_var
+            atm_recv_var(i) = tmp_cpl2atm_list(i)
+            write(stdout,*) "       ", atm_recv_var(i)
+        end do
+        write(stdout,*) "   OCN sending", nemo_n_send_var, " vars"
+        do i = 1, nemo_n_send_var
+            nemo_send_var(i) = tmp_ocn2cpl_list(i)
+            write(stdout,*) "       ", nemo_send_var(i)
+        end do
+        write(stdout,*) "   OCN receiving", nemo_n_recv_var, " vars"
+        do i = 1, nemo_n_recv_var
+            nemo_recv_var(i) = tmp_cpl2ocn_list(i)
+            write(stdout,*) "       ", nemo_recv_var(i)
+        end do
+
     end subroutine define_cpl_var_lists
 
     !> Add an new entry to cpl_var_list
