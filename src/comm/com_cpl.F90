@@ -763,6 +763,13 @@ module com_cpl
           call err_exit("init_common_coupler_parameters",-5)
       end select
 
+      if ( ( .not. use_nemo ) .and. ( .not. atm_forcing_from_file )) then
+        write(stderr,*) "init_common_coupler_parameters: use_nemo AND atm_forcing_from_file is false!"
+        write(stderr,*) "One needs to be true!"
+        flush(stderr)
+        call err_exit("init_common_coupler_parameters", -6)
+      end if
+
       !~~~~~~~~~~~~~~~~~~~~~
       ! set inherited values
       !~~~~~~~~~~~~~~~~~~~~~
@@ -2977,44 +2984,6 @@ module com_cpl
               write(6,*)"cpl_define_global_parameters: nemo_fmask  NaNs = ",count(nemo_fmask /= nemo_fmask)
             endif
           endif
-        endif
-      else
-        if ( atm_forcing_from_file ) then
-          !--- Hard code nemo_recv_var when reading AGCM boundary conditions from a file
-          !--- so that these variables will be created in the coupler and are saved to
-          !--- the coupler history file
-          if ( my_group%id == id_coupler ) then
-            nemo_n_recv_var = 15
-            if ( associated(nemo_recv_var) ) deallocate(nemo_recv_var)
-            allocate( nemo_recv_var(nemo_n_recv_var) )
-            nemo_recv_var = (/ "O_OTaux1                        ", &
-                               "O_OTauy1                        ", &
-                               "O_ITaux1                        ", &
-                               "O_ITauy1                        ", &
-                               "O_QsrOce                        ", &
-                               "O_QsrIce                        ", &
-                               "O_QnsOce                        ", &
-                               "O_QnsIce                        ", &
-                               "OIceEvap                        ", &
-                               "OSubMPre                        ", &
-                               "OISubMSn                        ", &
-                               "OOEvaMPr                        ", &
-                               "O_Wind10                        ", &
-                               "O_dQnsdT                        ", &
-                               "O_Runoff                        " /)
-          endif
-          if ( verbose > 2 ) then
-            write(6,*)"cpl_define_global_parameters: atm_forcing_from_file=",atm_forcing_from_file
-            write(6,*)"cpl_define_global_parameters: nemo_n_recv_var=",nemo_n_recv_var
-            if ( associated(nemo_recv_var) ) then
-               write(6,*)"cpl_define_global_parameters: nemo_recv_var:"
-               write(6,'(10(a,2x))')(trim(nemo_recv_var(idx1)),idx1=1,nemo_n_recv_var)
-            endif
-            flush(6)
-          endif
-        else
-            write(6,*)"cpl_define_global_parameters: use_nemo = false, but atm_forcing_from_file is ALSO false!"
-            call err_exit("cpl_define_global_parameters",-1)
         endif
       endif
 
