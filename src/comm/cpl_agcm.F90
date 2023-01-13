@@ -2,7 +2,7 @@ module cpl_agcm
   
   use mpi
   use com_cpl, only : model_communicator
-  use com_cpl, only : atm_forcing_from_file, atm_n_recv_var, atm_recv_var
+  use com_cpl, only : atm_n_recv_var, atm_recv_var
   use com_cpl, only : atm_n_send_var, atm_send_var
   use com_cpl, only : atm_delt, atm_earth_radius, atm_grid_cell_area, atm_gwt, atm_kfinal
   use com_cpl, only : atm_kount, atm_kstart, atm_ksteps, atm_lat, atm_lon, atm_nlat, atm_nlon
@@ -148,8 +148,7 @@ module cpl_agcm
       !******************************************************************
       subroutine coupler_atm_init(nlon,nlat,ilat,ijpak,kstart,ksteps, &
                   kount,kfinal,delt,flndpak,earth_radius, &
-                  lon_coord,lat_coord,gauss_wgt,cell_area, &
-                  cpl_carbon_in, cpl_river_runoff_in)
+                  lon_coord,lat_coord,gauss_wgt,cell_area)
 
         integer(kind=8), intent(in) :: nlon,nlat,ilat,ijpak
         integer(kind=8), intent(in) :: kstart,ksteps,kount,kfinal
@@ -160,8 +159,6 @@ module cpl_agcm
         real(kind=8), intent(in) :: lat_coord(:)
         real(kind=8), intent(in) :: gauss_wgt(:)
         real(kind=8), intent(in) :: cell_area(:,:)
-        logical(kind=4), intent(in) :: cpl_carbon_in
-        logical(kind=4), intent(in) :: cpl_river_runoff_in
         
         !--- Local
         !--- wrks is required in the calls to MPI_PUTGGB2 but is not used
@@ -173,11 +170,6 @@ module cpl_agcm
         integer :: nc4to8
         type(cpl_vinfo_t)       :: flnd_info
         integer, dimension(3)   :: flnd_tag_array
-
-        !--- Define switches that determine if carbon and/or river runoff
-        !--- fields are to be passed through the coupler
-        cpl_carbon = cpl_carbon_in
-        cpl_river_runoff = cpl_river_runoff_in
 
         !--- These variables will be broadcast to all mpi tasks
         !--- in the following call to cpl_initialize_events
