@@ -148,17 +148,19 @@ module cpl_agcm
       !******************************************************************
       subroutine coupler_atm_init(nlon,nlat,ilat,ijpak,kstart,ksteps, &
                   kount,kfinal,delt,flndpak,earth_radius, &
-                  lon_coord,lat_coord,gauss_wgt,cell_area)
+                  lon_coord,lat_coord,gauss_wgt,cell_area, &
+                  cpl_river_runoff_in)
 
         integer(kind=8), intent(in) :: nlon,nlat,ilat,ijpak
         integer(kind=8), intent(in) :: kstart,ksteps,kount,kfinal
         real(kind=8),    intent(in) :: delt
-        real(kind=8) :: flndpak(ijpak)
+        real(kind=8)             :: flndpak(ijpak)
         real(kind=8), intent(in) :: earth_radius
         real(kind=8), intent(in) :: lon_coord(:)
         real(kind=8), intent(in) :: lat_coord(:)
         real(kind=8), intent(in) :: gauss_wgt(:)
         real(kind=8), intent(in) :: cell_area(:,:)
+        logical,      intent(in) :: cpl_river_runoff_in
         
         !--- Local
         !--- wrks is required in the calls to MPI_PUTGGB2 but is not used
@@ -170,6 +172,9 @@ module cpl_agcm
         integer :: nc4to8
         type(cpl_vinfo_t)       :: flnd_info
         integer, dimension(3)   :: flnd_tag_array
+
+        !--- is river runoff being passed through the coupler?
+        cpl_river_runoff = cpl_river_runoff_in
 
         !--- These variables will be broadcast to all mpi tasks
         !--- in the following call to cpl_initialize_events
