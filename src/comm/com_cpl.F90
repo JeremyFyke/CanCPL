@@ -704,20 +704,27 @@ module com_cpl
     subroutine init_common_coupler_parameters()
       implicit none
       logical :: namelist_found
+      character(len=256) :: pwd
+      character(:), allocatable :: namelist_file
 
       write(stdout,*) "Initializing common coupler parameters"
+
+      ! get the full path to the namelist, which should be in the
+      !     dir where the model was launched
+      call get_environment_variable('PWD',pwd)
+      namelist_file = trim(pwd)//'/nl_coupler_par'
 
       !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
       ! read in dimensions and coupler configuration namelists
       !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
       ! check if the namelist exists and bail out if not, else open it
-      inquire(file='nl_coupler_par', exist=namelist_found)
+      inquire(file=namelist_file, exist=namelist_found)
       if ( .not. namelist_found ) then
-        write(stderr,'(a)')'=== init_common_coupler_parameters: Namelist file nl_coupler_par is missing.'
+        write(stderr,*)' init_common_coupler_parameters: failed to find ', namelist_file
         flush(stderr)
         call err_exit("init_common_coupler_parameters",-1)
       endif
-      open(96,file='nl_coupler_par',form='formatted')
+      open(96,file=namelist_file,form='formatted')
 
       ! read in the horizontal dimensions
       read(96,comm_coupler_horz_dims)
@@ -1390,13 +1397,20 @@ module com_cpl
         ! local vars
         integer :: mpi_tag, var_count
         logical :: namelist_found
+        character(len=256) :: pwd
         character(len=:), allocatable :: method
+        character(len=:), allocatable :: namelist_file
         integer :: i
 
         namelist /variable_lists/ atm_var_list, ocn_var_list, msg_list
 
         method = "define_cpl_var_list"
         write(stdout,*) method, ": Defining variables lists...."
+
+        ! get full path to namelist file, which should be in the
+        !   dir where the model was launched
+        call get_environment_variable('PWD',pwd)
+        namelist_file = trim(pwd)//'/nl_coupler_par'
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! define default variable types
@@ -1448,17 +1462,18 @@ module com_cpl
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Check if the namelist is present and open it
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        inquire(file='nl_coupler_par', exist=namelist_found)
+        inquire(file=namelist_file, exist=namelist_found)
         if ( .not. namelist_found ) then
-            write(stderr,*) method, " nl_coupler_par missing!"
+            write(stderr,*) method, " Failed to find ", namelist_file
             call err_exit(method, -1)
         endif
-        open(96, file='nl_coupler_par')
+        open(96, file=namelist_file)
 
         !~~~~~~~~~~~~~~~~~~~~~~~
         ! read in variable lists
         !~~~~~~~~~~~~~~~~~~~~~~~
         read(96, variable_lists)
+        close(96)
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Process input lists and populate temporary
