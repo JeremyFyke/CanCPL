@@ -71,11 +71,6 @@ contains
         ! create grid objects
         call init_grids()
 
-        ! write the generated grid info to files for the restart
-        ! TODO: assess if this is needed
-        !call create_atm_grid_file("cpl_atm_grid.nc")
-        !call create_ocn_grid_file("cpl_ocn_grid.nc")
-
         ! FINISH defining the (transfer) events array
         ! TODO: assess we we do a partial initialization under cpl_initialize_events...
         call define_events()

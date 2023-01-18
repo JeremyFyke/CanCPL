@@ -102,24 +102,7 @@ module cancpl_gem
                                                 num_lats_per_grid   = number_of_latitudes, &
                                                 num_lons_per_grid   = number_of_longitudes,&
                                                 earths_radius       = earths_radius)
-
-            !call cpl_init_uniform_grid_coords(  number_of_longitudes = atm_nlon,    &
-            !                                    number_of_latitudes = atm_nlat,     &
-            !                                    latitudes = atm_lat,                &
-            !                                    longitudes = atm_lon,               &
-            !                                    cell_areas = atm_grid_cell_area,    &
-            !                                    earths_radius = atm_earth_radius)
         end if
-
-        !~~~~~~~~~~~~~~~~~~~~~~~
-        ! Define transfer lists
-        !~~~~~~~~~~~~~~~~~~~~~~~
-        ! TODO: how should the send list be handled for AMIP runs (where we send nothing)
-        call define_atm_send_list(n_vars = atm_n_send_var, send_list = atm_send_var, &
-                                    with_biogeochem = with_biogeochem)
-        call define_atm_recv_list(n_vars = atm_n_recv_var, recv_list = atm_recv_var, &
-                                    with_biogeochem = with_biogeochem,               &
-                                    from_file = atm_forcing_from_file)
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Initialize the events list
