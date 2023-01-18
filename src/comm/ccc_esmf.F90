@@ -4247,17 +4247,33 @@ module ccc_esmf
       select case ( trim(adjustl(grid_name)) )
         case ("atm")
           if ( id_atm_grid < 0 ) then
-            write(6,'(a)')"find_grid_id: Uninitialized atm grid."
-            call flush(6)
-            call xit("find_grid_id",-1)
+            write(stderr,*)"find_grid_id: 'atm' grid not initialized!"
+            flush(stderr)
+            call err_exit("find_grid_id", -1)
           endif
           grid_id = id_atm_grid
 
+        case ("atm_yin")
+          if ( id_atm_yin_grid < 0 ) then
+            write(stderr,*) "find_grid_id: 'atm_yin' grid not initialized!"
+            flush(stderr)
+            call err_exit("find_grid_id", -2)
+          endif
+          grid_id = id_atm_yin_grid
+
+        case ("atm_yang")
+          if ( id_atm_yang_grid < 0 ) then
+            write(stderr,*) "find_grid_id: 'atm_yang' grid not initialized!"
+            flush(stderr)
+            call err_exit("find_grid_id", -3)
+          endif
+          grid_id = id_atm_yang_grid
+
         case ("ocn")
           if ( id_ocn_grid < 0 ) then
-            write(6,'(a)')"find_grid_id: Uninitialized ocn grid."
-            call flush(6)
-            call xit("find_grid_id",-2)
+            write(stderr,*)"find_grid_id: 'ocn' gird not initialized!"
+            flush(stderr)
+            call err_exit("find_grid_id", -4)
           endif
           grid_id = id_ocn_grid
 
@@ -4276,9 +4292,9 @@ module ccc_esmf
                 if ( present(imask) ) then
                   if ( .not. associated(cpl_grid(idx)%mask) ) then
                     !--- If the internal mask is not available then accept this match
-                    write(6,*)"find_grid_id: Request to match imask but imask is not" &
+                    write(stderr,*)"find_grid_id: Request to match imask but imask is not" &
                               //" defined for grid ",trim(file_name)
-                    write(6,*)"    Ignoring match request and using grid ", &
+                    write(stderr,*)"    Ignoring match request and using grid ", &
                               trim(file_name)
                     grid_id = idx
                     exit
@@ -4294,9 +4310,9 @@ module ccc_esmf
                   else
                     !--- The shape of imask does not match the
                     !--- shape of the mask in cpl_grid
-                    write(6,*)"find_grid_id: shape mismatch for imask on grid ",trim(file_name)
-                    write(6,*)"    found shape(imask) = ",shape(imask)
-                    write(6,*)" expected shape(imask) = ",shape(cpl_grid(idx)%mask)
+                    write(stderr,*)"find_grid_id: shape mismatch for imask on grid ",trim(file_name)
+                    write(stderr,*)"    found shape(imask) = ",shape(imask)
+                    write(stderr,*)" expected shape(imask) = ",shape(cpl_grid(idx)%mask)
                   endif
                 else
                   !--- Accept this match

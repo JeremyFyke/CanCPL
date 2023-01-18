@@ -1360,6 +1360,7 @@ module com_cpl
         type variable_transfer_info
             character(32)       :: name     = "Not Defined"
             character(32)       :: ccc_name = ""
+            character(32)       :: home_grid = ""
             character(32)       :: transfer_info = ""
             type(regrid_info_t) :: regrid_options = regrid_info_t("","",.false.,.false.)
         end type
@@ -1417,7 +1418,7 @@ module com_cpl
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         default_atm_var%name = ""
         default_atm_var%ccc_name = ""
-        default_atm_var%grid = "atm"
+        default_atm_var%grid = ""
         default_atm_var%size = size_atm_grid
         default_atm_var%nlon = nlon_a
         default_atm_var%nlat = nlat_a
@@ -1428,7 +1429,7 @@ module com_cpl
 
         default_ocn_var%name = ""
         default_ocn_var%ccc_name = ""
-        default_ocn_var%grid = "ocn"
+        default_ocn_var%grid = ""
         default_ocn_var%size = size_ocn_grid
         default_ocn_var%nlon = nlon_o
         default_ocn_var%nlat = nlat_o
@@ -1511,16 +1512,28 @@ module com_cpl
                     case ("misc")
                         tmp_var_list(var_count)          = default_atm_var
                     case default
-                        write(stderr,*) "   Illegal transfer_info field for", &
-                            trim(adjustl(atm_var_list(i)%name)), "in nl_coupler_par's atm_var_list"
+                        write(stderr,*) "   Illegal transfer_info field for ", &
+                            trim(adjustl(atm_var_list(i)%name)), " in nl_coupler_par's atm_var_list"
                         write(stderr,*) "       expected 'send_to_cpl', 'rcv_from_cpl', 'misc'"
                         call err_exit(method,-2)
+                end select
+
+                ! confirm that the variable is assigned to a supported grid
+                select case ( trim(adjustl(atm_var_list(i)%home_grid)) )
+                    case ( "atm", "atm_yin", "atm_yang" )
+                        ! supported grid
+                    case default
+                        write(stderr,*) "   Illegal agcm grid name --> ", trim(adjustl(atm_var_list(i)%home_grid)), " <---"
+                        write(stderr,*) "       for variable ", trim(adjustl(atm_var_list(i)%name))
+                        write(stderr,*) "       in nl_coupler_pars's atm_var_list!"
+                        call err_exit(method,-3)
                 end select
 
                 ! set deltas on the default variable objects
                 tmp_var_list(var_count)%tag      = mpi_tag
                 tmp_var_list(var_count)%name     = atm_var_list(i)%name
                 tmp_var_list(var_count)%ccc_name = atm_var_list(i)%ccc_name
+                tmp_var_list(var_count)%grid     = atm_var_list(i)%home_grid
                 tmp_var_list(var_count)%regrid   = atm_var_list(i)%regrid_options
             end if
         end do
@@ -1548,16 +1561,28 @@ module com_cpl
                     case ("misc")
                         tmp_var_list(var_count)           = default_ocn_var
                     case default
-                        write(stderr,*) "   Illegal transfer_info field for", &
-                            trim(adjustl(ocn_var_list(i)%name)), "in nl_coupler_par's ocn_var_list"
-                        write(stderr,*) "       expected 'atm2cpl', 'cpl2atm', 'ocn2cpl', or 'cpl2ocn'"
-                        call err_exit(method,-2)
+                        write(stderr,*) "   Illegal transfer_info field for ", &
+                            trim(adjustl(ocn_var_list(i)%name)), " in nl_coupler_par's ocn_var_list"
+                        write(stderr,*) "       expected 'send_to_cpl', 'rcv_from_cpl', or 'misc'"
+                        call err_exit(method,-4)
+                end select
+
+                ! confirm that the variable is assigned to a supported grid
+                select case ( trim(adjustl(ocn_var_list(i)%home_grid)) )
+                    case ( "ocn" )
+                        ! supported grid
+                    case default
+                        write(stderr,*) "   Illegal ocn grid name --> ", trim(adjustl(ocn_var_list(i)%home_grid)), " <---"
+                        write(stderr,*) "       for variable ", trim(adjustl(ocn_var_list(i)%name))
+                        write(stderr,*) "       in nl_coupler_pars's ocn_var_list!"
+                        call err_exit(method,-5)
                 end select
 
                 ! set deltas on the defaults
                 tmp_var_list(var_count)%tag      = mpi_tag
                 tmp_var_list(var_count)%name     = ocn_var_list(i)%name
                 tmp_var_list(var_count)%ccc_name = ocn_var_list(i)%ccc_name
+                tmp_var_list(var_count)%grid     = ocn_var_list(i)%home_grid
                 tmp_var_list(var_count)%regrid   = ocn_var_list(i)%regrid_options
             end if
         end do
