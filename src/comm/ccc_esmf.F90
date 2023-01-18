@@ -4331,6 +4331,22 @@ module ccc_esmf
           endif
           grid_id = id_atm_grid
 
+        case ("atm_yin")
+          if ( id_atm_yin_grid < 0 ) then
+            write(stderr,*) "find_grid_id: 'atm_yin' grid not initialized!"
+            flush(stderr)
+            call err_exit("find_grid_id", -2)
+          endif
+          grid_id = id_atm_yin_grid
+
+        case ("atm_yang")
+          if ( id_atm_yang_grid < 0 ) then
+            write(stderr,*) "find_grid_id: 'atm_yang' grid not initialized!"
+            flush(stderr)
+            call err_exit("find_grid_id", -3)
+          endif
+          grid_id = id_atm_yang_grid
+
         case ("ocn")
           if ( id_ocn_grid < 0 ) then
             write(stderr,*)"find_grid_id: 'ocn' gird not initialized!"

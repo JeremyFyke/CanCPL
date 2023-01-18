@@ -1417,6 +1417,7 @@ module com_cpl
         type variable_transfer_info
             character(32)       :: name     = ""
             character(32)       :: ccc_name = ""
+            character(32)       :: home_grid = ""
             character(32)       :: transfer_info = ""
             type(regrid_info_t) :: regrid_options = regrid_info_t("","",.false.,.false.)
         end type
@@ -1464,7 +1465,7 @@ module com_cpl
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         default_atm_var%name = ""
         default_atm_var%ccc_name = ""
-        default_atm_var%grid = "atm"
+        default_atm_var%grid = ""
         default_atm_var%size = size_atm_grid
         default_atm_var%nlon = nlon_a
         default_atm_var%nlat = nlat_a
@@ -1475,7 +1476,7 @@ module com_cpl
 
         default_ocn_var%name = ""
         default_ocn_var%ccc_name = ""
-        default_ocn_var%grid = "ocn"
+        default_ocn_var%grid = ""
         default_ocn_var%size = size_ocn_grid
         default_ocn_var%nlon = nlon_o
         default_ocn_var%nlat = nlat_o
@@ -1549,70 +1550,96 @@ module com_cpl
         !------------------------
         tmp_atm2cpl_list(:) = ""
         tmp_cpl2atm_list(:) = ""
-        do i = 1, num_atm_vars
+        do i = 1, temp_array_size
+            if ( trim(adjustl(atm_var_list(i)%name)) /= "Not Defined" ) then
+                ! increment counters
+                var_count = var_count + 1
+                mpi_tag   = mpi_tag + 1
 
-            ! Check if this is part of the main send/receive operations
-            select case ( trim(adjustl(atm_var_list(i)%transfer_info)) )
-                case ("send_to_cpl")
-                    atm_n_send_var                   = atm_n_send_var + 1
-                    cpl_var_list(var_count)          = default_atm_var
-                    tmp_atm2cpl_list(atm_n_send_var) = trim(adjustl(atm_var_list(i)%name))
-                case ("rcv_from_cpl")
-                    atm_n_recv_var                   = atm_n_recv_var + 1
-                    cpl_var_list(var_count)          = default_atm_var
-                    tmp_cpl2atm_list(atm_n_recv_var) = trim(adjustl(atm_var_list(i)%name))
-                case ("misc")
-                    cpl_var_list(var_count)          = default_atm_var
-                case default
-                    write(stderr,*) "Illegal transfer_info field for", &
-                        trim(adjustl(atm_var_list(i)%name)), "in nl_coupler_par's atm_var_list"
-                    write(stderr,*) "   expected 'send_to_cpl', 'rcv_from_cpl', 'misc'"
-                    call err_exit(method,-2)
-            end select
+                ! How is this var to be used
+                select case ( trim(adjustl(atm_var_list(i)%transfer_info)) )
+                    case ("send_to_cpl")
+                        atm_n_send_var                   = atm_n_send_var + 1
+                        tmp_var_list(var_count)          = default_atm_var
+                        tmp_atm2cpl_list(atm_n_send_var) = trim(adjustl(atm_var_list(i)%name))
+                    case ("rcv_from_cpl")
+                        atm_n_recv_var                   = atm_n_recv_var + 1
+                        tmp_var_list(var_count)          = default_atm_var
+                        tmp_cpl2atm_list(atm_n_recv_var) = trim(adjustl(atm_var_list(i)%name))
+                    case ("misc")
+                        tmp_var_list(var_count)          = default_atm_var
+                    case default
+                        write(stderr,*) "   Illegal transfer_info field for ", &
+                            trim(adjustl(atm_var_list(i)%name)), " in nl_coupler_par's atm_var_list"
+                        write(stderr,*) "       expected 'send_to_cpl', 'rcv_from_cpl', 'misc'"
+                        call err_exit(method,-2)
+                end select
 
-            ! set deltas on the defaults
-            cpl_var_list(var_count)%tag      = mpi_tag
-            cpl_var_list(var_count)%name     = atm_var_list(i)%name
-            cpl_var_list(var_count)%ccc_name = atm_var_list(i)%ccc_name
-            cpl_var_list(var_count)%regrid   = atm_var_list(i)%regrid_options
+                ! confirm that the variable is assigned to a supported grid
+                select case ( trim(adjustl(atm_var_list(i)%home_grid)) )
+                    case ( "atm", "atm_yin", "atm_yang" )
+                        ! supported grid
+                    case default
+                        write(stderr,*) "   Illegal agcm grid name --> ", trim(adjustl(atm_var_list(i)%home_grid)), " <---"
+                        write(stderr,*) "       for variable ", trim(adjustl(atm_var_list(i)%name))
+                        write(stderr,*) "       in nl_coupler_pars's atm_var_list!"
+                        call err_exit(method,-3)
+                end select
 
-            ! increment counters
-            var_count = var_count + 1
-            mpi_tag   = mpi_tag + 1
+                ! set deltas on the default variable objects
+                tmp_var_list(var_count)%tag      = mpi_tag
+                tmp_var_list(var_count)%name     = atm_var_list(i)%name
+                tmp_var_list(var_count)%ccc_name = atm_var_list(i)%ccc_name
+                tmp_var_list(var_count)%grid     = atm_var_list(i)%home_grid
+                tmp_var_list(var_count)%regrid   = atm_var_list(i)%regrid_options
+            end if
         end do
 
         tmp_ocn2cpl_list(:) = ""
         tmp_cpl2ocn_list(:) = ""
-        do i = 1, num_ocn_vars
+        do i = 1, temp_array_size
+            if ( trim(adjustl(ocn_var_list(i)%name)) /= "Not Defined" ) then
+                ! increment counters
+                var_count = var_count + 1
+                mpi_tag   = mpi_tag + 1
 
-            ! Check if this is part of the main send/receive operations
-            select case ( trim(adjustl(ocn_var_list(i)%transfer_info)) )
-                case ("send_to_cpl")
-                    nemo_n_send_var                   = nemo_n_send_var + 1
-                    cpl_var_list(var_count)           = default_ocn_var
-                    tmp_ocn2cpl_list(nemo_n_send_var) = trim(adjustl(ocn_var_list(i)%name))
-                case ("rcv_from_cpl")
-                    nemo_n_recv_var                   = nemo_n_recv_var + 1
-                    cpl_var_list(var_count)           = default_ocn_var
-                    tmp_cpl2ocn_list(nemo_n_recv_var) = trim(adjustl(ocn_var_list(i)%name))
-                case ("misc")
-                    cpl_var_list(var_count)           = default_ocn_var
-                case default
-                    write(stderr,*) "Illegal transfer_info field for", &
-                        trim(adjustl(ocn_var_list(i)%name)), "in nl_coupler_par's ocn_var_list"
-                    write(stderr,*) "   expected 'atm2cpl', 'cpl2atm', 'ocn2cpl', or 'cpl2ocn'"
-                    call err_exit(method,-2)
-            end select
+                ! How is the var to be used?
+                select case ( trim(adjustl(ocn_var_list(i)%transfer_info)) )
+                    case ("send_to_cpl")
+                        nemo_n_send_var                   = nemo_n_send_var + 1
+                        tmp_var_list(var_count)           = default_ocn_var
+                        tmp_ocn2cpl_list(nemo_n_send_var) = trim(adjustl(ocn_var_list(i)%name))
+                    case ("rcv_from_cpl")
+                        nemo_n_recv_var                   = nemo_n_recv_var + 1
+                        tmp_var_list(var_count)           = default_ocn_var
+                        tmp_cpl2ocn_list(nemo_n_recv_var) = trim(adjustl(ocn_var_list(i)%name))
+                    case ("misc")
+                        tmp_var_list(var_count)           = default_ocn_var
+                    case default
+                        write(stderr,*) "   Illegal transfer_info field for ", &
+                            trim(adjustl(ocn_var_list(i)%name)), " in nl_coupler_par's ocn_var_list"
+                        write(stderr,*) "       expected 'send_to_cpl', 'rcv_from_cpl', or 'misc'"
+                        call err_exit(method,-4)
+                end select
 
-            ! set deltas on the defaults
-            cpl_var_list(var_count)%tag      = mpi_tag
-            cpl_var_list(var_count)%name     = ocn_var_list(i)%name
-            cpl_var_list(var_count)%ccc_name = ocn_var_list(i)%ccc_name
-            cpl_var_list(var_count)%regrid   = ocn_var_list(i)%regrid_options
+                ! confirm that the variable is assigned to a supported grid
+                select case ( trim(adjustl(ocn_var_list(i)%home_grid)) )
+                    case ( "ocn" )
+                        ! supported grid
+                    case default
+                        write(stderr,*) "   Illegal ocn grid name --> ", trim(adjustl(ocn_var_list(i)%home_grid)), " <---"
+                        write(stderr,*) "       for variable ", trim(adjustl(ocn_var_list(i)%name))
+                        write(stderr,*) "       in nl_coupler_pars's ocn_var_list!"
+                        call err_exit(method,-5)
+                end select
 
-            ! increment counters
-            var_count = var_count + 1
-            mpi_tag   = mpi_tag + 1
+                ! set deltas on the defaults
+                tmp_var_list(var_count)%tag      = mpi_tag
+                tmp_var_list(var_count)%name     = ocn_var_list(i)%name
+                tmp_var_list(var_count)%ccc_name = ocn_var_list(i)%ccc_name
+                tmp_var_list(var_count)%grid     = ocn_var_list(i)%home_grid
+                tmp_var_list(var_count)%regrid   = ocn_var_list(i)%regrid_options
+            end if
         end do
 
         ! allocate atm send/receive lists with appropriate variables
