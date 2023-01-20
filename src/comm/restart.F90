@@ -35,7 +35,140 @@ module restart
 
   character(len=256) :: strng = " "
 
+  !> Define all variable info needed for restart
+  type restart_var_info
+    character(32)   :: var_name         = ""
+    integer         :: group_id         = -1 ! identifier to say what component this var originated from (used in storage)
+    character(16)   :: short_grid_name  = "" ! short grid name (atm, atm_yin, atm_yang, ocn)
+  end type restart_var_info
+
   contains
+
+    subroutine determine_restart_vars(restart_vars, uniq_short_grid_names)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        !
+        !   Determine variables that are expected within
+        !       the restart, along with the grid they live on
+        !       and what group they belong to.
+        !
+        !   This information is determined by inspecting the transfer
+        !       events array, and looking at the variable info stored
+        !       in the central cpl_var_list.
+        !
+        !   Notes:
+        !       - the short grid name is used so we can access the grid id later and
+        !           get the dimensions for it
+        !       - the group id is used to accesses the storage space
+        !       - the PREVIOUS way this was done, in the old restart_init,
+        !           it would do a bunch of work to make sure there weren't
+        !           duplicate variables in the determined list.. Im not sure
+        !           this complexity is necessary, so I avoid it here
+        !       - assess the use of the group id variable... its not clear why its
+        !           necessary
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        implicit none
+
+        ! INPUTS
+        type(restart_var_info), allocatable, dimension(:), intent(out) :: restart_vars
+        character(len=16),      allocatable, dimension(:), intent(out) :: uniq_short_grid_names
+
+        ! LOCAL
+        integer :: i, j, group_id
+        integer :: num_restart_vars, num_unique_grids
+        logical :: short_grid_name_used
+        character(len=16) :: short_grid_name
+        character(:), allocatable :: method
+        type(restart_var_info), dimension(100) :: tmp_restart_vars          ! work space to hold var info as we inspect the events
+        character(len=16), dimension(10)       :: tmp_uniq_short_grid_names ! work space to hold short grid names 
+        type(cpl_vinfo_t) :: tmp_var_info
+
+        method = "determine_restart_vars"
+        tmp_uniq_short_grid_names(:) = ""
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Determine number of restart vars necessary and their group ids and home grids
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        num_restart_vars = 0
+        num_unique_grids = 0
+        do i = 1, nevents
+            ! skip msg events
+            if ( event(i)%is_msg ) then
+                cycle
+            endif
+
+            num_restart_vars = num_restart_vars + 1
+            tmp_restart_vars(num_restart_vars)%var_name = trim(adjustl(event(i)%put_var))
+
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            ! figure out the group id for this variable
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            ! NOTE: in the restart_init routine there was some odd filtering done on the group ids, via
+            !   filter_group_ID.. This is skipped for now as its not clear this is necessary.
+            select case ( trim(adjustl(event(i)%put_model)) )
+                case ( "ocn" )
+                    ! going to the ocn, assumed to come from the atmosphere
+                    group_id = atm_gid
+                case ( "atm" )
+                    ! going to atm, assumed to come from ocn
+                    group_id = ocn_gid
+                case ( "cpl" )
+                    ! check where the data is coming from
+                    select case ( trim(adjustl(event(i)%get_model)) )
+                        case ( "ocn" )
+                            group_id = ocn_gid
+                        case ( "atm" )
+                            group_id = atm_gid
+                        case default
+                            write(stderr,*) method, ": unexpected get_model! --> ", trim(adjustl(event(i)%get_model)), " <--"
+                            write(stderr,*) "   unable to determine group id"
+                            call err_exit(method,-1)
+                    end select
+                case default
+                    write(stderr,*) method, ": unexpected put_model! --> ", trim(adjustl(event(i)%put_model)), " <--"
+                    write(stderr,*) "   unable to determine group id"
+                    call err_exit(method,-1)
+            end select
+            tmp_restart_vars(num_restart_vars)%group_id = group_id
+
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            ! figure out the grid id for associated with this variable
+            !   (i.e: what grid it lives on)
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            tmp_var_info = find_cpl_vinfo( name = tmp_restart_vars(num_restart_vars)%var_name )
+            short_grid_name = tmp_var_info%grid
+            tmp_restart_vars(num_restart_vars)%short_grid_name = short_grid_name
+
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            ! store short grid name if it hasn't been used
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            short_grid_name_used = .false.
+            do j = 1, size(tmp_uniq_short_grid_names)
+                if ( trim(adjustl(short_grid_name)) == trim(adjustl(tmp_uniq_short_grid_names(j))) ) then
+                    short_grid_name_used = .true.
+                    exit
+                end if
+            end do
+            if ( .not. short_grid_name_used ) then
+                num_unique_grids = num_unique_grids + 1
+                tmp_uniq_short_grid_names(num_unique_grids) = short_grid_name
+            end if
+        end do
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Store info in appropriately sized arrays
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        allocate(restart_vars(num_restart_vars), uniq_short_grid_names(num_unique_grids))
+        write(stdout,*) method, " found ", num_restart_vars, "necessary restart variables"
+        write(stdout,*) "   on different", num_unique_grids, " grids"
+        do i = 1, num_restart_vars
+            restart_vars(i)%var_name         = tmp_restart_vars(i)%var_name
+            restart_vars(i)%group_id         = tmp_restart_vars(i)%group_id
+            restart_vars(i)%short_grid_name  = tmp_restart_vars(i)%short_grid_name
+        end do
+        do i = 1, num_unique_grids
+            uniq_short_grid_names(i) = tmp_uniq_short_grid_names(i)
+        end do
+    end subroutine determine_restart_vars
 
     !***************************************************************************
     !--- Initialize cpl_rs_var_name_atm and cpl_rs_var_name_ocn
@@ -128,7 +261,7 @@ module restart
           write(6,'(a,i3)')'restart_init: nvar_ocn = ',nvar_ocn
           if ( nvar_ocn > 0 ) write(6,'(8(2x,a12," gid=",i2))') &
              (cpl_rs_var_name_ocn(idx1),cpl_rs_var_gid_ocn(idx1),idx1=1,nvar_ocn)
-          call flush(6)
+          flush(6)
         endif
 
       endif
@@ -217,7 +350,7 @@ module restart
           write(6,'(a,i3)')'restart_init: nvar_atm = ',nvar_atm
           if ( nvar_atm > 0 ) write(6,'(8(2x,a12," gid=",i2))') &
              (cpl_rs_var_name_atm(idx1),cpl_rs_var_gid_atm(idx1),idx1=1,nvar_atm)
-          call flush(6)
+          flush(6)
         endif
 
       endif
@@ -394,119 +527,125 @@ module restart
     !***************************************************************************
     !--- Write a CanCPL restart file
     !***************************************************************************
-    subroutine restart_write(rs_file, time_string, initial, save_to_datapath)
-      character(*), intent(in) :: rs_file
-      character(*), intent(in) :: time_string
-      logical, intent(in), optional :: initial
-      logical, intent(in), optional :: save_to_datapath
+    subroutine restart_write(rs_file, time_string, initial)
 
-      !--- Local
-      integer(kind=4) :: rs_fid, ncstat, vid
-      integer :: idx1, nwrds
-      character(32) :: var_name
-      character(128) :: cs_file
-      logical :: write_initial_values
-      !--- Space for data that is read from storage and written to the restart
-      real(kind=8), pointer :: vals(:) => null()
-      real(kind=8), pointer :: vals2d(:,:) => null()
-      integer(kind=8) :: time_out
+        !~~~~~~~~~~~~~~
+        ! INPUTS/OUPUTS
+        !~~~~~~~~~~~~~~
+        character(*), intent(in) :: rs_file
+        character(*), intent(in) :: time_string
+        logical, intent(in), optional :: initial
 
-      !--- Determine if initial values are written to the restart file
-      !--- rather than field values read from internal storage
-      if ( present(initial) ) then
-        write_initial_values = initial
-      else
-        write_initial_values = .false.
-      endif
+        !~~~~~~~
+        ! Local
+        !~~~~~~~
+        integer(kind=4) :: rs_fid, ncstat, var_id
+        integer :: i, j, nwrds
+        integer :: nlat, nlon, olap
+        integer :: error_num = 1
+        type(cpl_vinfo_t) :: tmp_vinfo
+        character(32)     :: var_name
+        character(128)    :: cs_file
+        logical           :: write_initial_values
+        character(:), allocatable :: method
 
-      !--- Create a restart file, define all variables and return the netcdf file id
-      call restart_create(rs_file, rs_fid, time_string)
+        ! Arrays to store information about what should be in the restart
+        character(16),          allocatable, dimension(:) :: uniq_short_grid_names
+        type(restart_var_info), allocatable, dimension(:) :: restart_vars
+        integer :: num_restart_vars = 0
+        integer :: num_uniq_grids = 0
 
-      if ( nvar_atm > 0 ) then
-        !--- Write atm fields to the restart file
-        allocate( vals2d(nlon_a_with_olap,nlat_a) )
-        do idx1=1,size(cpl_rs_var_name_atm)
-          var_name = trim(adjustl(cpl_rs_var_name_atm(idx1)))
-          time_out = 0
+        ! Space for data that is read from storage and written to the restart
+        real(kind=8), pointer,     dimension(:)   :: vals(:) ! ... needs to be a pointer to work with store_readRecord's assumption
+        real(kind=8), allocatable, dimension(:,:) :: vals2d(:,:)
+        integer(kind=8) :: time_out
 
-          if ( write_initial_values ) then
-            !--- Use initial values for restart fields
-            call restart_get_initial_values(var_name, nlon_a_with_olap, nlat_a, vals2d)
+        method = "restart_write"
 
-          else
-            !--- Get field data from internal storage
-            !--- Get the last record that was written to storage for the current name
-            nwrds = store_readRecord(var_name, cpl_rs_var_gid_atm(idx1), vals, idx=-1, time_out=time_out)
+        ! Are we writing initialized values?
+        if ( present(initial) ) then
+            write_initial_values = initial
+        else
+            write_initial_values = .false.
+        endif
 
-            if ( nwrds /= nlon_a_with_olap*nlat_a ) then
-              write(6,'(3a)')"restart_write: Size mismatch reading ", &
-                             trim(cpl_rs_var_name_atm(idx1))," from internal storage."
-              write(6,*)"   Expected ",nlon_a_with_olap*nlat_a,"  Found ",nwrds
-              call xit("restart_write",-1)
-            endif
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Initialize restart file, with all the necessary vars defined (determined from the
+        !     transfer events list) and return the variable list
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        call restart_create(rs_file = rs_file, rs_fid = rs_fid, time_string = time_string,  &
+                                restart_vars = restart_vars,                                &
+                                uniq_short_grid_names = uniq_short_grid_names)
+        num_restart_vars = size(restart_vars)
+        num_uniq_grids   = size(uniq_short_grid_names)
+        if (( num_restart_vars == 0 ) .or. ( num_uniq_grids == 0 )) then
+            write(stderr,*) method, " Failed to identify any restart vars or grids from the coupler transfer events!"
+            call err_exit(method, -1)
+        end if
 
-            !--- Assign these values to a 2d array for the write to the restart
-            vals2d(:,:) = reshape( vals(1:nwrds), (/nlon_a_with_olap,nlat_a/) )
-          endif
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Loop over all variables and write values to the restart, loading
+        !   initial values if desired
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        do i = 1, num_restart_vars
+            ! figure out the expected size of this variable
+            tmp_vinfo = find_cpl_vinfo(name = trim(restart_vars(i)%var_name))
+            nlat = tmp_vinfo%nlat
+            nlon = tmp_vinfo%nlon
+            olap = tmp_vinfo%olap
 
-          !--- Write this field to the restart file
-          ncstat =  nf90_inq_varid(rs_fid, trim(cpl_rs_var_name_atm(idx1)), vid)
-          call nc_error_handler(rs_fid, ncstat, 1)
-          ncstat = nf90_put_var( rs_fid, vid, vals2d )
-          call nc_error_handler(rs_fid, ncstat, 2, "writing "//trim(var_name))
+            ! make sure we have the appropriate size for the storage space and 0 it out
+            if ( allocated(vals2d) ) then
+                if ( size(vals2d) /= (nlon+olap)*nlat ) then
+                    ! previous use of workspace for for a different grid, reallocate
+                    deallocate(vals2d)
+                    allocate(vals2d( nlon+olap, nlat ))
+                endif
+            else
+                allocate(vals2d( nlon+olap, nlat ))
+            end if
+            vals2d(:,:) = 0
 
-          write(6,'(3a,i10,2a)')"restart_write: Wrote ",trim(cpl_rs_var_name_atm(idx1)), &
-                         " at time ",time_out," to ",trim(rs_file)
-          call flush(6)
-        enddo
-        if ( associated(vals)   ) deallocate( vals )
-        if ( associated(vals2d) ) deallocate( vals2d )
-      endif
+            ! get values
+            !-----------
+            if ( write_initial_values ) then
+                ! get initialized values
+                call restart_get_initial_values(restart_vars(i)%var_name, (nlon+olap), nlat, vals2d)
+            else
+                ! pull the most recent record for this var
+                nwrds = store_readRecord(restart_vars(i)%var_name, restart_vars(i)%group_id, vals, &
+                                            idx=-1, time_out=time_out)
 
-      if ( nvar_ocn > 0 ) then
-        !--- Write ocn fields to the restart file
-        allocate( vals2d(nlon_o_with_olap,nlat_o) )
-        do idx1=1,size(cpl_rs_var_name_ocn)
-          var_name = trim(adjustl(cpl_rs_var_name_ocn(idx1)))
-          time_out = 0
+                ! make sure we get the right size of data
+                if ( nwrds /= (nlon+olap)*nlat ) then
+                    write(stderr,*) method, " Size mismatch when reading ", trim(restart_vars(i)%var_name)
+                    write(stderr,*) "   from storage! Expected ", (nlon+olap)*nlat, " but found", nwrds
+                    call err_exit(method, -2)
+                end if
 
-          if ( write_initial_values ) then
-            !--- Use initial values for restart fields
-            call restart_get_initial_values(var_name, nlon_o_with_olap, nlat_o, vals2d)
+                ! store retrieved 1d values into 2d array
+                vals2d(:,:) = reshape( vals(1:nwrds), (/nlon+olap, nlat/))
+            end if
 
-          else
-            !--- Get field data from internal storage
-            !--- Get the last record that was written to storage for the current name
-            nwrds = store_readRecord(var_name, cpl_rs_var_gid_ocn(idx1), vals, idx=-1, time_out=time_out)
+            ! write values
+            !-------------
+            ! get the variable id
+            ncstat = nf90_inq_varid(rs_fid, trim(restart_vars(i)%var_name), var_id)
+            call nc_error_handler(rs_fid, ncstat, error_num, "finding "//trim(restart_vars(i)%var_name)//" in restart")
+            error_num = error_num+1
 
-            if ( nwrds /= nlon_o_with_olap*nlat_o ) then
-              write(6,'(3a)')"restart_write: Size mismatch reading ", &
-                             trim(cpl_rs_var_name_ocn(idx1))," from internal storage."
-              write(6,*)"   Expected ",nlon_o_with_olap*nlat_o,"  Found ",nwrds
-              call xit("restart_write",-1)
-            endif
+            ! write it!
+            ncstat = nf90_put_var(rs_fid, var_id, vals2d)
+            call nc_error_handler(rs_fid, ncstat, error_num, "writing "//trim(restart_vars(i)%var_name)//" in restart")
+        end do
 
-            !--- Assign these values to a 2d array for the write to the restart
-            vals2d(:,:) = reshape( vals(1:nwrds), (/nlon_o_with_olap,nlat_o/) )
-          endif
+        ! Clean up
+        if (allocated(vals2d)) deallocate(vals2d)
+        if (associated(vals))  deallocate(vals)
 
-          !--- Write this field to the restart file
-          ncstat =  nf90_inq_varid(rs_fid, trim(cpl_rs_var_name_ocn(idx1)), vid)
-          call nc_error_handler(rs_fid, ncstat, 5)
-          ncstat = nf90_put_var( rs_fid, vid, vals2d )
-          call nc_error_handler(rs_fid, ncstat, 6, "writing "//trim(var_name))
-
-          write(6,'(3a,i10,2a)')"restart_write: Wrote ",trim(cpl_rs_var_name_ocn(idx1)), &
-                         " at time ",time_out," to ",trim(rs_file)
-          call flush(6)
-        enddo
-        if ( associated(vals)   ) deallocate( vals )
-        if ( associated(vals2d) ) deallocate( vals2d )
-      endif
-
-      !--- Close the restart file
-      ncstat = nf90_close(rs_fid)
-      call nc_error_handler(rs_fid, ncstat, 99)
+        ! Close the restart file
+        ncstat = nf90_close(rs_fid)
+        call nc_error_handler(rs_fid, ncstat, 99)
 
     end subroutine restart_write
 
@@ -733,238 +872,226 @@ module restart
 
     end subroutine store_assign2d
 
-    !***************************************************************************
-    !--- Create a CanCPL restart file
-    !***************************************************************************
-    subroutine restart_create(rs_file, rs_fid, time_string)
-      character(*),    intent(in)  :: rs_file
-      character(*),    intent(in)  :: time_string
-      integer(kind=4), intent(out) :: rs_fid
+    subroutine restart_create(rs_file, rs_fid, time_string, restart_vars, uniq_short_grid_names)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        !   Create restart file, with all the desired fields
+        !   initialized (not filled).
+        !
+        !   Notes:
+        !       - I don't like that we need to loop through the
+        !           grid_dim_var_ids to find the matching
+        !           index.. if only we could make a dictionary
+        !           like structure..
+        !       - in the earlier iteration of this routine it
+        !           used nc_add_var_meta_data, which has
+        !           hard coded information.. I don't use this
+        !           here because we would need to add hard coded
+        !           information to the routine.. we can
+        !           probably add information to the vinfo type
+        !           and use that?
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-      !--- Local
-      integer (kind=4) :: ncstat, vid, idx
-      integer (kind=4) :: lon_dim_atm_id, lat_dim_atm_id
-      integer (kind=4) :: lon_dim_ocn_id, lat_dim_ocn_id
-      integer (kind=4) :: lon_atm_id, lat_atm_id
-      integer (kind=4) :: lon_ocn_id, lat_ocn_id
-      integer :: idx1, grid_file_type
-      character(32) :: var_name
+        implicit none
+        character(*),                                      intent(in)  :: rs_file
+        character(*),                                      intent(in)  :: time_string
+        integer(kind=4),                                   intent(out) :: rs_fid
+        character(16),          allocatable, dimension(:), intent(out) :: uniq_short_grid_names
+        type(restart_var_info), allocatable, dimension(:), intent(out) :: restart_vars
 
-      character(64) :: method = "restart_create"
+        !--- Local
+        integer       :: ncstat, i, grid_id, j, grid_info_ind, vid
+        integer       :: error_num = 1
+        character(64) :: method = "restart_create"
+        character(16) :: shrt_grid_name
+        character(32) :: dim_var_name
+        integer       :: num_restart_vars, num_uniq_grids
+        integer       :: nlat, nlon, olap
+        real, pointer, dimension(:,:) :: grid_lats => null() ! ugh these aren't used as pointers but we need to match
+        real, pointer, dimension(:,:) :: grid_lons => null() !   the get_grid_coord interface..
+        real, allocatable, dimension(:,:) :: lons_with_overlap
+        real, allocatable, dimension(:,:) :: lats_with_overlap
+        type(cpl_vinfo_t) :: tmp_vinfo
 
-      !--- The total number of points in each grid
-      integer :: grid_size_atm, grid_size_ocn
+        ! define type that can be used to grid dimension ids, and
+        !   its expected longitudal overlap, which
+        !   can be achieved via its short grid name
+        type grid_restart_info
+            character(16) :: shrt_grid_name
+            integer       :: nlon_id
+            integer       :: nlat_id
+            integer       :: lons_id
+            integer       :: lats_id
+            integer       :: expected_lon_overlap
+        end type grid_restart_info
+        type(grid_restart_info), allocatable, dimension(:) :: grid_dim_var_ids
 
-      !--- The shape of each grid ie (nx,ny)
-      integer :: grid_dims_atm(2), grid_dims_ocn(2)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! get information on the necessary restart vars and determine
+        !     how many grids need to be contained in the restart
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        call determine_restart_vars(restart_vars, uniq_short_grid_names)
+        num_restart_vars = size(restart_vars)
+        num_uniq_grids = size(uniq_short_grid_names)
 
-      !--- lon/lat of grid cell centers
-      real(kind=8), pointer ::  mid_lon_atm(:,:) => null(), mid_lon_ocn(:,:) => null()
-      real(kind=8), pointer ::  mid_lat_atm(:,:) => null(), mid_lat_ocn(:,:) => null()
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! initiate restart file and store some meta data
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ncstat = nf90_create(rs_file, NF90_NETCDF4, rs_fid)
+        call nc_error_handler(rs_fid, ncstat, error_num, "Creating restart file "//trim(rs_file))
+        error_num = error_num+1
 
-      !--- On return the netcdf file will be open and in data mode
+        ! restart time
+        ncstat = nf90_put_att(rs_fid, NF90_GLOBAL, "restart_time", trim(time_string) )
+        call nc_error_handler(rs_fid, ncstat, error_num, "Adding restart time")
+        error_num = error_num+1
 
-      !--- Ensure the list of restart variables is defined
-      call restart_init()
-
-      !--- Create the output netcdf file in netcdf 4 format
-      ncstat = nf90_create(rs_file, NF90_NETCDF4, rs_fid)
-      call nc_error_handler(rs_fid, ncstat, 1, "Creating restart file "//trim(rs_file))
-
-      !--- Write global attributes
-      ncstat = nf90_put_att(rs_fid, NF90_GLOBAL, "restart_time", trim(time_string) )
-      call nc_error_handler(rs_fid, ncstat, 2, "adding global attribute restart_time")
-
-      if ( len_trim(env_runid) > 0 ) then
+        ! runid
         ncstat = nf90_put_att(rs_fid, NF90_GLOBAL, "CCCma_runid", trim(env_runid) )
-        call nc_error_handler(rs_fid, ncstat, 3, "adding global attribute CCCma_runid")
-      endif
+        call nc_error_handler(rs_fid, ncstat, error_num, "Adding runid")
+        error_num = error_num+1
 
-      !--- Define dimension IDs
-      ncstat = nf90_def_dim(rs_fid, "nlon_atm", nlon_a_with_olap, lon_dim_atm_id)
-      call nc_error_handler(rs_fid, ncstat, 6, "Defining lon dim atm")
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! define each unique grid, and determine if we need to account for long. overlap
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        allocate(grid_dim_var_ids(num_uniq_grids))
+        do i = 1, num_uniq_grids
+            ! access grid params
+            !-------------------
+            ! grid name
+            shrt_grid_name = uniq_short_grid_names(i)
+            grid_dim_var_ids(i)%shrt_grid_name = shrt_grid_name
 
-      ncstat = nf90_def_dim(rs_fid, "nlat_atm", nlat_a, lat_dim_atm_id)
-      call nc_error_handler(rs_fid, ncstat, 7, "Defining lat dim atm")
+            ! expected longitudinal overlap on housed variables
+            !   (we need this because variables get stored in restarts with the overlaps)
+            olap = -99
+            do j = 1, num_restart_vars
+                if ( trim(restart_vars(j)%short_grid_name) == trim(shrt_grid_name) ) then
+                    ! Pull overlap value from first variable on matching grid
+                    ! ASSUMES THAT THE OVERLAP IS CONSISTENT FOR EACH GRID
+                    tmp_vinfo = find_cpl_vinfo(name = restart_vars(j)%var_name)
+                    olap = tmp_vinfo%olap
+                    exit
+                end if
+            end do
+            if ( olap < 0 ) then
+                write(stderr,*) trim(method), " failed to figure out the number of overlaps used for ", &
+                                    trim(shrt_grid_name)
+                call err_exit(method,-1)
+            end if
+            grid_dim_var_ids(i)%expected_lon_overlap = olap
 
-      ncstat = nf90_def_dim(rs_fid, "nlon_ocn", nlon_o_with_olap, lon_dim_ocn_id)
-      call nc_error_handler(rs_fid, ncstat, 8, "Defining lon dim ocn")
+            ! set the lon/lat dims
+            grid_id = find_grid_id(grid_name = shrt_grid_name)
+            nlon = cpl_grid(grid_id)%nx + olap
+            nlat = cpl_grid(grid_id)%ny
 
-      ncstat = nf90_def_dim(rs_fid, "nlat_ocn", nlat_o, lat_dim_ocn_id)
-      call nc_error_handler(rs_fid, ncstat, 9, "Defining lat dim ocn")
+            ! define dimensions
+            !-------------------
+            ! extents
+            dim_var_name = "nlon_"//trim(adjustl(shrt_grid_name))
+            ncstat = nf90_def_dim(rs_fid, trim(dim_var_name), nlon, grid_dim_var_ids(i)%nlon_id)
+            call nc_error_handler(rs_fid, ncstat, error_num, "defining "//trim(dim_var_name))
+            error_num = error_num+1
 
-      !--- Define ATM coordinate variables
-      lon_atm_id = -1
-      lat_atm_id = -1
-      if ( len_trim(atm_grid_desc) > 0 ) then
-        grid_file_type = grid_desc_file_type(atm_grid_desc)
-        select case (grid_file_type)
-          case (1) !--- A SCRIP format file
-            call read_scrip_grid_file(atm_grid_desc, grid_size=grid_size_atm, &
-                   grid_dims=grid_dims_atm, mid_lon=mid_lon_atm, mid_lat=mid_lat_atm)
-          case (2) !--- A NEMO "mesh_mask" format file
-            call read_NEMO_mesh_mask_file(atm_grid_desc, grid_size=grid_size_atm, &
-                   grid_dims=grid_dims_atm, mid_lon=mid_lon_atm, mid_lat=mid_lat_atm)
-          case default
-            write(6,*)'restart_create: ',trim(atm_grid_desc), &
-                '  Invalid grid_file_type = ',grid_file_type
-            call xit("restart_create",-1)
-        end select
-        write(6,*)"restart_create: ATM grid_size, grid_dims = ",grid_size_atm,grid_dims_atm
-        if ( associated(mid_lon_atm) ) then
-          !--- Define the ATM lon coordinate as a 2d array
-          ncstat = nf90_def_var(rs_fid, "lon_atm", NF90_DOUBLE, &
-                                (/lon_dim_atm_id, lat_dim_atm_id/), lon_atm_id)
-          call nc_error_handler(rs_fid, ncstat, 6, "defining lon_atm")
-        endif
-        if ( associated(mid_lat_atm) ) then
-          !--- Define the ATM lat coordinate as a 2d array
-          ncstat = nf90_def_var(rs_fid, "lat_atm", NF90_DOUBLE, &
-                                (/lon_dim_atm_id, lat_dim_atm_id/), lat_atm_id)
-          call nc_error_handler(rs_fid, ncstat, 7, "defining lat_atm")
-        endif
+            dim_var_name = "nlat_"//trim(adjustl(shrt_grid_name))
+            ncstat = nf90_def_dim(rs_fid, trim(dim_var_name), nlat, grid_dim_var_ids(i)%nlat_id)
+            call nc_error_handler(rs_fid, ncstat, error_num, "defining "//trim(dim_var_name))
+            error_num = error_num+1
 
-      else
-        !--- Extract atm lon from the internal atm grid definition
-        call get_atm_lon(mid_lon_atm, overlap=.true.)
+            ! coordinate variables
+            dim_var_name = "lon_"//trim(adjustl(shrt_grid_name))
+            ncstat = nf90_def_var(rs_fid, trim(dim_var_name), NF90_DOUBLE, &
+                                    (/grid_dim_var_ids(i)%nlon_id, grid_dim_var_ids(i)%nlat_id/), &
+                                    grid_dim_var_ids(i)%lons_id)
+            call nc_error_handler(rs_fid, ncstat, error_num, "defining "//trim(dim_var_name))
+            error_num = error_num+1
 
-        !--- Define the ATM lon coordinate as a 2d array
-        ncstat = nf90_def_var(rs_fid, "lon_atm", NF90_DOUBLE, &
-                              (/lon_dim_atm_id, lat_dim_atm_id/), lon_atm_id)
-        call nc_error_handler(rs_fid, ncstat, 6, "defining lon_atm")
+            dim_var_name = "lat_"//trim(adjustl(shrt_grid_name))
+            ncstat = nf90_def_var(rs_fid, trim(dim_var_name), NF90_DOUBLE, &
+                                    (/grid_dim_var_ids(i)%nlon_id, grid_dim_var_ids(i)%nlat_id/), &
+                                    grid_dim_var_ids(i)%lats_id)
+            call nc_error_handler(rs_fid, ncstat, error_num, "defining "//trim(dim_var_name))
+            error_num = error_num+1
+        end do
 
-        !--- Extract atm lat from the internal atm grid definition
-        call get_atm_lat(mid_lat_atm)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! define each variable on the appropriate grid
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        do i = 1, num_restart_vars
+            ! get the grid name, and extract the necessary index of the dimension id array
+            shrt_grid_name = restart_vars(i)%short_grid_name
+            do j = 1, num_uniq_grids
+                if ( trim(adjustl(shrt_grid_name)) == trim(adjustl(grid_dim_var_ids(j)%shrt_grid_name)) ) then
+                    grid_info_ind = j
+                    exit
+                end if
+            end do
 
-        !--- Define the ATM lat coordinate as a 2d array
-        ncstat = nf90_def_var(rs_fid, "lat_atm", NF90_DOUBLE, &
-                              (/lon_dim_atm_id, lat_dim_atm_id/), lat_atm_id)
-        call nc_error_handler(rs_fid, ncstat, 7, "defining lat_atm")
+            ! define variable
+            ncstat = nf90_def_var(rs_fid, trim(adjustl(restart_vars(i)%var_name)), NF90_DOUBLE, &
+                                  (/grid_dim_var_ids(grid_info_ind)%lons_id, grid_dim_var_ids(grid_info_ind)%lats_id/), &
+                                  vid)
+            call nc_error_handler(rs_fid, ncstat, error_num, "defining "//trim(restart_vars(i)%var_name))
+            error_num = error_num+1
+        end do
 
-      endif
+        !~~~~~~~~~~~~~~~~~~~~~~~~
+        ! close definition state
+        !~~~~~~~~~~~~~~~~~~~~~~~~
+        ncstat = nf90_enddef(rs_fid)
+        call nc_error_handler(rs_fid, ncstat, error_num, "exitting definition mode")
+        error_num = error_num+1
 
-      !--- Define OCN coordinate variables
-      lon_ocn_id = -1
-      lat_ocn_id = -1
-      if ( len_trim(ocn_grid_desc) > 0 ) then
-        grid_file_type = grid_desc_file_type(ocn_grid_desc)
-        select case (grid_file_type)
-          case (1) !--- A SCRIP format file
-            call read_scrip_grid_file(ocn_grid_desc, grid_size=grid_size_ocn, &
-                   grid_dims=grid_dims_ocn, mid_lon=mid_lon_ocn, mid_lat=mid_lat_ocn)
-          case (2) !--- A NEMO "mesh_mask" format file
-            call read_NEMO_mesh_mask_file(ocn_grid_desc, grid_size=grid_size_ocn, &
-                   grid_dims=grid_dims_ocn, mid_lon=mid_lon_ocn, mid_lat=mid_lat_ocn)
-          case default
-            write(6,*)'restart_create: ',trim(ocn_grid_desc), &
-                '  Invalid grid_file_type = ',grid_file_type
-            call xit("restart_create",-1)
-        end select
-        write(6,*)"restart_create: OCN grid_size, grid_dims = ",grid_size_ocn,grid_dims_ocn
-        if ( associated(mid_lon_ocn) ) then
-          !--- Define the OCN lon coordinate as a 2d array
-          ncstat = nf90_def_var(rs_fid, "lon_ocn", NF90_DOUBLE, &
-                                (/lon_dim_ocn_id, lat_dim_ocn_id/), lon_ocn_id)
-          call nc_error_handler(rs_fid, ncstat, 8, "defining lon_ocn")
-        endif
-        if ( associated(mid_lat_ocn) ) then
-          !--- Define the OCN lat coordinate as a 2d array
-          ncstat = nf90_def_var(rs_fid, "lat_ocn", NF90_DOUBLE, &
-                                (/lon_dim_ocn_id, lat_dim_ocn_id/), lat_ocn_id)
-          call nc_error_handler(rs_fid, ncstat, 9, "defining lat_ocn")
-        endif
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! write lon/lat arrays, accounting for long overlap
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        do i = 1, num_uniq_grids
+            shrt_grid_name = grid_dim_var_ids(i)%shrt_grid_name
+            grid_id = find_grid_id(grid_name = shrt_grid_name)
 
-      else
-        !--- Extract ocn lon from the internal ocn grid definition
-        call get_ocn_lon(mid_lon_ocn, overlap=.true.)
+            ! get raw grid arrays
+            call get_grid_coord(grid_lons, grid_id, "center", 1)
+            call get_grid_coord(grid_lats, grid_id, "center", 2)
 
-        !--- Define the OCN lon coordinate as a 2d array
-        ncstat = nf90_def_var(rs_fid, "lon_ocn", NF90_DOUBLE, &
-                              (/lon_dim_ocn_id, lat_dim_ocn_id/), lon_ocn_id)
-        call nc_error_handler(rs_fid, ncstat, 6, "defining lon_ocn")
+            ! account for longitudinal overlap
+            olap = grid_dim_var_ids(i)%expected_lon_overlap
+            nlon = size(grid_lons,1)
+            nlat = size(grid_lons,2)
+            if ( allocated(lons_with_overlap) ) then
+                deallocate(lons_with_overlap)
+            end if
+            if ( allocated(lats_with_overlap) ) then
+                deallocate(lats_with_overlap)
+            end if
+            allocate(lons_with_overlap(nlon+olap,nlat))
+            allocate(lats_with_overlap(nlon+olap,nlat))
+            if ( olap /= 0 ) then
+                ! need to extend the grid longitudes
+                lons_with_overlap(1:nlon,:)           = grid_lons(:,:)
+                lons_with_overlap(nlon+1:nlon+olap,:) = grid_lons(1:olap,:) + 360
+                lats_with_overlap(1:nlon,:)           = grid_lats(:,:)
+                lats_with_overlap(nlon+1:nlon+olap,:) = grid_lats(1:olap,:)
+            else
+                lons_with_overlap(:,:) = grid_lons(:,:)
+                lats_with_overlap(:,:) = grid_lats(:,:)
+            end if
 
-        !--- Extract ocn lat from the internal ocn grid definition
-        call get_ocn_lat(mid_lat_ocn)
+            ! write lons
+            ncstat = nf90_put_var(rs_fid, grid_dim_var_ids(i)%lons_id, lons_with_overlap)
+            call nc_error_handler(rs_fid, ncstat, error_num, "assigning lons for "//trim(shrt_grid_name))
+            error_num = error_num+1
 
-        !--- Define the OCN lat coordinate as a 2d array
-        ncstat = nf90_def_var(rs_fid, "lat_ocn", NF90_DOUBLE, &
-                              (/lon_dim_ocn_id, lat_dim_ocn_id/), lat_ocn_id)
-        call nc_error_handler(rs_fid, ncstat, 7, "defining lat_ocn")
-      endif
+            ! write lats
+            ncstat = nf90_put_var(rs_fid, grid_dim_var_ids(i)%lats_id, grid_lats)
+            call nc_error_handler(rs_fid, ncstat, error_num, "assigning lats for "//trim(shrt_grid_name))
+            error_num = error_num+1
+        end do
 
-      if ( nvar_atm > 0 ) then
-        !--- Define AGCM restart variables
-        do idx1=1,size(cpl_rs_var_name_atm)
-          var_name = cpl_rs_var_name_atm(idx1)
-          ncstat = nf90_def_var(rs_fid, trim(adjustl(var_name)), NF90_DOUBLE, &
-                                (/lon_atm_id, lat_atm_id/), vid)
-          call nc_error_handler(rs_fid, ncstat, 14, "defining "//trim(var_name))
-
-          !--- Add variable specific meta data
-          call nc_add_var_meta_data(var_name, rs_fid, vid)
-
-          write(6,'(4a)')"restart_create: ",trim(cpl_rs_var_name_atm(idx1))," defined in ",trim(rs_file)
-          call flush(6)
-        enddo
-      endif
-
-      if ( nvar_ocn > 0 ) then
-        !--- Define ocean restart variables
-        do idx1=1,size(cpl_rs_var_name_ocn)
-          var_name = cpl_rs_var_name_ocn(idx1)
-          ncstat = nf90_def_var(rs_fid, trim(adjustl(var_name)), NF90_DOUBLE, &
-                                (/lon_ocn_id, lat_ocn_id/), vid)
-          call nc_error_handler(rs_fid, ncstat, 14, "defining "//trim(var_name))
-
-          !--- Add variable specific meta data
-          call nc_add_var_meta_data(var_name, rs_fid, vid)
-
-          write(6,'(4a)')"restart_create: ",trim(cpl_rs_var_name_ocn(idx1))," defined in ",trim(rs_file)
-          call flush(6)
-        enddo
-      endif
-
-      !--- Get out of define mode
-      ncstat = nf90_enddef(rs_fid)
-      call nc_error_handler(rs_fid, ncstat, 16)
-
-      !--- Write coordinate values to the restart
-      if ( lon_atm_id > -1 ) then
-        if ( .not. associated(mid_lon_atm) ) then
-          write(6,'(3a)')"restart_create: Data values are missing for lon_atm."
-          call xit("restart_create",-1)
-        endif
-        ncstat = nf90_put_var( rs_fid, lon_atm_id, mid_lon_atm )
-        call nc_error_handler(rs_fid, ncstat, 51, "assigning lon_atm")
-      endif
-
-      if ( lat_atm_id > -1 ) then
-        if ( .not. associated(mid_lat_atm) ) then
-          write(6,'(3a)')"restart_create: Data values are missing for lat_atm."
-          call xit("restart_create",-2)
-        endif
-        ncstat = nf90_put_var( rs_fid, lat_atm_id, mid_lat_atm )
-        call nc_error_handler(rs_fid, ncstat, 52, "assigning lat_atm")
-      endif
-
-      if ( lon_ocn_id > -1 ) then
-        if ( .not. associated(mid_lon_ocn) ) then
-          write(6,'(3a)')"restart_create: Data values are missing for lon_ocn."
-          call xit("restart_create",-3)
-        endif
-        ncstat = nf90_put_var( rs_fid, lon_ocn_id, mid_lon_ocn )
-        call nc_error_handler(rs_fid, ncstat, 53, "assigning lon_ocn")
-      endif
-
-      if ( lat_ocn_id > -1 ) then
-        if ( .not. associated(mid_lat_ocn) ) then
-          write(6,'(3a)')"restart_create: Data values are missing for lat_ocn."
-          call xit("restart_create",-4)
-        endif
-        ncstat = nf90_put_var( rs_fid, lat_ocn_id, mid_lat_ocn )
-        call nc_error_handler(rs_fid, ncstat, 54, "assigning lat_ocn")
-      endif
-
+        !~~~~~~~~~~~~~~~~~~~~
+        ! clean up and return
+        !~~~~~~~~~~~~~~~~~~~~
+        deallocate(grid_dim_var_ids, grid_lons, grid_lats, lons_with_overlap, lats_with_overlap)
+        write(stdout,*) trim(method), " : restart file initialized..."
     end subroutine restart_create
 
     !***************************************************************************
