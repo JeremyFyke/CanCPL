@@ -231,8 +231,18 @@ module com_cpl
     !> A unique name used to identify this record
     character(len=32) :: name = ""
 
+    !> Long name to be placed into output netcdf files
+    character(len=128) :: long_name = ""
+
+    !> Units to be placed into output netcdf files (not used in conversions)
+    character(len=32) :: units = ""
+
+    !> Value to be used when an initialized value is needed
+    !   (i.e. for transfer variables when not using a defined restart)
+    real(kind=8) :: initialized_value = 0
+
     !> A string to identify the horizontal grid associated with this variable
-    character(len=128) :: grid = ""
+    character(len=32) :: grid = ""
 
     !> Integer tag used in mpi calls (tags must be unique for all records)
     integer(kind=impi) :: tag
@@ -764,6 +774,11 @@ module com_cpl
       !     as well as component specific send/recv lists
       !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
       call define_cpl_var_lists()
+
+      !~~~~~~~~~~~
+      ! Clean up
+      !~~~~~~~~~~~
+      deallocate(namelist_file)
     end subroutine init_common_coupler_parameters
 
     !***************************************************************************
@@ -1304,16 +1319,19 @@ module com_cpl
     !> Copy data between 2 cpl_vinfo_t data types
     subroutine copy_cpl_vinfo_t(from, to)
       type(cpl_vinfo_t) :: from, to
-      to%name     = from%name
-      to%grid     = from%grid
-      to%tag      = from%tag
-      to%size     = from%size
-      to%nlon     = from%nlon
-      to%nlat     = from%nlat
-      to%olap     = from%olap
-      to%ncopy    = from%ncopy
-      to%freq     = from%freq
-      to%ccc_name = from%ccc_name
+      to%name               = from%name
+      to%grid               = from%grid
+      to%tag                = from%tag
+      to%size               = from%size
+      to%nlon               = from%nlon
+      to%nlat               = from%nlat
+      to%olap               = from%olap
+      to%ncopy              = from%ncopy
+      to%freq               = from%freq
+      to%ccc_name           = from%ccc_name
+      to%long_name          = from%long_name
+      to%units              = from%units
+      to%initialized_value  = from%initialized_value
       to%regrid%method       = from%regrid%method
       to%regrid%norm_opt     = from%regrid%norm_opt
       to%regrid%use_src_mask = from%regrid%use_src_mask
@@ -1324,21 +1342,24 @@ module com_cpl
     !> Print data from a cpl_vinfo_t data type
     subroutine print_cpl_vinfo_t(vinfo)
       type(cpl_vinfo_t) :: vinfo
-      write(6,'(2a)')  '    name = ',trim(vinfo%name)
-      write(6,'(2a)')  '    grid = ',trim(vinfo%grid)
-      write(6,'(a,i8)')'     tag = ',vinfo%tag
-      write(6,'(a,i8)')'    size = ',vinfo%size
-      write(6,'(a,i8)')'    nlon = ',vinfo%nlon
-      write(6,'(a,i8)')'    nlat = ',vinfo%nlat
-      write(6,'(a,i8)')'    olap = ',vinfo%olap
-      write(6,'(a,i8)')'   ncopy = ',vinfo%ncopy
-      write(6,'(a,i8)')'    freq = ',vinfo%freq
-      write(6,'(2a)')  'ccc_name = ',trim(vinfo%ccc_name)
-      write(6,'(2a)')  'regrid%       method = ',trim(vinfo%regrid%method)
-      write(6,'(2a)')  'regrid%     norm_opt = ',trim(vinfo%regrid%norm_opt)
-      write(6,'(a,l1)')'regrid% use_src_mask = ',vinfo%regrid%use_src_mask
-      write(6,'(a,l1)')'regrid% use_dst_mask = ',vinfo%regrid%use_dst_mask
-      call flush(6)
+      write(stdout,'(2a)')  '             name = ',trim(vinfo%name)
+      write(stdout,'(2a)')  '             grid = ',trim(vinfo%grid)
+      write(stdout,'(a,i8)')'              tag = ',vinfo%tag
+      write(stdout,'(a,i8)')'             size = ',vinfo%size
+      write(stdout,'(a,i8)')'             nlon = ',vinfo%nlon
+      write(stdout,'(a,i8)')'             nlat = ',vinfo%nlat
+      write(stdout,'(a,i8)')'             olap = ',vinfo%olap
+      write(stdout,'(a,i8)')'            ncopy = ',vinfo%ncopy
+      write(stdout,'(a,i8)')'             freq = ',vinfo%freq
+      write(stdout,'(a,i8)')'initialized_value = ',vinfo%freq
+      write(stdout,'(2a)')  '         ccc_name = ',trim(vinfo%ccc_name)
+      write(stdout,'(2a)')  '        long_name = ',trim(vinfo%long_name)
+      write(stdout,'(2a)')  '            units = ',trim(vinfo%units)
+      write(stdout,'(2a)')  'regrid%       method = ',trim(vinfo%regrid%method)
+      write(stdout,'(2a)')  'regrid%     norm_opt = ',trim(vinfo%regrid%norm_opt)
+      write(stdout,'(a,l1)')'regrid% use_src_mask = ',vinfo%regrid%use_src_mask
+      write(stdout,'(a,l1)')'regrid% use_dst_mask = ',vinfo%regrid%use_dst_mask
+      flush(stdout)
     end subroutine print_cpl_vinfo_t
 
     !> Populate variable list information
@@ -1360,6 +1381,9 @@ module com_cpl
         type variable_transfer_info
             character(32)       :: name     = "Not Defined"
             character(32)       :: ccc_name = ""
+            character(128)      :: long_name = ""
+            character(32)       :: units = ""
+            real(kind=8)        :: initialized_value = 0
             character(32)       :: home_grid = ""
             character(32)       :: transfer_info = ""
             type(regrid_info_t) :: regrid_options = regrid_info_t("","",.false.,.false.)
@@ -1418,6 +1442,8 @@ module com_cpl
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         default_atm_var%name = ""
         default_atm_var%ccc_name = ""
+        default_atm_var%long_name = ""
+        default_atm_var%units = ""
         default_atm_var%grid = ""
         default_atm_var%size = size_atm_grid
         default_atm_var%nlon = nlon_a
@@ -1425,10 +1451,13 @@ module com_cpl
         default_atm_var%olap = olap_a
         default_atm_var%ncopy = 1
         default_atm_var%freq = -1
+        default_atm_var%initialized_value = 0
         default_atm_var%regrid = default_regrid
 
         default_ocn_var%name = ""
         default_ocn_var%ccc_name = ""
+        default_ocn_var%long_name = ""
+        default_ocn_var%units = ""
         default_ocn_var%grid = ""
         default_ocn_var%size = size_ocn_grid
         default_ocn_var%nlon = nlon_o
@@ -1436,10 +1465,13 @@ module com_cpl
         default_ocn_var%olap = olap_o
         default_ocn_var%ncopy = 1
         default_ocn_var%freq = -1
+        default_ocn_var%initialized_value = 0
         default_ocn_var%regrid = default_regrid
 
         default_msg%name = ""
         default_msg%ccc_name = ""
+        default_msg%long_name = ""
+        default_msg%units = ""
         default_msg%grid = "msg"
         default_msg%size = size_char_msg
         default_msg%nlon = size_char_msg
@@ -1447,9 +1479,12 @@ module com_cpl
         default_msg%olap = 0
         default_msg%ncopy = 1
         default_msg%freq = -1
+        default_msg%initialized_value = 0
         default_msg%regrid = default_regrid
 
         default_signal%name = ""
+        default_signal%long_name = ""
+        default_signal%units = ""
         default_signal%ccc_name = ""
         default_signal%grid = "msg"
         default_signal%size = 1
@@ -1458,6 +1493,7 @@ module com_cpl
         default_signal%olap = 0
         default_signal%ncopy = 1
         default_signal%ncopy = -1
+        default_signal%initialized_value = 0
         default_signal%regrid = default_regrid
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1530,11 +1566,14 @@ module com_cpl
                 end select
 
                 ! set deltas on the default variable objects
-                tmp_var_list(var_count)%tag      = mpi_tag
-                tmp_var_list(var_count)%name     = atm_var_list(i)%name
-                tmp_var_list(var_count)%ccc_name = atm_var_list(i)%ccc_name
-                tmp_var_list(var_count)%grid     = atm_var_list(i)%home_grid
-                tmp_var_list(var_count)%regrid   = atm_var_list(i)%regrid_options
+                tmp_var_list(var_count)%tag               = mpi_tag
+                tmp_var_list(var_count)%name              = atm_var_list(i)%name
+                tmp_var_list(var_count)%ccc_name          = atm_var_list(i)%ccc_name
+                tmp_var_list(var_count)%grid              = atm_var_list(i)%home_grid
+                tmp_var_list(var_count)%regrid            = atm_var_list(i)%regrid_options
+                tmp_var_list(var_count)%long_name         = atm_var_list(i)%long_name
+                tmp_var_list(var_count)%units             = atm_var_list(i)%units
+                tmp_var_list(var_count)%initialized_value = atm_var_list(i)%initialized_value
             end if
         end do
 
@@ -1579,11 +1618,14 @@ module com_cpl
                 end select
 
                 ! set deltas on the defaults
-                tmp_var_list(var_count)%tag      = mpi_tag
-                tmp_var_list(var_count)%name     = ocn_var_list(i)%name
-                tmp_var_list(var_count)%ccc_name = ocn_var_list(i)%ccc_name
-                tmp_var_list(var_count)%grid     = ocn_var_list(i)%home_grid
-                tmp_var_list(var_count)%regrid   = ocn_var_list(i)%regrid_options
+                tmp_var_list(var_count)%tag               = mpi_tag
+                tmp_var_list(var_count)%name              = ocn_var_list(i)%name
+                tmp_var_list(var_count)%ccc_name          = ocn_var_list(i)%ccc_name
+                tmp_var_list(var_count)%grid              = ocn_var_list(i)%home_grid
+                tmp_var_list(var_count)%regrid            = ocn_var_list(i)%regrid_options
+                tmp_var_list(var_count)%long_name         = ocn_var_list(i)%long_name
+                tmp_var_list(var_count)%units             = ocn_var_list(i)%units
+                tmp_var_list(var_count)%initialized_value = ocn_var_list(i)%initialized_value
             end if
         end do
 
@@ -1650,6 +1692,10 @@ module com_cpl
             write(stdout,*) "       ", nemo_recv_var(i)
         end do
 
+        !~~~~~~~~~~~
+        ! Clean up
+        !~~~~~~~~~~~
+        deallocate(method, namelist_file)
     end subroutine define_cpl_var_lists
 
     !> Add an new entry to cpl_var_list
@@ -2534,7 +2580,7 @@ module com_cpl
       if ( verbose > 0 ) then
         call mpi_comm_rank ( model_communicator, myrank, ierr )
         write(6,'(a,i4)')"com_mpi_init: ** II ** Initialization complete on task ",myrank
-        call flush(6)
+        flush(stdout)
       endif
 
       !--- Set a logical flag to indicate that com_cpl has been initialized
@@ -2572,19 +2618,19 @@ module com_cpl
       call init_events_part1()
 
       if ( nevents <= 0 ) then
-        write(6,*)"cpl_initialize_events: No events."
+        write(stderr,*)"cpl_initialize_events: No events."
         call err_exit("cpl_initialize_events",-1)
       endif
 
       if (verbose > 0) then
         call mpi_comm_rank ( model_communicator, myrank, ierr )
         do idx1=1,nevents
-          write(6,'(a,i3,8a,a,i8,a,i4,a)')' cpl_initialize_events: event ',idx1, &
+          write(stdout,'(a,i3,8a,a,i8,a,i4,a)')' cpl_initialize_events: event ',idx1, &
               '  transfer ',trim(event(idx1)%get_model),":",trim(event(idx1)%get_var), &
               ' to ',trim(event(idx1)%put_model),":",trim(event(idx1)%put_var), &
               " freq=",event(idx1)%freq," (on task ",myrank,")"
         enddo
-        flush(6)
+        flush(stdout)
       endif
 
     end subroutine cpl_initialize_events
@@ -2851,15 +2897,15 @@ module com_cpl
         if (  rank == cpl_master ) then
           ! Verify AGCM dimension sizes
           if ( atm_nlon /= nlon_a ) then
-            write(6,*)"cpl_define_global_parameters: *** ERROR *** atm_nlon does not equal nlon_a"
-            write(6,*)"  atm_nlon=",atm_nlon,"  nlon_a=",nlon_a
-            flush(6)
+            write(stderr,*)"cpl_define_global_parameters: *** ERROR *** atm_nlon does not equal nlon_a"
+            write(stderr,*)"  atm_nlon=",atm_nlon,"  nlon_a=",nlon_a
+            flush(stderr)
             call err_exit("cpl_define_global_parameters",-2)
           endif
           if ( atm_nlat /= nlat_a ) then
-            write(6,*)"cpl_define_global_parameters: *** ERROR *** atm_nlat does not equal nlat_a"
-            write(6,*)"  atm_nlat=",atm_nlat,"  nlat_a=",nlat_a
-            flush(6)
+            write(stderr,*)"cpl_define_global_parameters: *** ERROR *** atm_nlat does not equal nlat_a"
+            write(stderr,*)"  atm_nlat=",atm_nlat,"  nlat_a=",nlat_a
+            flush(stderr)
             call err_exit("cpl_define_global_parameters",-3)
           endif
         endif
@@ -2910,9 +2956,9 @@ module com_cpl
       endif
 
       !--- Land mask from the AGCM
-      if (  rank == cpl_master ) then
+      ! TEMPORARILY REMOVE THE THE FLND COMMUNICATION FOR GEM
+      if ( ( rank == cpl_master ) .and. ( .not. use_gem ) ) then
         !--- Only the coupler gets the atm land mask
-        !--- NOTE: atm_lmask (and all related fields) contain 1 overlap longitude
 
         if ( associated(atm_lmask) ) deallocate(atm_lmask)
         allocate( atm_lmask((nlon_a+olap_a)*nlat_a) )

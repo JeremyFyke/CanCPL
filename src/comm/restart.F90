@@ -2,6 +2,9 @@ module restart
   !--- Restart related procedures for CanCPL
   ! TODO: expand the coupler list to include meta data, and initial values
   ! TODO: assessing using determine_restart_vars only once (i.e. populating module level vars with it)
+  ! TODO: find a way to combine much of the technology here with the history files.. we can probably
+  !         have a single module for both?
+  ! TODO: make sure we are getting the right data records - currently we just use the most recently stored value
 
   use com_cpl
   use ccc_esmf
@@ -370,11 +373,12 @@ module restart
             !-----------
             if ( write_initial_values ) then
                 ! get initialized values
-                call restart_get_initial_values(restart_vars(i)%var_name, (nlon+olap), nlat, vals2d)
+                vals2d(:,:) = tmp_vinfo%initialized_value
             else
                 ! pull the most recent record for this var
+                ! TODO: assess using the time value instead of the index!
                 nwrds = store_readRecord(restart_vars(i)%var_name, restart_vars(i)%group_id, vals, &
-                                            idx=-1, time_out=time_out)
+                                            idx=-1)
 
                 ! make sure we get the right size of data
                 if ( nwrds /= (nlon+olap)*nlat ) then
@@ -397,6 +401,7 @@ module restart
             ! write it!
             ncstat = nf90_put_var(rs_fid, var_id, vals2d)
             call nc_error_handler(rs_fid, ncstat, error_num, "writing "//trim(restart_vars(i)%var_name)//" in restart")
+            error_num = error_num+1
         end do
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -409,229 +414,6 @@ module restart
         deallocate(restart_vars, uniq_short_grid_names)
 
     end subroutine restart_write
-
-    !***************************************************************************
-    !--- Assign initial values to a restart field, given its name
-    !***************************************************************************
-    subroutine restart_get_initial_values(vname, nx, ny, vals)
-      character(*), intent(in)    :: vname
-      integer(kind=4), intent(in) :: nx, ny
-      real(kind=8), intent(inout) :: vals(nx,ny)
-
-      !--- Local
-      integer :: nwrds
-      real(kind=8), pointer :: vals1d(:) => null()
-
-      select case (trim(adjustl(vname)))
-        case ("GT_atm")
-          !--- Ground temperature
-          vals(:,:) = 0.0
-
-        case ("GC_atm")
-          !--- Ground cover mask
-          vals(:,:) = 0.0
-
-        case ("SIC_atm")
-          !--- Sea ice thickness
-          vals(:,:) = 0.0
-
-        case ("SICN_atm")
-          !--- Sea ice fraction
-          vals(:,:) = 0.0
-
-        case ("SNO_atm")
-          !--- Snow thickness
-          vals(:,:) = 0.0
-
-        case ("RES_atm")
-          !--- Residual over lakes
-          vals(:,:) = 0.0
-
-        case ("OIceFrc")
-          !--- Atmosphere-Ocean wind stress
-          vals(:,:) = 0.0
-
-        case ("O_OTaux1")
-          !--- Atmosphere-Ocean wind stress
-          vals(:,:) = 0.0
-
-        case ("O_OTauy1")
-          !--- Atmosphere-Ocean wind stress
-          vals(:,:) = 0.0
-
-        case ("O_OTaux2")
-          !--- Atmosphere-Ocean wind stress
-          !--- Set O_OTaux2 to O_OTaux1, if O_OTaux1 exists in storage
-          !--- Otherwise initialize O_OTaux2 to zero
-          call store_assign2d("O_OTaux1", ocn_gid, vals, nx, ny)
-
-        case ("O_OTauy2")
-          !--- Atmosphere-Ocean wind stress
-          !--- Set O_OTauy2 to O_OTauy1, if O_OTauy1 exists in storage
-          !--- Otherwise initialize O_OTauy2 to zero
-          call store_assign2d("O_OTauy1", ocn_gid, vals, nx, ny)
-
-        case ("O_ITaux1")
-          !--- Atmosphere-Ice wind stress
-          vals(:,:) = 0.0
-
-        case ("O_ITauy1")
-          !--- Atmosphere-Ice wind stress
-          vals(:,:) = 0.0
-
-        case ("O_ITaux2")
-          !--- Atmosphere-Ice wind stress
-          !--- Set O_ITaux2 to O_ITaux1, if O_ITaux1 exists in storage
-          !--- Otherwise initialize O_ITaux2 to zero
-          call store_assign2d("O_ITaux1", ocn_gid, vals, nx, ny)
-
-        case ("O_ITauy2")
-          !--- Atmosphere-Ice wind stress
-          !--- Set O_ITauy2 to O_ITauy1, if O_ITauy1 exists in storage
-          !--- Otherwise initialize O_ITauy2 to zero
-          call store_assign2d("O_ITauy1", ocn_gid, vals, nx, ny)
-
-        case ("O_QsrOce")
-          !--- Solar heat flux over ocean
-          vals(:,:) = 0.0
-
-        case ("O_QsrIce")
-          !--- Solar heat flux over ice
-          vals(:,:) = 0.0
-
-        case ("O_QsrMix")
-          !--- Mixed solar heat flux over ocean and ice
-          !--- Set O_QsrMix to O_QsrOce, if O_QsrOce exists in storage
-          !--- Otherwise initialize O_QsrMix to zero
-          call store_assign2d("O_QsrOce", ocn_gid, vals, nx, ny)
-
-        case ("O_QnsOce")
-          !--- Non-Solar heat flux over ocean
-          vals(:,:) = 0.0
-
-        case ("O_QnsIce")
-          !--- Non-Solar heat flux over ice
-          vals(:,:) = 0.0
-
-        case ("O_QnsMix")
-          !--- Mixed non-Solar heat flux over ocean and ice
-          !--- Set O_QnsMix to O_QnsOce, if O_QnsOce exists in storage
-          !--- Otherwise initialize O_QnsMix to zero
-          call store_assign2d("O_QnsOce", ocn_gid, vals, nx, ny)
-
-        case ("OTotRain")
-          !--- Total liquid precipitation
-          vals(:,:) = 0.0
-
-        case ("OTotSnow")
-          !--- Total solid precipitation
-          vals(:,:) = 0.0
-
-        case ("OTotEvap")
-          !--- Total evaporation
-          vals(:,:) = 0.0
-
-        case ("OIceEvap")
-          !--- Evaporation over ice
-          vals(:,:) = 0.0
-
-        case ("O_Wind10")
-          !--- 10 meter wind
-          vals(:,:) = 0.0
-
-        case ("O_dQnsdT")
-          !--- Non-solar sensitivity to temperature (dQns/dT)
-          vals(:,:) = 0.0
-
-        case ("O_Runoff")
-          !--- Runoff
-          vals(:,:) = 0.0
-
-        case ("PMSL_atm")
-          !--- mean sea level pressure (hPa)
-          vals(:,:) = 1000.0
-
-        case ("O_MSLP")
-          !--- mean sea level pressure (atm)
-          vals(:,:) = 1.0
-
-        case ("CO2_atm")
-          !--- CO2 concentration
-          vals(:,:) = 288.0
-
-        case ("O_AtmCO2")
-          !--- CO2 concentration
-          vals(:,:) = 288.0
-
-        case ("CO2flx_atm")
-          !--- CO2 flux
-          vals(:,:) = 0.0
-
-        case ("O_CO2FLX")
-          !--- CO2 flux
-          vals(:,:) = 0.0
-
-        case ("OCalving")
-          !--- Calving
-          vals(:,:) = 0.0
-
-        case ("O_TauMod")
-          !--- Wind stress amplitude
-          vals(:,:) = 0.0
-
-        case ("OTopMlt")
-          !--- top melt
-          vals(:,:) = 0.0
-
-        case ("OBotMlt")
-          !--- bottom melt
-          vals(:,:) = 0.0
-
-        case default
-          !--- Otherwise return a zero field
-          vals(:,:) = 0.0
-      end select
-
-      !--- Clean up
-      if ( associated(vals1d)   ) deallocate( vals1d )
-
-    end subroutine restart_get_initial_values
-
-    !***************************************************************************
-    !--- Assign a 2D array with data from a storage variable
-    !***************************************************************************
-    subroutine store_assign2d(name, gid, vals2d, nx, ny)
-      character(*), intent(in)    :: name
-      integer, intent(in) :: gid
-      real(kind=8), intent(inout) :: vals2d(:,:)
-      integer(kind=4), intent(in) :: nx, ny
-
-      !--- Local
-      integer :: nwrds
-      real(kind=8), pointer ::  vals1d(:) => null()
-
-      nwrds = store_GetSize( trim(adjustl(name)), gid )
-      if ( nwrds > 0 ) then
-        !--- If nwrds > 0 then name exists in storage
-        !--- Use name data to assign vals2d
-        nwrds = store_readRecord(trim(adjustl(name)), gid, vals1d, idx=-1)
-        if ( nwrds == nx*ny ) then
-          vals2d(:,:) = reshape( vals1d(1:nwrds), (/nx,ny/) )
-        else
-          write(6,*)"store_assign2d: ",trim(name), &
-              " contains no valid data. Initialize to zero."
-          vals2d(:,:) = 0.0
-        endif
-      else
-        write(6,*)"store_assign2d: ",trim(name), &
-            " does not exist in storage. Initialize to zero."
-        vals2d(:,:) = 0.0
-      endif
-
-      !--- Clean up
-      if ( associated(vals1d) ) deallocate( vals1d )
-
-    end subroutine store_assign2d
 
     subroutine restart_create(rs_file, rs_fid, time_string, restart_vars, uniq_short_grid_names)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -650,9 +432,13 @@ module restart
         !           information to the routine.. we can
         !           probably add information to the vinfo type
         !           and use that?
+        !       - TODO: remove nlat_id and nlon_id from the grid info
+        !               type. Its not needed
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
         implicit none
+
+        ! --- Inputs
         character(*),                                      intent(in)  :: rs_file
         character(*),                                      intent(in)  :: time_string
         integer(kind=4),                                   intent(out) :: rs_fid
@@ -797,11 +583,24 @@ module restart
                 end if
             end do
 
+            ! get additional variable info (for meta data)
+            tmp_vinfo = find_cpl_vinfo(name = restart_vars(i)%var_name)
+
             ! define variable
             ncstat = nf90_def_var(rs_fid, trim(adjustl(restart_vars(i)%var_name)), NF90_DOUBLE, &
                                   (/grid_dim_var_ids(grid_info_ind)%lons_id, grid_dim_var_ids(grid_info_ind)%lats_id/), &
                                   vid)
             call nc_error_handler(rs_fid, ncstat, error_num, "defining "//trim(restart_vars(i)%var_name))
+            error_num = error_num+1
+
+            ! add long name
+            ncstat = nf90_put_att(rs_fid, vid, "long_name", trim(tmp_vinfo%long_name))
+            call nc_error_handler(rs_fid, ncstat, error_num, "adding long name to"//trim(restart_vars(i)%var_name))
+            error_num = error_num+1
+
+            ! add units
+            ncstat = nf90_put_att(rs_fid, vid, "units", trim(tmp_vinfo%units))
+            call nc_error_handler(rs_fid, ncstat, error_num, "adding units to"//trim(restart_vars(i)%var_name))
             error_num = error_num+1
         end do
 
@@ -852,7 +651,7 @@ module restart
             error_num = error_num+1
 
             ! write lats
-            ncstat = nf90_put_var(rs_fid, grid_dim_var_ids(i)%lats_id, grid_lats)
+            ncstat = nf90_put_var(rs_fid, grid_dim_var_ids(i)%lats_id, lats_with_overlap)
             call nc_error_handler(rs_fid, ncstat, error_num, "assigning lats for "//trim(shrt_grid_name))
             error_num = error_num+1
         end do
