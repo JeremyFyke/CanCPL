@@ -38,6 +38,7 @@ module com_cpl
   public :: MPI_REAL, MPI_REAL4, MPI_REAL8, MPI_DOUBLE_PRECISION
   public :: MPI_INTEGER, MPI_INTEGER4, MPI_INTEGER8
   public :: MPI_CHARACTER, MPI_UNDEFINED, MPI_STATUS_SIZE
+  public :: stdout, stderr, stdin
   public :: define_group
   public :: com_mpi_init
   public :: cpl_initialize_events
@@ -1364,12 +1365,18 @@ module com_cpl
 
     !> Populate variable list information
     subroutine define_cpl_var_lists()
-        !=====================================================
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         !> @author
         !> Clint Seinen
         !
         !> Read expected variable lists from input namelist
-        !=====================================================
+        !
+        !   Notes:
+        !       - for now we add a restriction that we can't have duplicate variable names.
+        !           This is to make it easier to pull records from the storage system in updated codes.
+        !           This restriction can be removed if rationalize the way the storage system's
+        !           "groups" are set. As of now, CanCPL sets these rather arbitrarily.
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
 
         ! Define hard coded size of temporary arrays that will hold
@@ -1412,8 +1419,13 @@ module com_cpl
         integer :: num_cpl_vars_or_msgs
 
         ! storage places to build the send/receive lists
-        character(32), dimension(temp_array_size)     :: tmp_ocn2cpl_list, tmp_atm2cpl_list
-        character(32), dimension(temp_array_size)     :: tmp_cpl2ocn_list, tmp_cpl2atm_list
+        character(32), dimension(temp_array_size) :: tmp_ocn2cpl_list, tmp_atm2cpl_list
+        character(32), dimension(temp_array_size) :: tmp_cpl2ocn_list, tmp_cpl2atm_list
+
+        ! arrays used to check for duplicate variable names
+        character(32), dimension(temp_array_size) :: tmp_varname_list
+        logical,       dimension(temp_array_size) :: duplicates
+
 
         ! storage place to build array of vinfo types before
         !   storing in a properly sized module level var
@@ -1431,6 +1443,7 @@ module com_cpl
 
         method = "define_cpl_var_list"
         write(stdout,*) method, ": Defining variables lists...."
+        tmp_varname_list(:) = ""
 
         ! get full path to namelist file, which should be in the
         !   dir where the model was launched
@@ -1574,6 +1587,9 @@ module com_cpl
                 tmp_var_list(var_count)%long_name         = atm_var_list(i)%long_name
                 tmp_var_list(var_count)%units             = atm_var_list(i)%units
                 tmp_var_list(var_count)%initialized_value = atm_var_list(i)%initialized_value
+
+                ! store variable name so we can check for duplicates
+                tmp_varname_list(var_count) = tmp_var_list(var_count)%name
             end if
         end do
 
@@ -1626,6 +1642,9 @@ module com_cpl
                 tmp_var_list(var_count)%long_name         = ocn_var_list(i)%long_name
                 tmp_var_list(var_count)%units             = ocn_var_list(i)%units
                 tmp_var_list(var_count)%initialized_value = ocn_var_list(i)%initialized_value
+
+                ! store variable name so we can check for duplicates
+                tmp_varname_list(var_count) = tmp_var_list(var_count)%name
             end if
         end do
 
@@ -1654,19 +1673,33 @@ module com_cpl
                 tmp_var_list(var_count)%name     = msg_list(i)%name
                 tmp_var_list(var_count)%ccc_name = msg_list(i)%ccc_name
                 tmp_var_list(var_count)%tag      = mpi_tag
+
+                ! store variable name so we can check for duplicates
+                tmp_varname_list(var_count) = tmp_var_list(var_count)%name
             end if
         end do
 
+
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Allocate adequate space in persistent output arrays
-        !   and populate
+        !   and populate, making sure we don't have duplicate
+        !   variable names
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! General variable/msg info array
-        write(stdout, *) "  Found ", var_count, " different variables"
         allocate(cpl_var_list(var_count))
         do i = 1, var_count
+
+            ! bail if any duplicates were found
+            duplicates = tmp_varname_list(:) == tmp_varname_list(i)
+            if ( count(duplicates) /= 1 ) then
+                write(stderr,*) "   Duplicate variable names found in coupler variable lists!"
+                write(stderr,*) "       ---> ", trim(tmp_varname_list(i)), " <--- is used more than once!"
+                call err_exit(method,-4)
+            end if
+
             call copy_cpl_vinfo_t(tmp_var_list(i), cpl_var_list(i)) 
         end do
+        write(stdout, *) "  Found ", var_count, " different variables"
 
         ! Send/Receive arrays
         allocate(atm_send_var(atm_n_send_var),   atm_recv_var(atm_n_recv_var),&
