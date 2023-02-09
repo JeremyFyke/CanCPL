@@ -3,8 +3,9 @@
 module com_cpl
 
   use mpi
-  use, intrinsic :: iso_fortran_env, only : stdin => input_unit, &
-                                            stdout => output_unit, &
+  use, intrinsic :: iso_fortran_env, only : REAL64, INT64, REAL32, INT32, &
+                                            stdin => input_unit,          &
+                                            stdout => output_unit,        &
                                             stderr => error_unit
   use mpi_types_mod, only : group_info_t, id_coupler, id_ocean, id_atmosphere
 
@@ -48,6 +49,12 @@ module com_cpl
   public :: bcastGroup
   public :: bcast_inter
   public :: err_exit
+
+  ! set precision params
+  integer, parameter, public :: dp  = REAL64
+  integer, parameter, public :: sp  = REAL32
+  integer, parameter, public :: idp = INT64
+  integer, parameter, public :: isp = INT32
 
   !> Receive an array from a given rank by record name
   interface recv_data_rec
