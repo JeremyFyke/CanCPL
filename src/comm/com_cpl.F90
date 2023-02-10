@@ -3611,7 +3611,7 @@ module com_cpl
         strngb = trim(adjustl(rec_name))
         write(strnga,'(9a,i4)') &
           '=== ',cpl_time_string,' ',trim(recvid),' recvs from ', &
-          trim(sendid),' --> ',strngb(1:10),' <-- tag=',tag
+          trim(sendid),' --> ',trim(strngb),' <-- tag=',tag
         strngb = sprint_var_stats(rdata, rdata_size, name=rec_name)
         write(6,'(a,2x,a)') trim(strnga),trim(strngb)
 
