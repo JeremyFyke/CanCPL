@@ -523,11 +523,13 @@ module com_cpl
   real(kind=8), allocatable, dimension(:,:), public :: atm_corner_lats_yin
   real(kind=8), allocatable, dimension(:,:), public :: atm_corner_lons_yin
   real(kind=8), allocatable, dimension(:,:), public :: atm_cell_areas_yin
+  real(kind=8), allocatable, dimension(:,:), public :: atm_fland_yin
   real(kind=8), allocatable, dimension(:,:), public :: atm_center_lats_yang
   real(kind=8), allocatable, dimension(:,:), public :: atm_center_lons_yang
   real(kind=8), allocatable, dimension(:,:), public :: atm_corner_lats_yang
   real(kind=8), allocatable, dimension(:,:), public :: atm_corner_lons_yang
   real(kind=8), allocatable, dimension(:,:), public :: atm_cell_areas_yang
+  real(kind=8), allocatable, dimension(:,:), public :: atm_fland_yang
 
   !> atm_kount is the time step index used in the AGCM
   integer(kind=8), public :: atm_kount = -1
@@ -2997,29 +2999,34 @@ module com_cpl
 
       !--- Land mask from the AGCM
       ! TEMPORARILY REMOVE THE THE FLND COMMUNICATION FOR GEM
-      if ( ( rank == cpl_master ) .and. ( .not. use_gem ) ) then
+      if ( rank == cpl_master ) then
         !--- Only the coupler gets the atm land mask
+        if ( use_gem ) then
+            allocate( atm_fland_yin (atm_nlon, atm_nlat), &
+                      atm_fland_yang(atm_nlon, atm_nlat))
+            call recv_data_rec(atm_fland_yin,  ibuf, atm_master, "FLND_atm_yin")
+            call recv_data_rec(atm_fland_yang, ibuf, atm_master, "FLND_atm_yang")
+        else
+            if ( associated(atm_lmask) ) deallocate(atm_lmask)
+            allocate( atm_lmask((nlon_a+olap_a)*nlat_a) )
 
-        if ( associated(atm_lmask) ) deallocate(atm_lmask)
-        allocate( atm_lmask((nlon_a+olap_a)*nlat_a) )
+            !--- Receive the fractional land mask from the atm
+            if ( associated(atm_fland) ) deallocate(atm_fland)
+            allocate( atm_fland(size(atm_lmask)) )
+            call recv_data_rec(atm_fland, ibuf, atm_master, "FLND_atm", dbg=1)
 
-        !--- Receive the fractional land mask from the atm
-        if ( associated(atm_fland) ) deallocate(atm_fland)
-        allocate( atm_fland(size(atm_lmask)) )
-        call recv_data_rec(atm_fland, ibuf, atm_master, "FLND_atm", dbg=1)
+            !--- atm_lmask is zero in grid cells where there is no land
+            !--- and one in grid cells where there is some land
+            atm_lmask = 1.0_8
+            where (atm_fland <= 0.0_8) atm_lmask = 0.0_8
 
-        !--- atm_lmask is zero in grid cells where there is no land
-        !--- and one in grid cells where there is some land
-        atm_lmask = 1.0_8
-        where (atm_fland <= 0.0_8) atm_lmask = 0.0_8
-
-        !--- Assign atm_cv_lmask based on the fractional land mask recieved from the atm
-        if ( associated(atm_cv_lmask) ) deallocate(atm_cv_lmask)
-        allocate( atm_cv_lmask(size(atm_lmask)) )
-        atm_cv_lmask = 0
-        where ( atm_fland >= 1.0_8 ) atm_cv_lmask = 2
-
-      endif
+            !--- Assign atm_cv_lmask based on the fractional land mask recieved from the atm
+            if ( associated(atm_cv_lmask) ) deallocate(atm_cv_lmask)
+            allocate( atm_cv_lmask(size(atm_lmask)) )
+            atm_cv_lmask = 0
+            where ( atm_fland >= 1.0_8 ) atm_cv_lmask = 2
+        end if
+      end if
     end subroutine cpl_define_global_parameters
 
     !> Determine data record size and tag, given the record name
@@ -3781,7 +3788,7 @@ module com_cpl
         strngb = trim(adjustl(rec_name))
         write(strnga,'(9a,i4)') &
           '=== ',cpl_time_string,' ',trim(sendid),' sends  to  ', &
-          trim(recvid),' --> ',strngb(1:10),' <-- tag=',tag
+          trim(recvid),' --> ', trim(strngb),' <-- tag=',tag
         strngb = sprint_var_stats(rdata, rdata_size, name=rec_name)
         write(6,'(a,2x,a)') trim(strnga),trim(strngb)
 

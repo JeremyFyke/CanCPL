@@ -12,6 +12,7 @@ module cancpl_gem
     implicit none
     private
     public cpl_cancpl_init
+    public cpl_cancpl_finalize_init
     public cpl_cancpl_send_fld
     public cpl_cancpl_recv_fld
     public cpl_cancpl_initiate_recv
@@ -29,6 +30,9 @@ contains
         !> Clint Seinen
         !
         !> Initialize CanCPL variables/fields to support CanCPL communication with CanAM-GEM
+        !
+        !   Note that not all necessary fields are available when this routine is called.
+        !   As such we require cpl_cancpl_finalize_init to be called once we get them.
         !
         !====================================================================================
         ! VARIABLE IMPORT
@@ -107,14 +111,33 @@ contains
         ! Initialize the events list
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~
         call cpl_initialize_events()
-
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ! Receive intialized time information from the coupler
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        call bcastGroup(cpl_time_string, cpl_master, model_communicator)
-        write(stdout,*) "CANCPL time string intializted to: ", cpl_time_string
-        return
     end subroutine cpl_cancpl_init
+
+    subroutine cpl_cancpl_finalize_init()
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        !> @author
+        !> Clint Seinen
+        !
+        !> Finalize CanCPL initialization
+        !
+        !   Currently, GEM is unable to offer up all variables needed by CanCPL
+        !   when cpl_cancpl_init is called in the coupling interface. As such
+        !   we need this routine that communicates to satisfy the final initialization
+        !   considerations
+        !
+        !   Note that this is currently only needed to participate in a global
+        !   communication of the coupler's time string with all components. We
+        !   should assess if this is necessary and remove this is possible.
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! VARIABLE IMPORT
+        use com_cpl, only: cpl_time_string, cpl_master, model_communicator
+
+        ! ROUTINE IMPORT
+        use com_cpl, only: bcastGroup
+        implicit none
+        call bcastGroup(cpl_time_string, cpl_master, model_communicator)
+        write(stdout,*) "Coupling initializating complete - coupling start time: ", cpl_time_string
+    end subroutine
 
     subroutine cpl_init_yinyang_grid_coords(yinyang_center_lons, yinyang_center_lats, yinyang_corner_lons,  &
                                                 yinyang_corner_lats, yinyang_cell_areas, num_lats_per_grid, &
@@ -447,8 +470,8 @@ contains
         !~~~~~~
         ! Send
         !~~~~~~
-        call send_data_rec(r_data = yin_fld,  dest = cpl_master, rec_name = fld_basename//"_yin_atm")
-        call send_data_rec(r_data = yang_fld, dest = cpl_master, rec_name = fld_basename//"_yang_atm")
+        call send_data_rec(r_data = yin_fld,  dest = cpl_master, rec_name = fld_basename//"_atm_yin")
+        call send_data_rec(r_data = yang_fld, dest = cpl_master, rec_name = fld_basename//"_atm_yang")
 
         !~~~~~~~~~
         ! Cleanup
