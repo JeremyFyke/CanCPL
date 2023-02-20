@@ -483,7 +483,12 @@ module field_ops
             call wall_time("prepare NEMO fields", reset=.true.)
 
             !--- Define NEMO fields using the AGCM variables just transfered
-            call prepare_nemo_fields()
+            if ( use_gem ) then
+                call prepare_nemo_fields_from_yy_agcm_grid()
+            else
+                call prepare_nemo_fields_from_mono_agcm_grid()
+            end if
+
             if ( n_atm2cpl > 0 ) then
               !--- Remove the first field from the storage list associated with
               !--- each name for fields sent agcm to coupler
@@ -530,7 +535,11 @@ module field_ops
             call wall_time("prepare ATM fields", reset=.true.)
 
             !--- Define AGCM fields using the NEMO variables just transfered
-            call prepare_agcm_fields()
+            if ( use_gem ) then
+                call prepare_yy_grid_agcm_fields_from_nemo()
+            else
+                call prepare_mono_grid_agcm_fields_from_nemo()
+            end if
             if ( n_ocn2cpl > 0 ) then
               !--- Remove the first field from the storage list associated with
               !--- each name for fields sent ocean to coupler
@@ -560,11 +569,295 @@ module field_ops
 
     end function special_ops
 
-    !***************************************************************************
-    !--- Prepare fields for transfer from the coupler to NEMO
-    !***************************************************************************
-    subroutine prepare_nemo_fields()
+    subroutine prepare_nemo_fields_from_yy_agcm_grid()
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        !> @author
+        !> Clint Seinen
+        !
+        !> Prepare nemo fields from Yin-Yang agcm grid
+        !
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        implicit none
 
+        ! LOCAL
+        character(:), allocatable :: curr_method
+
+        curr_method = "prepare_nemo_fields_from_yy_agcm_grid"
+
+        call err_exit(curr_method, -1)
+
+        !~~~~~~~~~
+        ! CLEAN UP
+        !~~~~~~~~~
+        deallocate(curr_method)
+
+    end subroutine prepare_nemo_fields_from_yy_agcm_grid
+
+    subroutine prepare_yy_grid_agcm_fields_from_nemo()
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        !> @author
+        !> Clint Seinen
+        !
+        !> Prepare AGCM fields, on the Yin-Yang grid, from nemo fields
+        !
+        !   Notes:
+        !       - when looping over the variables, we skip
+        !           yang fields, because we produce both the
+        !           yin and yang fields at the same time when we
+        !           key off the yin fields.
+        !       - it would be good if we didn't need to rely on
+        !           hard coded use of the nemo_namsbc_cpl_cldes array...
+        !
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        implicit none
+
+        ! LOCAL
+        character(:), allocatable :: curr_method
+        character(32) :: yin_output_name
+        character(32) :: yang_output_name
+        character(32) :: src_field_name   ! used to define name of ESMF field, for output reasons (can be anything)
+        character(32) :: src_info_varname ! used by regrid routines to get information about source grid (must be a registered variable)
+        integer :: i, j, gid, rec_size
+        integer(kind = idp) :: store_time_seconds
+
+        logical :: correct_negative_to_zero
+
+        ! field pointers
+        real(kind = dp), pointer, dimension(:) :: yin_target_field        => null()
+        real(kind = dp), pointer, dimension(:) :: yang_target_field       => null()
+        real(kind = dp), pointer, dimension(:) :: nemo_src_field          => null()
+        real(kind = dp), pointer, dimension(:) :: intermediate_src_field1 => null()
+        real(kind = dp), pointer, dimension(:) :: intermediate_src_field2 => null()
+
+        curr_method = "prepare_yy_grid_agcm_fields_from_nemo"
+        store_time_seconds  = cpl_elapsed_time_secs
+
+        ! Loop over all coupler to atmosphere variables, producing fields
+        !   on each grid.
+        do i = 1, n_cpl2atm
+            if ( is_yang_field(cpl2atm_name(i)) ) then
+                ! skip yang fields, as they get prepped alongside yin fields
+                cycle
+            end if
+
+            correct_negative_to_zero = .false.
+
+            !~~~~~~~~~~~~~~~~~~
+            ! Get input fields
+            !~~~~~~~~~~~~~~~~~~
+            select case( trim(cpl2atm_name(i)) )
+                case ("GT_atm_yin") ! ground temp
+                    yin_output_name  = "GT_atm_yin"
+                    yang_output_name = "GT_atm_yang"
+
+                    ! Ground temp used depends on nemo's sn_snd_temp%cldes values
+                    select case (trim(nemo_namsbc_cpl_cldes(1)))
+                        case ("oce only", "oce and ice")
+                            ! NEMO sends O_SSTSST to define temp over whole ocean cell
+                            src_field_name   = "O_SSTSST"
+                            src_info_varname = "O_SSTSST"
+                            rec_size = store_readRecord(name = "O_SSTSST", gid = ocn_gid, fdata = nemo_src_field, &
+                                                            time = store_time_seconds)
+                        case default
+                            write(stderr,*) curr_method, ": unsupported sea surface temp description! --> ", &
+                                                trim(nemo_namsbc_cpl_cldes(1))," <--"
+                            flush(stderr)
+                            call err_exit(curr_method,-1)
+                    end select
+
+                case ("SIC_atm_yin") ! sea ice thickness (by mass)
+                    yin_output_name  = "SIC_atm_yin"
+                    yang_output_name = "SIC_atm_yang"
+                    src_info_varname = "OIceTck"
+                    correct_negative_to_zero = .true.
+
+                    ! processing of the sent value depends on the sn_snd_thick%cldes values as
+                    !   the agcm expects kg/m^2
+                    select case ( trim(nemo_namsbc_cpl_cldes(3)) )
+                        case ("weighted iwe and swe")
+                            ! ice thickness is given as ice water equivalent over entire cell
+                            !   i.e. (frac_ice*height_ice*ice_density) - no processing necessary
+                            src_field_name = "OIceTck"
+                            rec_size = store_readRecord(name = "OIceTck", gid = ocn_gid, fdata = nemo_src_field, &
+                                                            time = store_time_seconds)
+                        case default
+                            write(stderr,*) curr_method, ": unsupported ice/snow thickness description! -->", &
+                                                trim(nemo_namsbc_cpl_cldes(3)), " <--"
+                            flush(stderr)
+                            call err_exit(curr_method,-2)
+                    end select
+
+                case ("SICN_atm_yin") ! sea ice fraction
+                    yin_output_name  = "SICN_atm_yin"
+                    yang_output_name = "SICN_atm_yang"
+                    src_info_varname = "OIceFrc"
+                    src_field_name   = "OIceFrc"
+                    correct_negative_to_zero = .true.
+                    rec_size = store_readRecord(name = "OIceFrc", gid = ocn_gid, fdata = nemo_src_field, &
+                                                    time = store_time_seconds)
+                case ("SNO_atm_yin") ! snow thickness
+                    yin_output_name  = "SNO_atm_yin"
+                    yang_output_name = "SNO_atm_yang"
+                    src_info_varname = "OSnwTck"
+                    correct_negative_to_zero = .true.
+
+                    ! processing of the sent value depends on the sn_snd_thick%cldes values
+                    select case ( trim(nemo_namsbc_cpl_cldes(3)) )
+                        case ("weighted iwe and swe")
+                            ! snow thickness is given as snow water equivalent over entire cell
+                            !   i.e. (frac_ice*height_snow*snow_dens) but atmosphere wants height
+                            !   OVER ICE. Divide out ice frac.
+                            src_field_name = "OSnwTck divby OIceFrc"
+                            rec_size = store_readRecord(name = "OSnwTck", gid = ocn_gid, fdata = intermediate_src_field1, &
+                                                            time = store_time_seconds)
+                            rec_size = store_readRecord(name = "OIceFrc", gid = ocn_gid, fdata = intermediate_src_field2, &
+                                                            time = store_time_seconds)
+                            allocate(nemo_src_field(rec_size))
+                            do j = 1, rec_size
+                                if ( intermediate_src_field2(j) > 0 ) then
+                                    nemo_src_field(j) = intermediate_src_field1(j)/intermediate_src_field2(j)
+                                else
+                                    nemo_src_field(j) = 0
+                                end if
+                            end do
+                        case default
+                            write(stderr,*) curr_method, ": unsupported ice/snow thickness description! -->", &
+                                                trim(nemo_namsbc_cpl_cldes(3)), " <--"
+                            flush(stderr)
+                            call err_exit(curr_method,-3)
+                    end select
+
+                case ("CO2flx_atm_yin") ! co2 flux
+                    yin_output_name  = "CO2flx_atm_yin"
+                    yang_output_name = "CO2flx_atm_yang"
+                    src_info_varname = "O_CO2FLX"
+                    src_field_name   = "O_CO2FLX*0.044011*-1.0"
+                    rec_size = store_readRecord(name = "O_CO2FLX", gid = ocn_gid, fdata = nemo_src_field, &
+                                                    time = store_time_seconds)
+
+                    ! convert from (mol C m-2 s-1) to (kg CO2 m-2 s-1) and change sign
+                    nemo_src_field = nemo_src_field * 0.044011 * (-1.0)
+                case default
+                    write(stderr,*) curr_method, ": Unknown field name --> ", trim(cpl2atm_name(i)), " <--"
+                    flush(stderr)
+                    call err_exit(curr_method, -99)
+            end select
+
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            ! Regrid and put into storage
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            ! NOTE: we currently copy the use of filter_group_ID from the spectral system..
+            !   but work should be done to assess the need
+            call local_orca2yinyang(src_info_var     = src_info_varname,  &
+                                    src_fld_name     = src_field_name,    &
+                                    src_fld          = nemo_src_field,    &
+                                    yin_fld          = yin_target_field,  &
+                                    yin_fld_name     = yin_output_name,   &
+                                    yang_fld         = yang_target_field, &
+                                    yang_fld_name    = yang_output_name,  &
+                                    correct_neg2zero = correct_negative_to_zero)
+            gid = filter_group_ID(yin_output_name, ocn_gid)
+            call store_AppendRecord(yin_output_name, gid, yin_target_field, create = .true.)
+            gid = filter_group_ID(yang_output_name, ocn_gid)
+            call store_AppendRecord(yang_output_name, gid, yang_target_field, create = .true.)
+
+            !~~~~~~~~~
+            ! Clean up
+            !~~~~~~~~~
+            ! NOTE: assess the way the routines populate these pointers and think on if
+            !   we really need to check associated all the time..
+            if ( associated(yin_target_field) )         deallocate(yin_target_field)
+            if ( associated(yang_target_field) )        deallocate(yang_target_field)
+            if ( associated(nemo_src_field) )           deallocate(nemo_src_field)
+            if ( associated(intermediate_src_field1) )  deallocate(intermediate_src_field1)
+            if ( associated(intermediate_src_field2) )  deallocate(intermediate_src_field2)
+
+        end do
+
+        !~~~~~~~~~
+        ! CLEAN UP
+        !~~~~~~~~~
+        deallocate(curr_method)
+
+        contains
+            function is_yang_field(field_name)
+                ! logical function to identify a field as a yang field
+                implicit none
+                character(*), intent(in) :: field_name
+                logical :: is_yang_field
+                integer :: j
+                character(:), allocatable :: yang_char_id
+
+                yang_char_id  = "_atm_yang"
+                is_yang_field = .false.
+                j = 0
+
+                ! check if the yang string is in the name
+                j = index(field_name, yang_char_id)
+                if ( j > 0 ) then
+                    ! string was found
+                    is_yang_field = .true.
+                end if
+
+                deallocate(yang_char_id)
+            end function
+
+            subroutine local_orca2yinyang(src_info_var, src_fld_name, src_fld,            &
+                                          yin_fld, yin_fld_name, yang_fld, yang_fld_name, &
+                                          correct_neg2zero)
+                implicit none
+
+                ! INPUTS
+                character(*),                  intent(in) :: src_info_var ! variable that will be used to learn about the source grid
+                character(*),                  intent(in) :: src_fld_name ! name to send into regrid operations that defines the ESMF field
+                real(kind = dp), dimension(:), intent(in) :: src_fld      ! source field values on orca grid
+                character(*),                  intent(in) :: yin_fld_name
+                character(*),                  intent(in) :: yang_fld_name
+                logical,                       intent(in) :: correct_neg2zero ! if true, after regrid, change negative values to 0
+
+                ! OUTPUTS
+                ! TODO: make these allocatable arrays when we can
+                real(kind = dp), pointer, dimension(:), intent(out) :: yin_fld
+                real(kind = dp), pointer, dimension(:), intent(out) :: yang_fld
+
+                ! LOCAL
+                type(cpl_vinfo_t) :: yin_dest_var_info
+                type(cpl_vinfo_t) :: yang_dest_var_info
+
+                ! Get destination variable information to set the regrid options
+                yin_dest_var_info   = find_cpl_vinfo(name = trim(yin_fld_name))
+                yang_dest_var_info  = find_cpl_vinfo(name = trim(yang_fld_name))
+
+                ! Regrid to Yin grid
+                call regrid_Field(src_name = src_info_var, src_data = src_fld, src_fld_name = src_fld_name, &
+                                  dst_name = yin_fld_name, dst_data = yin_fld, &
+                                  method        = yin_dest_var_info%regrid%method, &
+                                  norm_type     = yin_dest_var_info%regrid%norm_opt, &
+                                  use_src_mask  = yin_dest_var_info%regrid%use_src_mask, &
+                                  use_dst_mask  = yin_dest_var_info%regrid%use_dst_mask, &
+                                  missing_value = 0.0_8)
+
+                ! Regrid to Yang grid
+                call regrid_Field(src_name = src_info_var, src_data = src_fld, src_fld_name = src_fld_name, &
+                                  dst_name = yang_fld_name, dst_data = yang_fld, &
+                                  method        = yang_dest_var_info%regrid%method, &
+                                  norm_type     = yang_dest_var_info%regrid%norm_opt, &
+                                  use_src_mask  = yang_dest_var_info%regrid%use_src_mask, &
+                                  use_dst_mask  = yang_dest_var_info%regrid%use_dst_mask, &
+                                  missing_value = 0.0_8)
+
+                ! If desired, correct negative values to 0
+                if ( correct_neg2zero ) then
+                    where ( yin_fld  < 0 ) yin_fld  = 0
+                    where ( yang_fld < 0 ) yang_fld = 0
+                end if
+            end subroutine local_orca2yinyang
+    end subroutine prepare_yy_grid_agcm_fields_from_nemo
+
+    subroutine prepare_nemo_fields_from_mono_agcm_grid()
+      !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+      ! Prepare fields for transfer from the coupler to NEMO from single AGCM grid
+      !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
       implicit none
 
       !--- Local
@@ -592,7 +885,7 @@ module field_ops
       real(kind=8) ::  rcp = 3991.86795711963_8           !: ocean specific heat           [J/Kelvin]
 
       !--- ESMF error string
-      character(64) :: curr_method = "prepare_nemo_fields"
+      character(:), allocatable :: curr_method
 
       !--- Should the CICE related flux fields (OTopMlt, OBotMlt, OIceEvap, OISubMSn)
       !--- passed to NEMO be grid box mean or per unit area
@@ -603,6 +896,8 @@ module field_ops
       logical :: exist_riv_out  ! detect if cpl_history_riv file exist
       integer(kind=4),save :: fid, vid(20), dimid(10)
       integer, save :: nrec
+
+      curr_method = "prepare_nemo_fields_from_mono_agcm_grid"
 
       nullify(wrk1, wrk2, wrk3, wrk4, wrk5)
       nullify(rnf_in, rnf_out, rnf_tmask, rnf_area, area_data)
@@ -660,9 +955,9 @@ module field_ops
             !--- Atmosphere-Ocean wind stress (jpr_otx2)
             !--- Interpolated from AGCM variable OUFS_atm
 
-            write(stderr,*)"prepare_nemo_fields: Invalid wind stress field request for O_OTaux2"
+            write(stderr,*) curr_method, ": Invalid wind stress field request for O_OTaux2"
             write(stderr,*)"    If this is really what you want then edit field_ops.F90"
-            call xit("prepare_nemo_fields",-1)
+            call xit(curr_method,-1)
 
             !--- Get field data from internal storage
             nwrds = store_readRecord("OUFS_atm", atm_gid, wrk1, idx=-1)
@@ -678,9 +973,9 @@ module field_ops
             !--- Atmosphere-Ocean wind stress (jpr_oty2)
             !--- Interpolated from AGCM variable OVFS_atm
 
-            write(stderr,*)"prepare_nemo_fields: Invalid wind stress field request for O_OTauy2"
-            write(stderr,*)"    If this is really what you want then edit field_ops.F90"
-            call xit("prepare_nemo_fields",-1)
+            write(stderr,*) curr_method, ": Invalid wind stress field request for O_OTauy2"
+            write(stderr,*) "    If this is really what you want then edit field_ops.F90"
+            call xit(curr_method,-1)
 
             !--- Get field data from internal storage
             nwrds = store_readRecord("OVFS_atm", atm_gid, wrk1, idx=-1)
@@ -1400,9 +1695,8 @@ module field_ops
 
             rnf_tmask = nemo_tmask
             rnf_area  = nemo_e1t * nemo_e2t
-            
-            if ( use_runoff_spreading ) write(stdout,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=", &
-                    minval(wrk2),"  max=",maxval(wrk2)
+
+            write(stdout,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
 
             rnf_in = reshape(wrk2, (/nemo_jpiglo,nemo_jpjglo/) )
             if ( use_runoff_spreading ) then
@@ -1412,8 +1706,7 @@ module field_ops
             endif
             wrk2 = reshape(rnf_out, (/nemo_jpiglo*nemo_jpjglo/) )
 
-            if ( use_runoff_spreading ) write(stdout,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=", &
-                    minval(wrk2),"  max=",maxval(wrk2)
+            write(stdout,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
             flush(stdout)
 
             !--- Clean up
@@ -1422,8 +1715,8 @@ module field_ops
             if ( zero_runoff_sent_to_ocean ) then
               !--- The user has requested that zero runoff sent to the ocean
               wrk2(:) = 0.0
-              write(stdout,*)"prepare_nemo_fields: O_Runoff is zeroed before being sent to NEMO"
-              write(stdout,*)"prepare_nemo_fields: Avg value of RIVO_atm sent from the AGCM is ",sum(wrk1)/size(wrk1)
+              write(stdout,*) curr_method, ": O_Runoff is zeroed before being sent to NEMO"
+              write(stdout,*) curr_method, ": Avg value of RIVO_atm sent from the AGCM is ",sum(wrk1)/size(wrk1)
               flush(stdout)
             endif
 
@@ -1467,9 +1760,9 @@ module field_ops
               src_fld_name = "sqrt(OUFS_atm^2+OVFS_atm^2)"
 
             else
-              write(stdout,*)"prepare_nemo_fields: Unable to process O_TauMod."
-              write(stdout,*)"prepare_nemo_fields: Neither UFSO_atm nor OUFS_atm exist in storage."
-              call xit("prepare_nemo_fields",-2)
+              write(stderr,*) curr_method, ": Unable to process O_TauMod."
+              write(stderr,*) curr_method, ": Neither UFSO_atm nor OUFS_atm exist in storage."
+              call xit(curr_method,-2)
             endif
 
             !--- This should actually be calculated from the remapped field for consistency
@@ -1567,7 +1860,7 @@ module field_ops
             write(stderr,'(3a)') &
               curr_method, ': Unknown field name --> ',trim(cpl2ocn_name(idx1)),' <--'
             flush(stderr)
-            call err_exit(curr_method,-1)
+            call xit(curr_method,-1)
         end select
 
         if ( verbose > 5 ) then
@@ -1589,6 +1882,7 @@ module field_ops
         if ( associated(wrk5) )     deallocate(wrk5)
         if ( allocated(work_buff) ) deallocate(work_buff)
       enddo
+      deallocate(curr_method)
 
       ! Calculate the the budget of the heat content of [E-P-R] to add it to O_Qnsmix 
       ! to compensate the heat fluxes of (-)[E-P-R] added in NEMO.
@@ -1666,12 +1960,12 @@ module field_ops
           endif
         end subroutine ReadRecord_nemo_err
 
-    end subroutine prepare_nemo_fields
+    end subroutine prepare_nemo_fields_from_mono_agcm_grid
 
     !***************************************************************************
     !--- Prepare fields for transfer from the coupler to the AGCM
     !***************************************************************************
-    subroutine prepare_agcm_fields()
+    subroutine prepare_mono_grid_agcm_fields_from_nemo()
 
       implicit none
 
@@ -1688,7 +1982,7 @@ module field_ops
       character(256) :: strnga, strngb
       character(:), allocatable :: curr_method
 
-      curr_method = "prepare_agcm_fields"
+      curr_method = "prepare_mono_grid_agcm_fields_from_nemo"
       store_time = cpl_elapsed_time_secs
 
       !--- NOTE: In the following wrk1,2 will be reallocated by the
@@ -2016,7 +2310,7 @@ module field_ops
           endif
         end subroutine ReadRecord_agcm_err
 
-    end subroutine prepare_agcm_fields
+    end subroutine prepare_mono_grid_agcm_fields_from_nemo
 
     subroutine local_regrid_field(src_name, src_data, dst_name, dst_data)
       ! inputs/outputs
