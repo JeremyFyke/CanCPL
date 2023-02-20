@@ -3521,8 +3521,8 @@ module ccc_esmf
       if ( present(src_grid_id) ) then
         !--- Verify that the input src grid ID is within the valid range
         if ( src_grid_id < 1 .or. src_grid_id > n_grid_list ) then
-          write(6,*)"regrid_FieldByName: Invalid src_grid_id = ",src_grid_id
-          call flush(6)
+          write(stderr,*)"regrid_FieldByName: Invalid src_grid_id = ",src_grid_id
+          flush(stderr)
           call xit("regrid_FieldByName",-1)
         endif
       endif
@@ -3530,8 +3530,8 @@ module ccc_esmf
       if ( present(dst_grid_id) ) then
         !--- Verify that the input dst grid ID is within the valid range
         if ( dst_grid_id < 1 .or. dst_grid_id > n_grid_list ) then
-          write(6,*)"regrid_FieldByName: Invalid dst_grid_id = ",dst_grid_id
-          call flush(6)
+          write(stderr,*)"regrid_FieldByName: Invalid dst_grid_id = ",dst_grid_id
+          flush(stderr)
           call xit("regrid_FieldByName",-2)
         endif
       endif

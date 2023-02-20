@@ -136,7 +136,7 @@ contains
         use com_cpl, only: bcastGroup
         implicit none
         call bcastGroup(cpl_time_string, cpl_master, model_communicator)
-        write(stdout,*) "Coupling initializating complete - coupling start time: ", cpl_time_string
+        write(stdout,*) "Coupling initialization complete - coupling start time: ", cpl_time_string
     end subroutine
 
     subroutine cpl_init_yinyang_grid_coords(yinyang_center_lons, yinyang_center_lats, yinyang_corner_lons,  &
