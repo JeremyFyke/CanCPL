@@ -523,12 +523,14 @@ module com_cpl
   real(kind=8), allocatable, dimension(:,:), public :: atm_corner_lats_yin
   real(kind=8), allocatable, dimension(:,:), public :: atm_corner_lons_yin
   real(kind=8), allocatable, dimension(:,:), public :: atm_cell_areas_yin
+  real(kind=8), allocatable, dimension(:,:), public :: atm_panel_weights_yin ! gives the fraction of a cell that isn't in the overlap region
   real(kind=8), allocatable, dimension(:,:), public :: atm_fland_yin
   real(kind=8), allocatable, dimension(:,:), public :: atm_center_lats_yang
   real(kind=8), allocatable, dimension(:,:), public :: atm_center_lons_yang
   real(kind=8), allocatable, dimension(:,:), public :: atm_corner_lats_yang
   real(kind=8), allocatable, dimension(:,:), public :: atm_corner_lons_yang
   real(kind=8), allocatable, dimension(:,:), public :: atm_cell_areas_yang
+  real(kind=8), allocatable, dimension(:,:), public :: atm_panel_weights_yang ! gives the fraction of a cell that isn't in the overlap region
   real(kind=8), allocatable, dimension(:,:), public :: atm_fland_yang
 
   !> atm_kount is the time step index used in the AGCM
@@ -2955,16 +2957,18 @@ module com_cpl
         if ( my_group%id == id_coupler ) then
           ! Allocate space on coupler tasks
           if ( use_gem ) then
-            allocate(atm_cell_areas_yin  (atm_nlon  ,atm_nlat  ), &
-                     atm_cell_areas_yang (atm_nlon  ,atm_nlat  ), &
-                     atm_center_lats_yin (atm_nlon  ,atm_nlat  ), &
-                     atm_center_lons_yin (atm_nlon  ,atm_nlat  ), &
-                     atm_corner_lats_yin (atm_nlon+1,atm_nlat+1), &
-                     atm_corner_lons_yin (atm_nlon+1,atm_nlat+1), &
-                     atm_center_lats_yang(atm_nlon  ,atm_nlat  ), &
-                     atm_center_lons_yang(atm_nlon  ,atm_nlat  ), &
-                     atm_corner_lats_yang(atm_nlon+1,atm_nlat+1), &
-                     atm_corner_lons_yang(atm_nlon+1,atm_nlat+1))
+            allocate(atm_cell_areas_yin    (atm_nlon  ,atm_nlat  ), &
+                     atm_cell_areas_yang   (atm_nlon  ,atm_nlat  ), &
+                     atm_panel_weights_yin (atm_nlon  ,atm_nlat  ), &
+                     atm_panel_weights_yang(atm_nlon  ,atm_nlat  ), &
+                     atm_center_lats_yin   (atm_nlon  ,atm_nlat  ), &
+                     atm_center_lons_yin   (atm_nlon  ,atm_nlat  ), &
+                     atm_corner_lats_yin   (atm_nlon+1,atm_nlat+1), &
+                     atm_corner_lons_yin   (atm_nlon+1,atm_nlat+1), &
+                     atm_center_lats_yang  (atm_nlon  ,atm_nlat  ), &
+                     atm_center_lons_yang  (atm_nlon  ,atm_nlat  ), &
+                     atm_corner_lats_yang  (atm_nlon+1,atm_nlat+1), &
+                     atm_corner_lons_yang  (atm_nlon+1,atm_nlat+1))
           else
               if ( associated(atm_grid_cell_area) ) deallocate(atm_grid_cell_area)
               allocate( atm_grid_cell_area(atm_nlon,atm_nlat) )
@@ -2981,6 +2985,8 @@ module com_cpl
         if ( use_gem ) then
           call bcast_inter(atm_cell_areas_yin, atm_master, "cpl")
           call bcast_inter(atm_cell_areas_yang, atm_master, "cpl")
+          call bcast_inter(atm_panel_weights_yin, atm_master, "cpl")
+          call bcast_inter(atm_panel_weights_yang, atm_master, "cpl")
           call bcast_inter(atm_center_lats_yin, atm_master, "cpl")
           call bcast_inter(atm_center_lons_yin, atm_master, "cpl")
           call bcast_inter(atm_corner_lats_yin, atm_master, "cpl")

@@ -20,10 +20,10 @@ module cancpl_gem
 
 contains
 
-    subroutine cpl_cancpl_init( number_of_longitudes, number_of_latitudes, yinyang_center_lats, &
-                                yinyang_center_lons, yinyang_corner_lats, yinyang_corner_lons,  &
-                                yinyang_cell_areas, earths_radius, agcm_timestep,               &
-                                number_of_steps_between_coupling, with_biogeochem, model_comm,  &
+    subroutine cpl_cancpl_init( number_of_longitudes, number_of_latitudes, yinyang_center_lats,          &
+                                yinyang_center_lons, yinyang_corner_lats, yinyang_corner_lons,           &
+                                yinyang_cell_areas, yinyang_panel_weights, earths_radius, agcm_timestep, &
+                                number_of_steps_between_coupling, with_biogeochem, model_comm,           &
                                 agcm_root, send_sequence, recv_sequence)
         !====================================================================================
         !> @author
@@ -57,7 +57,7 @@ contains
         character(32), allocatable, dimension(:), intent(  out) :: recv_sequence
         real(kind = sp), dimension(:,:),          intent(in   ) :: yinyang_center_lons, yinyang_center_lats
         real(kind = sp), dimension(:,:),          intent(in   ) :: yinyang_corner_lons, yinyang_corner_lats
-        real(kind = sp), dimension(:,:),          intent(in   ) :: yinyang_cell_areas
+        real(kind = sp), dimension(:,:),          intent(in   ) :: yinyang_cell_areas, yinyang_panel_weights
 
         ! LOCAL
         integer :: myrank, ierror, i, j, indx
@@ -97,14 +97,15 @@ contains
         !~~~~~~~~~~~~~~~~~~
         !   - only done of the root task
         if ( myrank == atm_master) then
-            call cpl_init_yinyang_grid_coords(  yinyang_center_lons = yinyang_center_lons, &
-                                                yinyang_center_lats = yinyang_center_lats, &
-                                                yinyang_corner_lons = yinyang_corner_lons, &
-                                                yinyang_corner_lats = yinyang_corner_lats, &
-                                                yinyang_cell_areas  = yinyang_cell_areas,  &
-                                                num_lats_per_grid   = number_of_latitudes, &
-                                                num_lons_per_grid   = number_of_longitudes,&
-                                                earths_radius       = earths_radius)
+            call cpl_init_yinyang_grid_coords(  yinyang_center_lons   = yinyang_center_lons,   &
+                                                yinyang_center_lats   = yinyang_center_lats,   &
+                                                yinyang_corner_lons   = yinyang_corner_lons,   &
+                                                yinyang_corner_lats   = yinyang_corner_lats,   &
+                                                yinyang_cell_areas    = yinyang_cell_areas,    &
+                                                yinyang_panel_weights = yinyang_panel_weights, &
+                                                num_lats_per_grid     = number_of_latitudes,   &
+                                                num_lons_per_grid     = number_of_longitudes,  &
+                                                earths_radius         = earths_radius)
         end if
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -139,9 +140,9 @@ contains
         write(stdout,*) "Coupling initialization complete - coupling start time: ", cpl_time_string
     end subroutine
 
-    subroutine cpl_init_yinyang_grid_coords(yinyang_center_lons, yinyang_center_lats, yinyang_corner_lons,  &
-                                                yinyang_corner_lats, yinyang_cell_areas, num_lats_per_grid, &
-                                                num_lons_per_grid, earths_radius)
+    subroutine cpl_init_yinyang_grid_coords(yinyang_center_lons, yinyang_center_lats, yinyang_corner_lons,      &
+                                                yinyang_corner_lats, yinyang_cell_areas, yinyang_panel_weights, &
+                                                num_lats_per_grid, num_lons_per_grid, earths_radius)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         !> @author
         !> Clint Seinen
@@ -166,7 +167,7 @@ contains
         ! VARIABLE IMPORT
         use com_cpl, only: atm_corner_lats_yin, atm_corner_lons_yin, atm_corner_lats_yang, atm_corner_lons_yang
         use com_cpl, only: atm_center_lats_yin, atm_center_lons_yin, atm_center_lats_yang, atm_center_lons_yang
-        use com_cpl, only: atm_cell_areas_yin, atm_cell_areas_yang
+        use com_cpl, only: atm_cell_areas_yin, atm_cell_areas_yang, atm_panel_weights_yin, atm_panel_weights_yang
         use com_cpl, only: atm_nlon, atm_nlat
         use com_cpl, only: atm_earth_radius
 
@@ -177,7 +178,7 @@ contains
         ! ARGS
         real(kind = sp), dimension(:,:), intent(in) :: yinyang_center_lons, yinyang_center_lats
         real(kind = sp), dimension(:,:), intent(in) :: yinyang_corner_lons, yinyang_corner_lats
-        real(kind = sp), dimension(:,:), intent(in) :: yinyang_cell_areas
+        real(kind = sp), dimension(:,:), intent(in) :: yinyang_cell_areas,  yinyang_panel_weights
         real,                            intent(in) :: earths_radius
         integer(kind = isp),             intent(in) :: num_lons_per_grid, num_lats_per_grid ! within each local area model(LAM)
 
@@ -221,32 +222,42 @@ contains
             write(stderr,*) "                          but got ", size(yinyang_cell_areas,1), "x", size(yinyang_cell_areas,2)
             call err_exit(method, -5)
         endif
+        if ( size(yinyang_panel_weights,1) /= atm_nlon .or. size(yinyang_panel_weights,2) /= 2*atm_nlat ) then
+            write(stderr,*) "size mismatch!"
+            write(stderr,*) "   expected yinyang cell panel weights as ", atm_nlon, "x", 2*atm_nlat
+            write(stderr,*) "                          but got ", size(yinyang_panel_weights,1), "x", size(yinyang_panel_weights,2)
+            call err_exit(method, -6)
+        endif
 
         ! allocate the yin/yang grid arrays
-        allocate(atm_center_lats_yin(atm_nlon  ,atm_nlat  ), &
-                 atm_center_lons_yin(atm_nlon  ,atm_nlat  ), &
-                 atm_corner_lats_yin(atm_nlon+1,atm_nlat+1), &
-                 atm_corner_lons_yin(atm_nlon+1,atm_nlat+1), &
-                 atm_cell_areas_yin (atm_nlon  ,atm_nlat  ))
+        allocate(atm_center_lats_yin  (atm_nlon  ,atm_nlat  ), &
+                 atm_center_lons_yin  (atm_nlon  ,atm_nlat  ), &
+                 atm_corner_lats_yin  (atm_nlon+1,atm_nlat+1), &
+                 atm_corner_lons_yin  (atm_nlon+1,atm_nlat+1), &
+                 atm_cell_areas_yin   (atm_nlon  ,atm_nlat  ), &
+                 atm_panel_weights_yin(atm_nlon  ,atm_nlat  ))
 
-        allocate(atm_center_lats_yang(atm_nlon  ,atm_nlat  ), &
-                 atm_center_lons_yang(atm_nlon  ,atm_nlat  ), &
-                 atm_corner_lats_yang(atm_nlon+1,atm_nlat+1), &
-                 atm_corner_lons_yang(atm_nlon+1,atm_nlat+1), &
-                 atm_cell_areas_yang (atm_nlon  ,atm_nlat  ))
+        allocate(atm_center_lats_yang  (atm_nlon  ,atm_nlat  ), &
+                 atm_center_lons_yang  (atm_nlon  ,atm_nlat  ), &
+                 atm_corner_lats_yang  (atm_nlon+1,atm_nlat+1), &
+                 atm_corner_lons_yang  (atm_nlon+1,atm_nlat+1), &
+                 atm_cell_areas_yang   (atm_nlon  ,atm_nlat  ), &
+                 atm_panel_weights_yang(atm_nlon  ,atm_nlat  ))
 
         ! set values!
-        atm_center_lats_yin = yinyang_center_lats(:,1:atm_nlat  )
-        atm_center_lons_yin = yinyang_center_lons(:,1:atm_nlat  )
-        atm_corner_lats_yin = yinyang_corner_lats(:,1:atm_nlat+1)
-        atm_corner_lons_yin = yinyang_corner_lons(:,1:atm_nlat+1)
-        atm_cell_areas_yin  = yinyang_cell_areas (:,1:atm_nlat  )
+        atm_center_lats_yin   = yinyang_center_lats  (:,1:atm_nlat  )
+        atm_center_lons_yin   = yinyang_center_lons  (:,1:atm_nlat  )
+        atm_corner_lats_yin   = yinyang_corner_lats  (:,1:atm_nlat+1)
+        atm_corner_lons_yin   = yinyang_corner_lons  (:,1:atm_nlat+1)
+        atm_cell_areas_yin    = yinyang_cell_areas   (:,1:atm_nlat  )
+        atm_panel_weights_yin = yinyang_panel_weights(:,1:atm_nlat  )
 
-        atm_center_lats_yang = yinyang_center_lats(:,atm_nlat+1:2* atm_nlat   )
-        atm_center_lons_yang = yinyang_center_lons(:,atm_nlat+1:2* atm_nlat   )
-        atm_corner_lats_yang = yinyang_corner_lats(:,atm_nlat+2:2*(atm_nlat+1))
-        atm_corner_lons_yang = yinyang_corner_lons(:,atm_nlat+2:2*(atm_nlat+1))
-        atm_cell_areas_yang  = yinyang_cell_areas (:,atm_nlat+1:2* atm_nlat   )
+        atm_center_lats_yang   = yinyang_center_lats  (:,atm_nlat+1:2* atm_nlat   )
+        atm_center_lons_yang   = yinyang_center_lons  (:,atm_nlat+1:2* atm_nlat   )
+        atm_corner_lats_yang   = yinyang_corner_lats  (:,atm_nlat+2:2*(atm_nlat+1))
+        atm_corner_lons_yang   = yinyang_corner_lons  (:,atm_nlat+2:2*(atm_nlat+1))
+        atm_cell_areas_yang    = yinyang_cell_areas   (:,atm_nlat+1:2* atm_nlat   )
+        atm_panel_weights_yang = yinyang_panel_weights(:,atm_nlat+1:2* atm_nlat   )
     end subroutine cpl_init_yinyang_grid_coords
 
     subroutine create_gem_send_recv_seq( gem_send_seq, gem_recv_seq, cancpl_expected_send_seq, &
