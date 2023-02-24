@@ -577,15 +577,579 @@ module field_ops
 
         ! LOCAL
         character(:), allocatable :: curr_method
+        character(80) :: yin_src_field_name     ! define name of ESMF field for logging
+        character(32) :: yin_src_info_varname   ! used to access src grid information
+        character(80) :: yang_src_field_name    ! define name of ESMF field for logging
+        character(32) :: yang_src_info_varname  ! used to access src grid information
+        character(32) :: nemo_output_name
+
+        integer :: i, rec_size, gid
+        integer(kind = idp) :: store_time_seconds
+        logical :: correct_negative_to_zero
+
+        ! field pointers
+        real(kind = dp), pointer, dimension(:) :: yin_src_field     => null()
+        real(kind = dp), pointer, dimension(:) :: yang_src_field    => null()
+        real(kind = dp), pointer, dimension(:) :: nemo_target_field => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_yin_src_fld1  => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_yin_src_fld2  => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_yin_src_fld3  => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_yin_src_fld4  => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_yin_src_fld5  => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld1 => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld2 => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld3 => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld4 => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld5 => null()
 
         curr_method = "prepare_nemo_fields_from_yy_agcm_grid"
+        store_time_seconds = cpl_elapsed_time_secs
 
-        call err_exit(curr_method, -1)
+        ! Loop over all coupler to ocean variables, producing the desired field
+        !   on the ocean grid and placing it in storage
+        do i = 1, n_cpl2ocn
+
+            correct_negative_to_zero = .false.
+            nemo_output_name = trim(cpl2ocn_name(i))
+            !~~~~~~~~~~~~~~~~~~
+            ! Get input fields
+            !~~~~~~~~~~~~~~~~~~
+            select case ( nemo_output_name )
+                case("O_OTaux1") ! x-component of wind stress over ocean
+                    yin_src_info_varname  = "UFSO_atm_yin"
+                    yang_src_info_varname = "UFSO_atm_yang"
+                    yin_src_field_name    = "-UFSO_atm_yin"
+                    yang_src_field_name   = "-UFSO_atm_yang"
+
+                    rec_size = store_readRecord(name = "UFSO_atm_yin", gid = atm_gid, fdata = yin_src_field, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "UFSO_atm_yang", gid = atm_gid, fdata = yang_src_field, &
+                                                    time = store_time_seconds)
+
+                    ! apply negative sign to yin/yang fields
+                    yin_src_field  = -1*yin_src_field
+                    yang_src_field = -1*yang_src_field
+
+                case("O_OTauy1") ! y-component of wind stress over ocean
+                    yin_src_info_varname  = "VFSO_atm_yin"
+                    yang_src_info_varname = "VFSO_atm_yang"
+                    yin_src_field_name    = "-VFSO_atm_yin"
+                    yang_src_field_name   = "-VFSO_atm_yang"
+
+                    rec_size = store_readRecord(name = "VFSO_atm_yin", gid = atm_gid, fdata = yin_src_field, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "VFSO_atm_yang", gid = atm_gid, fdata = yang_src_field, &
+                                                    time = store_time_seconds)
+
+                    ! apply negative sign to yin/yang fields
+                    yin_src_field  = -1*yin_src_field
+                    yang_src_field = -1*yang_src_field
+
+                case("O_ITaux1") ! x-component of wind stress over ice
+                    yin_src_info_varname  = "UFSI_atm_yin"
+                    yang_src_info_varname = "UFSI_atm_yang"
+                    yin_src_field_name    = "-UFSI_atm_yin"
+                    yang_src_field_name   = "-UFSI_atm_yang"
+
+                    rec_size = store_readRecord(name = "UFSI_atm_yin", gid = atm_gid, fdata = yin_src_field, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "UFSI_atm_yang", gid = atm_gid, fdata = yang_src_field, &
+                                                    time = store_time_seconds)
+
+                    ! apply negative sign to yin/yang fields
+                    yin_src_field  = -1*yin_src_field
+                    yang_src_field = -1*yang_src_field
+
+                case("O_ITauy1") ! y-component of wind stress over ice
+                    yin_src_info_varname  = "VFSI_atm_yin"
+                    yang_src_info_varname = "VFSI_atm_yang"
+                    yin_src_field_name    = "-VFSI_atm_yin"
+                    yang_src_field_name   = "-VFSI_atm_yang"
+
+                    rec_size = store_readRecord(name = "VFSI_atm_yin", gid = atm_gid, fdata = yin_src_field, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "VFSI_atm_yang", gid = atm_gid, fdata = yang_src_field, &
+                                                    time = store_time_seconds)
+
+                    ! apply negative sign to yin/yang fields
+                    yin_src_field  = -1*yin_src_field
+                    yang_src_field = -1*yang_src_field
+
+                case("O_QsrIce") ! solar heat flux over ice
+                    yin_src_info_varname  = "FSGI_atm_yin"
+                    yang_src_info_varname = "FSGI_atm_yang"
+                    yin_src_field_name    = yin_src_info_varname
+                    yang_src_field_name   = yang_src_info_varname
+
+                    rec_size = store_readRecord(name = "FSGI_atm_yin", gid = atm_gid, fdata = yin_src_field, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "FSGI_atm_yang", gid = atm_gid, fdata = yang_src_field, &
+                                                    time = store_time_seconds)
+
+                case("O_QsrMix") ! mixed solar heat flux over ocean and ice
+                    !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                    ! REVISIT THE USE OF SICN_atm here, the comments and use in the spectral
+                    !   prepare_nemo* routine seem to be contradictory. We might want to get
+                    !   the value from the PREVIOUS time step
+                    !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                    yin_src_info_varname  = "FSGO_atm_yin"
+                    yang_src_info_varname = "FSGO_atm_yang"
+                    yin_src_field_name    = "(1-SICN_atm)*FSGO_atm + SICN_atm*FSGI_atm (YIN)"
+                    yang_src_field_name   = "(1-SICN_atm)*FSGO_atm + SICN_atm*FSGI_atm (YANG)"
+
+                    ! YIN INPUTS
+                    rec_size = store_readRecord(name = "FSGO_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld1, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "FSGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld2, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "SICN_atm_yin", gid = ocn_gid, fdata = tmp_yin_src_fld3, &
+                                                    time = store_time_seconds) ! DO WE WANT THE PREVIOUS TIME STEP?
+
+                    ! YANG INPUTS
+                    rec_size = store_readRecord(name = "FSGO_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld1, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "FSGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld2, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "SICN_atm_yang", gid = ocn_gid, fdata = tmp_yang_src_fld3, &
+                                                    time = store_time_seconds) ! DO WE WANT THE PREVIOUS TIME STEP?
+
+                    ! Allocate space for actual inputs and then calculate them
+                    allocate(yin_src_field(size(tmp_yin_src_fld1)), yang_src_field(size(tmp_yang_src_fld1)))
+
+                    !               over ocean                            over ice
+                    yin_src_field =  (1 - tmp_yin_src_fld3)*tmp_yin_src_fld1   + tmp_yin_src_fld3*tmp_yin_src_fld2
+                    yang_src_field = (1 - tmp_yang_src_fld3)*tmp_yang_src_fld1 + tmp_yang_src_fld3*tmp_yang_src_fld2
+
+                case("O_QnsIce") ! non-solar heat flux over ice
+                    yin_src_info_varname  = "BEGI_atm_yin"
+                    yang_src_info_varname = "BEGI_atm_yang"
+                    yin_src_field_name    = "BEGI_atm_yin - FSGI_atm_yin"
+                    yang_src_field_name   = "BEGI_atm_yang - FSGI_atm_yang"
+
+                    ! YIN INPUTS
+                    rec_size = store_readRecord(name = "BEGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld1, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "FSGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld2, &
+                                                    time = store_time_seconds)
+
+                    ! YANG INPUTS
+                    rec_size = store_readRecord(name = "BEGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld1, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "FSGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld2, &
+                                                    time = store_time_seconds)
+
+                    allocate(yin_src_field(size(tmp_yin_src_fld1)), yang_src_field(size(tmp_yang_src_fld1)))
+                    yin_src_field = tmp_yin_src_fld1 - tmp_yin_src_fld2
+                    yang_src_field = tmp_yang_src_fld1 - tmp_yang_src_fld2
+
+                case("O_QnsMix") ! mixed non-solar heat flux over ocean and ice
+                    ! REVISIT THE USE OF SICN_atm HERE - DO WE WANT THE PREVIOUS TIME STEP (see comments in
+                    !   spectral prepare_nemo* fields
+                    yin_src_info_varname  = "FSGO_atm_yin"
+                    yang_src_info_varname = "FSGO_atm_yang"
+                    yin_src_field_name    = "(1-SICN_atm)*(BEGO_atm-FSGO_atm) + SICN_atm*(BEGI_atm-FSGI_atm) (YIN)"
+                    yang_src_field_name   = "(1-SICN_atm)*(BEGO_atm-FSGO_atm) + SICN_atm*(BEGI_atm-FSGI_atm) (YANG)"
+
+                    ! YIN INPUTS
+                    rec_size = store_readRecord(name = "FSGO_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld1, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "BEGO_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld2, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "FSGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld3, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "BEGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld4, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "SICN_atm_yin", gid = ocn_gid, fdata = tmp_yin_src_fld5, &
+                                                    time = store_time_seconds) ! DO WE WANT THE PREVIOUS TIME STEP?
+
+                    ! YANG INPUTS
+                    rec_size = store_readRecord(name = "FSGO_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld1, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "BEGO_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld2, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "FSGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld3, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "BEGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld4, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "SICN_atm_yang", gid = ocn_gid, fdata = tmp_yang_src_fld5, &
+                                                    time = store_time_seconds) ! DO WE WANT THE PREVIOUS TIME STEP?
+
+                    allocate(yin_src_field(size(tmp_yin_src_fld1)), yang_src_field(size(tmp_yang_src_fld1)))
+                    yin_src_field = (1 - tmp_yin_src_fld5)*(tmp_yin_src_fld2 - tmp_yin_src_fld1) +&   ! over ocean
+                                    tmp_yin_src_fld5*(tmp_yin_src_fld4 - tmp_yin_src_fld3)            ! over ice
+
+                    yang_src_field = (1 - tmp_yang_src_fld5)*(tmp_yang_src_fld2 - tmp_yang_src_fld1) +& ! over ocean
+                                    tmp_yang_src_fld5*(tmp_yang_src_fld4 - tmp_yang_src_fld3)           ! over ice
+
+                case("OTotRain") ! total liquid precip over ocean (rain)
+                    yin_src_info_varname  = "RAIN_atm_yin"
+                    yang_src_info_varname = "RAIN_atm_yang"
+                    yin_src_field_name    = yin_src_info_varname
+                    yang_src_field_name   = yang_src_info_varname
+                    correct_negative_to_zero = .true.
+
+                    rec_size = store_readRecord(name = "RAIN_atm_yin", gid = atm_gid, fdata = yin_src_field, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "RAIN_atm_yang", gid = atm_gid, fdata = yang_src_field, &
+                                                    time = store_time_seconds)
+
+                case("OTotSnow") ! solid precip over ocean (snow)
+                    yin_src_info_varname  = "SNOW_atm_yin"
+                    yang_src_info_varname = "SNOW_atm_yang"
+                    yin_src_field_name    = yin_src_info_varname
+                    yang_src_field_name   = yang_src_info_varname
+                    correct_negative_to_zero = .true.
+
+                    rec_size = store_readRecord(name = "SNOW_atm_yin", gid = atm_gid, fdata = yin_src_field, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "SNOW_atm_yang", gid = atm_gid, fdata = yang_src_field, &
+                                                    time = store_time_seconds)
+
+                case("OTotEvap") ! total evaporation over ocean
+                    ! REVISIT THE USE OF SICN HERE - DO WE WANT THE PREVIOUS TIMESTEP (see comments in spectral prepare nemo
+                    !   routine)
+                    yin_src_info_varname  = "RAIN_atm_yin"
+                    yang_src_info_varname = "RAIN_atm_yang"
+                    yin_src_field_name    = "RAIN_atm+SNOW_atm - (BWGI_atm*SICN_atm + BWGO_atm*(1-SICN_atm)) (YIN)"
+                    yang_src_field_name   = "RAIN_atm+SNOW_atm - (BWGI_atm*SICN_atm + BWGO_atm*(1-SICN_atm)) (YANG)"
+
+                    ! YIN INPUTS
+                    rec_size = store_readRecord(name = "RAIN_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld1, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "SNOW_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld2, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "BWGO_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld3, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "BWGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld4, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "SICN_atm_yin", gid = ocn_gid, fdata = tmp_yin_src_fld5, &
+                                                    time = store_time_seconds) ! DO WE WANT THE PREVIOUS TIME STEP
+
+                    ! YANG INPUTS
+                    rec_size = store_readRecord(name = "RAIN_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld1, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "SNOW_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld2, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "BWGO_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld3, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "BWGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld4, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "SICN_atm_yang", gid = ocn_gid, fdata = tmp_yang_src_fld5, &
+                                                    time = store_time_seconds) ! DO WE WANT THE PREVIOUS TIME STEP
+
+                    allocate(yin_src_field(size(tmp_yin_src_fld1)), yang_src_field(size(tmp_yang_src_fld1)))
+                    yin_src_field = tmp_yin_src_fld1 + tmp_yin_src_fld2 - &
+                                    (tmp_yin_src_fld4*tmp_yin_src_fld5 + tmp_yin_src_fld3*(1-tmp_yin_src_fld5))
+
+                    yang_src_field = tmp_yang_src_fld1 + tmp_yang_src_fld2 - &
+                                    (tmp_yang_src_fld4*tmp_yang_src_fld5 + tmp_yang_src_fld3*(1-tmp_yang_src_fld5))
+
+                case("OIceEvap") ! solid evaporation over ice (sublimation)
+                    yin_src_info_varname  = "BWGI_atm_yin"
+                    yang_src_info_varname = "BWGI_atm_yang"
+                    yin_src_field_name    = "RAIN_atm_yin + SNOW_atm_yin - BWGI_atm_yin"
+                    yang_src_field_name   = "RAIN_atm_yang + SNOW_atm_yang - BWGI_atm_yang"
+
+                    ! YIN INPUTS
+                    rec_size = store_readRecord(name = "RAIN_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld1, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "SNOW_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld2, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "BWGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld3, &
+                                                    time = store_time_seconds)
+
+                    ! YANG INPUTS
+                    rec_size = store_readRecord(name = "RAIN_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld1, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "SNOW_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld2, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "BWGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld3, &
+                                                    time = store_time_seconds)
+
+                    allocate(yin_src_field(size(tmp_yin_src_fld1)), yang_src_field(size(tmp_yang_src_fld1)))
+                    yin_src_field = tmp_yin_src_fld1 + tmp_yin_src_fld2 - tmp_yin_src_fld3
+                    yang_src_field = tmp_yang_src_fld1 + tmp_yang_src_fld2 - tmp_yang_src_fld3
+
+                case("O_Wind10") ! 10 meter wind speed over ocean
+                    yin_src_info_varname  = "SWMX_atm_yin"
+                    yang_src_info_varname = "SWMX_atm_yang"
+                    yin_src_field_name    = yin_src_info_varname
+                    yang_src_field_name   = yang_src_info_varname
+
+                    rec_size = store_readRecord(name = "SWMX_atm_yin", gid = atm_gid, fdata = yin_src_field , &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "SWMX_atm_yang", gid = atm_gid, fdata = yang_src_field, &
+                                                    time = store_time_seconds)
+
+                case("O_dQnsdT") ! non_solar sensitivity to temp over sea ice
+                    yin_src_info_varname  = "SLIM_atm_yin"
+                    yang_src_info_varname = "SLIM_atm_yang"
+                    yin_src_field_name    = yin_src_info_varname
+                    yang_src_field_name   = yang_src_info_varname
+
+                    rec_size = store_readRecord(name = "SLIM_atm_yin", gid = atm_gid, fdata = yin_src_field, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "SLIM_atm_yang", gid = atm_gid, fdata = yang_src_field, &
+                                                    time = store_time_seconds)
+
+                case("O_Runoff") ! runoff into ocean
+                    ! TEMPORARY - JUST ZERO OUT THE VALUES
+                    !   ADD PROPER CONSIDERATION ONCE THE COUPLER HAS A ROUTING ROUTINE
+                    yin_src_info_varname  = "RAIN_atm_yin"  ! for now just use rain field for info on the regrid
+                    yang_src_info_varname = "RAIN_atm_yang"
+                    yin_src_field_name    = "zero"
+                    yang_src_field_name   = "zero"
+
+                    allocate(yin_src_field(nlon_a_with_olap*nlat_a), yang_src_field(nlon_a_with_olap*nlat_a)) 
+                    yin_src_field(:)  = 0
+                    yang_src_field(:) = 0
+
+                case("O_AtmCO2") ! co2 concentration (from atm)
+                    yin_src_info_varname  = "CO2_atm_yin"
+                    yang_src_info_varname = "CO2_atm_yang"
+                    yin_src_field_name    = "co2_mmr2ppm*CO2_atm_yin"
+                    yang_src_field_name   = "co2_mmr2ppm*CO2_atm_yang"
+
+                    rec_size = store_readRecord(name = "CO2_atm_yin", gid = atm_gid, fdata = yin_src_field, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "CO2_atm_yang", gid = atm_gid, fdata = yang_src_field, &
+                                                    time = store_time_seconds)
+
+                    ! convert to ppm
+                    yin_src_field  = co2_mmr2ppm*yin_src_field
+                    yang_src_field = co2_mmr2ppm*yang_src_field
+
+                case("O_MSLP")   ! mean sea level pressure
+                    yin_src_info_varname  = "PMSL_atm_yin"
+                    yang_src_info_varname = "PMSL_atm_yang"
+                    yin_src_field_name    = "PMSL_atm_yin div by 1013.25"
+                    yang_src_field_name   = "PMSL_atm_yang div by 1013.25"
+
+                    rec_size = store_readRecord(name = "PMSL_atm_yin", gid = atm_gid, fdata = yin_src_field, &
+                                                    time = store_time_seconds)
+                    rec_size = store_readRecord(name = "PMSL_atm_yang", gid = atm_gid, fdata = yang_src_field, &
+                                                    time = store_time_seconds)
+
+                    ! convert from hPa to atm
+                    yin_src_field  = yin_src_field/1013.25
+                    yang_src_field = yang_src_field/1013.25
+
+                case default
+                    write(stderr,*) curr_method, ": Unknown field name --> ", trim(cpl2ocn_name(i)), " <--"
+                    flush(stderr)
+                    call err_exit(curr_method, -99)
+            end select
+
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            ! Regrid and put into storage
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            ! NOTE: we currently copy the use of filter_group_ID from the spectral system..
+            !   but work should be done to assess the need
+            call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,  &
+                                    yin_src_fld_name  = yin_src_field_name,    &
+                                    yin_src_fld       = yin_src_field,         &
+                                    yang_src_info_var = yang_src_info_varname, &
+                                    yang_src_fld_name = yang_src_field_name,   &
+                                    yang_src_fld      = yang_src_field,        &
+                                    nemo_fld          = nemo_target_field,     &
+                                    nemo_fld_name     = nemo_output_name,      &
+                                    correct_neg2zero  = correct_negative_to_zero)
+            gid = filter_group_ID(nemo_output_name, atm_gid)
+            call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
+
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            ! Clean up var specific fields
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            if ( associated(yin_src_field) )        deallocate(yin_src_field)
+            if ( associated(yang_src_field) )       deallocate(yang_src_field)
+            if ( associated(nemo_target_field) )    deallocate(nemo_target_field)
+            if ( associated(tmp_yin_src_fld1) )     deallocate(tmp_yin_src_fld1)
+            if ( associated(tmp_yin_src_fld2) )     deallocate(tmp_yin_src_fld2)
+            if ( associated(tmp_yin_src_fld3) )     deallocate(tmp_yin_src_fld3)
+            if ( associated(tmp_yin_src_fld4) )     deallocate(tmp_yin_src_fld4)
+            if ( associated(tmp_yin_src_fld5) )     deallocate(tmp_yin_src_fld5)
+            if ( associated(tmp_yang_src_fld1) )    deallocate(tmp_yang_src_fld1)
+            if ( associated(tmp_yang_src_fld2) )    deallocate(tmp_yang_src_fld2)
+            if ( associated(tmp_yang_src_fld3) )    deallocate(tmp_yang_src_fld3)
+            if ( associated(tmp_yang_src_fld4) )    deallocate(tmp_yang_src_fld4)
+            if ( associated(tmp_yang_src_fld5) )    deallocate(tmp_yang_src_fld5)
+        end do
 
         !~~~~~~~~~
         ! CLEAN UP
         !~~~~~~~~~
         deallocate(curr_method)
+
+        contains
+            subroutine apply_panel_weights(corrected_fld, src_fld, panel_weights, lon_overlap, num_lons, num_lats)
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Apply panel weights to source field, accounting for longitudinal overlap
+                !
+                !   TODO: assess if we can avoid copying the weights..
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                implicit none
+
+                ! INPUTS
+                real(kind = dp), dimension(:),   intent(in) :: src_fld          ! contains overlaps
+                real(kind = dp), dimension(:,:), intent(in) :: panel_weights    ! does not contain overlaps
+                integer,                         intent(in) :: lon_overlap
+                integer,                         intent(in) :: num_lons
+                integer,                         intent(in) :: num_lats
+
+                ! OUTPUTS
+                real(kind = dp), allocatable, dimension(:), intent(out) :: corrected_fld
+
+                ! LOCAL
+                real(kind = dp), dimension((num_lons+lon_overlap)*num_lats) :: weights_1d
+                character(:), allocatable :: curr_method
+
+                curr_method = "apply_panel_weights"
+
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Make sure the size of panel weights and src field is as expected
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                if ( size(panel_weights,1) /= num_lons .or. size(panel_weights,2) /= num_lats ) then
+                    write(stderr,*) curr_method, "size mismatch! Incoming panel weights should be", num_lons, "by", num_lats
+                    write(stderr,*) "   but we got", size(panel_weights,1), "by", size(panel_weights,2)
+                    flush(stderr)
+                    call err_exit(curr_method,-1)
+                end if
+                if ( size(src_fld) /= (num_lons+lon_overlap)*num_lats ) then
+                    write(stderr,*) curr_method, "size mismatch! In coming source field should be of size", &
+                                        (num_lons+lon_overlap)*num_lats
+                    write(stderr,*) "   but we got", size(src_fld)
+                    flush(stderr)
+                    call err_exit(curr_method,-2)
+                end if
+
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Get 1d representation of the weights
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                if ( lon_overlap == 0 ) then
+                    ! don't need any overlaps, so use weights directly
+                    weights_1d = reshape( panel_weights(1:num_lons, 1:num_lats), (/num_lons*num_lats/) )
+                else
+                    ! We currently bail if a non-zero overlap is used. Cancpl needs to be updated to
+                    !   handle overlaps in GEM, if desired
+                    write(stderr,*) curr_method, "non-zero overlaps are not supported on Yin Yang grid"
+                    flush(stderr)
+                    call err_exit(curr_method,-1)
+                end if
+
+                !~~~~~~~~~~~~~~~
+                ! Apply weights
+                !~~~~~~~~~~~~~~~
+                allocate(corrected_fld(size(src_fld)))
+                corrected_fld = weights_1d*src_fld
+
+                !~~~~~~~~~~
+                ! Clean up
+                !~~~~~~~~~~
+                deallocate(curr_method)
+
+            end subroutine apply_panel_weights
+
+            subroutine local_yinyang2orca(yin_src_info_var, yin_src_fld_name, yin_src_fld,    &
+                                          yang_src_info_var, yang_src_fld_name, yang_src_fld, &
+                                          nemo_fld, nemo_fld_name,                            &
+                                          correct_neg2zero)
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Regrid source yin/yang fields onto nemo grid via
+                !
+                !   1. Apply Goddard weights to the yin/yang fields,
+                !       which effectively masks out portions of the fields
+                !       that are in the overlapping region
+                !
+                !   2. Regrid the panel corrected fields:
+                !       yin  -> orca_yin
+                !       yang -> orca_yang
+                !
+                !   3. orca_global = orca_yin + orca_yang
+                !
+                !   4. apply correction to smooth out seams
+                !
+                !   5. (if desired) correct negative values to 0
+                !
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+                implicit none
+
+                ! INPUTS
+                character(*),                  intent(in) :: yin_src_info_var, yang_src_info_var ! used to get grid information
+                character(*),                  intent(in) :: yin_src_fld_name, yang_src_fld_name ! set ESMF field name
+                real(kind = dp), dimension(:), intent(in) :: yin_src_fld, yang_src_fld  ! source values on yin/yang grids
+                character(*),                  intent(in) :: nemo_fld_name
+                logical,                       intent(in) :: correct_neg2zero
+
+                ! OUTPUTS
+                real(kind = dp), pointer, dimension(:), intent(out) :: nemo_fld
+
+                ! LOCAL
+                type(cpl_vinfo_t) :: nemo_dest_var_info
+                !real(kind = dp), pointer, dimension(:) :: yin_global_correction
+                !real(kind = dp), pointer, dimension(:) :: yang_global_correction
+                real(kind = dp), pointer, dimension(:) :: nemo_yin_contribution
+                real(kind = dp), pointer, dimension(:) :: nemo_yang_contribution
+                real(kind = dp), allocatable, dimension(:) :: panel_corrected_yin_fld
+                real(kind = dp), allocatable, dimension(:) :: panel_corrected_yang_fld
+
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Get the destination regrid information
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                nemo_dest_var_info = find_cpl_vinfo(name = trim(nemo_fld_name))
+
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Apply panel weights to limit yin/yang contributions to where
+                !   where there are unique solutions (i.e. remove contr from
+                !   overlap region)
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                call apply_panel_weights(panel_corrected_yin_fld,  yin_src_fld,  atm_panel_weights_yin, &
+                                           lon_overlap = olap_a, num_lons = nlon_a, num_lats = nlat_a)
+                call apply_panel_weights(panel_corrected_yang_fld, yang_src_fld, atm_panel_weights_yang, &
+                                           lon_overlap = olap_a, num_lons = nlon_a, num_lats = nlat_a)
+
+                !~~~~~~~~~~~~~~~~~~~~
+                ! Regrid Yin -> Orca
+                !~~~~~~~~~~~~~~~~~~~~
+                call regrid_Field(src_name      = yin_src_info_var, &
+                                  src_data      = panel_corrected_yin_fld, &
+                                  src_fld_name  = yin_src_fld_name, &
+                                  dst_name      = nemo_fld_name, &
+                                  dst_data      = nemo_yin_contribution, &
+                                  method        = nemo_dest_var_info%regrid%method, &
+                                  norm_type     = nemo_dest_var_info%regrid%norm_opt, &
+                                  use_src_mask  = nemo_dest_var_info%regrid%use_src_mask, &
+                                  use_dst_mask  = nemo_dest_var_info%regrid%use_dst_mask, &
+                                  missing_value = 0.0_8)
+
+                !~~~~~~~~~~~~~~~~~~~~~
+                ! Regrid Yang -> Orca
+                !~~~~~~~~~~~~~~~~~~~~~
+                call regrid_Field(src_name      = yang_src_info_var, &
+                                  src_data      = panel_corrected_yang_fld, &
+                                  src_fld_name  = yang_src_fld_name, &
+                                  dst_name      = nemo_fld_name, &
+                                  dst_data      = nemo_yang_contribution, &
+                                  method        = nemo_dest_var_info%regrid%method, &
+                                  norm_type     = nemo_dest_var_info%regrid%norm_opt, &
+                                  use_src_mask  = nemo_dest_var_info%regrid%use_src_mask, &
+                                  use_dst_mask  = nemo_dest_var_info%regrid%use_dst_mask, &
+                                  missing_value = 0.0_8)
+
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Sum Yin/Ynag contributions and apply correction to smooth out seam
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                allocate(nemo_fld(size(nemo_yang_contribution)))
+                !nemo_fld = ( nemo_yin_contribution + nemo_yang_contribution ) / ( yin_global_correction + yang_global_correction )
+                nemo_fld = nemo_yin_contribution + nemo_yang_contribution
+
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Correct negative values to zero
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                if ( correct_neg2zero ) then
+                    where (nemo_fld < 0) nemo_fld = 0
+                end if
+            end subroutine local_yinyang2orca
 
     end subroutine prepare_nemo_fields_from_yy_agcm_grid
 
@@ -619,17 +1183,17 @@ module field_ops
         logical :: correct_negative_to_zero
 
         ! field pointers
-        real(kind = dp), pointer, dimension(:) :: yin_target_field        => null()
-        real(kind = dp), pointer, dimension(:) :: yang_target_field       => null()
-        real(kind = dp), pointer, dimension(:) :: nemo_src_field          => null()
-        real(kind = dp), pointer, dimension(:) :: intermediate_src_field1 => null()
-        real(kind = dp), pointer, dimension(:) :: intermediate_src_field2 => null()
+        real(kind = dp), pointer, dimension(:) :: yin_target_fld        => null()
+        real(kind = dp), pointer, dimension(:) :: yang_target_fld       => null()
+        real(kind = dp), pointer, dimension(:) :: nemo_src_fld          => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_src_fld1 => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_src_fld2 => null()
 
         curr_method = "prepare_yy_grid_agcm_fields_from_nemo"
         store_time_seconds  = cpl_elapsed_time_secs
 
         ! Loop over all coupler to atmosphere variables, producing fields
-        !   on each grid.
+        !   on each grid, and putting them into storage
         do i = 1, n_cpl2atm
             if ( is_yang_field(cpl2atm_name(i)) ) then
                 ! skip yang fields, as they get prepped alongside yin fields
@@ -652,7 +1216,7 @@ module field_ops
                             ! NEMO sends O_SSTSST to define temp over whole ocean cell
                             src_field_name   = "O_SSTSST"
                             src_info_varname = "O_SSTSST"
-                            rec_size = store_readRecord(name = "O_SSTSST", gid = ocn_gid, fdata = nemo_src_field, &
+                            rec_size = store_readRecord(name = "O_SSTSST", gid = ocn_gid, fdata = nemo_src_fld, &
                                                             time = store_time_seconds)
                         case default
                             write(stderr,*) curr_method, ": unsupported sea surface temp description! --> ", &
@@ -674,7 +1238,7 @@ module field_ops
                             ! ice thickness is given as ice water equivalent over entire cell
                             !   i.e. (frac_ice*height_ice*ice_density) - no processing necessary
                             src_field_name = "OIceTck"
-                            rec_size = store_readRecord(name = "OIceTck", gid = ocn_gid, fdata = nemo_src_field, &
+                            rec_size = store_readRecord(name = "OIceTck", gid = ocn_gid, fdata = nemo_src_fld, &
                                                             time = store_time_seconds)
                         case default
                             write(stderr,*) curr_method, ": unsupported ice/snow thickness description! -->", &
@@ -689,7 +1253,7 @@ module field_ops
                     src_info_varname = "OIceFrc"
                     src_field_name   = "OIceFrc"
                     correct_negative_to_zero = .true.
-                    rec_size = store_readRecord(name = "OIceFrc", gid = ocn_gid, fdata = nemo_src_field, &
+                    rec_size = store_readRecord(name = "OIceFrc", gid = ocn_gid, fdata = nemo_src_fld, &
                                                     time = store_time_seconds)
                 case ("SNO_atm_yin") ! snow thickness
                     yin_output_name  = "SNO_atm_yin"
@@ -704,16 +1268,16 @@ module field_ops
                             !   i.e. (frac_ice*height_snow*snow_dens) but atmosphere wants height
                             !   OVER ICE. Divide out ice frac.
                             src_field_name = "OSnwTck divby OIceFrc"
-                            rec_size = store_readRecord(name = "OSnwTck", gid = ocn_gid, fdata = intermediate_src_field1, &
+                            rec_size = store_readRecord(name = "OSnwTck", gid = ocn_gid, fdata = tmp_src_fld1, &
                                                             time = store_time_seconds)
-                            rec_size = store_readRecord(name = "OIceFrc", gid = ocn_gid, fdata = intermediate_src_field2, &
+                            rec_size = store_readRecord(name = "OIceFrc", gid = ocn_gid, fdata = tmp_src_fld2, &
                                                             time = store_time_seconds)
-                            allocate(nemo_src_field(rec_size))
+                            allocate(nemo_src_fld(rec_size))
                             do j = 1, rec_size
-                                if ( intermediate_src_field2(j) > 0 ) then
-                                    nemo_src_field(j) = intermediate_src_field1(j)/intermediate_src_field2(j)
+                                if ( tmp_src_fld2(j) > 0 ) then
+                                    nemo_src_fld(j) = tmp_src_fld1(j)/tmp_src_fld2(j)
                                 else
-                                    nemo_src_field(j) = 0
+                                    nemo_src_fld(j) = 0
                                 end if
                             end do
                         case default
@@ -728,11 +1292,11 @@ module field_ops
                     yang_output_name = "CO2flx_atm_yang"
                     src_info_varname = "O_CO2FLX"
                     src_field_name   = "O_CO2FLX*0.044011*-1.0"
-                    rec_size = store_readRecord(name = "O_CO2FLX", gid = ocn_gid, fdata = nemo_src_field, &
+                    rec_size = store_readRecord(name = "O_CO2FLX", gid = ocn_gid, fdata = nemo_src_fld, &
                                                     time = store_time_seconds)
 
                     ! convert from (mol C m-2 s-1) to (kg CO2 m-2 s-1) and change sign
-                    nemo_src_field = nemo_src_field * 0.044011 * (-1.0)
+                    nemo_src_fld = nemo_src_fld * 0.044011 * (-1.0)
                 case default
                     write(stderr,*) curr_method, ": Unknown field name --> ", trim(cpl2atm_name(i)), " <--"
                     flush(stderr)
@@ -746,27 +1310,25 @@ module field_ops
             !   but work should be done to assess the need
             call local_orca2yinyang(src_info_var     = src_info_varname,  &
                                     src_fld_name     = src_field_name,    &
-                                    src_fld          = nemo_src_field,    &
-                                    yin_fld          = yin_target_field,  &
+                                    src_fld          = nemo_src_fld,      &
+                                    yin_fld          = yin_target_fld,    &
                                     yin_fld_name     = yin_output_name,   &
-                                    yang_fld         = yang_target_field, &
+                                    yang_fld         = yang_target_fld,   &
                                     yang_fld_name    = yang_output_name,  &
                                     correct_neg2zero = correct_negative_to_zero)
             gid = filter_group_ID(yin_output_name, ocn_gid)
-            call store_AppendRecord(yin_output_name, gid, yin_target_field, create = .true.)
+            call store_AppendRecord(yin_output_name, gid, yin_target_fld, create = .true.)
             gid = filter_group_ID(yang_output_name, ocn_gid)
-            call store_AppendRecord(yang_output_name, gid, yang_target_field, create = .true.)
+            call store_AppendRecord(yang_output_name, gid, yang_target_fld, create = .true.)
 
-            !~~~~~~~~~
-            ! Clean up
-            !~~~~~~~~~
-            ! NOTE: assess the way the routines populate these pointers and think on if
-            !   we really need to check associated all the time..
-            if ( associated(yin_target_field) )         deallocate(yin_target_field)
-            if ( associated(yang_target_field) )        deallocate(yang_target_field)
-            if ( associated(nemo_src_field) )           deallocate(nemo_src_field)
-            if ( associated(intermediate_src_field1) )  deallocate(intermediate_src_field1)
-            if ( associated(intermediate_src_field2) )  deallocate(intermediate_src_field2)
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            ! Clean up var specific fields
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            if ( associated(yin_target_fld) )   deallocate(yin_target_fld)
+            if ( associated(yang_target_fld) )  deallocate(yang_target_fld)
+            if ( associated(nemo_src_fld) )     deallocate(nemo_src_fld)
+            if ( associated(tmp_src_fld1) )     deallocate(tmp_src_fld1)
+            if ( associated(tmp_src_fld2) )     deallocate(tmp_src_fld2)
 
         end do
 
@@ -820,11 +1382,15 @@ module field_ops
                 type(cpl_vinfo_t) :: yin_dest_var_info
                 type(cpl_vinfo_t) :: yang_dest_var_info
 
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Get destination variable information to set the regrid options
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 yin_dest_var_info   = find_cpl_vinfo(name = trim(yin_fld_name))
                 yang_dest_var_info  = find_cpl_vinfo(name = trim(yang_fld_name))
 
+                !~~~~~~~~~~~~~~~~~~~~
                 ! Regrid to Yin grid
+                !~~~~~~~~~~~~~~~~~~~~
                 call regrid_Field(src_name = src_info_var, src_data = src_fld, src_fld_name = src_fld_name, &
                                   dst_name = yin_fld_name, dst_data = yin_fld, &
                                   method        = yin_dest_var_info%regrid%method, &
@@ -833,7 +1399,9 @@ module field_ops
                                   use_dst_mask  = yin_dest_var_info%regrid%use_dst_mask, &
                                   missing_value = 0.0_8)
 
+                !~~~~~~~~~~~~~~~~~~~~
                 ! Regrid to Yang grid
+                !~~~~~~~~~~~~~~~~~~~~
                 call regrid_Field(src_name = src_info_var, src_data = src_fld, src_fld_name = src_fld_name, &
                                   dst_name = yang_fld_name, dst_data = yang_fld, &
                                   method        = yang_dest_var_info%regrid%method, &
