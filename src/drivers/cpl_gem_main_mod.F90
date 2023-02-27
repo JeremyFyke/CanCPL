@@ -15,6 +15,7 @@ module cpl_gem_main_mod
     use com_cpl,        only : nevents, event
     use com_cpl,        only : cpl_initialize_events, err_exit
     use com_cpl,        only : cpl_time_step_secs, cpl_time_string
+    use com_cpl,        only : cpl_elapsed_time_secs, cpl_start_time_secs
     use com_cpl,        only : cpl_rs_file_name_in, cpl_hist_file_name
     use com_cpl,        only : cpl_use_initial_conditions
     use com_cpl,        only : bcastGroup, impi
@@ -39,11 +40,10 @@ module cpl_gem_main_mod
     integer :: atm_step_count
     integer(ESMF_KIND_I), dimension(12) :: days_in_month = &
         [ 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 ]
-    character(len=32) :: time_string = ""
     type(ESMF_Time) :: start_time, stop_time, current_time
     type(ESMF_TimeInterval) :: simulation_length, esmf_time_step
     type(ESMF_Clock) :: cpl_clock
-
+    character(20) :: start_date, stop_date
 
 contains
     subroutine cpl_init()
@@ -70,11 +70,6 @@ contains
 
         ! create grid objects
         call init_grids()
-
-        ! write the generated grid info to files for the restart
-        ! TODO: assess if this is needed
-        call create_atm_grid_file("cpl_atm_grid.nc")
-        call create_ocn_grid_file("cpl_ocn_grid.nc")
 
         ! FINISH defining the (transfer) events array
         ! TODO: assess we we do a partial initialization under cpl_initialize_events...
@@ -113,6 +108,7 @@ contains
         logical, intent(inout)  :: cpl_continue
         integer(ESMF_KIND_I)    :: esmf_rc, ringing_alarm_count
         integer                 :: i, event_rc
+        integer(kind=8)         :: time_in_seconds
 
         write(stdout,*) 'Stepping the coupler!'
         write(stdout,*) 'CANCPL rank: ', current_rank, ' within world'
@@ -126,19 +122,26 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Advance the clock and populate time keeping vars
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ! TODO: assess what time keeping variables are needed. There seems to be a bunch
-        !   of fluff in the spectral model
-        !-- advance the clock
-        call ESMF_ClockAdvance(cpl_clock, ringingAlarmCount = ringing_alarm_count, rc = esmf_rc)
-        call handle_ESMF_err(esmf_rc, "cpl_step: Failed to advance the clock!")
+        !-- advance the clock if we aren't on the initial transfer step
+        if ( step_count /= 0 ) then
+            call ESMF_ClockAdvance(cpl_clock, ringingAlarmCount = ringing_alarm_count, rc = esmf_rc)
+            call handle_ESMF_err(esmf_rc, "cpl_step: Failed to advance the clock!")
+        else
+            write(stdout,*) "Performing initial transfer of restart fields!"
+        end if
 
-        !-- store the new time object
+        !-- store the current time object
         call ESMF_ClockGet(cpl_clock, currTime = current_time, rc = esmf_rc)
-        call handle_ESMF_err(esmf_rc, "cpl_step: Failed to get the new ESMF time object!")
+        call handle_ESMF_err(esmf_rc, "cpl_step: Failed to get the current ESMF time object!")
 
         !-- get the new date in string format
         call ESMF_TimeGet(current_time, timeStringISOFrac = cpl_time_string)
-        write(stdout,*) "Coupler clock's new time: ", trim(adjustl(cpl_time_string))
+        write(stdout,*) "Coupler clock's current time: ", trim(adjustl(cpl_time_string))
+
+        !-- get the elapsed time in seconds
+        !   (This gets used in defining the time value when things are put into storage)
+        call ESMF_TimeGet(current_time, s_i8 = time_in_seconds)
+        cpl_elapsed_time_secs = time_in_seconds - cpl_start_time_secs
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Process any ringing alarms (i.e. perform data exchanges)
@@ -206,23 +209,21 @@ contains
         !> Clint Seinen
         !
         !> Initialize the ESMF Clock, setting start/stop times,
-        !!  and the coupling step
-        !!
-        !!  This currently assumes that we always start at the
-        !!  beginning of the month, and end at the end of a month
-        !!
-        !!  TODO: assess adding comparisons between the runtime for
-        !!          the component models
-        !!
-        !!  TODO: assess if we need to set cpl_start_time_secs
-        !!
-        !!  TODO: assess if we need to actually use refTime for the clock.
-        !!          The reason why it was in the spectral/cpl driver isn't
-        !!          clear.
-        !!
-        !!  TODO: assess if we can/should move this to ccc_esmf and send
-        !!          in the local vars (start_time,stop_time,cpl_clock,etc.)
-        !!          as inputs.
+        !  and the coupling step
+        !
+        !  This currently assumes that we always start at the
+        !  beginning of the month, and end at the end of a month
+        !
+        !  TODO: assess adding comparisons between the runtime for
+        !          the component models
+        !
+        !  TODO: assess if we need to actually use refTime for the clock.
+        !          The reason why it was in the spectral/cpl driver isn't
+        !          clear.
+        !
+        !  TODO: assess if we can/should move this to ccc_esmf and send
+        !          in the local vars (start_time,stop_time,cpl_clock,etc.)
+        !          as inputs.
         !=========================================================
         implicit none
         integer(ESMF_KIND_I) :: esmf_rc, start_day, stop_day
@@ -248,20 +249,30 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Set start/stop time and simulation length
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        !-- start
+        !       note that date in seconds is stored so we can easily determine length
+        !       of the sim in seconds
         start_day = 1
-        stop_day  = days_in_month(env_run_stop_month)
         call ESMF_TimeSet(start_time, yy = env_run_start_year, mm = env_run_start_month, &
                             dd = start_day, rc = esmf_rc)
         call handle_ESMF_err(esmf_rc, "Failed to set cpl start_time")
+        call ESMF_TimeGet(start_time, timeStringISOFrac=start_date)
+        call ESMF_TimeGet(start_time, s_i8 = cpl_start_time_secs)
+
+        !-- stop
+        stop_day  = days_in_month(env_run_stop_month)
         call ESMF_TimeSet(stop_time, yy = env_run_stop_year, mm = env_run_stop_month, &
                             dd = stop_day, rc = esmf_rc)
         call handle_ESMF_err(esmf_rc, "Failed to set cpl stop_time")
+        call ESMF_TimeGet(stop_time, timeStringISOFrac=stop_date)
+
+        !-- sim length
         simulation_length = stop_time - start_time
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ! Convert start time object to a string and communicate it to component models
+        ! Populate the global cpl_time_string var and communicate it component models
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        call ESMF_TimeGet(start_time, timeStringISOFrac=cpl_time_string)
+        cpl_time_string = start_date
         call bcastGroup(cpl_time_string, cpl_master, model_communicator)
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -278,10 +289,8 @@ contains
         !~~~~~~~~~~~~~~~~~~
         ! Create the clock!
         !~~~~~~~~~~~~~~~~~~
-        ! Note that we start one time step back so the clock can be advanced at the beginning
-        !   of each time step, including the first
-        cpl_clock = ESMF_ClockCreate(esmf_time_step, startTime = start_time - esmf_time_step , &
-                                                     stopTime = stop_time, &
+        cpl_clock = ESMF_ClockCreate(esmf_time_step, startTime = start_time, &
+                                                     stopTime = stop_time,   &
                                                      name = "Coupler Clock", &
                                                      rc = esmf_rc)
 
@@ -293,21 +302,22 @@ contains
         !> Clint Seinen
         !
         !> Initialize by reading in a standard restart, or by creating
-        !!  an "initial condition" one and THEN reading it in
-        !!
-        !!  TODO: it seems like useless I/O to write a restart and then
-        !!          read it in.. consider removing this.
-        !!
-        !!  TODO: in the spectral/cancpl driver, it looks like there is
-        !!          the ability to generate a new coupler restart for
-        !!          AMIP, even though the 'cpl_use_initial_conditions'
-        !!          is false. This seems dubious - we will not add that
-        !!          for now, but we can add it if needed. I believe it
-        !!          is never used because we always have a coupler restart
+        !  an "initial condition" one and THEN reading it in
+        !
+        !  TODO: it seems like useless I/O to write a restart and then
+        !          read it in.. consider removing this.
+        !
+        !  TODO: in the spectral/cancpl driver, it looks like there is
+        !          the ability to generate a new coupler restart for
+        !          AMIP, even though the 'cpl_use_initial_conditions'
+        !          is false. This seems dubious - we will not add that
+        !          for now, but we can add it if needed. I believe it
+        !          is never used because we always have a coupler restart
         !==============================================================
 
         implicit none
         logical :: exists
+        character(len=32) :: time_string = ""
 
         write(stdout,*) "Initializing CanCPL fields"
 
@@ -325,7 +335,9 @@ contains
         inquire( file = trim(cpl_rs_file_name_in),  exist = exists )
         if ( .not. exists ) then
             if ( cpl_use_initial_conditions ) then
+                ! initialize a restart for the beginning of the simulation
                 time_string = get_time_string(cpl_clock)
+                write(stdout,*) "Initializing restart with date ", time_string
                 call restart_write(trim(cpl_rs_file_name_in), time_string, initial=.true.)
             else
                 write(stderr,*) "Failed to find a coupler restart file, ", trim(cpl_rs_file_name_in)
@@ -338,12 +350,14 @@ contains
         ! Read the restart
         !~~~~~~~~~~~~~~~~~~~
         call restart_read(cpl_rs_file_name_in, time_string)
-        write(stdout,*) "Fields initialized with date ", time_string
+        write(stdout,*) "Fields initialized from restart with date ", time_string
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Write the initialized fields to the history file
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        call history_write(cpl_hist_file_name, cpl_clock)
+        call history_write(cpl_hist_file_name,          &
+                            days_since_sim_start = 0_8, &
+                            date_of_sim_start = start_date)
         flush(stdout)
     end subroutine init_cpl_fields
 end module cpl_gem_main_mod
