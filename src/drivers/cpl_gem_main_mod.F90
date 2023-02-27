@@ -1,9 +1,9 @@
-!==============================
+!~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 !> @author
 !> Clint Seinen
 !
 !> Routines and Variables for CanCPL driver supporting GEM
-!==============================
+!~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 module cpl_gem_main_mod
     use, intrinsic :: iso_fortran_env, only : stdin => input_unit, &
                                               stdout => output_unit,&
@@ -47,12 +47,12 @@ module cpl_gem_main_mod
 
 contains
     subroutine cpl_init()
-        !=========================
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         !> @author
         !> Clint Seinen
         !
         !> Perform all coupler initialization steps
-        !=========================
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
 
         ! initialize the communicators and determine main ranks for each component
@@ -89,7 +89,7 @@ contains
     end subroutine cpl_init
 
     subroutine cpl_step(cpl_continue)
-        !==============================================
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         !> @author
         !> Clint Seinen
         !
@@ -102,7 +102,7 @@ contains
         !   that they should instead do one final exchange
         !   potentially, and then shut down?
         !       - assess if my method can work properly
-        !==============================================
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         use com_cpl, only: cpl_ocn_freq
         implicit none
         logical, intent(inout)  :: cpl_continue
@@ -171,24 +171,24 @@ contains
     end subroutine cpl_step
 
     subroutine cpl_shutdown()
-        !==========================
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~
         !> @author
         !> Clint Seinen
         !
         !> Shutdown
-        !==========================
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
         write(stdout,*) 'CanCPL: Shutting down'
         call MPI_FINALIZE(ierror)
     end subroutine cpl_shutdown
 
     subroutine init_communications()
-        !=====================================
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         !> @author
         !> Clint Seinen
         !
         !> initialize the MPI communications
-        !=====================================
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
 
         call MPI_INIT(ierror)
@@ -204,7 +204,7 @@ contains
     end subroutine init_communications
 
     subroutine init_time_keeping()
-        !========================================================
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         !> @author
         !> Clint Seinen
         !
@@ -224,7 +224,7 @@ contains
         !  TODO: assess if we can/should move this to ccc_esmf and send
         !          in the local vars (start_time,stop_time,cpl_clock,etc.)
         !          as inputs.
-        !=========================================================
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
         integer(ESMF_KIND_I) :: esmf_rc, start_day, stop_day
         integer :: cancpl_rc
@@ -297,7 +297,7 @@ contains
     end subroutine init_time_keeping
 
     subroutine init_cpl_fields()
-        !==============================================================
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         !> @author
         !> Clint Seinen
         !
@@ -313,7 +313,7 @@ contains
         !          is false. This seems dubious - we will not add that
         !          for now, but we can add it if needed. I believe it
         !          is never used because we always have a coupler restart
-        !==============================================================
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
         implicit none
         logical :: exists
