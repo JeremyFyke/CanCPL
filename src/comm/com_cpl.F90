@@ -612,10 +612,10 @@ module com_cpl
   character(128), public :: env_start = " "
   character(128), public :: env_runid = " "
 
-  integer(kind=4), public :: env_run_start_year  = -1
-  integer(kind=4), public :: env_run_start_month = -1
-  integer(kind=4), public :: env_run_stop_year   = -1
-  integer(kind=4), public :: env_run_stop_month  = -1
+  integer(kind=4), public :: sim_start_year  = -1
+  integer(kind=4), public :: sim_start_month = -1
+  integer(kind=4), public :: sim_stop_year   = -1
+  integer(kind=4), public :: sim_stop_month  = -1
 
   !> Is a bulk formulation used in the coupler to define NEMO fields
   logical, public :: bulk_in_cpl = .false.
@@ -673,7 +673,7 @@ module com_cpl
   namelist /main_coupler_par/ atm_grid_desc, ocn_grid_desc, ice_grid_desc, &
         nemo_mesh_mask_file, agcm_grid_area_file, &
         cpl_use_initial_conditions, env_model, env_start, env_runid, &
-        env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month, &
+        sim_start_year, sim_start_month, sim_stop_year, sim_stop_month, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, &
         cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, write_history
 

@@ -76,10 +76,10 @@ program cpl_main
 
   !--- Define run start and stop times from year/month data
   !--- present in the namelist main_coupler_par
-  if ( env_run_start_year > -1 .and. env_run_start_month > -1 ) then
+  if ( sim_start_year > -1 .and. sim_start_month > -1 ) then
     !--- Note that yy, mm, dd, h, m, s must be assigned integer*4 values in this call
-    start_year  = env_run_start_year
-    start_month = env_run_start_month
+    start_year  = sim_start_year
+    start_month = sim_start_month
     start_day   = 1
     call ESMF_TimeSet(env_run_start_time, yy=start_year, mm=start_month, dd=start_day, rc=rc_esmf)
     call handle_ESMF_err(rc_esmf, "Problem setting env start time in coupler")
@@ -89,16 +89,16 @@ program cpl_main
     endif
   endif
 
-  if ( env_run_stop_year > -1 .and. env_run_stop_month > -1 ) then
+  if ( sim_stop_year > -1 .and. sim_stop_month > -1 ) then
     !--- Note that yy, mm, dd, h, m, s must be assigned integer*4 values in this call
-    start_year  = env_run_stop_year
-    start_month = env_run_stop_month
-    start_day   = days_in_month(env_run_stop_month)
-    call ESMF_TimeSet(env_run_stop_time, yy=start_year, mm=start_month, dd=start_day, rc=rc_esmf)
+    start_year  = sim_stop_year
+    start_month = sim_stop_month
+    start_day   = days_in_month(sim_stop_month)
+    call ESMF_TimeSet(sim_stop_time, yy=start_year, mm=start_month, dd=start_day, rc=rc_esmf)
     call handle_ESMF_err(rc_esmf, "Problem setting env stop time in coupler")
     if ( verbose > -1 ) then
-      call ESMF_TimeGet(env_run_stop_time, timeStringISOFrac=time_string)
-      write(6,'(2a)')"=== cpl_main:  env_run_stop_time: ",trim(time_string)
+      call ESMF_TimeGet(sim_stop_time, timeStringISOFrac=time_string)
+      write(6,'(2a)')"=== cpl_main:  sim_stop_time: ",trim(time_string)
     endif
   endif
 
@@ -254,7 +254,7 @@ program cpl_main
     call flush(6)
   endif
   if ( .not. exists .and. &
-       env_run_start_year == start_year .and. env_run_start_month == start_month ) then
+       sim_start_year == start_year .and. sim_start_month == start_month ) then
     !--- If a coupler restart file does not exist then attempt to create one in certain cases
     !--- Do this only at the start of a run
     if ( cpl_use_initial_conditions .or. atm_forcing_from_file ) then

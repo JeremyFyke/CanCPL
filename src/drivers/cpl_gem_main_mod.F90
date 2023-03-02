@@ -11,7 +11,7 @@ module cpl_gem_main_mod
     use mpi
     use ESMF
     use com_cpl,        only : cpl_master, atm_master, define_group, current_rank, model_world_size, model_communicator
-    use com_cpl,        only : atm_delt, env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month
+    use com_cpl,        only : atm_delt, sim_start_year, sim_start_month, sim_stop_year, sim_stop_month
     use com_cpl,        only : nevents, event
     use com_cpl,        only : cpl_initialize_events, err_exit
     use com_cpl,        only : cpl_time_step_secs, cpl_time_string
@@ -256,8 +256,8 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Make sure the start/stop time variables have been set
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        if ( (env_run_start_year < 0) .or. (env_run_start_month < 0) .or. &
-             (env_run_stop_year  < 0) .or. (env_run_stop_month  < 0) ) then
+        if ( (sim_start_year < 0) .or. (sim_start_month < 0) .or. &
+             (sim_stop_year  < 0) .or. (sim_stop_month  < 0) ) then
             write(stderr,*) "env_run_[stop|start]_[year|month] must ALL be set!"
             call err_exit("init_time_keeping", -1)
         endif
@@ -275,15 +275,15 @@ contains
         !       note that date in seconds is stored so we can easily determine length
         !       of the sim in seconds
         start_day = 1
-        call ESMF_TimeSet(start_time, yy = env_run_start_year, mm = env_run_start_month, &
+        call ESMF_TimeSet(start_time, yy = sim_start_year, mm = sim_start_month, &
                             dd = start_day, rc = esmf_rc)
         call handle_ESMF_err(esmf_rc, "Failed to set cpl start_time")
         call ESMF_TimeGet(start_time, timeStringISOFrac=start_date)
         call ESMF_TimeGet(start_time, s_i8 = cpl_start_time_secs)
 
         !-- stop
-        stop_day  = days_in_month(env_run_stop_month)
-        call ESMF_TimeSet(stop_time, yy = env_run_stop_year, mm = env_run_stop_month, &
+        stop_day  = days_in_month(sim_stop_month)
+        call ESMF_TimeSet(stop_time, yy = sim_stop_year, mm = sim_stop_month, &
                             dd = stop_day, rc = esmf_rc)
         call handle_ESMF_err(esmf_rc, "Failed to set cpl stop_time")
         call ESMF_TimeGet(stop_time, timeStringISOFrac=stop_date)

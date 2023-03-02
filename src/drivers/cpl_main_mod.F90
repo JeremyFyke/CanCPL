@@ -13,7 +13,7 @@ module cpl_main_mod
   use com_cpl,  only : cpl_hist_file_name, cpl_initialize_events, cpl_master, cpl_rs_file_name_in
   use com_cpl,  only : cpl_start_time_secs, cpl_rs_file_name_out, cpl_start_time_secs, cpl_time_step_iter
   use com_cpl,  only : cpl_time_step_secs, cpl_time_string, cpl_use_initial_conditions, cpl_year, define_group
-  use com_cpl,  only : env_model, env_run_start_month, env_run_start_year, env_run_stop_month, env_run_stop_year
+  use com_cpl,  only : env_model, sim_start_month, sim_start_year, sim_stop_month, sim_stop_year
   use com_cpl,  only : env_runid, env_start, event, nemo_nn_date0, nemo_nn_it000, nemo_nn_itend, nemo_rn_rdt, use_nemo
   use com_cpl,  only : nevents, specified_bc_year_offset, atm_gid, atm_kstartc, cpl_elapsed_time_secs, filter_group_ID
   use com_cpl,  only : find_cpl_vinfo, format_ibuf, ice_master, msg_gid, ocn_gid, ocn_master
@@ -41,7 +41,7 @@ module cpl_main_mod
 
   !--- Varibles used to hold time information
   type(ESMF_Time) :: start_time, cpl_stop_time, curr_time, cpl_start_time, ref_time
-  type(ESMF_Time) :: env_run_start_time, env_run_stop_time, atm_time
+  type(ESMF_Time) :: env_run_start_time, sim_stop_time, atm_time
   type(ESMF_TimeInterval) :: sim_time
 
   !--- The minimum coupling interval
