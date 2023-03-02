@@ -21,6 +21,7 @@ module cpl_main_mod
   use com_cpl,  only : comm_coupler_horz_dims, nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o
   use com_cpl,  only : nlon_i, nlat_i, olap_i
   use com_cpl,  only : init_common_coupler_parameters
+  use com_cpl,  only : stdout, stderr
 
   use ccc_io, only : dump_farray
   use store
@@ -100,9 +101,6 @@ module cpl_main_mod
   logical :: write_dbg_output = .false.
   integer, parameter :: iudbg = 494
   character(len=128) :: dbg_output_name = 'cpl_dbg_output'
-
-  !--- Flag the write output to a file
-  logical :: write_cpl_output = .false.
 
   !--- Integer flag to determine amount of diagnostic output to sdtout
   integer :: verbose=1
@@ -278,7 +276,7 @@ contains
   end function get_cpl_step
 
   subroutine read_namelists_and_define_var_list()
-    !===========================================
+    !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     !> @author
     !> Clint Seinen
     !> Read namelists and define list of (potentially) transfered variables
@@ -287,7 +285,7 @@ contains
     !!   Below, in 'init_common_coupler_parameters' (which is called by all components)
     !!   read in coupler namelists used across components, as well as define
     !!   coupler variable list (see define_cpl_var_list)
-    !===========================================
+    !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     implicit none
 
     !--- Read the main_coupler_par namelist file.
@@ -295,8 +293,8 @@ contains
     !--- This must be done prior to the call to define_group
     inquire(file='nl_coupler_par', exist=found)
     if ( .not. found ) then
-      write(6,'(a)')'=== cpl_main: Namelist file nl_coupler_par is missing.'
-      call flush(6)
+      write(stderr,'(a)')'=== cpl_main: Namelist file nl_coupler_par is missing.'
+      flush(stderr)
       call xit("read_namelists_and_define_var_list",-1)
     endif
     open(95,file='nl_coupler_par',form='formatted')
@@ -314,7 +312,8 @@ contains
     ice_grid_desc = " "
 
     if ( verbose > -10 ) then
-      write(6,main_coupler_par)
+      write(stdout,main_coupler_par)
+      flush(stdout)
     endif
 
   end subroutine read_namelists_and_define_var_list

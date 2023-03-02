@@ -660,6 +660,8 @@ module com_cpl
   !! FIXME: NOT YET SUPPORTED
   integer(kind=8), public :: specified_bc_years_in_loop = 0
 
+  logical, public :: write_history = .false.
+
   ! Options used to reproduce the CMIP6 p2 or p1 variants of CanESM5
   logical, public       :: landfrac_bug = .false. !< If true, retain bug in atmospheric land mask
   character(32) , public :: windstress_remap = 'bilinear' !< Method used to remap stress from atmosphere to ocean
@@ -673,7 +675,7 @@ module com_cpl
         cpl_use_initial_conditions, env_model, env_start, env_runid, &
         env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, &
-        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap
+        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, write_history
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module

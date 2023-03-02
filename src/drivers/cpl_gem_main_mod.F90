@@ -19,6 +19,8 @@ module cpl_gem_main_mod
     use com_cpl,        only : cpl_rs_file_name_in, cpl_hist_file_name
     use com_cpl,        only : cpl_use_initial_conditions
     use com_cpl,        only : bcastGroup, impi
+    use com_cpl,        only : write_history
+    use com_cpl,        only : dp, sp, idp, isp
     use ccc_esmf,       only : init_esmf, init_grids, create_atm_grid_file, create_ocn_grid_file
     use ccc_esmf,       only : define_events, handle_ESMF_err, set_alarms, get_time_string
     use ccc_esmf,       only : alarm
@@ -38,6 +40,7 @@ module cpl_gem_main_mod
     ! Local
     integer(impi) :: ierror, mycomm, mysize
     integer :: atm_step_count
+    integer :: seconds_per_day = 86400
     integer(ESMF_KIND_I), dimension(12) :: days_in_month = &
         [ 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 ]
     type(ESMF_Time) :: start_time, stop_time, current_time
@@ -105,10 +108,12 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         use com_cpl, only: cpl_ocn_freq
         implicit none
-        logical, intent(inout)  :: cpl_continue
-        integer(ESMF_KIND_I)    :: esmf_rc, ringing_alarm_count
-        integer                 :: i, event_rc
-        integer(kind=8)         :: time_in_seconds
+        logical, intent(inout)    :: cpl_continue
+        integer(ESMF_KIND_I)      :: esmf_rc, ringing_alarm_count
+        integer                   :: i, event_rc
+        integer(kind=idp)         :: time_in_seconds
+        real(kind=dp)             :: fractional_days
+        character(:), allocatable :: curr_method
 
         write(stdout,*) 'Stepping the coupler!'
         write(stdout,*) 'CANCPL rank: ', current_rank, ' within world'
@@ -118,6 +123,7 @@ contains
         ! Init variables
         !~~~~~~~~~~~~~~~
         ringing_alarm_count = 0
+        curr_method = "cpl_step"
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Advance the clock and populate time keeping vars
@@ -161,6 +167,17 @@ contains
             enddo
         endif
 
+        !~~~~~~~~~~~~~~~~~~~~~~~
+        ! Write to history file
+        !~~~~~~~~~~~~~~~~~~~~~~~
+        if ( write_history ) then
+            write(stdout,*) curr_method, ": Writing history file at ", cpl_elapsed_time_secs
+            fractional_days = real(cpl_elapsed_time_secs,dp)/real(seconds_per_day,dp)
+            call history_write(cpl_hist_file_name, &
+                                days_since_sim_start = fractional_days, &
+                                date_of_sim_start = start_date)
+        end if
+
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Check if this is the last step and update step count
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -168,6 +185,11 @@ contains
             cpl_continue = .false.
         end if
         step_count = step_count + 1
+
+        !~~~~~~~~~
+        ! Cleanup
+        !~~~~~~~~~
+        deallocate(curr_method)
     end subroutine cpl_step
 
     subroutine cpl_shutdown()
@@ -351,13 +373,6 @@ contains
         !~~~~~~~~~~~~~~~~~~~
         call restart_read(cpl_rs_file_name_in, time_string)
         write(stdout,*) "Fields initialized from restart with date ", time_string
-
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ! Write the initialized fields to the history file
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        call history_write(cpl_hist_file_name,          &
-                            days_since_sim_start = 0_8, &
-                            date_of_sim_start = start_date)
         flush(stdout)
     end subroutine init_cpl_fields
 end module cpl_gem_main_mod

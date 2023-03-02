@@ -18,8 +18,8 @@ module history
     private
     public :: history_write
 
-    integer(kind=8), parameter :: secs_per_day=86400
-    integer(kind=8), parameter :: secs_per_year=31536000
+    integer(kind=idp), parameter :: secs_per_day=86400
+    integer(kind=idp), parameter :: secs_per_year=31536000
 
     !> Define all variable info needed for restart
     type history_var_info
@@ -41,9 +41,9 @@ contains
         !~~~~~~~~
         ! INPUTS
         !~~~~~~~~
-        character(*),    intent(in) :: history_filename
-        character(*),    intent(in) :: date_of_sim_start
-        integer(kind=8), intent(in) :: days_since_sim_start
+        character(*),  intent(in)           :: history_filename
+        real(kind=dp), intent(in)           :: days_since_sim_start
+        character(*),  intent(in), optional :: date_of_sim_start
 
         !~~~~~~
         ! LOCAL
@@ -58,13 +58,13 @@ contains
         integer                     :: nlat, nlon, olap
         integer                     :: time_dim_id, time_var_id, num_time_levels, new_time_level
         integer                     :: var_id
-        integer(kind=8)             :: seconds_since_sim_start
+        integer(kind=idp)           :: seconds_since_sim_start
         type(cpl_vinfo_t)           :: tmp_vinfo
         character(:), allocatable   :: method
         type(history_var_info), allocatable, dimension(:) :: history_vars_to_write
         character(len=16),      allocatable, dimension(:) :: uniq_short_grid_names
-        real(kind=8), pointer,     dimension(:)           :: vals(:) ! ... needs to be a pointer to work with store_readRecord
-        real(kind=8), allocatable, dimension(:,:)         :: vals2d(:,:)
+        real(kind=dp), pointer,     dimension(:)          :: vals(:) ! ... needs to be a pointer to work with store_readRecord
+        real(kind=dp), allocatable, dimension(:,:)        :: vals2d(:,:)
 
         method = "history_write"
 
@@ -74,7 +74,7 @@ contains
         call determine_history_vars(history_vars_to_write, uniq_short_grid_names)
         num_history_vars = size(history_vars_to_write)
         num_uniq_grids   = size(uniq_short_grid_names)
-        write(stdout,*) method, ": writing ", num_history_vars, " to ", trim(history_filename)
+        write(stdout,*) method, ": writing", num_history_vars, "variables to ", trim(history_filename)
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Open existing or create new history file
@@ -85,6 +85,11 @@ contains
             call nc_error_handler(history_file_id, ncstat, error_num, "opening "//trim(history_filename))
             error_num = error_num+1
         else
+            if ( .not. present(date_of_sim_start) ) then
+                write(stderr,*) method, ": date_of_sim_start must be given if a new history file is to be created!"
+                call err_exit(method,-1)
+            end if
+
             ! create new history file
             call history_create(history_filename, history_file_id, date_of_sim_start, &
                                     variable_list = history_vars_to_write, grid_list = uniq_short_grid_names)
@@ -386,6 +391,9 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! write lon/lat arrays, accounting for long overlap
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        !   Note: there is a legacy, implicit convention used here
+        !       olap = 1, means one overlap on one side of the lon grid,
+        !       while olap = 2 means one overlap on each side on the lon grid
         do i = 1, num_grids
             short_grid_name = grid_dim_info(i)%short_grid_name
             grid_id = find_grid_id(grid_name = short_grid_name)
@@ -406,15 +414,26 @@ contains
             end if
             allocate(lons_with_overlap(nlon+olap,nlat))
             allocate(lats_with_overlap(nlon+olap,nlat))
-            if ( olap /= 0 ) then
-                ! need to extend the grid longitudes
-                lons_with_overlap(1:nlon,:)           = grid_lons(:,:)
-                lons_with_overlap(nlon+1:nlon+olap,:) = grid_lons(1:olap,:) + 360
-                lats_with_overlap(1:nlon,:)           = grid_lats(:,:)
-                lats_with_overlap(nlon+1:nlon+olap,:) = grid_lats(1:olap,:)
-            else
+            if ( olap == 0 ) then
                 lons_with_overlap(:,:) = grid_lons(:,:)
                 lats_with_overlap(:,:) = grid_lats(:,:)
+            else if ( olap == 1 ) then
+                lons_with_overlap(1:nlon,:) = grid_lons(:,:)
+                lons_with_overlap(nlon+1,:) = grid_lons(1,:)
+                lats_with_overlap(1:nlon,:) = grid_lats(:,:)
+                lats_with_overlap(nlon+1,:) = grid_lats(1,:)
+            else if ( olap == 2 ) then
+                lons_with_overlap(2:nlon+1,:) = grid_lons(1:nlon,:)
+                lons_with_overlap(1       ,:) = grid_lons(nlon  ,:)
+                lons_with_overlap(nlon+2  ,:) = grid_lons(1     ,:)
+                lats_with_overlap(2:nlon+1,:) = grid_lats(1:nlon,:)
+                lats_with_overlap(1       ,:) = grid_lats(nlon  ,:)
+                lats_with_overlap(nlon+2  ,:) = grid_lats(1     ,:)
+            else
+                write(stderr,*) method, ": Unsupported overlap value for ", trim(short_grid_name)
+                write(stderr,*) "   --->", olap, "<---"
+                flush(stderr)
+                call err_exit(method,-3)
             end if
 
             ! write lons
@@ -470,8 +489,8 @@ contains
         num_uniq_grids   = 0
         num_history_vars = 0
         do i = 1, size(cpl_var_list)
-            ! skip anything that is consdered a message
-            if ( trim(adjustl(cpl_var_list(i)%grid)) == "msg" ) then
+            ! Check if this is a skipped variable (messages, tmp grid variables that also get included in the var list)
+            if ( is_ignored_variable(cpl_var_list(i)) ) then
                 cycle
             end if
 
@@ -515,6 +534,28 @@ contains
         ! Clean up
         !~~~~~~~~~~
         deallocate(method)
+
+        contains
+            function is_ignored_variable(var_info)
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! logical function to flag ignored variables
+                !
+                ! This is a hack to avoid message variables and temporary variables
+                !   that the coupler infrastructure injects into the variable list.
+                !   We should be wary of making this too complex. A refactor is probably
+                !   necessary to more robustly decide what variables we want to write
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                implicit none
+                type(cpl_vinfo_t), intent(in) :: var_info
+                logical :: is_ignored_variable
+
+                select case( trim(var_info%grid) )
+                    case ("msg","area_grid","frac_grid")
+                        is_ignored_variable = .true.
+                    case default
+                        is_ignored_variable = .false.
+                end select
+            end function is_ignored_variable
 
     end subroutine determine_history_vars
 end module history

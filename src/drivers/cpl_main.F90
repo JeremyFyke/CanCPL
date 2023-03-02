@@ -401,7 +401,7 @@ program cpl_main
         "     atm time: ",trim(time_string), &
         "  atm_kount =",atm_kount2
 
-    if ( write_cpl_output ) then
+    if ( write_history ) then
        call wall_time("write history", reset=.true.)
        call history_write(cpl_hist_file_name, cpl_clock)
        call wall_time("write history", verbose=0)

@@ -1366,7 +1366,8 @@ module field_ops
                 end if
 
                 deallocate(yang_char_id)
-            end function
+                return
+            end function is_yang_field
 
             subroutine local_orca2yinyang(src_info_var, src_fld_name, src_fld,            &
                                           yin_fld, yin_fld_name, yang_fld, yang_fld_name, &

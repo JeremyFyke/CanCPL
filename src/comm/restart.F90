@@ -614,6 +614,9 @@ module restart
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! write lon/lat arrays, accounting for long overlap
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        !   Note: there is a legacy, implicit convention used here
+        !       olap = 1, means one overlap on one side of the lon grid,
+        !       while olap = 2 means one overlap on each side on the lon grid
         do i = 1, num_uniq_grids
             shrt_grid_name = grid_dim_var_ids(i)%shrt_grid_name
             grid_id = find_grid_id(grid_name = shrt_grid_name)
@@ -634,15 +637,26 @@ module restart
             end if
             allocate(lons_with_overlap(nlon+olap,nlat))
             allocate(lats_with_overlap(nlon+olap,nlat))
-            if ( olap /= 0 ) then
-                ! need to extend the grid longitudes
-                lons_with_overlap(1:nlon,:)           = grid_lons(:,:)
-                lons_with_overlap(nlon+1:nlon+olap,:) = grid_lons(1:olap,:) + 360
-                lats_with_overlap(1:nlon,:)           = grid_lats(:,:)
-                lats_with_overlap(nlon+1:nlon+olap,:) = grid_lats(1:olap,:)
-            else
+            if ( olap == 0 ) then
                 lons_with_overlap(:,:) = grid_lons(:,:)
                 lats_with_overlap(:,:) = grid_lats(:,:)
+            else if ( olap == 1 ) then
+                lons_with_overlap(1:nlon,:) = grid_lons(:,:)
+                lons_with_overlap(nlon+1,:) = grid_lons(1,:)
+                lats_with_overlap(1:nlon,:) = grid_lats(:,:)
+                lats_with_overlap(nlon+1,:) = grid_lats(1,:)
+            else if ( olap == 2 ) then
+                lons_with_overlap(2:nlon+1,:) = grid_lons(1:nlon,:)
+                lons_with_overlap(1       ,:) = grid_lons(nlon  ,:)
+                lons_with_overlap(nlon+2  ,:) = grid_lons(1     ,:)
+                lats_with_overlap(2:nlon+1,:) = grid_lats(1:nlon,:)
+                lats_with_overlap(1       ,:) = grid_lats(nlon  ,:)
+                lats_with_overlap(nlon+2  ,:) = grid_lats(1     ,:)
+            else
+                write(stderr,*) method, ": Unsupported overlap value for ", trim(shrt_grid_name)
+                write(stderr,*) "   --->", olap, "<---"
+                flush(stderr)
+                call err_exit(method,-3)
             end if
 
             ! write lons
