@@ -86,28 +86,44 @@ program cpl_main
   !--- present in the namelist main_coupler_par
   if ( env_run_start_year > -1 .and. env_run_start_month > -1 ) then
     !--- Note that yy, mm, dd, h, m, s must be assigned integer*4 values in this call
-    start_year  = env_run_start_year
-    start_month = env_run_start_month
-    start_day   = 1
-    call ESMF_TimeSet(env_run_start_time, yy=start_year, mm=start_month, dd=start_day, rc=rc_esmf)
+    start_year  = sim_start_year
+    start_month = sim_start_month
+    if ( sim_start_day > -1 ) then
+        start_day = sim_start_day
+    else
+        start_day = 1
+    end if
+    call ESMF_TimeSet(sim_start_time, yy=start_year, mm=start_month, dd=start_day, rc=rc_esmf)
     call handle_ESMF_err(rc_esmf, "Problem setting env start time in coupler")
     if ( verbose > -1 ) then
-      call ESMF_TimeGet(env_run_start_time, timeStringISOFrac=time_string)
-      write(stdout,'(2a)')"=== cpl_main: env_run_start_time: ",trim(time_string)
+      call ESMF_TimeGet(sim_start_time, timeStringISOFrac=time_string)
+      write(stdout,'(2a)')"=== cpl_main: sim_start_time: ",trim(time_string)
     endif
+  else
+    write(stderr,*) "Start time not set! See sim_start_* values in nl_coupler_par"
+    flush(stderr)
+    call err_exit("cpl_main",-1)
   endif
 
   if ( env_run_stop_year > -1 .and. env_run_stop_month > -1 ) then
     !--- Note that yy, mm, dd, h, m, s must be assigned integer*4 values in this call
-    start_year  = env_run_stop_year
-    start_month = env_run_stop_month
-    start_day   = days_in_month(env_run_stop_month)
-    call ESMF_TimeSet(env_run_stop_time, yy=start_year, mm=start_month, dd=start_day, rc=rc_esmf)
+    start_year  = sim_stop_year
+    start_month = sim_stop_month
+    if ( sim_stop_day > -1 ) then
+      start_day = sim_stop_day
+    else
+      start_day = days_in_month(sim_stop_month)
+    end if
+    call ESMF_TimeSet(sim_stop_time, yy=start_year, mm=start_month, dd=start_day, rc=rc_esmf)
     call handle_ESMF_err(rc_esmf, "Problem setting env stop time in coupler")
     if ( verbose > -1 ) then
-      call ESMF_TimeGet(env_run_stop_time, timeStringISOFrac=time_string)
-      write(stdout,'(2a)')"=== cpl_main:  env_run_stop_time: ",trim(time_string)
+      call ESMF_TimeGet(sim_stop_time, timeStringISOFrac=time_string)
+      write(stdout,'(2a)')"=== cpl_main:  sim_stop_time: ",trim(time_string)
     endif
+  else
+    write(stderr,*) "Stop time not set! See sim_stop_* values in nl_coupler_par"
+    flush(stderr)
+    call err_exit("cpl_main",-2)
   endif
 
   if ( len_trim(env_start) > 0 ) write(6,'(2a)')"=== cpl_main: env_start = ",trim(env_start)
