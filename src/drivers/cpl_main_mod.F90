@@ -359,9 +359,9 @@ contains
 
     if ( verbose > 1 ) then
       time_string = get_time_string(cpl_clock)
-      write(6,'(a,i3,5a,i3)') "cpl_event ",event_id," at ",trim(time_string), &
+      write(stdout,'(a,i3,5a,i3)') "cpl_event ",event_id," at ",trim(time_string), &
         " :: ",trim(event(event_id)%action),'  copies = ',ncopy
-      call flush(6)
+      flush(stdout)
     endif
 
     !--- Process and return if this event is a special op
@@ -385,10 +385,10 @@ contains
       if ( is_msg ) then
         !--- This is a message transfer
         if ( verbose > 10 ) then
-          write(6,'(a,i3,a,i3,5a,3(i3,a))')"cpl_event ",event_id," copy ",idx1, &
+          write(stdout,'(a,i3,a,i3,5a,3(i3,a))')"cpl_event ",event_id," copy ",idx1, &
             "  transfer_data(",trim(get_name),", ",trim(put_name),", ", &
             get_master,", ", put_master,", ",regrid_id,", xbuf)"
-          call flush(6)
+          flush(stdout)
         endif
         !--- For the time being use the name "MSG" for all message transfers
         !--- This is because the tag associated with MSG is hard coded into
@@ -415,8 +415,8 @@ contains
               !--- Therefore the coupler should stop
               !--- This needs to be rethought at some point but we stick with
               !--- the status quo for now
-              write(6,'(a)')'execute_event: OCN signals DONE.'
-              call flush(6)
+              write(stdout,'(a)')'execute_event: OCN signals DONE.'
+              flush(stdout)
               !--- Tell the main program to exit TIME_LOOP
               evrc = 1
             endif
@@ -430,19 +430,19 @@ contains
             !--- xbuf(5) = timestep (KSTART)
             !--- xbuf(6) = DELT
             !--- xbuf(7) = KOUNT
-            write(6,'(a,8i12)')"execute_event: xbuf=",xbuf(1:8)
-            call flush(6)
+            write(stdout,'(a,8i12)')"execute_event: xbuf=",xbuf(1:8)
+            flush(stdout)
             if ( transfer(xbuf(4),"XXXX") .eq. "DONE" ) then
-              write(6,'(a)')'execute_event: ATM signals DONE.'
+              write(stdout,'(a)')'execute_event: ATM signals DONE.'
             endif
-            call flush(6)
+            flush(stdout)
 
           case ('MSG', 'MSG_ice')
             !--- These are valid message names
 
           case default
-            write(6,'(2a)')'execute_event: ** WW ** Unknown message type ',trim(get_name)
-            call flush(6)
+            write(stdout,'(2a)')'execute_event: ** WW ** Unknown message type ',trim(get_name)
+            flush(stdout)
 
         end select
 
@@ -450,10 +450,10 @@ contains
 
         !--- This is a normal data transfer
         if ( verbose > 10 ) then
-          write(6,'(a,i3,5a,3(i3,a))')"execute_event: ",idx1, &
+          write(stdout,'(a,i3,5a,3(i3,a))')"execute_event: ",idx1, &
             " transfer_data(",trim(get_name),", ",trim(put_name),", ", &
             get_master,", ", put_master,", ",regrid_id,")"
-          call flush(6)
+          flush(stdout)
         endif
         trans = transfer_data(trim(get_name), trim(put_name), get_master, put_master, &
                               regrid_id)
@@ -464,7 +464,7 @@ contains
     !--- Assign a time for this event
     call wall_time(trim(event(event_id)%action), verbose=0)
 
-    call flush(6)
+    flush(stdout)
 
   end subroutine execute_event
 

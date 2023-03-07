@@ -616,9 +616,12 @@ contains
         !   broadcast its timestring and elasped time to component
         !   models before sending the fields.
         !
-        !   While this info is useful in theory, it doesn't appear
-        !   to need to be used on the AGCM side, so we should likely
-        !   refactor this
+        !   Note that we temporarily update the time string here,
+        !   before receiving it via the 'bcast_inter' call. This is
+        !   because 'recv_data_rec' outputs the current value to
+        !   stdout, and it will be the time value for the end of
+        !   the PREVIOUS coupling interval. As such, we give it a
+        !   temporary value to avoid confusion.
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! VARIABLE IMPORT
         use com_cpl, only: cpl_master, cpl_time_string, cpl_elapsed_time_secs
@@ -635,11 +638,16 @@ contains
         ! LOCAL
         integer(idp), dimension(8) :: msg ! not used but needed to satisfy the recv_data_rec interface
 
+        ! Assign temporary time string
+        cpl_time_string = "INITIATE RECEIVE"
+
         if ( rank == atm_master ) then
             call recv_data_rec(msg, cpl_master, "MSG")
         end if
 
+        ! Get true new values of the time string and elapsed time
         call bcast_inter(cpl_time_string,       cpl_master, "atm")
         call bcast_inter(cpl_elapsed_time_secs, cpl_master, "atm")
+
     end subroutine cpl_cancpl_initiate_recv
 end module cancpl_gem

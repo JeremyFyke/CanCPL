@@ -129,13 +129,8 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Advance the clock and populate time keeping vars
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        !-- advance the clock if we aren't on the initial transfer step
-        if ( step_count /= 0 ) then
-            call ESMF_ClockAdvance(cpl_clock, ringingAlarmCount = ringing_alarm_count, rc = esmf_rc)
-            call handle_ESMF_err(esmf_rc, "cpl_step: Failed to advance the clock!")
-        else
-            write(stdout,*) "Performing initial transfer of restart fields!"
-        end if
+        call ESMF_ClockAdvance(cpl_clock, ringingAlarmCount = ringing_alarm_count, rc = esmf_rc)
+        call handle_ESMF_err(esmf_rc, "cpl_step: Failed to advance the clock!")
 
         !-- store the current time object
         call ESMF_ClockGet(cpl_clock, currTime = current_time, rc = esmf_rc)
@@ -175,8 +170,7 @@ contains
             write(stdout,*) curr_method, ": Writing history file at ", cpl_elapsed_time_secs
             fractional_days = real(cpl_elapsed_time_secs,dp)/real(seconds_per_day,dp)
             call history_write(cpl_hist_file_name, &
-                                days_since_sim_start = fractional_days, &
-                                date_of_sim_start = start_date)
+                                days_since_sim_start = fractional_days)
         end if
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -233,9 +227,6 @@ contains
         !
         !> Initialize the ESMF Clock, setting start/stop times,
         !  and the coupling step
-        !
-        !  This currently assumes that we always start at the
-        !  beginning of the month, and end at the end of a month
         !
         !  TODO: assess adding comparisons between the runtime for
         !          the component models
@@ -385,5 +376,14 @@ contains
         call restart_read(cpl_rs_file_name_in, time_string)
         write(stdout,*) "Fields initialized from restart with date ", time_string
         flush(stdout)
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Write out restart fields to history file
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        if ( write_history ) then
+            call history_write(cpl_hist_file_name, &
+                                days_since_sim_start = 0.0_dp, &
+                                date_of_sim_start = start_date)
+        end if
     end subroutine init_cpl_fields
 end module cpl_gem_main_mod
