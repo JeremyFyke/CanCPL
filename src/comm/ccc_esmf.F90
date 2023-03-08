@@ -5,7 +5,9 @@ module ccc_esmf
 
 
   use ESMF
-
+  use, intrinsic :: iso_fortran_env, only : stdin => input_unit, &
+                                            stdout => output_unit,&
+                                            stderr => error_unit
   use com_cpl
   use grid_comm
   use strings, only: lowerc, upperc, split_on_delim
@@ -70,11 +72,14 @@ module ccc_esmf
   type(ESMF_Grid),  pointer, save :: grid_list(:) => null()
   type(cpl_grid_t), pointer, save :: cpl_grid(:) => null()
 
-  !> The default grid for each component model is assigned an index in this
-  !--- list (currently id_atm_grid, id_ocn_grid, id_ice_grid).
-  integer, save :: id_atm_grid=-1    !< Default grid identifier for the atmosphere
-  integer, save :: id_ocn_grid=-1    !< Default grid identifier for NEMO
-  integer, save :: id_ice_grid=-1    !< Default grid identifier for the ice model
+  !> The default grid for each component model is assigned an index grid_list and cpl_grid
+  !     TODO: we're not thrilled about adding hard-coded ids for yin/yang grids, but this currently
+  !             seems necessary in order to easily add multiple grid support without major refactoring
+  integer :: id_atm_grid        = -1    !< grid identifier for the atm grid for single grid models (i.e. spectral)
+  integer :: id_atm_yin_grid    = -1    !< grid identifier for the atm yin grid
+  integer :: id_atm_yang_grid   = -1    !< grid identifier for the atm yang grid
+  integer :: id_ocn_grid        = -1    !< grid identifier for NEMO
+  integer :: id_ice_grid        = -1    !< grid identifier for the ice model
 
   !> Hold all values needed to define a transformation from one grid to another
   type regrid_t
@@ -832,7 +837,7 @@ module ccc_esmf
       call ncdf_add_dim(fid, dimid(2), "nlat", nlat)
       call ncdf_add_dim(fid, dimid(3), "nlon_corn", nlon_corn)
       call ncdf_add_dim(fid, dimid(4), "nlat_corn", nlat_corn)
-      call ncdf_add_dim(fid, dimid(5), "ccrecl", (nlon+1)*nlat)
+      call ncdf_add_dim(fid, dimid(5), "ccrecl", (nlon+olap_a)*nlat)
 
       !--- Define the earth radius (according to the AGCM) as a global attribute
       call ncdf_add_att(fid, NF90_GLOBAL, "AGCM_earth_radius_in_meters", atm_earth_radius)
@@ -865,17 +870,17 @@ module ccc_esmf
 
       if ( associated(atm_fland) )then
         !--- Define and assign fractional land mask
-        if ( size(atm_fland) /= (nlon+1)*nlat ) then
+        if ( size(atm_fland) /= (nlon+olap_a)*nlat ) then
           write(6,*)"create_atm_grid_file: Unexpected size of atm_fland"
-          write(6,*)"    expected ",(nlon+1)*nlat
+          write(6,*)"    expected ",(nlon+olap_a)*nlat
           write(6,*)"      found ",size(atm_fland)
           call xit("create_atm_grid_file",-1)
         endif
 
         !--- Reformat atm_fland as a 2D array with the overlap longitude removed
         if ( associated(wrk2d) ) deallocate(wrk2d)
-        allocate( wrk2d(nlon+1,nlat) )
-        wrk2d = reshape(atm_fland, (/nlon+1,nlat/))
+        allocate( wrk2d(nlon+olap_a,nlat) )
+        wrk2d = reshape(atm_fland, (/nlon+olap_a,nlat/))
         if ( associated(fland) ) deallocate(fland)
         allocate( fland(nlon,nlat) )
         fland(:,:) = wrk2d(1:nlon,:)
@@ -1192,6 +1197,11 @@ module ccc_esmf
     !> Error handling for ESMF routines
     subroutine handle_ESMF_err(rc, txt, line, method)
 
+      ! TODO: refactor out the need for line to be input as ESMF_KIND_I.. we can
+      !     do any necessary type casting IN THIS routine. Instead of defining
+      !     lnum as a ESMF_KIND_I, and putting lnum = __LINE__ before EVERY call
+      !     to this routine.
+
       integer(ESMF_KIND_I), intent(in) :: rc
       character(*),         intent(in) :: txt
       integer(ESMF_KIND_I), intent(in), optional :: line
@@ -1293,7 +1303,7 @@ module ccc_esmf
     subroutine init_esmf(mpi_group, logname)
 
       !--- The mpi communicator assigned to the group of the invoking routine
-      integer, intent(in) :: mpi_group
+      integer(impi), intent(in) :: mpi_group
 
       !--- The name of the default log file to be created
       character(*), intent(in) :: logname
@@ -1404,16 +1414,6 @@ module ccc_esmf
 
         get_vinfo = find_cpl_vinfo( name=trim(adjustl(event(idx1)%get_var)) )
         put_vinfo = find_cpl_vinfo( name=trim(adjustl(event(idx1)%put_var)) )
-
-        !--- Set a default regrid method if not set by the user
-        if ( len_trim(event(idx1)%regrid_method) < 1 ) then
-          event(idx1)%regrid_method = trim(adjustl( put_vinfo%regrid%method ))
-        endif
-
-        !--- Set a default regrid norm type if not set by the user
-        if ( len_trim(event(idx1)%regrid_norm_opt) < 1 ) then
-          event(idx1)%regrid_norm_opt = "fracarea"
-        endif
 
         !--- Initialize the regrid_id to zero
         event(idx1)%regrid_id = 0
@@ -3186,7 +3186,8 @@ module ccc_esmf
           tmp_vinfo%ccc_name = "AREA"
           tmp_vinfo%regrid%method   = trim(map_method)
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
-          tmp_vinfo%regrid%masked   = local_use_src_mask
+          tmp_vinfo%regrid%use_src_mask = local_use_src_mask
+          tmp_vinfo%regrid%use_dst_mask = local_use_dst_mask
           !--- Add this variable defintion
           call add_cpl_var(tmp_vinfo, exists=0)
           nullify( tmp_vinfo )
@@ -3240,7 +3241,8 @@ module ccc_esmf
           tmp_vinfo%ccc_name = "AREA"
           tmp_vinfo%regrid%method   = trim(map_method)
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
-          tmp_vinfo%regrid%masked   = local_use_dst_mask
+          tmp_vinfo%regrid%use_src_mask = local_use_src_mask
+          tmp_vinfo%regrid%use_dst_mask = local_use_dst_mask
           !--- Add this variable defintion
           call add_cpl_var(tmp_vinfo, exists=0)
           nullify( tmp_vinfo )
@@ -3288,7 +3290,8 @@ module ccc_esmf
           tmp_vinfo%ccc_name = "SFRC"
           tmp_vinfo%regrid%method   = trim(map_method)
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
-          tmp_vinfo%regrid%masked   = local_use_src_mask
+          tmp_vinfo%regrid%use_src_mask = local_use_src_mask
+          tmp_vinfo%regrid%use_dst_mask = local_use_dst_mask
           !--- Add this variable defintion
           call add_cpl_var(tmp_vinfo, exists=0)
           nullify( tmp_vinfo )
@@ -3336,7 +3339,9 @@ module ccc_esmf
           tmp_vinfo%ccc_name = "DFRC"
           tmp_vinfo%regrid%method   = trim(map_method)
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
-          tmp_vinfo%regrid%masked   = local_use_dst_mask
+          tmp_vinfo%regrid%use_src_mask = local_use_src_mask
+          tmp_vinfo%regrid%use_dst_mask = local_use_dst_mask
+
           !--- Add this variable defintion
           call add_cpl_var(tmp_vinfo, exists=0)
           nullify( tmp_vinfo )
@@ -3516,8 +3521,8 @@ module ccc_esmf
       if ( present(src_grid_id) ) then
         !--- Verify that the input src grid ID is within the valid range
         if ( src_grid_id < 1 .or. src_grid_id > n_grid_list ) then
-          write(6,*)"regrid_FieldByName: Invalid src_grid_id = ",src_grid_id
-          call flush(6)
+          write(stderr,*)"regrid_FieldByName: Invalid src_grid_id = ",src_grid_id
+          flush(stderr)
           call xit("regrid_FieldByName",-1)
         endif
       endif
@@ -3525,8 +3530,8 @@ module ccc_esmf
       if ( present(dst_grid_id) ) then
         !--- Verify that the input dst grid ID is within the valid range
         if ( dst_grid_id < 1 .or. dst_grid_id > n_grid_list ) then
-          write(6,*)"regrid_FieldByName: Invalid dst_grid_id = ",dst_grid_id
-          call flush(6)
+          write(stderr,*)"regrid_FieldByName: Invalid dst_grid_id = ",dst_grid_id
+          flush(stderr)
           call xit("regrid_FieldByName",-2)
         endif
       endif
@@ -4242,17 +4247,33 @@ module ccc_esmf
       select case ( trim(adjustl(grid_name)) )
         case ("atm")
           if ( id_atm_grid < 0 ) then
-            write(6,'(a)')"find_grid_id: Uninitialized atm grid."
-            call flush(6)
-            call xit("find_grid_id",-1)
+            write(stderr,*)"find_grid_id: 'atm' grid not initialized!"
+            flush(stderr)
+            call err_exit("find_grid_id", -1)
           endif
           grid_id = id_atm_grid
 
+        case ("atm_yin")
+          if ( id_atm_yin_grid < 0 ) then
+            write(stderr,*) "find_grid_id: 'atm_yin' grid not initialized!"
+            flush(stderr)
+            call err_exit("find_grid_id", -2)
+          endif
+          grid_id = id_atm_yin_grid
+
+        case ("atm_yang")
+          if ( id_atm_yang_grid < 0 ) then
+            write(stderr,*) "find_grid_id: 'atm_yang' grid not initialized!"
+            flush(stderr)
+            call err_exit("find_grid_id", -3)
+          endif
+          grid_id = id_atm_yang_grid
+
         case ("ocn")
           if ( id_ocn_grid < 0 ) then
-            write(6,'(a)')"find_grid_id: Uninitialized ocn grid."
-            call flush(6)
-            call xit("find_grid_id",-2)
+            write(stderr,*)"find_grid_id: 'ocn' gird not initialized!"
+            flush(stderr)
+            call err_exit("find_grid_id", -4)
           endif
           grid_id = id_ocn_grid
 
@@ -4271,9 +4292,9 @@ module ccc_esmf
                 if ( present(imask) ) then
                   if ( .not. associated(cpl_grid(idx)%mask) ) then
                     !--- If the internal mask is not available then accept this match
-                    write(6,*)"find_grid_id: Request to match imask but imask is not" &
+                    write(stderr,*)"find_grid_id: Request to match imask but imask is not" &
                               //" defined for grid ",trim(file_name)
-                    write(6,*)"    Ignoring match request and using grid ", &
+                    write(stderr,*)"    Ignoring match request and using grid ", &
                               trim(file_name)
                     grid_id = idx
                     exit
@@ -4289,9 +4310,9 @@ module ccc_esmf
                   else
                     !--- The shape of imask does not match the
                     !--- shape of the mask in cpl_grid
-                    write(6,*)"find_grid_id: shape mismatch for imask on grid ",trim(file_name)
-                    write(6,*)"    found shape(imask) = ",shape(imask)
-                    write(6,*)" expected shape(imask) = ",shape(cpl_grid(idx)%mask)
+                    write(stderr,*)"find_grid_id: shape mismatch for imask on grid ",trim(file_name)
+                    write(stderr,*)"    found shape(imask) = ",shape(imask)
+                    write(stderr,*)" expected shape(imask) = ",shape(cpl_grid(idx)%mask)
                   endif
                 else
                   !--- Accept this match
@@ -4409,13 +4430,35 @@ module ccc_esmf
         endif
       else
         !--- Define the atm grid using coordinate info passed from the AGCM at runtime
-        id_atm_grid = 1
-        call define_grid_from_agcm_coords(id_atm_grid)
+        !TODO: Think on a better way to branch this
+        if ( use_gem ) then
+            !id_atm_grid = 1
+            !call define_uniform_latlon_grid(grid_id = id_atm_grid, grid_title = "AGCM Grid",                    &
+            !                                latitudes = atm_lat, longitudes = atm_lon,                          &
+            !                                unit_sphere_cell_areas = atm_grid_cell_area/(atm_earth_radius**2))
 
-        if (verbose > 0) then
-          write(6,'(2a)')'init_grids: Initialized atm grid from coord info passed from the AGCM'
-          flush(6)
-        endif
+            id_atm_yin_grid  = 3
+            call define_esmf_grid(grid_id = id_atm_yin_grid, grid_title = "AGCM Yin Grid", grid_type = "noperi", &
+                                        center_latitudes  = atm_center_lats_yin, &
+                                        center_longitudes = atm_center_lons_yin, &
+                                        corner_latitudes  = atm_corner_lats_yin, &
+                                        corner_longitudes = atm_corner_lons_yin, &
+                                        normalized_cell_areas = atm_cell_areas_yin/(atm_earth_radius**2))
+            id_atm_yang_grid = 4
+            call define_esmf_grid(grid_id = id_atm_yang_grid, grid_title = "AGCM Yang Grid", grid_type = "noperi", &
+                                        center_latitudes  = atm_center_lats_yang, &
+                                        center_longitudes = atm_center_lons_yang, &
+                                        corner_latitudes  = atm_corner_lats_yang, &
+                                        corner_longitudes = atm_corner_lons_yang, &
+                                        normalized_cell_areas = atm_cell_areas_yang/(atm_earth_radius**2))
+        else
+            id_atm_grid = 1
+            call define_grid_from_agcm_coords(id_atm_grid)
+            if (verbose > 0) then
+              write(6,'(2a)')'init_grids: Initialized atm grid from coord info passed from the AGCM'
+              flush(6)
+            endif
+        end if
       endif
 
       !--- Read the default ocean grid description file if present
@@ -5272,6 +5315,475 @@ module ccc_esmf
 
     end function agcm_coords_available
 
+    subroutine define_esmf_grid(grid_id, grid_title, grid_type, center_latitudes, center_longitudes, &
+                                corner_latitudes, corner_longitudes, mask, normalized_cell_areas)
+
+        !===========================================================
+        !> @author
+        !> Clint Seinen
+        !
+        !> Define an ESMF grid object and store it in cpl_grid(grid_id),
+        !   and grid_list(grid_id)
+        !
+        !   If no mask is provided, assumes no masking is needed and will
+        !   apply an integer flag of 1 everywhere, indicating that all cells
+        !   are to be included in remapping operations.
+        !=================================================================
+        implicit none
+
+        !========
+        ! INPUTS
+        !========
+        integer,                                        intent(in) :: grid_id
+        character(len=*),                               intent(in) :: grid_title
+        character(len=*),                               intent(in) :: grid_type             ! Either '1peri' or 'noperi'
+        real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: center_latitudes
+        real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: center_longitudes
+        real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: corner_latitudes
+        real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: corner_longitudes
+        real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: normalized_cell_areas ! normalized by RadiusOfEarth**2
+        integer(ESMF_KIND_I), dimension(:,:), optional, intent(in) :: mask                  ! @ cell centers
+
+        !=======
+        ! LOCAL
+        !=======
+        integer                            :: num_lats, num_lons, i, j
+        integer                            :: file_id_max, file_id
+        integer(ESMF_KIND_I)               :: esmf_rc
+        character(128)                     :: strng, sfx, method
+        integer(ESMF_KIND_I), dimension(2) :: domain_decomp, upper_padding, lower_padding
+        integer(ESMF_KIND_I), allocatable, dimension(:,:) :: local_mask
+
+        ! pointers that will be used to assigne values to the grid via ESMF_GridGet*
+        integer(ESMF_KIND_I4), pointer, dimension(:,:)  :: pt_mask_at_grid_centers => null()
+        real(ESMF_KIND_R8), pointer, dimension(:,:)     :: pt_lons_at_grid_centers => null()
+        real(ESMF_KIND_R8), pointer, dimension(:,:)     :: pt_lats_at_grid_centers => null()
+        real(ESMF_KIND_R8), pointer, dimension(:,:)     :: pt_area_at_grid_centers => null()
+        real(ESMF_KIND_R8), pointer, dimension(:,:)     :: pt_lons_at_grid_corners => null()
+        real(ESMF_KIND_R8), pointer, dimension(:,:)     :: pt_lats_at_grid_corners => null()
+
+        method = "define_esmf_grid"
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Determine size and verify dimension sizes
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Note that we don't verify the bounds because the dimension size will
+        !   depend on the grid type
+        num_lons = size(center_latitudes, dim=1)
+        num_lats = size(center_latitudes, dim=2)
+
+        ! Longitude
+        if ((size(center_longitudes,1) /= num_lons) .or. (size(center_longitudes,2) /= num_lats)) then
+            write(stderr,*) "The given longitudes shape does not match the given latitude array!"
+            call err_exit(method,-1)
+        end if
+
+        ! Mask
+        allocate(local_mask(num_lons, num_lats))
+        if ( .not. present(mask)) then
+            ! assume all grid cells are to be included in remapping
+            local_mask = 1
+        else
+            if ((size(mask, dim=1) /= num_lons) .or. (size(mask, dim=2) /= num_lats)) then
+                write(stderr,*) "The given mask shape does not match the given latitude array!"
+                call err_exit(method,-1)
+            end if
+            local_mask = mask
+        end if
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Initialize the grid entry in the coupler's grid array
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! TODO: Assess what the file_name is used for
+        ! Find a unique suffix to apply to the file_name by first finding the maximum,
+        !   currently used suffix
+        file_id_max = 0
+        if ( n_grid_list > 0 ) then
+            do i = 1,n_grid_list
+                if (len_trim(cpl_grid(i)%file_name) < 1 ) cycle
+                strng = grid_desc_file_name(i, fid=file_id)
+                if ( trim(adjustl(strng)) == "internal" ) file_id_max = max(file_id, file_id_max)
+            end do
+        end if
+        file_id = file_id_max + 1
+        write(sfx,'("(",i3.3,")")') file_id ! cast the integer into a 3 digit, zero padded integer wrapped in ()
+
+        ! initialize meta data about grid
+        cpl_grid(grid_id)%file_name = "internal"//trim(sfx)
+        cpl_grid(grid_id)%title     = trim(adjustl(grid_title))
+        cpl_grid(grid_id)%nx        = num_lons
+        cpl_grid(grid_id)%ny        = num_lats
+        cpl_grid(grid_id)%size      = cpl_grid(grid_id)%nx*cpl_grid(grid_id)%ny
+        cpl_grid(grid_id)%edges     = 0
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Initialize grid and allocate storage for desired points
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        domain_decomp = (/1,1/) ! currently we assume that we are only using 1 mpi task for the coupler
+        lower_padding = (/0,0/) ! don't apply any lower limit padding
+        select case (grid_type)
+            case('noperi')
+                write(stdout,*) "Creating a non-periodic grid for ", trim(grid_title)
+                write(stdout,*) "   with nlons,nlats =", num_lons, num_lats
+                write(stdout,*) "   with grid id =", grid_id
+
+                ! padding applied to both dimensions (making room for corners)
+                upper_padding = (/1,1/)
+                grid_list(grid_id) = ESMF_GridCreateNoPeriDim(  maxIndex  = (/num_lons, num_lats/), &
+                                                                coordSys  = ESMF_COORDSYS_SPH_DEG,  &
+                                                                regDecomp = domain_decomp,          &
+                                                                indexflag = ESMF_INDEX_GLOBAL,      & ! when using more than 1 mpi task, this says that GLOBAL indices should be used
+                                                                gridEdgeLWidth = lower_padding,     &
+                                                                gridEdgeUWidth = upper_padding,     &
+                                                                name = cpl_grid(grid_id)%title,     &
+                                                                rc = esmf_rc)
+                if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+            case('1peri')
+                write(stdout,*) "Creating a 1 dim periodic grid for ", trim(grid_title)
+                write(stdout,*) "   with nlons,nlats =", num_lons, num_lats
+                write(stdout,*) "   with grid id =", grid_id
+
+                ! assuming we are periodic in longitudes and only apply padding for corners
+                !   in the non-periodic dim
+                upper_padding = (/0,1/)
+                grid_list(grid_id) = ESMF_GridCreate1PeriDim(   maxIndex = (/num_lons, num_lats/),  &
+                                                                coordSys = ESMF_COORDSYS_SPH_DEG,   &
+                                                                regDecomp = domain_decomp,          &
+                                                                indexflag = ESMF_INDEX_GLOBAL,      & ! when using more than 1 mpi task, this says that GLOBAL indices should be used
+                                                                gridEdgeLWidth = lower_padding,     &
+                                                                gridEdgeUWidth = upper_padding,     &
+                                                                name = cpl_grid(grid_id)%title,     &
+                                                                rc = esmf_rc)
+                if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+            case Default
+                write(stderr,*) "Unsupported grid type: ", grid_type
+                call err_exit(method,-2)
+        end select
+
+        ! TODO: assess if these are all needed
+        ! CENTER POINTS
+        call ESMF_GridAddCoord(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, rc = esmf_rc)
+        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+
+        ! CORNER POINTS
+        call ESMF_GridAddCoord(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CORNER, rc = esmf_rc)
+        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+
+        ! MASK AT CENTER POINTS
+        call ESMF_GridAddItem(grid_list(grid_id), itemflag = ESMF_GRIDITEM_MASK, &
+                                staggerloc = ESMF_STAGGERLOC_CENTER, rc = esmf_rc)
+        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+
+        ! AREA AT CENTER POINTS
+        call ESMF_GridAddItem(grid_list(grid_id), itemflag = ESMF_GRIDITEM_AREA, &
+                                staggerloc = ESMF_STAGGERLOC_CENTER, rc = esmf_rc)
+        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+
+        !~~~~~~~~~~~~~~~~~~~~~~~
+        ! Assign values to grid
+        !~~~~~~~~~~~~~~~~~~~~~~~
+        ! LONGITUDE AT CENTERS
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=1, staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                farrayPtr = pt_lons_at_grid_centers, rc = esmf_rc)
+        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        write(stdout,*) "Cell center longitude size (lon,lat) = ", &
+                            size(pt_lons_at_grid_centers, dim=1), size(pt_lons_at_grid_centers, dim=2)
+        pt_lons_at_grid_centers = center_longitudes(:,:)
+
+        ! LATITUDE AT CENTERS
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=2, staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                farrayPtr = pt_lats_at_grid_centers, rc = esmf_rc)
+        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        write(stdout,*) "Cell center latitude size (lon,lat) = ", &
+                            size(pt_lats_at_grid_centers, dim=1), size(pt_lats_at_grid_centers, dim=2)
+        pt_lats_at_grid_centers = center_latitudes(:,:)
+
+        ! LONGITUDE AT CORNERS
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=1, staggerloc = ESMF_STAGGERLOC_CORNER, &
+                                farrayPtr = pt_lons_at_grid_corners, rc = esmf_rc)
+        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        write(stdout,*) "Cell corner longitude size (lon,lat) = ", &
+                            size(pt_lons_at_grid_corners, dim=1), size(pt_lons_at_grid_corners, dim=2)
+        pt_lons_at_grid_corners = corner_longitudes(:,:)
+
+        ! LATITUDE AT CORNERS
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=2, staggerloc = ESMF_STAGGERLOC_CORNER, &
+                                farrayPtr = pt_lats_at_grid_corners, rc = esmf_rc)
+        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        write(stdout,*) "Cell corner latitude size (lon,lat) = ", &
+                            size(pt_lats_at_grid_corners, dim=1), size(pt_lats_at_grid_corners, dim=2)
+        pt_lats_at_grid_corners = corner_latitudes(:,:)
+
+        ! MASK AT CENTERS
+        call ESMF_GridGetItem(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                itemflag = ESMF_GRIDITEM_MASK, farrayPtr = pt_mask_at_grid_centers, rc = esmf_rc)
+        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        write(stdout,*) "Cell center mask size (lon,lat) = ", &
+                            size(pt_mask_at_grid_centers, dim=1), size(pt_mask_at_grid_centers, dim=2)
+        pt_mask_at_grid_centers = local_mask(:,:)
+
+        ! AREA AT CENTERS (normalized by EarthsRadius**2)
+        call ESMF_GridGetItem(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                itemflag = ESMF_GRIDITEM_AREA, farrayPtr = pt_area_at_grid_centers, rc = esmf_rc)
+        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        write(stdout,*) "Cell center area size (lon,lat) = ", &
+                            size(pt_area_at_grid_centers, dim=1), size(pt_area_at_grid_centers, dim=2)
+        pt_area_at_grid_centers = normalized_cell_areas
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Assign grid details to cpl_grid array
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        cpl_grid(grid_id)%grid => grid_list(grid_id)
+        allocate(cpl_grid(grid_id)%mask(num_lons, num_lats))
+        cpl_grid(grid_id)%mask = local_mask
+
+        !~~~~~~~~~~
+        ! Cleanup
+        !~~~~~~~~~~
+        deallocate(local_mask)
+
+    end subroutine define_esmf_grid
+
+    subroutine define_uniform_latlon_grid(grid_id, grid_title, latitudes, longitudes, unit_sphere_cell_areas, mask)
+        !=================================================================
+        !> @author
+        !> Clint Seinen
+        !
+        !> Define uniform lat/lon grid, and assign it to cpl_grid(grid_id)
+        !
+        !   If no mask is provided, assumes no masking is needed and will
+        !   apply an integer flag of 1 everywhere, indicating that all cells
+        !   are to be included in remapping operations.
+        !=================================================================
+        implicit none
+
+        !~~~ inputs
+        integer,                                        intent(in) :: grid_id
+        character(len=*),                               intent(in) :: grid_title
+        real(ESMF_KIND_R8), dimension(:),               intent(in) :: latitudes
+        real(ESMF_KIND_R8), dimension(:),               intent(in) :: longitudes
+        real(ESMF_KIND_R8), dimension(:,:),             intent(in) :: unit_sphere_cell_areas
+        integer(ESMF_KIND_I), dimension(:,:), optional, intent(in) :: mask
+
+        !~~~ local
+        integer                             :: file_id_max, file_id, i, j
+        integer(ESMF_KIND_I)                :: num_lats, num_lons, esmf_rc, line_number
+        integer(ESMF_KIND_I)                :: lon_dim_index, lat_dim_index
+        integer(ESMF_KIND_I), dimension(2)  :: domain_decomp, upper_padding, lower_padding
+        real(ESMF_KIND_R8)                  :: lat_resolution, lon_resolution, tmp_diff
+        real(ESMF_KIND_R8)                  :: pi, total_area, area_tolerance
+        character(128)                      :: strng, sfx, method
+        integer(ESMF_KIND_I), allocatable, dimension(:,:) :: local_mask
+
+        ! pointers that will be used to assigne values to the grid via ESMF_GridGet*
+        integer(ESMF_KIND_I4), pointer, dimension(:,:)  :: mask_at_grid_centers => null()
+        real(ESMF_KIND_R8), pointer, dimension(:,:)     :: lons_at_grid_centers => null()
+        real(ESMF_KIND_R8), pointer, dimension(:,:)     :: lats_at_grid_centers => null()
+        real(ESMF_KIND_R8), pointer, dimension(:,:)     :: area_at_grid_centers => null()
+        real(ESMF_KIND_R8), pointer, dimension(:,:)     :: lons_at_grid_corners => null()
+        real(ESMF_KIND_R8), pointer, dimension(:,:)     :: lats_at_grid_corners => null()
+
+        pi              = real(4, kind=ESMF_KIND_R8)*atan(real(1, kind=ESMF_KIND_R8)) ! used to verify that the area has been normalized
+        area_tolerance  = 10e-6
+        num_lats        = size(latitudes)
+        num_lons        = size(longitudes)
+        lat_resolution  = 180.0/num_lats
+        lon_resolution  = 360.0/num_lons
+        lat_dim_index   = 2 ! second index in 2d arrays represent lat
+        lon_dim_index   = 1 ! first index in 2d arrays represent lon
+        method          = "define_uniform_latlon_grid"
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Set the local mask array, and if given, verify its size
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        allocate(local_mask(num_lons, num_lats))
+        if ( .not. present(mask)) then
+            ! assume all grid cells are to be included in remapping
+            local_mask = 1
+        else
+            if ( ( size(mask, dim=1) /= num_lons ) .or. ( size(mask, dim=2) /= num_lats ) ) then
+                write(stderr,*) "The given mask size does not match the lat/lon arrays!"
+                call err_exit(method, -1)
+            end if
+            local_mask = mask
+        end if
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Verify that the given latitude/longitude arrays are actually uniformly spaced
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        do i = 2, num_lats
+            tmp_diff = abs(latitudes(i) - latitudes(i-1))
+            if ( tmp_diff /=  lat_resolution ) then
+                write(stderr,*) "Given latitude array is not uniformly spaced!"
+                call err_exit(method, -1)
+            end if
+        end do
+        do i = 2, num_lons
+            tmp_diff = abs(longitudes(i) - longitudes(i-1))
+            if ( tmp_diff /=  lon_resolution ) then
+                write(stderr,*) "Given longitude array is not uniformly spaced!"
+                call err_exit(method, -1)
+            end if
+        end do
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Verify that the given area array has been normalized to the unit sphere, within a tolerance
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        total_area = sum(unit_sphere_cell_areas)
+        if (( total_area < ( 4.0*pi - area_tolerance) ) .or. ( total_area > ( 4.0*pi + area_tolerance ) )) then
+            write(stderr,*) "Expected areas normalized to the unit sphere"
+            write(stderr,*) "   but the total area, ", total_area
+            write(stderr,*) "   is not within the tolerance!"
+            call err_exit(method, -1)
+        end if
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Initialize the grid entry in the coupler's grid array
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! TODO: Assess what the file_name is used for
+        ! Find a unique suffix to apply to the file_name by first finding the maximum,
+        !   currently used suffix
+        file_id_max = 0
+        if ( n_grid_list > 0 ) then
+            do i = 1,n_grid_list
+                if (len_trim(cpl_grid(i)%file_name) < 1 ) cycle
+                strng = grid_desc_file_name(i, fid=file_id)
+                if ( trim(adjustl(strng)) == "internal" ) file_id_max = max(file_id, file_id_max)
+            end do
+        end if
+        file_id = file_id_max + 1
+        write(sfx,'("(",i3.3,")")') file_id ! cast the integer into a 3 digit, zero padded integer wrapped in ()
+
+        ! initialize meta data about grid
+        cpl_grid(grid_id)%file_name = "internal"//trim(sfx)
+        cpl_grid(grid_id)%title     = trim(adjustl(grid_title))
+        cpl_grid(grid_id)%nx        = num_lons
+        cpl_grid(grid_id)%ny        = num_lats
+        cpl_grid(grid_id)%size      = cpl_grid(grid_id)%nx*cpl_grid(grid_id)%ny
+        cpl_grid(grid_id)%edges     = 0
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Initialize grid and allocate storage for desired points
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! TODO: confirm the affects of gridEdgeUWidth - I believe this is done so that there is space for one additional corner
+        !           point in the latitude direction
+        ! TODO: do we need coordDep* args?
+        domain_decomp = (/1,1/) ! currently we assume that we are only using 1 mpi task for the coupler
+        upper_padding = (/0,1/) ! only apply upper limit padding to lats (the non-periodic dim)
+        lower_padding = (/0,0/) ! don't apply any lower limit padding
+        write(stdout,*) "Defining a uniform lat/lon grid with nlon,nlat =", num_lons, num_lats
+        write(stdout,*) "   lon resolution =", lon_resolution
+        write(stdout,*) "   lat resolution =", lat_resolution
+        grid_list(grid_id) = ESMF_GridCreate1PeriDim( regDecomp = domain_decomp,            &
+                                                      maxIndex  = (/num_lons, num_lats/),   &
+                                                      coordSys  = ESMF_COORDSYS_SPH_DEG,    &
+                                                      gridEdgeLWidth = lower_padding,       &
+                                                      gridEdgeUWidth = upper_padding,       &
+                                                      indexflag = ESMF_INDEX_GLOBAL,        & ! when using more than 1 mpi task, this says that GLOBAL indices should be used
+                                                      name = cpl_grid(grid_id)%title,       &
+                                                      rc = esmf_rc)
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to init grid", &
+                                        line = line_number, method = trim(method))
+
+        ! TODO: assess if these are all needed
+        ! CENTER POINTS
+        call ESMF_GridAddCoord(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, rc = esmf_rc)
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to allocate space for grid centers", &
+                                            line = line_number, method = trim(method))
+        ! CORNER POINTS
+        call ESMF_GridAddCoord(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CORNER, rc = esmf_rc)
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to allocate space for grid corners", &
+                                            line = line_number, method = trim(method))
+
+        ! MASK AT CENTER POINTS
+        call ESMF_GridAddItem(grid_list(grid_id), itemflag = ESMF_GRIDITEM_MASK, &
+                                staggerloc = ESMF_STAGGERLOC_CENTER, rc = esmf_rc)
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to allocate space for mask", &
+                                line = line_number, method = trim(method))
+
+        ! AREA AT CENTER POINTS
+        call ESMF_GridAddItem(grid_list(grid_id), itemflag = ESMF_GRIDITEM_AREA, &
+                                staggerloc = ESMF_STAGGERLOC_CENTER, rc = esmf_rc)
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to allocate space for cell area", &
+                                line = line_number, method = trim(method))
+
+        !~~~~~~~~~~~~~~~~~~~~~~~
+        ! Assign values to grid
+        !~~~~~~~~~~~~~~~~~~~~~~~
+        ! TODO: verify sizes and values. Larry's code does a LOT of checks that don't seem necessary and circular uses of derived
+        !   values. Work should be done to verify that they aren't necessary
+        ! LONGITUDE AT CENTERS
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=lon_dim_index, staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                farrayPtr = lons_at_grid_centers, rc = esmf_rc)
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to retrieve pointer to center longitudes!", &
+                                    line = line_number, method = trim(method))
+        write(stdout,*) "Cell center longitude size (lon,lat) = ", &
+                            size(lons_at_grid_centers, dim=lon_dim_index), size(lons_at_grid_centers, dim=lat_dim_index)
+        do i = 1, num_lats
+            lons_at_grid_centers(:,i) = longitudes
+        end do
+
+        ! LATITUDE AT CENTERS
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=lat_dim_index, staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                farrayPtr = lats_at_grid_centers, rc = esmf_rc)
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to retrieve pointer to center latitudes!", &
+                                    line = line_number, method = trim(method))
+        write(stdout,*) "Cell center latitude size (lon,lat) = ", &
+                            size(lats_at_grid_centers, dim=lon_dim_index), size(lats_at_grid_centers, dim=lat_dim_index)
+        do i = 1, num_lons
+            lats_at_grid_centers(i,:) = latitudes
+        end do
+
+        ! LONGITUDE AT CORNERS
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=lon_dim_index, staggerloc = ESMF_STAGGERLOC_CORNER, &
+                                farrayPtr = lons_at_grid_corners, rc = esmf_rc)
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to retrieve pointer to corner longitudes!", &
+                                    line = line_number, method = trim(method))
+        write(stdout,*) "Cell corner longitude size (lon,lat) = ", &
+                            size(lons_at_grid_corners, dim=lon_dim_index), size(lons_at_grid_corners, dim=lat_dim_index)
+        do i = 1, num_lons
+            lons_at_grid_corners(i,:) = longitudes(i) - lon_resolution/2.0
+        end do
+        lons_at_grid_corners(num_lons+1,:) = longitudes(num_lons) + lon_resolution/2.0
+
+        ! LATITUDE AT CORNERS
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=lat_dim_index, staggerloc = ESMF_STAGGERLOC_CORNER, &
+                                farrayPtr = lats_at_grid_corners, rc = esmf_rc)
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to retrieve pointer to corner latitudes!", &
+                                    line = line_number, method = trim(method))
+        write(stdout,*) "Cell corner latitude size (lon,lat) = ", &
+                            size(lats_at_grid_corners, dim=lon_dim_index), size(lats_at_grid_corners, dim=lat_dim_index)
+        do i = 1, num_lats
+            lats_at_grid_corners(i,:) = latitudes(i) - lat_resolution/2.0
+        end do
+        lats_at_grid_corners(num_lats+1,:) = latitudes(num_lats) + lat_resolution/2.0
+
+        ! MASK AT CENTERS
+        call ESMF_GridGetItem(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                itemflag = ESMF_GRIDITEM_MASK, farrayPtr = mask_at_grid_centers, rc = esmf_rc)
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to retrieve pointer to grid mask (at centers)!", &
+                                    line = line_number, method = trim(method))
+        write(stdout,*) "Cell center mask size (lon,lat) = ", &
+                            size(mask_at_grid_centers, dim=lon_dim_index), size(mask_at_grid_centers, dim=lat_dim_index)
+        mask_at_grid_centers = local_mask
+
+        ! AREA AT CENTERS (normalized to the unit sphere)
+        call ESMF_GridGetItem(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                itemflag = ESMF_GRIDITEM_AREA, farrayPtr = area_at_grid_centers, rc = esmf_rc)
+        line_number = __LINE__; call handle_ESMF_err(esmf_rc, "Failed to retrieve pointer to grid area (at centers)!", &
+                                    line = line_number, method = trim(method))
+        write(stdout,*) "Cell center area size (lon,lat) = ", &
+                            size(area_at_grid_centers, dim=lon_dim_index), size(area_at_grid_centers, dim=lat_dim_index)
+        area_at_grid_centers = unit_sphere_cell_areas
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Assign grid details to cpl_grid array
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        cpl_grid(grid_id)%grid => grid_list(grid_id)
+        allocate(cpl_grid(grid_id)%mask(num_lons, num_lats))
+        cpl_grid(grid_id)%mask = local_mask
+    end subroutine define_uniform_latlon_grid
+
     !> Define a grid object using internal AGCM coordinate and mask data.
     !! This information is passed to the coupler from the AGCM at run time
     subroutine define_grid_from_agcm_coords(grid_id)
@@ -5728,7 +6240,14 @@ module ccc_esmf
         !--- NEMO coords are not defined, likely because NEMO is not coupled for this run
         !--- In this case populate NEMO grid infomation arrays with data read from a file
         !--- This file is part of the coupler restart and so should be available at run time
-        call read_ocn_grid_file("cplrs_ocn_grid.nc")
+        inquire(file = "cplrs_ocn_grid.nc", exist = exists)
+        if ( exists ) then
+            call read_ocn_grid_file("cplrs_ocn_grid.nc")
+        else
+            write(6,*) "define_grid_from_nemo_coords: trying to read ocn grid info from"
+            write(6,*) "    cplrs_ocn_grid.nc, but it doesn't exist!"
+            call xit("define_grid_from_nemo_coords", -1)
+        endif
         if ( .not. nemo_coords_available() ) then
           write(6,*)"define_grid_from_nemo_coords: NEMO coordinate information is not available"
           call xit("define_grid_from_nemo_coords",-1)

@@ -908,7 +908,8 @@ contains
     src_vinfo%ccc_name = " SRC"
     src_vinfo%regrid%method   = trim(regrid_method)
     src_vinfo%regrid%norm_opt = trim(this_norm_opt)
-    src_vinfo%regrid%masked   = use_src_mask
+    src_vinfo%regrid%use_src_mask = use_src_mask
+    src_vinfo%regrid%use_dst_mask = use_dst_mask
     !--- Add this variable defintion, overwriting any existing def with the same name
     call add_cpl_var(src_vinfo, exists=1)
 
@@ -925,7 +926,8 @@ contains
     dst_vinfo%ccc_name = " DST"
     dst_vinfo%regrid%method   = trim(regrid_method)
     dst_vinfo%regrid%norm_opt = trim(this_norm_opt)
-    dst_vinfo%regrid%masked   = use_dst_mask
+    dst_vinfo%regrid%use_src_mask = use_src_mask
+    dst_vinfo%regrid%use_dst_mask = use_dst_mask
     !--- Add this variable defintion, overwriting any existing def with the same name
     call add_cpl_var(dst_vinfo, exists=1)
 
@@ -1169,7 +1171,8 @@ contains
     src_vinfo%ccc_name = " SRC"
     src_vinfo%regrid%method   = trim(regrid_method)
     src_vinfo%regrid%norm_opt = trim(this_norm_opt)
-    src_vinfo%regrid%masked   = use_src_mask
+    src_vinfo%regrid%use_src_mask = use_src_mask
+    src_vinfo$regrid%use_dst_mask = use_dst_mask
     !--- Add this variable defintion, overwriting any existing def with the same name
     call add_cpl_var(src_vinfo, exists=1)
 
@@ -1186,7 +1189,8 @@ contains
     dst_vinfo%ccc_name = " DST"
     dst_vinfo%regrid%method   = trim(regrid_method)
     dst_vinfo%regrid%norm_opt = trim(this_norm_opt)
-    dst_vinfo%regrid%masked   = use_dst_mask
+    dst_vinfo%regrid%use_src_mask = use_src_mask
+    dst_vinfo$regrid%use_dst_mask = use_dst_mask
     !--- Add this variable defintion, overwriting any existing def with the same name
     call add_cpl_var(dst_vinfo, exists=1)
 
@@ -2527,7 +2531,8 @@ endif
   src_vinfo%ccc_name = " SRC"
   src_vinfo%regrid%method   = trim(regrid_method)
   src_vinfo%regrid%norm_opt = trim(this_norm_opt)
-  src_vinfo%regrid%masked   = use_src_mask
+  src_vinfo%regrid%use_src_mask = use_src_mask
+  src_vinfo$regrid%use_dst_mask = use_dst_mask
   !--- Add this variable defintion, overwriting any existing def with the same name
   call add_cpl_var(src_vinfo, exists=1)
 
@@ -2544,7 +2549,8 @@ endif
   dst_vinfo%ccc_name = " DST"
   dst_vinfo%regrid%method   = trim(regrid_method)
   dst_vinfo%regrid%norm_opt = trim(this_norm_opt)
-  dst_vinfo%regrid%masked   = use_dst_mask
+  dst_vinfo%regrid%use_src_mask = use_src_mask
+  dst_vinfo$regrid%use_dst_mask = use_dst_mask
   !--- Add this variable defintion, overwriting any existing def with the same name
   call add_cpl_var(dst_vinfo, exists=1)
 

@@ -13,7 +13,8 @@ module cpl_main_mod
   use com_cpl,  only : cpl_hist_file_name, cpl_initialize_events, cpl_master, cpl_rs_file_name_in
   use com_cpl,  only : cpl_start_time_secs, cpl_rs_file_name_out, cpl_start_time_secs, cpl_time_step_iter
   use com_cpl,  only : cpl_time_step_secs, cpl_time_string, cpl_use_initial_conditions, cpl_year, define_group
-  use com_cpl,  only : env_model, env_run_start_month, env_run_start_year, env_run_stop_month, env_run_stop_year
+  use com_cpl,  only : env_model, sim_start_month, sim_start_year, sim_start_day
+  use com_cpl,  only : sim_stop_month, sim_stop_year, sim_stop_day
   use com_cpl,  only : env_runid, env_start, event, nemo_nn_date0, nemo_nn_it000, nemo_nn_itend, nemo_rn_rdt, use_nemo
   use com_cpl,  only : nevents, specified_bc_year_offset, atm_gid, atm_kstartc, cpl_elapsed_time_secs, filter_group_ID
   use com_cpl,  only : find_cpl_vinfo, format_ibuf, ice_master, msg_gid, ocn_gid, ocn_master
@@ -21,6 +22,7 @@ module cpl_main_mod
   use com_cpl,  only : comm_coupler_horz_dims, nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o
   use com_cpl,  only : nlon_i, nlat_i, olap_i
   use com_cpl,  only : init_common_coupler_parameters
+  use com_cpl,  only : stdout, stderr
 
   use ccc_io, only : dump_farray
   use store
@@ -40,7 +42,7 @@ module cpl_main_mod
 
   !--- Varibles used to hold time information
   type(ESMF_Time) :: start_time, cpl_stop_time, curr_time, cpl_start_time, ref_time
-  type(ESMF_Time) :: env_run_start_time, env_run_stop_time, atm_time
+  type(ESMF_Time) :: sim_start_time, sim_stop_time, atm_time
   type(ESMF_TimeInterval) :: sim_time
 
   !--- The minimum coupling interval
@@ -100,9 +102,6 @@ module cpl_main_mod
   logical :: write_dbg_output = .false.
   integer, parameter :: iudbg = 494
   character(len=128) :: dbg_output_name = 'cpl_dbg_output'
-
-  !--- Flag the write output to a file
-  logical :: write_cpl_output = .false.
 
   !--- Integer flag to determine amount of diagnostic output to sdtout
   integer :: verbose=1
@@ -278,7 +277,7 @@ contains
   end function get_cpl_step
 
   subroutine read_namelists_and_define_var_list()
-    !===========================================
+    !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     !> @author
     !> Clint Seinen
     !> Read namelists and define list of (potentially) transfered variables
@@ -287,59 +286,23 @@ contains
     !!   Below, in 'init_common_coupler_parameters' (which is called by all components)
     !!   read in coupler namelists used across components, as well as define
     !!   coupler variable list (see define_cpl_var_list)
-    !===========================================
+    !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     implicit none
-    character(len=24) :: momentum_flux, &
-                         water_flux,    &
-                         heat_flux,     &
-                         windspeed,     &
-                         ice_melt,      &
-                         pressure,      &
-                         tracer
-
-    ! Note that the sequencing cannot currently do type assignments in the namelist
-    ! Otherwise, it would be simpler to just have the namelist by ocean_regrid%momentum_flux, etc.
-    ! TODO: see if this is still the case
-    namelist /ocean_regrid/ momentum_flux, &
-                            water_flux,    &
-                            heat_flux,     &
-                            windspeed,     &
-                            ice_melt,      &
-                            pressure,      &
-                            tracer
-
-    ! Set default options for the ocean regridding options
-    momentum_flux = "bilinear"
-    water_flux    = "conservative"
-    heat_flux     = "conservative"
-    windspeed     = "conservative"
-    ice_melt      = "conservative"
-    pressure      = "conservative"
-    tracer        = "conservative"
 
     !--- Read the main_coupler_par namelist file.
     !--- The main_coupler_par namelist is defined in com_cpl
     !--- This must be done prior to the call to define_group
     inquire(file='nl_coupler_par', exist=found)
     if ( .not. found ) then
-      write(6,'(a)')'=== cpl_main: Namelist file nl_coupler_par is missing.'
-      call flush(6)
+      write(stderr,'(a)')'=== cpl_main: Namelist file nl_coupler_par is missing.'
+      flush(stderr)
       call xit("read_namelists_and_define_var_list",-1)
     endif
     open(95,file='nl_coupler_par',form='formatted')
     read(95,main_coupler_par); rewind(95)
-    read(95,ocean_regrid)
     close(95)
 
     call init_common_coupler_parameters()
-
-    ocean_regrid_methods%momentum_flux = momentum_flux
-    ocean_regrid_methods%water_flux    = water_flux
-    ocean_regrid_methods%heat_flux     = heat_flux
-    ocean_regrid_methods%windspeed     = windspeed
-    ocean_regrid_methods%ice_melt      = ice_melt
-    ocean_regrid_methods%pressure      = pressure
-    ocean_regrid_methods%tracer        = tracer
 
     !--- Overwrite atm_grid_desc or ocn_grid_desc files (from main_coupler_par)
     !--- Reading these files may be required again in the future but for now
@@ -350,8 +313,8 @@ contains
     ice_grid_desc = " "
 
     if ( verbose > -10 ) then
-      write(6,main_coupler_par)
-      write(6,ocean_regrid)
+      write(stdout,main_coupler_par)
+      flush(stdout)
     endif
 
   end subroutine read_namelists_and_define_var_list
@@ -396,9 +359,9 @@ contains
 
     if ( verbose > 1 ) then
       time_string = get_time_string(cpl_clock)
-      write(6,'(a,i3,5a,i3)') "cpl_event ",event_id," at ",trim(time_string), &
+      write(stdout,'(a,i3,5a,i3)') "cpl_event ",event_id," at ",trim(time_string), &
         " :: ",trim(event(event_id)%action),'  copies = ',ncopy
-      call flush(6)
+      flush(stdout)
     endif
 
     !--- Process and return if this event is a special op
@@ -422,10 +385,10 @@ contains
       if ( is_msg ) then
         !--- This is a message transfer
         if ( verbose > 10 ) then
-          write(6,'(a,i3,a,i3,5a,3(i3,a))')"cpl_event ",event_id," copy ",idx1, &
+          write(stdout,'(a,i3,a,i3,5a,3(i3,a))')"cpl_event ",event_id," copy ",idx1, &
             "  transfer_data(",trim(get_name),", ",trim(put_name),", ", &
             get_master,", ", put_master,", ",regrid_id,", xbuf)"
-          call flush(6)
+          flush(stdout)
         endif
         !--- For the time being use the name "MSG" for all message transfers
         !--- This is because the tag associated with MSG is hard coded into
@@ -452,8 +415,8 @@ contains
               !--- Therefore the coupler should stop
               !--- This needs to be rethought at some point but we stick with
               !--- the status quo for now
-              write(6,'(a)')'execute_event: OCN signals DONE.'
-              call flush(6)
+              write(stdout,'(a)')'execute_event: OCN signals DONE.'
+              flush(stdout)
               !--- Tell the main program to exit TIME_LOOP
               evrc = 1
             endif
@@ -467,19 +430,19 @@ contains
             !--- xbuf(5) = timestep (KSTART)
             !--- xbuf(6) = DELT
             !--- xbuf(7) = KOUNT
-            write(6,'(a,8i12)')"execute_event: xbuf=",xbuf(1:8)
-            call flush(6)
+            write(stdout,'(a,8i12)')"execute_event: xbuf=",xbuf(1:8)
+            flush(stdout)
             if ( transfer(xbuf(4),"XXXX") .eq. "DONE" ) then
-              write(6,'(a)')'execute_event: ATM signals DONE.'
+              write(stdout,'(a)')'execute_event: ATM signals DONE.'
             endif
-            call flush(6)
+            flush(stdout)
 
           case ('MSG', 'MSG_ice')
             !--- These are valid message names
 
           case default
-            write(6,'(2a)')'execute_event: ** WW ** Unknown message type ',trim(get_name)
-            call flush(6)
+            write(stdout,'(2a)')'execute_event: ** WW ** Unknown message type ',trim(get_name)
+            flush(stdout)
 
         end select
 
@@ -487,10 +450,10 @@ contains
 
         !--- This is a normal data transfer
         if ( verbose > 10 ) then
-          write(6,'(a,i3,5a,3(i3,a))')"execute_event: ",idx1, &
+          write(stdout,'(a,i3,5a,3(i3,a))')"execute_event: ",idx1, &
             " transfer_data(",trim(get_name),", ",trim(put_name),", ", &
             get_master,", ", put_master,", ",regrid_id,")"
-          call flush(6)
+          flush(stdout)
         endif
         trans = transfer_data(trim(get_name), trim(put_name), get_master, put_master, &
                               regrid_id)
@@ -501,7 +464,7 @@ contains
     !--- Assign a time for this event
     call wall_time(trim(event(event_id)%action), verbose=0)
 
-    call flush(6)
+    flush(stdout)
 
   end subroutine execute_event
 
