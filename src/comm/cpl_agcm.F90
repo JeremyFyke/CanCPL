@@ -358,11 +358,11 @@ module cpl_agcm
       ufspal,vfspal,ufsopal,vfsopal,ufsipal,vfsipal, &
       rofopal,rivogrd, &
       gtpal,sicpak,sicnpak,snopako,ofsgpal,fsgopal,fsgipal, &
-      pmslpal,swapal,xsrfpal,slimpal, &
+      pmslpal,swapal,co2srfpal,slimpal, &
       SLIMPlw,SLIMPsh,SLIMPlh,GTPAX, &
       hseapal,begopal,begipal,rainspal,snowspal,bwgopal,bwgipal, &
       ntrac,ijpak,lon1,ilat,nlat,mynode, &
-      luia,khem,npgg,k,ngll,ico2 &
+      luia,khem,npgg,k,ngll, &
       )
 
       !--- Oct 10, 2018 - M.Lazare.
@@ -382,7 +382,7 @@ module cpl_agcm
       !--- Tiled components of wind stress
       real, dimension (ijpak) :: ufsopal,vfsopal,ufsipal,vfsipal
 
-      real, dimension (ijpak)      :: xsrfpal
+      real, dimension (ijpak)      :: co2srfpal
       real, dimension (ijpak)      :: ufspal,vfspal, &
                                       rofopal,pmslpal,swapal
       real, dimension (ijpak)      :: gtpal,sicpak,sicnpak, &
@@ -395,7 +395,7 @@ module cpl_agcm
 
       !--- Array sizes etc
       integer   :: ntrac,ijpak,lon1,ilat,nlat
-      integer   :: luia,khem,npgg,k,ngll,ico2
+      integer   :: luia,khem,npgg,k,ngll
       integer*4 :: mynode
 
       !--- Local
@@ -605,11 +605,10 @@ module cpl_agcm
               PMSLPAL = 0.0
 
             case ("CO2_atm")
-              !--- Atmospheric CO2
-              CALL NAME2(NAM,'XL',ICO2)
-              CALL MPI_PUTGGB2(XSRFPAL,LON1,ILAT,KHEM,NPGG, &
-                              K,LUIA,NAM,1,GLL,WRKS,atag)
-              XSRFPAL = 0.0
+              !--- Lowest atmospheric level CO2
+              CALL MPI_PUTGGB2(CO2SRFPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
+                              NC4TO8("CO2K"),1,GLL,WRKS,atag)
+              CO2SRFPAL = 0.0
 
             case default
               write(6,'(2a)')'coupler_out: Unknown variable name ', &
@@ -638,7 +637,7 @@ module cpl_agcm
       gtpax    = 0.0
       pmslpal  = 0.0
       swapal   = 0.0
-      xsrfpal  = 0.0
+      co2srfpal= 0.0
       slimpal  = 0.0
       SLIMPlw  = 0.0
       SLIMPsh  = 0.0
