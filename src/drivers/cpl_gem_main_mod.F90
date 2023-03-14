@@ -28,6 +28,7 @@ module cpl_gem_main_mod
     use cpl_main_mod,   only : read_namelists_and_define_var_list, get_cpl_step, execute_event
     use restart,        only : restart_write, restart_read
     use history,        only : history_write
+    use cpl_timers,     only : start_timer, stop_timer, print_timers
     
     implicit none
     private
@@ -58,38 +59,58 @@ contains
         !> Perform all coupler initialization steps
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
+        call start_timer("cpl_init")
 
         ! initialize the communicators and determine main ranks for each component
+        call start_timer("init_communications")
         call init_communications()
+        call stop_timer("init_communications")
 
         ! read the main coupler namelist and initiate the transfer list,
         !   which defines the POTENTIAL variables to be transfered
+        call start_timer("read_namelists_and_define_var_list")
         call read_namelists_and_define_var_list()
+        call stop_timer("read_namelists_and_define_var_list")
 
         ! initialize transfer event list
+        call start_timer("cpl_initialize_events")
         call cpl_initialize_events()
+        call stop_timer("cpl_initialize_events")
 
         ! initialize ESMF
+        call start_timer("init_esmf")
         call init_esmf(mycomm, "cpl.log")
+        call stop_timer("init_esmf")
 
         ! create grid objects
+        call start_timer("init_grids")
         call init_grids()
+        call stop_timer("init_grids")
 
         ! FINISH defining the (transfer) events array
         ! TODO: assess we we do a partial initialization under cpl_initialize_events...
+        call start_timer("define_events")
         call define_events()
+        call stop_timer("define_events")
 
         ! initialize clock objects/start time/stop time/coupler step
+        call start_timer("init_time_keeping")
         call init_time_keeping()
+        call stop_timer("init_time_keeping")
 
         ! create alarms for the transfer events
+        call start_timer("set_alarms")
         call set_alarms(cpl_clock, start_time)
+        call stop_timer("set_alarms")
 
         ! initialize coupler fields
+        call start_timer("init_cpl_fields")
         call init_cpl_fields()
+        call stop_timer("init_cpl_fields")
 
         step_count = 0
         write(stdout,*) "CanCPL initialized. GEM's step size is ", atm_delt, " seconds"
+        call stop_timer("cpl_init")
     end subroutine cpl_init
 
     subroutine cpl_step(cpl_continue)
@@ -119,6 +140,7 @@ contains
         write(stdout,*) 'Stepping the coupler!'
         write(stdout,*) 'CANCPL rank: ', current_rank, ' within world'
         write(stdout,*) 'CANCPL step: ', step_count
+        call start_timer("cpl_step")
 
         !~~~~~~~~~~~~~~~
         ! Init variables
@@ -152,7 +174,9 @@ contains
             ! figure out which alarms are ringing, execute the event, and turn off the ringer
             do i = 1, nevents
                 if ( ESMF_AlarmIsRinging( alarm(event(i)%alarm_index), rc = esmf_rc ) ) then
+                    call start_timer("execute_event")
                     call execute_event(i, cpl_clock, event_rc)
+                    call stop_timer("execute_event")
                     call ESMF_AlarmRingerOff ( alarm(event(i)%alarm_index), rc = esmf_rc )
                     if ( event_rc /= 0 ) then
                         ! TODO: assess this weird event_rc = 1 exit status?
@@ -185,6 +209,7 @@ contains
         ! Cleanup
         !~~~~~~~~~
         deallocate(curr_method)
+        call stop_timer("cpl_step")
     end subroutine cpl_step
 
     subroutine cpl_shutdown()
@@ -196,6 +221,7 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
         write(stdout,*) 'CanCPL: Shutting down'
+        call print_timers()
         call MPI_FINALIZE(ierror)
     end subroutine cpl_shutdown
 
@@ -208,7 +234,6 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
 
-        call MPI_INIT(ierror)
         call define_group('cpl', mycomm)
         call MPI_COMM_SIZE(mycomm, mysize, ierror)
         call MPI_COMM_RANK(model_communicator, current_rank, ierror)

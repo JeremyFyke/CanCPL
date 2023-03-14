@@ -20,6 +20,7 @@ set(coupler_source
     ../src/comm/atm_f_data.F90
     ../src/comm/river_spreading.F90
     ../src/comm/clip_boundary_values.F90
+    ../src/comm/cpl_timers.F90
 )
 set(agcm_source
     ../../CanAM/glue/xit2.F90
