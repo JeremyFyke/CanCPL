@@ -1109,7 +1109,7 @@ module atm_f_data
         il2=ilg
 
         write(6,*)"read_spec_bc: iyear,iday=",iyear,iday
-        call flush(6)
+        flush(6)
 
         !--- Determine mday, the first mid month value after the current day
         !--- and define mon1 and mon2, the two months to interpolate between

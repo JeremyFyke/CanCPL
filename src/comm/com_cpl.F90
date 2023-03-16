@@ -841,17 +841,17 @@ module com_cpl
         if (iou.ne.5.and.iou.ne.6) close (iou)
        enddo
       endif
-      call flush(6)
+      flush(6)
 
       if ( n.ge.0 .or. n.lt.-100 ) then
 
 #ifdef use_mpi
         call system('sleep 3')
         print *, '0got to before mpi_finalize'
-        call flush(6)
+        flush(6)
         call mpi_finalize(ierr)
         print *, '0got to after mpi_finalize'
-        call flush(6)
+        flush(6)
 #endif
         stop
       else
@@ -1222,7 +1222,7 @@ module com_cpl
               ' min',trim(adjustl(vmin_idx_str)),'=',vmin, &
               ' max',trim(adjustl(vmax_idx_str)),'=',vmax,' avg=',vavg, &
               '  size=',nwrds,trim(zero_str),trim(spval_str),trim(nan_str)
-        call flush(6)
+        flush(6)
       endif
 
     end subroutine print_var_stats_data_nwrds
@@ -1331,7 +1331,7 @@ module com_cpl
       write(6,'(a,i8)')'   regrid_id = ',event%regrid_id
       write(6,'(a,i8)')' alarm_index = ',event%alarm_index
       write(6,'(a,l1)')'      is_msg = ',event%is_msg
-      call flush(6)
+      flush(6)
     end subroutine print_event_t
 
 
@@ -1804,7 +1804,7 @@ module com_cpl
         if ( verbose > 0 ) then
           write(6,*)"add_cpl_var: New variable definition."
           call print_cpl_vinfo_t(new_var)
-          call flush(6)
+          flush(6)
         endif
         return
       endif
@@ -1822,7 +1822,7 @@ module com_cpl
           write(6,*)'add_cpl_var: The name --> ',trim(new_var%name),' <--- already exists.'
           if ( abort_when_exists ) then
             !--- Abort when an existing name is found
-            call flush(6)
+            flush(6)
             call err_exit("add_cpl_var",-2)
           else
             !--- Issue a warning but continue
@@ -1832,12 +1832,12 @@ module com_cpl
               if ( verbose > 0 ) then
                 !xxx write(6,*)"add_cpl_var: New variable definition."
                 call print_cpl_vinfo_t(new_var)
-                call flush(6)
+                flush(6)
               endif
             else
               write(6,*)'add_cpl_var: Using existing variable definition for ',trim(new_var%name)
             endif
-            call flush(6)
+            flush(6)
             found = .true.
             !--- Do not exit the loop here so that all tags may be checked
           endif
@@ -1846,7 +1846,7 @@ module com_cpl
           !--- This tag exists in cpl_var_list but all tags must be unique
           write(6,*)'add_cpl_var: The tag --> ',new_var%tag,' <--- already exists.'
           !--- Always abort when an existing tag is found
-          call flush(6)
+          flush(6)
           call err_exit("add_cpl_var",-3)
         endif
       enddo
@@ -1877,7 +1877,7 @@ module com_cpl
       if ( verbose > 0 ) then
         write(6,*)"add_cpl_var: New variable definition added to cpl_var_list."
         call print_cpl_vinfo_t(new_var)
-        call flush(6)
+        flush(6)
       endif
 
     end subroutine add_cpl_var
@@ -1938,7 +1938,7 @@ module com_cpl
             new_tag = new_tag + 1
             if ( new_tag > 10000 ) then
               write(6,*)"cpl_var_new_tag: tag=",new_tag," is out of range."
-              call flush(6)
+              flush(6)
               call err_exit("cpl_var_new_tag",-1)
             endif
           endif
@@ -2118,7 +2118,7 @@ module com_cpl
       else
 
         write(6,'(a)')'add_events_cpl_to_agcm: atm_n_recv_var == 0'
-        call flush(6)
+        flush(6)
         call err_exit("add_events_cpl_to_agcm",-1)
 
       endif
@@ -2175,7 +2175,7 @@ module com_cpl
         if ( use_nemo ) then
           ! bail out if we're using nemo (AMIP mode will have this by design)
           write(6,'(a)')'add_events_nemo_to_cpl: nemo_n_send_var == 0'
-          call flush(6)
+          flush(6)
           call err_exit("add_events_nemo_to_cpl",-1)
         end if
       endif
@@ -2242,7 +2242,7 @@ module com_cpl
       else
 
         write(6,'(a)')'add_events_agcm_to_cpl: atm_n_send_var == 0'
-        call flush(6)
+        flush(6)
         call err_exit("add_events_agcm_to_cpl",-1)
 
       endif
@@ -2442,7 +2442,7 @@ module com_cpl
             write(6,*)"init_events_part1: event=",iev,"  rank=",rank, &
                       "  ",trim(event(iev)%action), &
                       "  freq=",event(iev)%freq,"  tag=",event(iev)%tag
-            call flush(6)
+            flush(6)
           endif
 #else
           write(6,*)"init_events_part1: event number ",iev
@@ -2527,7 +2527,7 @@ module com_cpl
       if ( present(name) .and. present(tag) ) then
         write(6,'(3a,i6)')'find_cpl_vinfo: Both name and tag are present.  name=', &
             trim(name),'  tag=',tag
-        call flush(6)
+        flush(6)
         call err_exit("FIND_CPL_VINFO",-1)
       endif
 
@@ -2549,7 +2549,7 @@ module com_cpl
 
       else
         write(6,'(a)')'find_cpl_vinfo: Neither name nor tag are present.'
-        call flush(6)
+        flush(6)
         call err_exit("FIND_CPL_VINFO",-2)
       endif
 
@@ -2561,12 +2561,12 @@ module com_cpl
           write(6,'(a,i6,a)')'find_cpl_vinfo: Unknown tag --> ', &
                            tag,' <-- was requested.'
         endif
-        call flush(6)
+        flush(6)
         if ( present(status) ) then
           !--- Do not abort if the optional status flag is requested by the user
           status = 1
           write(6,'(3a)')'find_cpl_vinfo: Ignoring failed request.'
-          call flush(6)
+          flush(6)
         else
           !--- Abort when the record cannot be found
           call err_exit("FIND_CPL_VINFO",-3)
@@ -2754,7 +2754,7 @@ module com_cpl
         case default
           write(6,'(2a)') 'define_group: Invalid group name ',group_name(1:3)
           write(6,'(a)')  'define_group: Valid names are: atm cpl ocn'
-          call flush(6)
+          flush(6)
           call err_exit('define_group',-1)
       end select
 
@@ -2775,7 +2775,7 @@ module com_cpl
       model_group_comm = group_comm ! NOT SURE THIS IS USED ANYWHERE
       if ( verbose > 2 ) then
         write(6,*)"define_group: Task ",rank,"  group_name=",trim(group_name),"  group_comm=",group_comm
-        call flush(6)
+        flush(6)
       endif
 
       !--- Assign the master task associated with each group
@@ -3084,19 +3084,19 @@ module com_cpl
 
       if ( rem_proc .lt. 0 ) then
         write(6,'(a,i8)')'verify_name: Invalid rem_proc task id = ',rem_proc
-        call flush(6)
+        flush(6)
         call err_exit("VERIFY_NAME",-1)
       endif
 
       if ( curr_size .lt. 0 ) then
         write(6,'(a,i8)')'verify_name: Invalid data size = ',curr_size
-        call flush(6)
+        flush(6)
         call err_exit("VERIFY_NAME",-2)
       endif
 
       if ( curr_tag .lt. 0 ) then
         write(6,'(a,i8)')'verify_name: Invalid tag = ',curr_tag
-        call flush(6)
+        flush(6)
         call err_exit("VERIFY_NAME",-3)
       endif
 
@@ -3177,7 +3177,7 @@ module com_cpl
         write(6,'(a)')'recv_data_rec: Input data array is to small.'
         write(6,'(a,i10)')'           input size=',size(i_data)
         write(6,'(a,i10)')'  current record size=',curr_size
-        call flush(6)
+        flush(6)
         call err_exit("RECV_DATA_REC_I1D",-1)
       endif
       allocate( wrk(curr_size) )
@@ -3210,7 +3210,7 @@ module com_cpl
         write(6,'(a)')'recv_data_rec: Input data array is to small.'
         write(6,'(a,i10)')'           input size=',size(i_data)
         write(6,'(a,i10)')'  current record size=',curr_size
-        call flush(6)
+        flush(6)
         call err_exit("RECV_DATA_REC_I1D",-1)
       endif
 
@@ -3334,7 +3334,7 @@ module com_cpl
         write(6,'(a)')'send_data_rec: Input data array is to small.'
         write(6,'(a,i10)')'           input size=',size(i_data)
         write(6,'(a,i10)')'  current record size=',curr_size
-        call flush(6)
+        flush(6)
         call err_exit("SEND_DATA_REC_I1D",-1)
       endif
       allocate( wrk(curr_size) )
@@ -3369,7 +3369,7 @@ module com_cpl
         write(6,'(a)')'send_data_rec: Input data array is to small.'
         write(6,'(a,i10)')'           input size=',size(i_data)
         write(6,'(a,i10)')'  current record size=',curr_size
-        call flush(6)
+        flush(6)
         call err_exit("SEND_DATA_REC_I1D",-1)
       endif
       allocate( wrk(curr_size) )
@@ -3579,7 +3579,7 @@ module com_cpl
 !xxx        !--- Do not receive the data
 !xxx        write(6,'(3a)')"recv_data_rec: The variable ",trim(rec_name), &
 !xxx                       " is not coupled. No data was received."
-!xxx        call flush(6)
+!xxx        flush(6)
 !xxx        return
 !xxx      endif
 
@@ -3590,13 +3590,13 @@ module com_cpl
 
       if ( size(rdata) .lt. rdata_size ) then
         write(6,'(a,i8)')'recv_data_rec: rdata is to small.  size=',size(rdata)
-        call flush(6)
+        flush(6)
         call err_exit("RECV_DATA_REC",-1)
       endif
 
       if ( size(ibuf) .lt. nbuf ) then
         write(6,'(a,i8)')'recv_data_rec: ibuf is too small.  size=',size(ibuf)
-        call flush(6)
+        flush(6)
         call err_exit("RECV_DATA_REC",-2)
       endif
 
@@ -3607,7 +3607,7 @@ module com_cpl
       if ( verbose > 10 ) then
         write(6,'(3a,i8,a,i6)')"recv_data_rec_r1d: Receiving ",trim(rec_name), &
                                "  tag=",tag,"  from ",origin
-        call flush(6)
+        flush(6)
       endif
 
       !--- Receive data
@@ -3639,7 +3639,7 @@ module com_cpl
           write(6,'(3a,1x,5g14.5)') &
             '=== ',trim(adjustl(rec_name)),' data(1:5)=',rdata(1:5)
         endif
-        call flush(6)
+        flush(6)
       endif
 
     end subroutine recv_data_rec_r1d
@@ -3749,7 +3749,7 @@ module com_cpl
 !xxx        !--- Do not send the data
 !xxx        write(6,'(3a)')"send_data_rec: The variable ",trim(rec_name), &
 !xxx                       " is not coupled. No data was sent."
-!xxx        call flush(6)
+!xxx        flush(6)
 !xxx        return
 !xxx      endif
 
@@ -3760,13 +3760,13 @@ module com_cpl
 
       if ( size(rdata) .lt. rdata_size ) then
         write(6,'(a,i8)')'send_data_rec: rdata is to small.  size=',size(rdata)
-        call flush(6)
+        flush(6)
         call err_exit("SEND_DATA_REC",-1)
       endif
 
       if ( size(ibuf) .lt. nbuf ) then
         write(6,'(a,i8)')'send_data_rec: ibuf is too small.  size=',size(ibuf)
-        call flush(6)
+        flush(6)
         call err_exit("SEND_DATA_REC",-2)
       endif
 
@@ -3783,7 +3783,7 @@ module com_cpl
       if ( verbose > 10 ) then
         write(6,'(3a,i8,a,i6)')"send_data_rec_r1d: Sending ",trim(rec_name), &
             "  tag=",tag,"  to ",destination
-        call flush(6)
+        flush(6)
       endif
 
       !--- Send data
@@ -3809,7 +3809,7 @@ module com_cpl
           write(6,'(3a,1x,5g14.5)') &
             '=== ',trim(adjustl(rec_name)),' data(1:5)=',rdata(1:5)
         endif
-        call flush(6)
+        flush(6)
       endif
 
     end subroutine send_data_rec_r1d

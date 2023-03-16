@@ -49,7 +49,7 @@ module ccc_netcdf
 
       write(6,'(3a,200(2x,a))')'grid_desc_file_type: ',trim(file_name), &
           '   var_names = ',(trim(var_names(idx1)),idx1=1,size(var_names))
-      call flush(6)
+      flush(6)
 
       idx2=0
       do idx1=1,size(var_names)
@@ -78,7 +78,7 @@ module ccc_netcdf
 
       write(6,'(3a,i3)')'grid_desc_file_type: ',trim(file_name), &
                         '   file_type = ',file_type
-      call flush(6)
+      flush(6)
 
     end function grid_desc_file_type
 
@@ -308,7 +308,7 @@ module ccc_netcdf
           if ( .not. use_mask ) then
             imask = 1
             write(6,*)"read_scrip_grid_file: Setting imask = 1 over entire grid."
-            call flush(6)
+            flush(6)
           endif
         endif
       endif
@@ -580,14 +580,14 @@ module ccc_netcdf
 
       if ( len_trim(file_name) < 1 ) then
         write(6,*)"read_agcm_grid_area_file: file_name is blank"
-        call flush(6)
+        flush(6)
         call xit("read_agcm_grid_area_file",-1)
       endif
 
       inquire(file=trim(file_name), exist=exists)
       if ( .not. exists ) then
         write(6,*)"read_agcm_grid_area_file: File does not exist ",trim(file_name)
-        call flush(6)
+        flush(6)
         call xit("read_agcm_grid_area_file",-2)
       endif
 
@@ -668,14 +668,14 @@ module ccc_netcdf
 
       if ( len_trim(file_name) < 1 ) then
         write(6,*)"read_NEMO_mesh_mask_file: file_name is blank"
-        call flush(6)
+        flush(6)
         call xit("read_NEMO_mesh_mask_file",-1)
       endif
 
       inquire(file=trim(file_name), exist=exists)
       if ( .not. exists ) then
         write(6,*)"read_NEMO_mesh_mask_file: File does not exist ",trim(file_name)
-        call flush(6)
+        flush(6)
         call xit("read_NEMO_mesh_mask_file",-2)
       endif
 
@@ -730,7 +730,7 @@ module ccc_netcdf
             !--- The values for lon_corn_name, lat_corn_name and the values for the offset
             !--- need to be verified for the F grid
             write(6,*)"read_NEMO_mesh_mask_file: Grid type F not currently supported"
-            call flush(6)
+            flush(6)
             call xit("read_NEMO_mesh_mask_file",-9)
             gtype = 'F'
             lon_name = "glamf"
@@ -743,7 +743,7 @@ module ccc_netcdf
             offset = (/-1,0/)
           case default
             write(6,*)"read_NEMO_mesh_mask_file: Invalid grid type ",gtype
-            call flush(6)
+            flush(6)
             call xit("read_NEMO_mesh_mask_file",-3)
         end select
       else
@@ -772,12 +772,12 @@ module ccc_netcdf
       enddo
       if ( nx < 0 .or. ny < 0 ) then
         write(6,*)"read_NEMO_mesh_mask_file: Unable to determine nx/ny from ",trim(file_name)
-        call flush(6)
+        flush(6)
         call xit("read_NEMO_mesh_mask_file",-4)
       endif
 
       write(6,*)"read_NEMO_mesh_mask_file: ",trim(file_name),"   nx=",nx,"   ny=",ny
-      call flush(6)
+      flush(6)
 
       if ( present(title) ) then
         title = " "
@@ -787,7 +787,7 @@ module ccc_netcdf
           write(title,'(3a,i3.3,a,i3.3)')"ORCA ",gtype," grid -- ",nx,"x",ny
         endif
         write(6,*)"read_NEMO_mesh_mask_file: title = ",trim(title)
-        call flush(6)
+        flush(6)
       endif
 
       if ( present(grid_edges) ) then
@@ -795,7 +795,7 @@ module ccc_netcdf
         !--- Assume 2 overlap logitudes
         grid_edges(2,1) = 2
         write(6,*)"read_NEMO_mesh_mask_file: grid_edges = ",grid_edges
-        call flush(6)
+        flush(6)
       endif
 
       if ( present(mid_lon) ) then
@@ -1005,7 +1005,7 @@ call xit("read_NEMO_mesh_mask_file",-99)
 
       if ( .not. associated(clon) ) then
         write(6,*)"mm_corner_lon: Input clon array is not allocated"
-        call flush(6)
+        flush(6)
         call xit("mm_corner_lon",-1)
       endif
 
@@ -1098,7 +1098,7 @@ call xit("read_NEMO_mesh_mask_file",-99)
 
       if ( .not. associated(clat) ) then
         write(6,*)"mm_corner_lat: Input clat array is not allocated"
-        call flush(6)
+        flush(6)
         call xit("mm_corner_lat",-1)
       endif
 

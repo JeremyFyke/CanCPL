@@ -130,7 +130,7 @@ module store
         write(6,'(a,i3,a)')'store_InitStorage: Storage initialized for ',nvars,' variables.'
         call store_ListStorage()
         write(6,'(a)')'-------------------------------------------------------'
-        call flush(6)
+        flush(6)
       endif
 
     end subroutine store_InitStorage
@@ -189,7 +189,7 @@ module store
         write(6,'(8(2x,a12," gid=",i2))') &
              (storage(idx1)%name,storage(idx1)%gid,idx1=1,idx_new)
         write(6,'(a)')'-------------------------------------------------------'
-        call flush(6)
+        flush(6)
       endif
 
     end function store_AddStorage
@@ -206,7 +206,7 @@ module store
 
       if ( size(storage) < 1 ) then
         write(6,*)"store_ListStorage: There are no stored fields."
-        call flush(6)
+        flush(6)
         return
       endif
 
@@ -229,7 +229,7 @@ module store
         write(6,'(i4,1x,a16,"  gid=",i2,"  nrec=",i4)') &
              idx1, storage(idx1)%name, storage(idx1)%gid, nrec
       enddo
-      call flush(6)
+      flush(6)
 
     end subroutine store_ListStorage
 
@@ -563,7 +563,7 @@ module store
           write(6,'(a,2x,a14,2x,a)') &
             local_pfx(1:ic),trim(rec_ptr%name),trim(about_ibuf)
       end select
-      call flush(6)
+      flush(6)
 
     end subroutine store_PrintRecord
 
@@ -1093,7 +1093,7 @@ module store
         if ( verbose > 2 ) then
           write(6,*)"store_AppendRecord: data= ",last_ptr%data1d(1:10)
         endif
-        call flush(6)
+        flush(6)
       endif
 
     end subroutine store_AppendRecord_data_and_ibuf
@@ -1178,7 +1178,7 @@ module store
           write(6,'(3a,i2,a,i8)')"** WW ** store_ReadRecord: ",trim(name), &
                    " group=",gid," ...unable to locate record at time ",time
         endif
-        call flush(6)
+        flush(6)
         nwrds = -1
         return
       endif
@@ -1197,7 +1197,7 @@ module store
       else
         write(6,'(3a,i2,a)')"** EE ** store_ReadRecord: ",trim(name), &
                             " group=",gid," does not contain any data."
-        call flush(6)
+        flush(6)
         nwrds = -1
         return
       endif
@@ -1211,7 +1211,7 @@ module store
         else
           write(6,'(3a,i2,a)')"** EE ** store_ReadRecord: ",trim(name), &
                               " group=",gid," does not contain ibuf."
-          call flush(6)
+          flush(6)
           nwrds = -1
           return
         endif
@@ -1331,7 +1331,7 @@ module store
         !--- There are no records associated with this field
         write(6,'(3a,i3,a,i8,a,i3,a)')"** WW ** store_LocateRecordByIndex: ",trim(name), &
              " index=",store_idx," of ",size(storage)," group=",gid," has no associated records."
-        call flush(6)
+        flush(6)
         nullify(rec_ptr)
         idx_found = 0
         return
@@ -1354,7 +1354,7 @@ module store
             !--- Unable to find the requested record
             write(6,'(3a,i3,a,i8)')"** EE ** store_LocateRecordByIndex: ",trim(name), &
                            " group=",gid," ...unable to find requested index = ",idx
-            call flush(6)
+            flush(6)
             nullify(rec_ptr)
             idx_found = 0
             return
@@ -1385,7 +1385,7 @@ module store
               !--- Unable to find the requested record
               write(6,'(3a,i3,a,i8)')"** EE ** store_LocateRecordByIndex: ",trim(name), &
                              " group=",gid," ...unable to find requested index = ",idx
-              call flush(6)
+              flush(6)
               nullify(rec_ptr)
               idx_found = 0
               return
@@ -1395,7 +1395,7 @@ module store
           !--- Absolute value of index is greater than the number of records
           write(6,'(3a,i3,a,i8)')"** EE ** store_LocateRecordByIndex: ",trim(name), &
                          " group=",gid," ...absolute value of index is too large. index = ",idx
-          call flush(6)
+          flush(6)
           nullify(rec_ptr)
           idx_found = 0
           return
@@ -1405,7 +1405,7 @@ module store
         !--- Any other value for idx is currently invalid
         write(6,'(3a,i3,a,i8)')"** EE ** store_LocateRecordByIndex: ",trim(name), &
                        " group=",gid," ...invalid index requested. index = ",idx
-        call flush(6)
+        flush(6)
         nullify(rec_ptr)
         idx_found = 0
         return
@@ -1415,7 +1415,7 @@ module store
         nrec = store_CountRecord(name, gid)
         write(6,'(3a,i3,a,i3,a,i3)')"store_LocateRecordByIndex: Found ",trim(name), &
                                " group=",gid,"  record ",idx_found," of ",nrec
-        call flush(6)
+        flush(6)
       endif
 
     end function store_LocateRecordByIndex
@@ -1464,7 +1464,7 @@ module store
         !--- There are no records associated with this field
         write(6,'(3a,i2,a)')"** WW ** store_LocateRecordByTime: ",trim(name), &
                             " group=",gid," has no associated records."
-        call flush(6)
+        flush(6)
         nullify(rec_ptr)
         idx_found = 0
         return
@@ -1495,7 +1495,7 @@ module store
           write(6,'(a,i10,3a,i2)')"store_LocateRecordByTime: No time=",time, &
                  " found in records associated with ",trim(name)," group=",gid
         endif
-        call flush(6)
+        flush(6)
       endif
 
     end function store_LocateRecordByTime
@@ -1634,7 +1634,7 @@ module store
 
       if ( verbose > 1 ) then
         call store_PrintRecord(local_rec_ptr, style=1, pfx="  store_ShiftRecord:")
-        call flush(6)
+        flush(6)
       endif
 
       if ( present(rec_ptr) ) then
@@ -1661,7 +1661,7 @@ module store
           write(6,'(3a,i4)')"  store_ShiftRecord: Did not discard first record from ",strng(1:ic), &
                             " ...list size is now ",nrec
         endif
-        call flush(6)
+        flush(6)
       endif
 
     end subroutine store_ShiftRecord
@@ -1733,7 +1733,7 @@ module store
         ic = max( len_trim(adjustl(strng)), 16)
         write(6,'(3a,i4)')"  store_PopRecord: Discard last record from ",strng(1:ic), &
                           " ...list size is now ",nrec
-        call flush(6)
+        flush(6)
 
         if ( verbose > 1 ) then
           strng = " "
@@ -1895,7 +1895,7 @@ module store
       write(l_unit)rec_ptr%data1d
       nwrds = size(rec_ptr%data1d)
       write(6,*)"store_DiskWrite: wrote ",nwrds," words to ",trim(l_file)," on unit ",l_unit
-      call flush(6)
+      flush(6)
 
       !--- Close the file after every write to force the data to disk
       close(l_unit)

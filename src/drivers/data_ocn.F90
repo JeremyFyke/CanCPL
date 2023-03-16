@@ -81,7 +81,7 @@ program data_ocn
 !xxx        !--- Send to coupler
 !xxx        if (verbose>1) then
 !xxx          write(6,'(3a)')'data_ocn: SEND ',trim(name),' to coupler.'
-!xxx          call flush(6)
+!xxx          flush(6)
 !xxx        endif
 !xxx        call send_data_rec(wrk, ibuf, cpl_master, curr_size, curr_tag)
 !xxx      enddo
@@ -103,7 +103,7 @@ program data_ocn
 !xxx        !--- Receive from the coupler
 !xxx        if (verbose>1) then
 !xxx          write(6,'(3a)')'data_ocn: RECV ',trim(name),' from coupler.'
-!xxx          call flush(6)
+!xxx          flush(6)
 !xxx        endif
 !xxx        call recv_data_rec(wrk, ibuf, cpl_master, curr_size, curr_tag)
 !xxx      enddo
@@ -121,7 +121,7 @@ program data_ocn
 
   if (verbose>0) then
     write(6,'(a,i4,a)')'data_ocn:  Node ',mynode,' is DONE.'
-    call flush(6)
+    flush(6)
   endif
 
   !--- Stop MPI

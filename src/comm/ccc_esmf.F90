@@ -1230,7 +1230,7 @@ module ccc_esmf
           else
             write(6,'(2a)') " ## EE ## ",trim(txt)
           endif
-          call flush(6)
+          flush(6)
         endif
         write(6,*)'See the log file PET0.',trim(adjustl(default_log_file))
         call ESMF_LogFlush()
@@ -1287,7 +1287,7 @@ module ccc_esmf
           call handle_ESMF_err(rc, "get_time_string: Problem getting simulation time.")
         case default
           write(6,*)"get_time_string: Invalid time type ",trim(time_type)
-          call flush(6)
+          flush(6)
           call ESMF_LogFlush()
           call ESMF_Finalize(endflag=ESMF_END_ABORT)
       end select
@@ -1742,7 +1742,7 @@ module ccc_esmf
       else
         write(6,*)"Route Handle is not associated"
       endif
-      call flush(6)
+      flush(6)
     end subroutine print_regrid_t
 
     !> Find the first regrid ID in regrid_list that matches the input. Optionally generate weights for a new regrid
@@ -1784,30 +1784,30 @@ module ccc_esmf
       !--- Ensure input character variables are not blank
       if ( len_trim(src_grid_name) < 1 ) then
         write(6,*)"find_regrid_id: src_grid_name is blank"
-        call flush(6)
+        flush(6)
         call xit("find_regrid_id",-1)
       endif
       if ( len_trim(dst_grid_name) < 1 ) then
         write(6,*)"find_regrid_id: dst_grid_name is blank"
-        call flush(6)
+        flush(6)
         call xit("find_regrid_id",-2)
       endif
       if ( len_trim(regrid_method) < 1 ) then
         write(6,*)"find_regrid_id: regrid_method is blank"
-        call flush(6)
+        flush(6)
         call xit("find_regrid_id",-3)
       endif
       if ( present(norm_type) ) then
         if ( len_trim(norm_type) < 1 ) then
           write(6,*)"find_regrid_id: norm_type is blank"
-          call flush(6)
+          flush(6)
           call xit("find_regrid_id",-4)
         endif
       endif
       if ( present(line_type) ) then
         if ( len_trim(line_type) < 1 ) then
           write(6,*)"find_regrid_id: line_type is blank"
-          call flush(6)
+          flush(6)
           call xit("find_regrid_id",-5)
         endif
       endif
@@ -1816,7 +1816,7 @@ module ccc_esmf
         !--- Verify that the input src grid ID is within the valid range
         if ( src_grid_id < 1 .or. src_grid_id > n_grid_list ) then
           write(6,*)"find_regrid_id: Invalid src_grid_id = ",src_grid_id
-          call flush(6)
+          flush(6)
           call xit("find_regrid_id",-1)
         endif
       endif
@@ -1825,7 +1825,7 @@ module ccc_esmf
         !--- Verify that the input dst grid ID is within the valid range
         if ( dst_grid_id < 1 .or. dst_grid_id > n_grid_list ) then
           write(6,*)"find_regrid_id: Invalid dst_grid_id = ",dst_grid_id
-          call flush(6)
+          flush(6)
           call xit("find_regrid_id",-2)
         endif
       endif
@@ -1937,7 +1937,7 @@ module ccc_esmf
           endif
           if ( new_regrid%src_grid_id == 0 ) then
             write(6,*)"find_regrid_id: Undefined src grid. name = ",trim(src_grid_name)
-            call flush(6)
+            flush(6)
             call xit("find_regrid_id",-3)
           endif
 
@@ -1949,7 +1949,7 @@ module ccc_esmf
           endif
           if ( new_regrid%dst_grid_id == 0 ) then
             write(6,*)"find_regrid_id: Undefined dst grid. name = ",trim(dst_grid_name)
-            call flush(6)
+            flush(6)
             call xit("find_regrid_id",-4)
           endif
 
@@ -1975,14 +1975,14 @@ module ccc_esmf
           if ( id == 0 ) then
             !--- If id is still zero then we have a problem
             write(6,*)'find_regrid_id: Unable to define a new regid operation.'
-            call flush(6)
+            flush(6)
             call xit("find_regrid_id",-5)
           endif
 
           if ( verbose > 2 ) then
             write(6,*)"find_regrid_id: New regrid ID=",id
             call print_regrid_t( regrid_list(id) )
-            call flush(6)
+            flush(6)
           endif
 
           local_ignore_unmapped = .true.
@@ -1995,7 +1995,7 @@ module ccc_esmf
                 "find_regrid_id: New regrid operation is defined for a ", &
                 trim(regrid_method),' remap from grid ', &
                 trim(src_grid_name)," to grid ",trim(dst_grid_name),"  ID=",id
-            call flush(6)
+            flush(6)
           endif
 
           !--- Check certain features of this remap
@@ -2075,7 +2075,7 @@ module ccc_esmf
                         endif
                       enddo
                     enddo
-                    call flush(6)
+                    flush(6)
 
                     !--- Dump the atm_fland, cpl_fland and their difference to a netcdf file
                     call ncdf_open(ncfid, "cpl_fland_info.nc", "create")
@@ -2104,7 +2104,7 @@ module ccc_esmf
                     call dump_farray("SRCF", cpl_fland, nx=nxa+1, ny=nya, fname="cpl_fland")
                     write(6,*)"find_regrid_id: Created CCCma binary file cpl_fland"
                     write(6,*)"  This file contains the value of fland calculated in the coupler"
-                    call flush(6)
+                    flush(6)
                     if (landfrac_bug) call xit("find_regrid_id",-6)
                   endif
                 else
@@ -2112,17 +2112,17 @@ module ccc_esmf
                   write(6,*)"    expected ",size(atm_fland)
                   write(6,*)"       found ",size(cpl_fland)
                   write(6,*)"find_regrid_id: ** WW ** Cannot validate AGCM fractional land mask"
-                  call flush(6)
+                  flush(6)
                 endif
               else
                 write(6,*)"find_regrid_id: src_frac is not allocated for ATM to OCN regrid operation"
                 write(6,*)"find_regrid_id: ** WW ** Cannot validate AGCM fractional land mask"
-                call flush(6)
+                flush(6)
               endif
             else
               write(6,*)"find_regrid_id: atm_fland is not allocated"
               write(6,*)"find_regrid_id: ** WW ** Cannot validate AGCM fractional land mask"
-              call flush(6)
+              flush(6)
             endif
 
             if ( associated(cell_frac) )  deallocate(cell_frac)
@@ -2137,7 +2137,7 @@ module ccc_esmf
         write(6,'(6a)')" **WW** find_regrid_id: No regridding operation is defined for a ", &
             trim(regrid_method),' remap from grid ', &
             trim(src_grid_name)," to grid ",trim(dst_grid_name)
-        call flush(6)
+        flush(6)
       endif
 
     end subroutine find_regrid_id
@@ -2192,7 +2192,7 @@ module ccc_esmf
         src_area = regrid_list(regridID)%src_area
       else
         write(6,*)"check_remap_global_sum: src_frac or src_area is missing"
-        call flush(6)
+        flush(6)
         return
       endif
 
@@ -2206,7 +2206,7 @@ module ccc_esmf
         dst_area = regrid_list(regridID)%dst_area
       else
         write(6,*)"check_remap_global_sum: dst_frac or dst_area is missing"
-        call flush(6)
+        flush(6)
         return
       endif
 
@@ -2248,7 +2248,7 @@ module ccc_esmf
       write(6,*)"check_remap_global_sum: min(dst_mask-dst_frac)  = ",minval(awrk2d)
       write(6,*)"check_remap_global_sum: max(dst_mask-dst_frac)  = ",maxval(awrk2d)
       write(6,*)"check_remap_global_sum: avg(dst_mask-dst_frac)  = ",sum(awrk2d)/real(size(awrk2d),kind=8)
-      call flush(6)
+      flush(6)
 
       if ( associated(src_mask) )  deallocate(src_mask)
       if ( associated(dst_mask) )  deallocate(dst_mask)
@@ -2867,7 +2867,7 @@ module ccc_esmf
       call cpu_time( time_out )
       time_out = time_out - time_in
       write(6,'(a,g15.7)')'define_regrid: Time in ESMF_FieldRegridStore is ',time_out
-      call flush(6)
+      flush(6)
 
       if ( associated(unmapped_dst_list) ) then
         !--- There are unmapped destination points
@@ -2876,7 +2876,7 @@ module ccc_esmf
         if ( verbose > 0 ) then
           write(6,'(a,i6,a)')'define_regrid: There are ', &
               n_unmapped,' unmapped destination grid cells.'
-          call flush(6)
+          flush(6)
         endif
 
         if ( (verbose > 1 .or. n_unmapped < 31) .and. n_unmapped > 0 ) then
@@ -3126,7 +3126,7 @@ module ccc_esmf
                lon_v(ixp1,iyp1), lat_v(ixp1,iyp1), &
                lon_v(ix,iyp1),   lat_v(ix,iyp1)
           enddo
-          call flush(6)
+          flush(6)
 
           deallocate( lat_c, lon_c, lat_v, lon_v )
 
@@ -3161,7 +3161,7 @@ module ccc_esmf
           ny = size(farray_ptr,dim=2)
           if ( verbose > 10 ) then
             write(6,'(a,2i8)')'define_regrid: conserve src_field area nx,ny = ',nx,ny
-            call flush(6)
+            flush(6)
           endif
 
           allocate( srcArea_out(nx*ny) )
@@ -3216,7 +3216,7 @@ module ccc_esmf
           ny = size(farray_ptr,dim=2)
           if ( verbose > 10 ) then
             write(6,'(a,2i8)')'define_regrid: conserve dst_field area nx,ny = ',nx,ny
-            call flush(6)
+            flush(6)
           endif
 
           allocate( dstArea_out(nx*ny) )
@@ -3266,7 +3266,7 @@ module ccc_esmf
           ny = size(farray_ptr,dim=2)
           if ( verbose > 10 ) then
             write(6,'(a,2i8)')'define_regrid: conserve src_fracfield nx,ny = ',nx,ny
-            call flush(6)
+            flush(6)
           endif
           allocate( srcFrac_out(nx*ny) )
           srcFrac_out = reshape( farray_ptr, (/nx*ny/) )
@@ -3315,7 +3315,7 @@ module ccc_esmf
           ny = size(farray_ptr,dim=2)
           if ( verbose > 10 ) then
             write(6,'(a,2i8)')'define_regrid: other dst_fracfield nx,ny = ',nx,ny
-            call flush(6)
+            flush(6)
           endif
           allocate( dstFrac_out(nx*ny) )
           dstFrac_out = reshape( farray_ptr, (/nx*ny/) )
@@ -3561,7 +3561,7 @@ module ccc_esmf
       if ( present(src_mask_values) ) then
         if ( size(src_mask_values) < 1 .or. size(src_mask_values) > 50 ) then
           write(6,*)"regrid_FieldByName: size(src_mask_values)=",size(src_mask_values)
-          call flush(6)
+          flush(6)
           call xit("regrid_FieldByName",-3)
         endif
         allocate( local_src_mask_values(size(src_mask_values)) )
@@ -3582,7 +3582,7 @@ module ccc_esmf
       if ( present(dst_mask_values) ) then
         if ( size(dst_mask_values) < 1 .or. size(dst_mask_values) > 50 ) then
           write(6,*)"regrid_FieldByName: size(dst_mask_values)=",size(dst_mask_values)
-          call flush(6)
+          flush(6)
           call xit("regrid_FieldByName",-4)
         endif
         allocate( local_dst_mask_values(size(dst_mask_values)) )
@@ -3617,7 +3617,7 @@ module ccc_esmf
         write(6,*)"  size(src_data) = ",size(src_data)," ...expecting size >= ",src_vinfo%size
         call print_cpl_vinfo_t(src_vinfo)
         call print_cpl_vinfo_t(dst_vinfo)
-        call flush(6)
+        flush(6)
         call xit("regrid_FieldByName",-5)
       endif
 
@@ -3628,7 +3628,7 @@ module ccc_esmf
         local_src_grid_id = find_grid_id( src_vinfo%grid )
         if ( local_src_grid_id < 1 .or. local_src_grid_id > n_grid_list ) then
           write(6,*)"regrid_FieldByName: Invalid src_grid_id=",local_src_grid_id," from find_grid_id"
-          call flush(6)
+          flush(6)
           call xit("regrid_FieldByName",-6)
         endif
       endif
@@ -3640,7 +3640,7 @@ module ccc_esmf
         local_dst_grid_id = find_grid_id( dst_vinfo%grid )
         if ( local_dst_grid_id < 1 .or. local_dst_grid_id > n_grid_list ) then
           write(6,*)"regrid_FieldByName: Invalid dst_grid_id=",local_dst_grid_id," from find_grid_id"
-          call flush(6)
+          flush(6)
           call xit("regrid_FieldByName",-7)
         endif
       endif
@@ -3655,7 +3655,7 @@ module ccc_esmf
       if ( len_trim(regrid_method) < 1 ) then
         write(6,'(3a)')'regrid_FieldByName: The regrid method for ', &
             trim(dst_name),' is missing.'
-        call flush(6)
+        flush(6)
         call xit("regrid_FieldByName",-8)
       endif
 
@@ -3681,7 +3681,7 @@ module ccc_esmf
         if ( src_vinfo%size /= dst_vinfo%size ) then
           write(6,'(5a,2i8)')'regrid_FieldByName: ',trim(src_name),' and ',trim(dst_name), &
             ' are on the same grid but have different sizes: ',src_vinfo%size,dst_vinfo%size
-          call flush(6)
+          flush(6)
           call xit("regrid_FieldByName",-7)
         endif
 
@@ -3694,7 +3694,7 @@ module ccc_esmf
         if ( verbose > 0 ) then
           write(6,'(6a)')'regrid_FieldByName: ',trim(src_name),' and ',trim(dst_name), &
               ' are on the same grid: ',trim(src_vinfo%grid)
-          call flush(6)
+          flush(6)
         endif
         return
       endif
@@ -3867,7 +3867,7 @@ module ccc_esmf
         if ( verbose > 2 ) then
           write(6,'(a,3i5,i8)') &
             'regrid_FieldById: Incomming field nx,ny,olap,size = ',nx,ny,src_olap,sz_in
-          call flush(6)
+          flush(6)
         endif
 
         !--- Handle cases with extra longitudes in the incomming data
@@ -3995,14 +3995,14 @@ module ccc_esmf
             endif
             write(6,*)"regrid_FieldById: Regrid ID=",id_regrid, &
                       "  Renormalize with destination fraction."
-            call flush(6)
+            flush(6)
             !--- For each grid cell: if dst fraction is non-zero then divide by dst fraction
             where ( regrid_list(id_regrid)%dst_frac .ne. 0.0 ) &
               a2d_ptr = a2d_ptr/regrid_list(id_regrid)%dst_frac
           else
             write(6,*)"regrid_FieldById: Regrid ID=",id_regrid, &
                       "  Do not renormalize with destination fraction."
-            call flush(6)
+            flush(6)
           endif
         endif
 
@@ -4015,7 +4015,7 @@ module ccc_esmf
         if ( verbose > 2 ) then
           write(6,'(a,3i5,i8)') &
             'regrid_FieldById:  Outgoing field nx,ny,olap,size = ',nx,ny,dst_olap,sz_out
-          call flush(6)
+          flush(6)
         endif
 
         !--- Zero out the wrk array before reassigning
@@ -4222,7 +4222,7 @@ module ccc_esmf
         ic = len(strng) - 31
         write(6,'(a,a32,3(a,g23.15))') &
             "global integral: ",strng(ic:len(strng))," = ",gsum,"  avg = ",gavg,"  remap area = ",garea
-        call flush(6)
+        flush(6)
       endif
 
     end function calc_global_integral
@@ -4365,13 +4365,13 @@ module ccc_esmf
             if ( c2-c1 < 2 ) then
               !--- There are no characters between the parentheses in sfx
               write(6,*)"grid_desc_file_name: Empty suffix on ",trim(file_name)
-              call flush(6)
+              flush(6)
               call xit("grid_desc_file_name",-2)
             endif
             if (verify(file_name(c1+1:c2-1),'0123456789') .ne. 0) then
               !--- Verify that all characters between the parentheses are 0-9
               write(6,*)"grid_desc_file_name: Invalid suffix on ",trim(file_name)
-              call flush(6)
+              flush(6)
               call xit("grid_desc_file_name",-3)
             endif
             !--- Assign the file ID
@@ -4381,7 +4381,7 @@ module ccc_esmf
         else
           !--- Unmatched parentheses
           write(6,*)"grid_desc_file_name: Unmatched parentheses on ",trim(file_name)
-          call flush(6)
+          flush(6)
           call xit("grid_desc_file_name",-4)
         endif
       else
@@ -4469,7 +4469,7 @@ module ccc_esmf
 
         if (verbose > 0) then
           write(6,'(2a)')'init_grids: Initialized ocn grid from file ',trim(ocn_grid_desc)
-          call flush(6)
+          flush(6)
         endif
 
         if (verbose > 1) then
@@ -4482,7 +4482,7 @@ module ccc_esmf
 
         if (verbose > 0) then
           write(6,'(2a)')'init_grids: Initialized ocean grid from coord info passed from NEMO'
-          call flush(6)
+          flush(6)
         endif
       endif
 
@@ -4499,7 +4499,7 @@ module ccc_esmf
 
         if (verbose > 0) then
           write(6,'(2a)')'init_grids: Initialized ice grid from file ',trim(ice_grid_desc)
-          call flush(6)
+          flush(6)
         endif
 
         if (verbose > 1) then
@@ -4782,7 +4782,7 @@ module ccc_esmf
       olapx = local_grid_edges(2,1)
       write(6,'(a,i4,3i8)')"define_grid_from_file: olapx,nx,ny,size = ", &
                             olapx,nx,ny,local_grid_size
-      call flush(6)
+      flush(6)
 
       if ( present(imask) .and. associated(local_imask) ) then
         !--- Overwrite the mask read from the file with a mask supplied
@@ -4827,7 +4827,7 @@ module ccc_esmf
             endif
           enddo
         enddo
-        call flush(6)
+        flush(6)
       endif
 
       if ( verbose > 10 ) then
@@ -4835,7 +4835,7 @@ module ccc_esmf
         do idx1=ny,1,-1
           write(6,'(i4,2x,360i1)')idx1,local_imask(:,idx1)
         enddo
-        call flush(6)
+        flush(6)
       endif
 
       !--- Initialize the grid_id cpl_grid element
@@ -4865,7 +4865,7 @@ module ccc_esmf
       cpl_grid(grid_id)%edges     = local_grid_edges
 
       write(6,'(2a)')"define_grid_from_file: file_name = ",trim(file_name)
-      call flush(6)
+      flush(6)
 
       if ( cart ) then
         !--- Create a cartesian grid with no periodic dimensions
@@ -5058,7 +5058,7 @@ module ccc_esmf
             if ( len_trim(nemo_mesh_mask_file) > 0 ) then
               write(6,*)"define_grid_from_file: Reading grid area from ", &
                         trim(nemo_mesh_mask_file)
-              call flush(6)
+              flush(6)
               call read_NEMO_mesh_mask_file(trim(nemo_mesh_mask_file), area=area_data3, mask=mask_data)
               !--- The grid cell area read from this file is in meters squared
               !--- Normalize to the unit sphere assuming a radus of 6371220 meters
@@ -5073,13 +5073,13 @@ module ccc_esmf
                         "  num==0 ",count(mask_data == 0.0_8),"  num==1 ",count(mask_data == 1.0_8)
             else
               write(6,*)"define_grid_from_file: NEMO grid area file is not available."
-              call flush(6)
+              flush(6)
             endif
           else if ( grid_id == id_atm_grid ) then
             if ( len_trim(agcm_grid_area_file) > 0 ) then
               write(6,*)"define_grid_from_file: Reading grid area from ", &
                         trim(agcm_grid_area_file)
-              call flush(6)
+              flush(6)
               call read_AGCM_grid_area_file(trim(agcm_grid_area_file), area=area_data3)
               !--- The grid cell area read from this file is in meters squared
               !--- Normalize to the unit sphere assuming a radus of 6371220 meters
@@ -5091,7 +5091,7 @@ module ccc_esmf
               write(6,*)"define_grid_from_file: Normalized AGCM total grid area ",garea
             else
               write(6,*)"define_grid_from_file: AGCM grid area file is not available."
-              call flush(6)
+              flush(6)
             endif
           endif
           if ( associated(area_data3) ) then
@@ -5104,7 +5104,7 @@ module ccc_esmf
             endif
             write(6,'(a,g24.16)')"define_grid_from_file: ESMF grid total area is ",sum(area_data1)
             write(6,'(a,g24.16)')"define_grid_from_file: File grid total area is ",sum(area_data3)
-            call flush(6)
+            flush(6)
             !--- Overwrite area calculated via ESMF_FieldRegridGetArea with area read from a file
             area_data1 = area_data3
             deallocate(area_data3)
@@ -5151,7 +5151,7 @@ module ccc_esmf
 
         if (verbose > -10) then
           write(6,'(a,g24.16)')"define_grid_from_file: grid total area is ",sum(area_data1)
-          call flush(6)
+          flush(6)
         endif
 
         !--- Clean up area arrays
@@ -6103,7 +6103,7 @@ module ccc_esmf
 
       if (verbose > -10) then
         write(6,*)"define_grid_from_agcm_coords:    Internal AGCM total grid area ",sum(area_data)
-        call flush(6)
+        flush(6)
       endif
 
       !--- Associate this grid with the cpl_grid array
@@ -6361,7 +6361,7 @@ module ccc_esmf
                   corn_lon(1,idx1+1),corn_lat(1,idx1+1),corn_lon(nxc-1,idx1+1),corn_lat(nxc-1,idx1+1)
               write(6,'("   NE corner: left boundary ",2f12.6," right boundary ",2f12.6)') &
                   corn_lon(2,idx1+1),corn_lat(2,idx1+1),corn_lon(nxc,idx1+1),corn_lat(nxc,idx1+1)
-              call flush(6)
+              flush(6)
             enddo
           endif
 
@@ -6378,7 +6378,7 @@ module ccc_esmf
           gtype = 'U'
           offset = (/1,0/)
           write(6,*)"define_grid_from_nemo_coords: Grid type U not currently supported"
-          call flush(6)
+          flush(6)
           call xit("define_grid_from_nemo_coords",-9)
 
           ! lon_name = "glamu"
@@ -6402,7 +6402,7 @@ module ccc_esmf
           gtype = 'V'
           offset = (/0,1/)
           write(6,*)"define_grid_from_nemo_coords: Grid type V not currently supported"
-          call flush(6)
+          flush(6)
           call xit("define_grid_from_nemo_coords",-9)
 
           ! lon_name = "glamv"
@@ -6427,7 +6427,7 @@ module ccc_esmf
           !--- The values for lon_corn_name, lat_corn_name and the values for the offset
           !--- need to be verified for the F grid
           write(6,*)"define_grid_from_nemo_coords: Grid type F not currently supported"
-          call flush(6)
+          flush(6)
           call xit("define_grid_from_nemo_coords",-9)
           gtype = 'F'
           offset = (/-1,0/)
@@ -6442,7 +6442,7 @@ module ccc_esmf
 
         case default
           write(6,*)"define_grid_from_nemo_coords: Invalid grid type ",gtype
-          call flush(6)
+          flush(6)
           call xit("define_grid_from_nemo_coords",-19)
 
       end select
@@ -6720,7 +6720,7 @@ module ccc_esmf
 
       if (verbose > -10) then
         write(6,*)"define_grid_from_nemo_coords:    Internal NEMO grid total area is ",sum(area_data2)
-        call flush(6)
+        flush(6)
       endif
 
       !--- Clean up area arrays

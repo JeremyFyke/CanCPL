@@ -2390,7 +2390,7 @@ program regrid
 !xxx  write(6,*)"sum(src_area_data) = ",sum(src_area_data)
 !xxx
 !xxxwrite(6,*)"regrid: src grid_edges = ",src_grid_edges
-!xxxcall flush(6)
+!xxxflush(6)
 
   !--- Add a definition for the destination grid (internal to ccc_esmf)
   call add_grid(id_dst_grid, dst_grid, &
@@ -2454,7 +2454,7 @@ program regrid
 !xxx  write(6,*)"sum(dst_area_data) = ",sum(dst_area_data)
 !xxx
 !xxxwrite(6,*)"regrid: dst grid_edges = ",dst_grid_edges
-!xxxcall flush(6)
+!xxxflush(6)
 
   !--- Determine which grid masks are to be used
   use_src_mask=.false.
@@ -3177,13 +3177,13 @@ contains
 
     if (len_trim(fname) <= 0) then
       write(6,'(a)')'write_nc1: fname is not defined.'
-      call flush(6)
+      flush(6)
       call xit("write_nc1",-1)
     endif
 
     if (len_trim(vname) <= 0) then
       write(6,'(a)')'write_nc1: vname is not defined.'
-      call flush(6)
+      flush(6)
       call xit("write_nc1",-2)
     endif
 
@@ -3198,7 +3198,7 @@ contains
     if ( nx<=0 .or. ny<=0 ) then
       write(6,'(a)')'write_nc1: Invalid dimension sizes.'
       write(6,'(a,2i8)')'  nx, ny = ',nx,ny
-      call flush(6)
+      flush(6)
       call xit("write_nc1",-3)
     endif
 
@@ -3470,7 +3470,7 @@ contains
       write(6,'(a)')'write_nc1: Invalid input array size.'
       write(6,'(a,2i8)')'  nx, ny = ',nx,ny
       write(6,'(a,i8)')'   nwrds = ',nwrds
-      call flush(6)
+      flush(6)
       call xit("write_nc1",-91)
     endif
     ncstat = nf90_put_var( fid, vid, var_tmp, start=(/1_4,1_4,nt/), count=(/nx,ny,1_4/) )

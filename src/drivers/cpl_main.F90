@@ -216,7 +216,7 @@ program cpl_main
     call xit("cpl_main",-1)
   endif
   write(6,'(a,i8,a)')"=== cpl_main: Coupler time step is ",cpl_step," seconds"
-  call flush(6)
+  flush(6)
 
   !--- Assign this to a variable that is available to any routine that uses com_cpl
   cpl_time_step_secs = cpl_step
@@ -244,7 +244,7 @@ program cpl_main
   write(6,'(2a)')"=== cpl_main: cpl_start_time: ",trim(time_string)
   call ESMF_TimeGet(cpl_stop_time, timeStringISOFrac=time_string)
   write(6,'(2a)')"=== cpl_main:  cpl_stop_time: ",trim(time_string)
-  call flush(6)
+  flush(6)
 
   !--- Allocate and assign the global alarm array and assign alarms to events
   call set_alarms(cpl_clock, cpl_start_time)
@@ -264,10 +264,10 @@ program cpl_main
   inquire( file=trim(cpl_rs_file_name_in), exist=exists )
   if ( exists ) then
     write(6,*)'cpl_main: : ',trim(cpl_rs_file_name_in)," exists"
-    call flush(6)
+    flush(6)
   else
     write(6,*)'cpl_main: : ',trim(cpl_rs_file_name_in)," does not exist"
-    call flush(6)
+    flush(6)
   endif
   if ( .not. exists .and. &
        sim_start_year == start_year .and. sim_start_month == start_month ) then
@@ -285,7 +285,7 @@ program cpl_main
   endif
   call restart_read(cpl_rs_file_name_in, time_string)
   write(6,*)'cpl_main: Time stamp found in restart file: ',trim(time_string)
-  call flush(6)
+  flush(6)
 
   !--- Get the current time on the clock
   call ESMF_ClockGet(cpl_clock, currTime=curr_time, rc=rc_esmf)
@@ -343,7 +343,7 @@ program cpl_main
     write(6,'(a,i4,3a,i10)')"=== cpl_main: iter=",cpl_time_step_iter, &
                             " current time: ",trim(cpl_time_string), &
                             " elasped time (seconds): ",cpl_elapsed_time_secs
-    call flush(6)
+    flush(6)
 
     if ( ESMF_ClockIsStopTime(cpl_clock) ) then
       !--- This is the last time step
@@ -358,7 +358,7 @@ program cpl_main
       ibuf(7) = 0
       ibuf(8) = 1
       write(6,*)"=== cpl_main: Stop Time: xbuf = ",xbuf(1:8)
-      call flush(6)
+      flush(6)
       call send_data_rec(xbuf, ibuf, atm_master, "MSG", dbg=1)
 
       !--- Exit the time loop
@@ -440,7 +440,7 @@ program cpl_main
 
   if (verbose > 0) then
     write(6,'(a,i3,a)')'=== cpl_main: Coupler on node ',mynode,' is DONE.'
-    call flush(6)
+    flush(6)
   endif
 
   !--- Stop MPI
