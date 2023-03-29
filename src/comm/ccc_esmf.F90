@@ -4432,11 +4432,6 @@ module ccc_esmf
         !--- Define the atm grid using coordinate info passed from the AGCM at runtime
         !TODO: Think on a better way to branch this
         if ( use_gem ) then
-            !id_atm_grid = 1
-            !call define_uniform_latlon_grid(grid_id = id_atm_grid, grid_title = "AGCM Grid",                    &
-            !                                latitudes = atm_lat, longitudes = atm_lon,                          &
-            !                                unit_sphere_cell_areas = atm_grid_cell_area/(atm_earth_radius**2))
-
             id_atm_yin_grid  = 3
             call define_esmf_grid(grid_id = id_atm_yin_grid, grid_title = "AGCM Yin Grid", grid_type = "noperi", &
                                         center_latitudes  = atm_center_lats_yin, &

@@ -27,14 +27,16 @@ module history
         character(16)   :: short_grid_name  = "" ! short grid name (atm, atm_yin, atm_yang, ocn)
     end type history_var_info
 
+    interface add_overlaps
+        module procedure add_overlaps_defreals
+        module procedure add_overlaps_dp
+    end interface
+
 contains
 
     subroutine history_write(history_filename, days_since_sim_start, date_of_sim_start)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Write coupler variables to the history file at the given timestep
-        !
-        !   TODO: make date_of_sim_start be optional, as its only necessary
-        !           when the file is created
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
 
@@ -155,16 +157,26 @@ contains
             !--------------------------
             ! NOTE: we use anygid (from com_cpl) which means that it will return the first
             !       variable with the matching name.
+            ! TODO: ASSESS THIS. We should really make the routine that determines the var
+            !               be robust enough that it will only get variables we want.
+            !               THEN if they aren't present, it'll mean there is a problem
             if ( store_GetIndex(history_vars_to_write(i)%var_name, anygid) > 0 ) then
+                ! only attempt to find records if the variable has been stored!
                 nwrds = store_readRecord(history_vars_to_write(i)%var_name, anygid, vals, &
                                                 time = seconds_since_sim_start)
+
+                if ( nwrds == -1 ) then
+                    write(stderr,*) method, ": no record found for ", trim(history_vars_to_write(i)%var_name)
+                    write(stderr,*) "   at time = ", seconds_since_sim_start
+                    write(stderr,*) "   not including in history file"
+                    flush(stderr)
+                    cycle
+                end if
             else
                 ! no records found - skip it
-                ! TODO: ASSESS THIS. We should really make the routine that determines the var
-                !               be robust enough that it will only get variables we want. 
-                !               THEN if they aren't present, it'll mean there is a problem
-                write(stdout,*) method, ": no record found for ", trim(history_vars_to_write(i)%var_name)
-                write(stdout,*) "   not including in history file"
+                write(stderr,*) method, ": no record found for ", trim(history_vars_to_write(i)%var_name)
+                write(stderr,*) "   not including in history file"
+                flush(stderr)
                 cycle
             end if
 
@@ -172,6 +184,7 @@ contains
             if ( nwrds /= (nlon+olap)*nlat ) then
                 write(stderr,*) method, " Size mismatch when reading ", trim(history_vars_to_write(i)%var_name)
                 write(stderr,*) "   from storage! Expected ", (nlon+olap)*nlat, " but found", nwrds
+                flush(stderr)
                 call err_exit(method, -2)
             end if
 
@@ -224,7 +237,7 @@ contains
         !~~~~~~~
         ! LOCAL
         !~~~~~~~
-        integer                   :: ncstat, error_num, i, j
+        integer                   :: ncstat, error_num, i, j, rc
         integer                   :: num_vars, num_grids
         integer                   :: nlon_id, nlat_id
         integer                   :: time_dim_id, time_var_id
@@ -388,52 +401,42 @@ contains
         call nc_error_handler(history_file_id, ncstat, error_num, "exitting definition mode")
         error_num = error_num+1
 
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ! write lon/lat arrays, accounting for long overlap
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        !   Note: there is a legacy, implicit convention used here
-        !       olap = 1, means one overlap on one side of the lon grid,
-        !       while olap = 2 means one overlap on each side on the lon grid
         do i = 1, num_grids
             short_grid_name = grid_dim_info(i)%short_grid_name
             grid_id = find_grid_id(grid_name = short_grid_name)
+
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            ! write lon/lat arrays, accounting for long overlap
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            !   Note: there is a legacy, implicit convention used here
+            !       olap = 1, means one overlap on one side of the lon grid,
+            !       while olap = 2 means one overlap on each side on the lon grid
 
             ! get raw grid arrays
             call get_grid_coord(grid_lons, grid_id, "center", 1)
             call get_grid_coord(grid_lats, grid_id, "center", 2)
 
-            ! account for longitudinal overlap
+            ! add overlap columns
             olap = grid_dim_info(i)%expected_lon_overlap
-            nlon = size(grid_lons,1)
-            nlat = size(grid_lons,2)
+
+            !-- lons
             if ( allocated(lons_with_overlap) ) then
                 deallocate(lons_with_overlap)
             end if
+            call add_overlaps(lons_with_overlap, grid_lons, olap, rc)
+            if ( rc /= 0 ) then
+                write(stderr,*) method, "Failed to produce a grid lon array with overlaps for "//trim(short_grid_name)//"!"
+                call err_exit(method,-3)
+            end if
+
+            !-- lats
             if ( allocated(lats_with_overlap) ) then
                 deallocate(lats_with_overlap)
             end if
-            allocate(lons_with_overlap(nlon+olap,nlat))
-            allocate(lats_with_overlap(nlon+olap,nlat))
-            if ( olap == 0 ) then
-                lons_with_overlap(:,:) = grid_lons(:,:)
-                lats_with_overlap(:,:) = grid_lats(:,:)
-            else if ( olap == 1 ) then
-                lons_with_overlap(1:nlon,:) = grid_lons(:,:)
-                lons_with_overlap(nlon+1,:) = grid_lons(1,:)
-                lats_with_overlap(1:nlon,:) = grid_lats(:,:)
-                lats_with_overlap(nlon+1,:) = grid_lats(1,:)
-            else if ( olap == 2 ) then
-                lons_with_overlap(2:nlon+1,:) = grid_lons(1:nlon,:)
-                lons_with_overlap(1       ,:) = grid_lons(nlon  ,:)
-                lons_with_overlap(nlon+2  ,:) = grid_lons(1     ,:)
-                lats_with_overlap(2:nlon+1,:) = grid_lats(1:nlon,:)
-                lats_with_overlap(1       ,:) = grid_lats(nlon  ,:)
-                lats_with_overlap(nlon+2  ,:) = grid_lats(1     ,:)
-            else
-                write(stderr,*) method, ": Unsupported overlap value for ", trim(short_grid_name)
-                write(stderr,*) "   --->", olap, "<---"
-                flush(stderr)
-                call err_exit(method,-3)
+            call add_overlaps(lats_with_overlap, grid_lats, olap, rc)
+            if ( rc /= 0 ) then
+                write(stderr,*) method, "Failed to produce a grid lat array with overlaps for "//trim(short_grid_name)//"!"
+                call err_exit(method,-4)
             end if
 
             ! write lons
@@ -445,6 +448,13 @@ contains
             ncstat = nf90_put_var(history_file_id, grid_dim_info(i)%lats_id, lats_with_overlap)
             call nc_error_handler(history_file_id, ncstat, error_num, "assigning lats for "//trim(short_grid_name))
             error_num = error_num+1
+
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            ! Add and write any grid specific fields
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            call add_grid_specific_fields(grid_name = trim(short_grid_name), file_id = history_file_id,             &
+                                            lons_id = grid_dim_info(i)%lons_id, lats_id = grid_dim_info(i)%lats_id, &
+                                            olap = olap)
         end do
 
         !~~~~~~~~~~
@@ -452,6 +462,145 @@ contains
         !~~~~~~~~~~
         deallocate(method)
     end subroutine history_create
+
+    subroutine add_grid_specific_fields(grid_name, file_id, lons_id, lats_id, olap)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Add grid specific fields to the desired netcdf file
+        !
+        !   It would be better to try to define grids in such a
+        !   way that we don't need this routine. However, as of now,
+        !   the coupler does not support arbitrary grids. When work is
+        !   done to do that, this routine should be removed.
+        !
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        use com_cpl, only : nemo_tmask
+        use com_cpl, only : atm_cell_areas_yin, atm_panel_weights_yin, atm_fland_yin
+        use com_cpl, only : atm_cell_areas_yang, atm_panel_weights_yang, atm_fland_yang
+        implicit none
+
+        !~~~~~~~~
+        ! Inputs
+        !~~~~~~~~
+        character(*), intent(in) :: grid_name
+        integer,      intent(in) :: file_id
+        integer,      intent(in) :: lons_id
+        integer,      intent(in) :: lats_id
+        integer,      intent(in) :: olap
+
+        !~~~~~~~
+        ! Local
+        !~~~~~~~
+        integer :: ncstat, rc
+        real(kind=dp), allocatable, dimension(:,:) :: work_array
+        character(:), allocatable :: method
+        method = "add_grid_specific_fields for "//trim(grid_name)
+
+        select case (trim(grid_name))
+            case("ocn")
+                call add_fields(nemo_tmask, "nemo_tmask", "nemo_tmask", "1")
+            case("atm_yin")
+                ! cell areas
+                call add_overlaps(work_array, atm_cell_areas_yin, olap, rc)
+                if ( rc /= 0 ) then
+                    call err_exit(method//": add overlaps for cell areas", -1)
+                end if
+                call add_fields(work_array, "cell_area_atm_yin", "Cell Areas Yin", "m^2")
+
+                ! goddard weights
+                call add_overlaps(work_array, atm_panel_weights_yin, olap, rc)
+                if ( rc /= 0 ) then
+                    call err_exit(method//": add overlaps for goddard weights", -1)
+                end if
+                call add_fields(work_array, "god_weights_atm_yin", "Goddard Weights Yin", "1")
+
+                ! land fraction (non ocean)
+                call add_overlaps(work_array, atm_fland_yin, olap, rc)
+                if ( rc /= 0 ) then
+                    call err_exit(method//": add overlaps for land fraction", -1)
+                end if
+                call add_fields(work_array, "flno_atm_yin", "Land Fraction (non ocean)", "1")
+            case("atm_yang")
+                ! cell areas
+                call add_overlaps(work_array, atm_cell_areas_yang, olap, rc)
+                if ( rc /= 0 ) then
+                    call err_exit(method//": add overlaps for cell areas", -1)
+                end if
+                call add_fields(work_array, "cell_area_atm_yang", "Cell Areas Yang", "m^2")
+
+                ! goddard weights
+                call add_overlaps(work_array, atm_panel_weights_yang, olap, rc)
+                if ( rc /= 0 ) then
+                    call err_exit(method//": add overlaps for goddard weights", -1)
+                end if
+                call add_fields(work_array, "god_weights_atm_yang", "Goddard Weights Yang", "1")
+
+                ! land fraction (non ocean)
+                call add_overlaps(work_array, atm_fland_yang, olap, rc)
+                if ( rc /= 0 ) then
+                    call err_exit(method//": add overlaps for land fraction", -1)
+                end if
+                call add_fields(atm_fland_yang, "flno_atm_yang", "Land Fraction (non ocean)", "1")
+            case default
+                ! no special consideration needed
+                return
+        end select
+
+        deallocate(method)
+        if ( allocated(work_array) ) then
+            deallocate(work_array)
+        end if
+
+        contains
+
+            subroutine add_fields(vals, var_name, long_name, units)
+                implicit none
+
+                !~~~~~~~~
+                ! Inputs
+                !~~~~~~~~
+                real(kind=dp), dimension(:,:), intent(in) :: vals
+                character(*),                  intent(in) :: var_name
+                character(*),                  intent(in) :: long_name
+                character(*),                  intent(in) :: units
+
+                !~~~~~~~
+                ! Local
+                !~~~~~~~
+                character(:), allocatable :: method, err_string
+                integer :: var_id
+                method = "add_fields"
+                err_string = method//","//var_name//","//grid_name//":"
+
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! re-enter definition mode and define new var
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ncstat = nf90_redef(file_id)
+                call nc_error_handler(file_id, ncstat, 1, err_string//" redef")
+
+                ncstat = nf90_def_var(file_id, var_name, NF90_DOUBLE, (/lons_id, lats_id/), var_id)
+                call nc_error_handler(file_id, ncstat, 2, err_string//" add var")
+                ncstat = nf90_put_att(file_id, var_id, "long_name", long_name)
+                call nc_error_handler(file_id, ncstat, 3, err_string//" add long name")
+                ncstat = nf90_put_att(file_id, var_id, "units", units)
+                call nc_error_handler(file_id, ncstat, 4, err_string//" add units")
+
+                !~~~~~~~~~~~~~~~~
+                ! write new vars
+                !~~~~~~~~~~~~~~~~
+                ncstat = nf90_enddef(file_id)
+                call nc_error_handler(file_id, ncstat, 5, method//" enddef")
+
+                ncstat = nf90_put_var(file_id, var_id, vals)
+                call nc_error_handler(file_id, ncstat, 6, err_string//" writing values")
+
+                !~~~~~~~~~~
+                ! Clean up
+                !~~~~~~~~~~
+                deallocate(method,err_string)
+            end subroutine add_fields
+
+    end subroutine add_grid_specific_fields
+
 
     subroutine determine_history_vars(history_vars, uniq_short_grid_names)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -549,14 +698,176 @@ contains
                 type(cpl_vinfo_t), intent(in) :: var_info
                 logical :: is_ignored_variable
 
+                is_ignored_variable = .false.
+
+                ! check grid
                 select case( trim(var_info%grid) )
                     case ("msg","area_grid","frac_grid")
                         is_ignored_variable = .true.
-                    case default
-                        is_ignored_variable = .false.
                 end select
+
+                ! check for specific names
+                select case( trim(var_info%name) )
+                    case ("FLND_atm_yin","FLND_atm_yang") ! we don't want these defined with a time dimension
+                        is_ignored_variable = .true.
+                end select
+
             end function is_ignored_variable
 
     end subroutine determine_history_vars
+
+    subroutine add_overlaps_defreals(array_with_olap, array, olap, return_code)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Expand dimensions of the input array, to produce a new array
+        !   with overlaps added
+        !
+        !   Currently, there is a legacy, implicit assumption, and convention
+        !   used here:
+        !       1. overlaps only apply to the longitudinal direction and
+        !       2. if olap = 1, there is one overlap column at the END of
+        !           the longitudinal direction
+        !       3. if olap = 2, there is one overlap column added at BOTH
+        !           the beginning and end of the longitudinal direction
+        !
+        !   If olap = 0, we just return the same size array.
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        implicit none
+
+        !~~~~~~~~~
+        ! Outputs
+        !~~~~~~~~~
+        real, allocatable, dimension(:,:), intent(out) :: array_with_olap
+        integer,                           intent(out) :: return_code
+
+        !~~~~~~~~
+        ! Inputs
+        !~~~~~~~~
+        real, dimension(:,:), intent(in)    :: array
+        integer,              intent(in)    :: olap
+
+        !~~~~~~~
+        ! Local
+        !~~~~~~~
+        integer :: nlon, nlat
+        character(:), allocatable :: method
+
+        method = "add_overlaps_defreals"
+        return_code = -1
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Get dimensions of input array
+        !   and allocate new array
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        nlon = size(array,1)
+        nlat = size(array,2)
+        allocate(array_with_olap(nlon+olap,nlat))
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Populate overlap columns
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~
+        select case (olap)
+            case (0)
+                array_with_olap(:,:) = array(:,:)
+                return_code = 0
+            case (1)
+                array_with_olap(1:nlon,:) = array(:,:) ! interior points
+                array_with_olap(nlon+1,:) = array(1,:) ! end of lon. direction
+                return_code = 0
+            case (2)
+                array_with_olap(2:nlon+1,:) = array(1:nlon,:) ! interior points
+                array_with_olap(1       ,:) = array(nlon  ,:) ! end of lon. direction
+                array_with_olap(nlon+2  ,:) = array(1     ,:) ! start of lon. direction
+                return_code = 0
+            case default
+                write(stderr,*) method, "unsupported overlap value! Must be 0,1,2"
+                write(stderr,*) "   but got --->", olap, "<---"
+                flush(stderr)
+                deallocate(array_with_olap)
+        end select
+
+        !~~~~~~~~~
+        ! Clean up
+        !~~~~~~~~~
+        deallocate(method)
+
+    end subroutine add_overlaps_defreals
+
+    subroutine add_overlaps_dp(array_with_olap, array, olap, return_code)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! COPIED FROM DEFAULT REAL VERSION
+        !
+        ! Expand dimensions of the input array, to produce a new array
+        !   with overlaps added
+        !
+        !   Currently, there is a legacy, implicit assumption, and convention
+        !   used here:
+        !       1. overlaps only apply to the longitudinal direction and
+        !       2. if olap = 1, there is one overlap column at the END of
+        !           the longitudinal direction
+        !       3. if olap = 2, there is one overlap column added at BOTH
+        !           the beginning and end of the longitudinal direction
+        !
+        !   If olap = 0, we just return the same size array.
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        implicit none
+
+        !~~~~~~~~~
+        ! Outputs
+        !~~~~~~~~~
+        real(kind=dp), allocatable, dimension(:,:), intent(out) :: array_with_olap
+        integer,                                    intent(out) :: return_code
+
+        !~~~~~~~~
+        ! Inputs
+        !~~~~~~~~
+        real(kind=dp), dimension(:,:), intent(in)    :: array
+        integer,                       intent(in)    :: olap
+
+        !~~~~~~~
+        ! Local
+        !~~~~~~~
+        integer :: nlon, nlat
+        character(:), allocatable :: method
+
+        method = "add_overlaps_dp"
+        return_code = -1
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Get dimensions of input array
+        !   and allocate new array
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        nlon = size(array,1)
+        nlat = size(array,2)
+        allocate(array_with_olap(nlon+olap,nlat))
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Populate overlap columns
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~
+        select case (olap)
+            case (0)
+                array_with_olap(:,:) = array(:,:)
+                return_code = 0
+            case (1)
+                array_with_olap(1:nlon,:) = array(:,:) ! interior points
+                array_with_olap(nlon+1,:) = array(1,:) ! end of lon. direction
+                return_code = 0
+            case (2)
+                array_with_olap(2:nlon+1,:) = array(1:nlon,:) ! interior points
+                array_with_olap(1       ,:) = array(nlon  ,:) ! end of lon. direction
+                array_with_olap(nlon+2  ,:) = array(1     ,:) ! start of lon. direction
+                return_code = 0
+            case default
+                write(stderr,*) method, "unsupported overlap value! Must be 0,1,2"
+                write(stderr,*) "   but got --->", olap, "<---"
+                flush(stderr)
+                deallocate(array_with_olap)
+        end select
+
+        !~~~~~~~~~
+        ! Clean up
+        !~~~~~~~~~
+        deallocate(method)
+
+    end subroutine add_overlaps_dp
 end module history
 

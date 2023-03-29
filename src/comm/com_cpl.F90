@@ -2975,7 +2975,9 @@ module com_cpl
                      atm_center_lats_yang  (atm_nlon  ,atm_nlat  ), &
                      atm_center_lons_yang  (atm_nlon  ,atm_nlat  ), &
                      atm_corner_lats_yang  (atm_nlon+1,atm_nlat+1), &
-                     atm_corner_lons_yang  (atm_nlon+1,atm_nlat+1))
+                     atm_corner_lons_yang  (atm_nlon+1,atm_nlat+1), &
+                     atm_fland_yin         (atm_nlon,  atm_nlat  ), &
+                     atm_fland_yang        (atm_nlon,  atm_nlat  ))
           else
               if ( associated(atm_grid_cell_area) ) deallocate(atm_grid_cell_area)
               allocate( atm_grid_cell_area(atm_nlon,atm_nlat) )
@@ -3011,12 +3013,9 @@ module com_cpl
       endif
 
       !--- Land mask from the AGCM
-      ! TEMPORARILY REMOVE THE THE FLND COMMUNICATION FOR GEM
       if ( rank == cpl_master ) then
         !--- Only the coupler gets the atm land mask
         if ( use_gem ) then
-            allocate( atm_fland_yin (atm_nlon, atm_nlat), &
-                      atm_fland_yang(atm_nlon, atm_nlat))
             call recv_data_rec(atm_fland_yin,  ibuf, atm_master, "FLND_atm_yin")
             call recv_data_rec(atm_fland_yang, ibuf, atm_master, "FLND_atm_yang")
         else
