@@ -17,7 +17,7 @@ module cpl_gem_main_mod
     use com_cpl,        only : cpl_initialize_events, err_exit
     use com_cpl,        only : cpl_time_step_secs, cpl_time_string
     use com_cpl,        only : cpl_elapsed_time_secs, cpl_start_time_secs
-    use com_cpl,        only : cpl_rs_file_name_in, cpl_hist_file_name
+    use com_cpl,        only : cpl_rs_file_name_in, cpl_rs_file_name_out, cpl_hist_file_name
     use com_cpl,        only : cpl_use_initial_conditions
     use com_cpl,        only : bcastGroup, impi
     use com_cpl,        only : write_history
@@ -220,8 +220,23 @@ contains
         !> Shutdown
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
-        write(stdout,*) 'CanCPL: Shutting down'
+        character(len=32) :: time_string = ""
+
+        time_string = get_time_string(cpl_clock)
+        write(stdout,*) 'CanCPL: Shutting down at '//trim(time_string)
+
+        ! Write restart
+        if ( len_trim(cpl_rs_file_name_out) < 1 ) then
+            write(stderr,*) "A filname for the output restart is required! (cpl_rs_file_name_out)"
+            flush(stderr)
+            call err_exit("cpl_shutdown", -1)
+        endif
+        call restart_write(trim(cpl_rs_file_name_out), time_string)
+
+        ! Print timers
         call print_timers()
+
+        ! Shut down!
         call MPI_FINALIZE(ierror)
     end subroutine cpl_shutdown
 
