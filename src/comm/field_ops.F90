@@ -627,10 +627,8 @@ module field_ops
                                                     time = store_time_seconds)
 
                     ! apply negative sign to yin/yang fields
-                    !yin_src_field  = -1*yin_src_field
-                    !yang_src_field = -1*yang_src_field
-                    yin_src_field(:)  = 0
-                    yang_src_field(:) = 0
+                    yin_src_field  = -1*yin_src_field
+                    yang_src_field = -1*yang_src_field
 
                 case("O_OTauy1") ! y-component of wind stress over ocean
                     yin_src_info_varname  = "VFSO_atm_yin"
@@ -644,10 +642,8 @@ module field_ops
                                                     time = store_time_seconds)
 
                     ! apply negative sign to yin/yang fields
-                    !yin_src_field  = -1*yin_src_field
-                    !yang_src_field = -1*yang_src_field
-                    yin_src_field(:)  = 0
-                    yang_src_field(:) = 0
+                    yin_src_field  = -1*yin_src_field
+                    yang_src_field = -1*yang_src_field
 
                 case("O_ITaux1") ! x-component of wind stress over ice
                     yin_src_info_varname  = "UFSI_atm_yin"
@@ -661,10 +657,8 @@ module field_ops
                                                     time = store_time_seconds)
 
                     ! apply negative sign to yin/yang fields
-                    !yin_src_field  = -1*yin_src_field
-                    !yang_src_field = -1*yang_src_field
-                    yin_src_field(:)  = 0
-                    yang_src_field(:) = 0
+                    yin_src_field  = -1*yin_src_field
+                    yang_src_field = -1*yang_src_field
 
                 case("O_ITauy1") ! y-component of wind stress over ice
                     yin_src_info_varname  = "VFSI_atm_yin"
@@ -678,10 +672,8 @@ module field_ops
                                                     time = store_time_seconds)
 
                     ! apply negative sign to yin/yang fields
-                    !yin_src_field  = -1*yin_src_field
-                    !yang_src_field = -1*yang_src_field
-                    yin_src_field(:)  = 0
-                    yang_src_field(:) = 0
+                    yin_src_field  = -1*yin_src_field
+                    yang_src_field = -1*yang_src_field
 
                 case("O_QsrIce") ! solar heat flux over ice
                     yin_src_info_varname  = "FSGI_atm_yin"
