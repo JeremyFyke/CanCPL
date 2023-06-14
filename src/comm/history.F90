@@ -708,7 +708,7 @@ contains
 
                 ! check for specific names
                 select case( trim(var_info%name) )
-                    case ("FLND_atm_yin","FLND_atm_yang") ! we don't want these defined with a time dimension
+                    case ("FLND_atm_yin","FLND_atm_yang","GMSK_atm_yin","GMSK_atm_yang") ! we don't want these defined with a time dimension
                         is_ignored_variable = .true.
                 end select
 
