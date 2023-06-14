@@ -1715,7 +1715,7 @@ module com_cpl
                 call err_exit(method,-4)
             end if
 
-            call copy_cpl_vinfo_t(tmp_var_list(i), cpl_var_list(i)) 
+            call copy_cpl_vinfo_t(tmp_var_list(i), cpl_var_list(i))
         end do
         write(stdout, *) "  Found ", var_count, " different variables"
 
@@ -2994,8 +2994,6 @@ module com_cpl
         if ( use_gem ) then
           call bcast_inter(atm_cell_areas_yin, atm_master, "cpl")
           call bcast_inter(atm_cell_areas_yang, atm_master, "cpl")
-          call bcast_inter(atm_panel_weights_yin, atm_master, "cpl")
-          call bcast_inter(atm_panel_weights_yang, atm_master, "cpl")
           call bcast_inter(atm_center_lats_yin, atm_master, "cpl")
           call bcast_inter(atm_center_lons_yin, atm_master, "cpl")
           call bcast_inter(atm_corner_lats_yin, atm_master, "cpl")
@@ -3014,10 +3012,12 @@ module com_cpl
 
       !--- Land mask from the AGCM
       if ( rank == cpl_master ) then
-        !--- Only the coupler gets the atm land mask
+        !--- Only the coupler gets the atm land mask and panel weights
         if ( use_gem ) then
             call recv_data_rec(atm_fland_yin,  ibuf, atm_master, "FLND_atm_yin")
             call recv_data_rec(atm_fland_yang, ibuf, atm_master, "FLND_atm_yang")
+            call recv_data_rec(atm_panel_weights_yin,  ibuf, atm_master, "GMSK_atm_yin")
+            call recv_data_rec(atm_panel_weights_yang, ibuf, atm_master, "GMSK_atm_yang")
         else
             if ( associated(atm_lmask) ) deallocate(atm_lmask)
             allocate( atm_lmask((nlon_a+olap_a)*nlat_a) )
