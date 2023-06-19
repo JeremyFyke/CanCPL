@@ -524,6 +524,7 @@ module com_cpl
   real(kind=8), allocatable, dimension(:,:), public :: atm_corner_lons_yin
   real(kind=8), allocatable, dimension(:,:), public :: atm_cell_areas_yin
   real(kind=8), allocatable, dimension(:,:), public :: atm_panel_weights_yin ! gives the fraction of a cell that isn't in the overlap region
+  real(kind=8), allocatable, dimension(:)  , public :: atm_panel_weights_yin_1d
   real(kind=8), allocatable, dimension(:,:), public :: atm_fland_yin
   real(kind=8), allocatable, dimension(:,:), public :: atm_center_lats_yang
   real(kind=8), allocatable, dimension(:,:), public :: atm_center_lons_yang
@@ -531,6 +532,7 @@ module com_cpl
   real(kind=8), allocatable, dimension(:,:), public :: atm_corner_lons_yang
   real(kind=8), allocatable, dimension(:,:), public :: atm_cell_areas_yang
   real(kind=8), allocatable, dimension(:,:), public :: atm_panel_weights_yang ! gives the fraction of a cell that isn't in the overlap region
+  real(kind=8), allocatable, dimension(:)  , public :: atm_panel_weights_yang_1d
   real(kind=8), allocatable, dimension(:,:), public :: atm_fland_yang
 
   !> atm_kount is the time step index used in the AGCM
@@ -2978,6 +2980,8 @@ module com_cpl
                      atm_corner_lons_yang  (atm_nlon+1,atm_nlat+1), &
                      atm_fland_yin         (atm_nlon,  atm_nlat  ), &
                      atm_fland_yang        (atm_nlon,  atm_nlat  ))
+            allocate(atm_panel_weights_yin_1d (atm_nlon*atm_nlat), &
+                     atm_panel_weights_yang_1d(atm_nlon*atm_nlat))
           else
               if ( associated(atm_grid_cell_area) ) deallocate(atm_grid_cell_area)
               allocate( atm_grid_cell_area(atm_nlon,atm_nlat) )
@@ -3018,6 +3022,8 @@ module com_cpl
             call recv_data_rec(atm_fland_yang, ibuf, atm_master, "FLND_atm_yang")
             call recv_data_rec(atm_panel_weights_yin,  ibuf, atm_master, "GMSK_atm_yin")
             call recv_data_rec(atm_panel_weights_yang, ibuf, atm_master, "GMSK_atm_yang")
+            atm_panel_weights_yin_1d  = reshape(atm_panel_weights_yin (1:atm_nlon, 1:atm_nlat), (/atm_nlon*atm_nlat/))
+            atm_panel_weights_yang_1d = reshape(atm_panel_weights_yang(1:atm_nlon, 1:atm_nlat), (/atm_nlon*atm_nlat/))
         else
             if ( associated(atm_lmask) ) deallocate(atm_lmask)
             allocate( atm_lmask((nlon_a+olap_a)*nlat_a) )

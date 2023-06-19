@@ -981,79 +981,11 @@ module field_ops
         deallocate(curr_method)
 
         contains
-            subroutine apply_panel_weights(corrected_fld, src_fld, panel_weights, lon_overlap, num_lons, num_lats)
-                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                ! Apply panel weights to source field, accounting for longitudinal overlap
-                !
-                !   TODO: assess if we can avoid copying the weights..
-                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                implicit none
-
-                ! INPUTS
-                real(kind = dp), dimension(:),   intent(in) :: src_fld          ! contains overlaps
-                real(kind = dp), dimension(:,:), intent(in) :: panel_weights    ! does not contain overlaps
-                integer,                         intent(in) :: lon_overlap
-                integer,                         intent(in) :: num_lons
-                integer,                         intent(in) :: num_lats
-
-                ! OUTPUTS
-                real(kind = dp), allocatable, dimension(:), intent(out) :: corrected_fld
-
-                ! LOCAL
-                real(kind = dp), dimension((num_lons+lon_overlap)*num_lats) :: weights_1d
-                character(:), allocatable :: curr_method
-
-                curr_method = "apply_panel_weights"
-
-                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                ! Make sure the size of panel weights and src field is as expected
-                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                if ( size(panel_weights,1) /= num_lons .or. size(panel_weights,2) /= num_lats ) then
-                    write(stderr,*) curr_method, "size mismatch! Incoming panel weights should be", num_lons, "by", num_lats
-                    write(stderr,*) "   but we got", size(panel_weights,1), "by", size(panel_weights,2)
-                    flush(stderr)
-                    call err_exit(curr_method,-1)
-                end if
-                if ( size(src_fld) /= (num_lons+lon_overlap)*num_lats ) then
-                    write(stderr,*) curr_method, "size mismatch! In coming source field should be of size", &
-                                        (num_lons+lon_overlap)*num_lats
-                    write(stderr,*) "   but we got", size(src_fld)
-                    flush(stderr)
-                    call err_exit(curr_method,-2)
-                end if
-
-                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                ! Get 1d representation of the weights
-                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                if ( lon_overlap == 0 ) then
-                    ! don't need any overlaps, so use weights directly
-                    weights_1d = reshape( panel_weights(1:num_lons, 1:num_lats), (/num_lons*num_lats/) )
-                else
-                    ! We currently bail if a non-zero overlap is used. Cancpl needs to be updated to
-                    !   handle overlaps in GEM, if desired
-                    write(stderr,*) curr_method, "non-zero overlaps are not supported on Yin Yang grid"
-                    flush(stderr)
-                    call err_exit(curr_method,-1)
-                end if
-
-                !~~~~~~~~~~~~~~~
-                ! Apply weights
-                !~~~~~~~~~~~~~~~
-                allocate(corrected_fld(size(src_fld)))
-                corrected_fld = weights_1d*src_fld
-
-                !~~~~~~~~~~
-                ! Clean up
-                !~~~~~~~~~~
-                deallocate(curr_method)
-
-            end subroutine apply_panel_weights
-
             subroutine local_yinyang2orca(yin_src_info_var, yin_src_fld_name, yin_src_fld,    &
                                           yang_src_info_var, yang_src_fld_name, yang_src_fld, &
                                           nemo_fld, nemo_fld_name,                            &
                                           correct_neg2zero)
-                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Regrid source yin/yang fields onto nemo grid via
                 !
                 !   1. Apply Goddard weights to the yin/yang fields,
@@ -1070,28 +1002,39 @@ module field_ops
                 !
                 !   5. (if desired) correct negative values to 0
                 !
-                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                !   Note: To make use of the existing regrid toolset, we elected to
+                !       run the goddard weights through the regrid operations
+                !       at each regrid step. This isn't ideal, as the BEST
+                !       way to do this would be to attach it to route handles
+                !       as they are derived, which would allow us to only do it once.
+                !       However, for now we are okay with this inefficiency, as
+                !       once the regrid route handles are derived.. the operation is
+                !       cheap, and the coupler is definitely not the throughput bottleneck.
+                !       Nevertheless, we should do the work to refactor the route handle
+                !       derivation and only do the correction calculation once.
+                !
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
                 implicit none
 
                 ! INPUTS
                 character(*),                  intent(in) :: yin_src_info_var, yang_src_info_var ! used to get grid information
                 character(*),                  intent(in) :: yin_src_fld_name, yang_src_fld_name ! set ESMF field name
-                real(kind = dp), dimension(:), intent(in) :: yin_src_fld, yang_src_fld  ! source values on yin/yang grids
                 character(*),                  intent(in) :: nemo_fld_name
                 logical,                       intent(in) :: correct_neg2zero
+                real(kind = dp), dimension(1:(atm_nlon*atm_nlat)), intent(in) :: yin_src_fld, yang_src_fld  ! source values on yin/yang grids
 
                 ! OUTPUTS
                 real(kind = dp), pointer, dimension(:), intent(out) :: nemo_fld
 
                 ! LOCAL
                 type(cpl_vinfo_t) :: nemo_dest_var_info
-                !real(kind = dp), pointer, dimension(:) :: yin_global_correction
-                !real(kind = dp), pointer, dimension(:) :: yang_global_correction
+                real(kind = dp), pointer, dimension(:) :: yin_global_correction
+                real(kind = dp), pointer, dimension(:) :: yang_global_correction
                 real(kind = dp), pointer, dimension(:) :: nemo_yin_contribution
                 real(kind = dp), pointer, dimension(:) :: nemo_yang_contribution
-                real(kind = dp), allocatable, dimension(:) :: panel_corrected_yin_fld
-                real(kind = dp), allocatable, dimension(:) :: panel_corrected_yang_fld
+                real(kind = dp), dimension(1:(atm_nlon*atm_nlat)) :: panel_corrected_yin_fld
+                real(kind = dp), dimension(1:(atm_nlon*atm_nlat)) :: panel_corrected_yang_fld
 
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Get the destination regrid information
@@ -1103,10 +1046,13 @@ module field_ops
                 !   where there are unique solutions (i.e. remove contr from
                 !   overlap region)
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                call apply_panel_weights(panel_corrected_yin_fld,  yin_src_fld,  atm_panel_weights_yin, &
-                                           lon_overlap = olap_a, num_lons = nlon_a, num_lats = nlat_a)
-                call apply_panel_weights(panel_corrected_yang_fld, yang_src_fld, atm_panel_weights_yang, &
-                                           lon_overlap = olap_a, num_lons = nlon_a, num_lats = nlat_a)
+                if ( olap_a /= 0 ) then
+                    write(stderr,*) "local_yinyang2orca: Yin-Yang -> Orca grid currently doesn't support olap_a /= 0!"
+                    flush(stderr)
+                    call err_exit("local_yinyang2orca",-1)
+                end if
+                panel_corrected_yin_fld  = atm_panel_weights_yin_1d*yin_src_fld
+                panel_corrected_yang_fld = atm_panel_weights_yang_1d*yang_src_fld
 
                 !~~~~~~~~~~~~~~~~~~~~
                 ! Regrid Yin -> Orca
@@ -1136,12 +1082,41 @@ module field_ops
                                   use_dst_mask  = nemo_dest_var_info%regrid%use_dst_mask, &
                                   missing_value = 0.0_8)
 
+                !~~~~~~~~~~~~~~~~~~~~
+                ! Derive correction
+                !~~~~~~~~~~~~~~~~~~~~
+                ! TODO: refactor routehandles so we don't need to do this every time
+                ! Yin portion
+                call regrid_Field(src_name      = yin_src_info_var, &
+                                  src_data      = atm_panel_weights_yin_1d, &
+                                  src_fld_name  = "god_weights_yin", &
+                                  dst_name      = nemo_fld_name, &
+                                  dst_data      = yin_global_correction, &
+                                  dst_fld_name  = "crctn_yin", &
+                                  method        = nemo_dest_var_info%regrid%method, &
+                                  norm_type     = nemo_dest_var_info%regrid%norm_opt, &
+                                  use_src_mask  = .false., &
+                                  use_dst_mask  = .false., &
+                                  missing_value = 0.0_8)
+
+                ! Yan portion
+                call regrid_Field(src_name      = yang_src_info_var, &
+                                  src_data      = atm_panel_weights_yang_1d, &
+                                  src_fld_name  = "god_weights_yang", &
+                                  dst_name      = nemo_fld_name, &
+                                  dst_data      = yang_global_correction, &
+                                  dst_fld_name  = "crctn_yang", &
+                                  method        = nemo_dest_var_info%regrid%method, &
+                                  norm_type     = nemo_dest_var_info%regrid%norm_opt, &
+                                  use_src_mask  = .false., &
+                                  use_dst_mask  = .false., &
+                                  missing_value = 0.0_8)
+
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                ! Sum Yin/Ynag contributions and apply correction to smooth out seam
+                ! Sum Yin/Yang contributions and apply correction to smooth out seam
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 allocate(nemo_fld(size(nemo_yang_contribution)))
-                !nemo_fld = ( nemo_yin_contribution + nemo_yang_contribution ) / ( yin_global_correction + yang_global_correction )
-                nemo_fld = nemo_yin_contribution + nemo_yang_contribution
+                nemo_fld = ( nemo_yin_contribution + nemo_yang_contribution ) / ( yin_global_correction + yang_global_correction )
 
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Correct negative values to zero
