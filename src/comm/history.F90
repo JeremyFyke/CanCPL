@@ -473,7 +473,7 @@ contains
         !   done to do that, this routine should be removed.
         !
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        use com_cpl, only : nemo_tmask
+        use com_cpl, only : nemo_tmask, ocn_grid_cell_area
         use com_cpl, only : atm_cell_areas_yin, atm_panel_weights_yin, atm_fland_yin
         use com_cpl, only : atm_cell_areas_yang, atm_panel_weights_yang, atm_fland_yang
         implicit none
@@ -497,47 +497,57 @@ contains
 
         select case (trim(grid_name))
             case("ocn")
-                call add_fields(nemo_tmask, "nemo_tmask", "nemo_tmask", "1")
+                ! the tmask already had the overlaps added
+                call add_fields(nemo_tmask, "nemo_tmask",    "nemo_tmask",     "1")
+
+                ! the ocean grid cell area was pulled right from the grid definition
+                !   so it DOESN'T include overlaps. Need to add them
+                call add_overlaps(work_array, ocn_grid_cell_area, olap, rc)
+                if ( rc /= 0 ) then
+                    call err_exit(method//": add overlaps for cell areas", -1)
+                end if
+                call add_fields(work_array, "cell_area_ocn", "Cell Areas Ocn", "m^2")
+
             case("atm_yin")
                 ! cell areas
                 call add_overlaps(work_array, atm_cell_areas_yin, olap, rc)
                 if ( rc /= 0 ) then
-                    call err_exit(method//": add overlaps for cell areas", -1)
+                    call err_exit(method//": add overlaps for yin cell areas", -1)
                 end if
                 call add_fields(work_array, "cell_area_atm_yin", "Cell Areas Yin", "m^2")
 
                 ! goddard weights
                 call add_overlaps(work_array, atm_panel_weights_yin, olap, rc)
                 if ( rc /= 0 ) then
-                    call err_exit(method//": add overlaps for goddard weights", -1)
+                    call err_exit(method//": add overlaps for yin goddard weights", -1)
                 end if
                 call add_fields(work_array, "god_weights_atm_yin", "Goddard Weights Yin", "1")
 
                 ! land fraction (non ocean)
                 call add_overlaps(work_array, atm_fland_yin, olap, rc)
                 if ( rc /= 0 ) then
-                    call err_exit(method//": add overlaps for land fraction", -1)
+                    call err_exit(method//": add overlaps for yin land fraction", -1)
                 end if
                 call add_fields(work_array, "flno_atm_yin", "Land Fraction (non ocean)", "1")
             case("atm_yang")
                 ! cell areas
                 call add_overlaps(work_array, atm_cell_areas_yang, olap, rc)
                 if ( rc /= 0 ) then
-                    call err_exit(method//": add overlaps for cell areas", -1)
+                    call err_exit(method//": add overlaps for yang cell areas", -1)
                 end if
                 call add_fields(work_array, "cell_area_atm_yang", "Cell Areas Yang", "m^2")
 
                 ! goddard weights
                 call add_overlaps(work_array, atm_panel_weights_yang, olap, rc)
                 if ( rc /= 0 ) then
-                    call err_exit(method//": add overlaps for goddard weights", -1)
+                    call err_exit(method//": add overlaps for yang goddard weights", -1)
                 end if
                 call add_fields(work_array, "god_weights_atm_yang", "Goddard Weights Yang", "1")
 
                 ! land fraction (non ocean)
                 call add_overlaps(work_array, atm_fland_yang, olap, rc)
                 if ( rc /= 0 ) then
-                    call err_exit(method//": add overlaps for land fraction", -1)
+                    call err_exit(method//": add overlaps for yang land fraction", -1)
                 end if
                 call add_fields(atm_fland_yang, "flno_atm_yang", "Land Fraction (non ocean)", "1")
             case default
