@@ -49,6 +49,7 @@ module cpl_gem_main_mod
     type(ESMF_TimeInterval) :: simulation_length, esmf_time_step
     type(ESMF_Clock) :: cpl_clock
     character(20) :: start_date, stop_date
+    logical :: write_corrections_to_history_file = .true.
 
 contains
     subroutine cpl_init()
@@ -194,7 +195,11 @@ contains
             write(stdout,*) curr_method, ": Writing history file at ", cpl_elapsed_time_secs
             fractional_days = real(cpl_elapsed_time_secs,dp)/real(seconds_per_day,dp)
             call history_write(cpl_hist_file_name, &
-                                days_since_sim_start = fractional_days)
+                                days_since_sim_start = fractional_days, &
+                                write_variable_correction = write_corrections_to_history_file)
+
+            ! After writing corrections the first, avoid trying to do it at later steps
+            write_corrections_to_history_file = .false.
         end if
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -423,7 +428,8 @@ contains
         if ( write_history ) then
             call history_write(cpl_hist_file_name, &
                                 days_since_sim_start = 0.0_dp, &
-                                date_of_sim_start = start_date)
+                                date_of_sim_start = start_date, &
+                                write_variable_correction = .false.) ! never try to write corrections at hist file init
         end if
     end subroutine init_cpl_fields
 end module cpl_gem_main_mod

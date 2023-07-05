@@ -378,6 +378,10 @@ module com_cpl
   !> Switch to say if we are using GEM or the spectral model
   logical, public :: use_gem = .false.
 
+  !> When using a yyg, define the type of correction method:
+  !     yyg_correction_type = "goddard_weighting"
+  character(32), public :: yyg_correction_type = "goddard_weighting"
+
   !> Switch to tell the coupler that nemo is being used
   logical, public :: use_nemo = .true.
 

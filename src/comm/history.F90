@@ -34,9 +34,19 @@ module history
 
 contains
 
-    subroutine history_write(history_filename, days_since_sim_start, date_of_sim_start)
+    subroutine history_write(history_filename, days_since_sim_start, date_of_sim_start, write_variable_correction)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Write coupler variables to the history file at the given timestep
+        !
+        !
+        !   If write_variable_correction = .true., check if a correction field
+        !       has already been written to the history file. If so, do nothing.
+        !       If not, try to find a VARNAME_crctn field in the internal storage
+        !       and add it to the history file, where the correction field is
+        !       a correction that gets applied to the variable after regridding.
+        !
+        !       See the pertinent local_* regrid routines under the prepare_*
+        !       routines in field_ops if these are applied.
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
 
@@ -46,6 +56,7 @@ contains
         character(*),  intent(in)           :: history_filename
         real(kind=dp), intent(in)           :: days_since_sim_start
         character(*),  intent(in), optional :: date_of_sim_start
+        logical,       intent(in)           :: write_variable_correction
 
         !~~~~~~
         ! LOCAL
@@ -60,9 +71,12 @@ contains
         integer                     :: nlat, nlon, olap
         integer                     :: time_dim_id, time_var_id, num_time_levels, new_time_level
         integer                     :: var_id
+        integer                     :: crctn_id
+        integer, dimension(3)       :: dimids
         integer(kind=idp)           :: seconds_since_sim_start
         type(cpl_vinfo_t)           :: tmp_vinfo
         character(:), allocatable   :: method
+        character(:), allocatable   :: crctn_varname
         type(history_var_info), allocatable, dimension(:) :: history_vars_to_write
         character(len=16),      allocatable, dimension(:) :: uniq_short_grid_names
         real(kind=dp), pointer,     dimension(:)          :: vals(:) ! ... needs to be a pointer to work with store_readRecord
@@ -206,6 +220,81 @@ contains
             call nc_error_handler(history_file_id, ncstat, error_num, &
                                     "writing "//trim(history_vars_to_write(i)%var_name)//" in "//trim(history_filename))
             error_num = error_num+1
+
+            ! Potentially add a variable correction
+            if ( write_variable_correction ) then
+                write(stdout,*) method, ": attempting to write variable corrections"
+                crctn_varname = trim(history_vars_to_write(i)%var_name)//"_crctn"
+
+                ! Check if the correction variable is already in the file.. if so.. don't do anything
+                ncstat = nf90_inq_varid(history_file_id, crctn_varname, crctn_id)
+                if ( ncstat /= NF90_NOERR ) then
+                    ! Correction var isn't in the file, if its in storage, pull it and add to file
+                    if ( store_GetIndex(crctn_varname, anygid) > 0 ) then
+                        vals(:)     = 0
+                        vals2d(:,:) = 0
+                        nwrds       = store_readRecord(crctn_varname, anygid, vals, idx = -1)
+
+                        ! make sure we get the right size of data
+                        if ( nwrds /= (nlon+olap)*nlat ) then
+                            write(stderr,*) method, " Size mismatch when reading the correction for", &
+                                                    trim(history_vars_to_write(i)%var_name)
+                            write(stderr,*) "   from storage! Expected ", (nlon+olap)*nlat, " but found", nwrds
+                            flush(stderr)
+                            call err_exit(method, -3)
+                        end if
+
+                        ! reshape into 2d field
+                        vals2d(:,:) = reshape( vals(1:nwrds), (/nlon+olap, nlat/))
+
+                        ! define a new correction variable, with the same dimensions as the parent variable
+                        !   (which is the correction is applied to)
+                        !---- first enter redef mode
+                        ncstat = nf90_redef(history_file_id)
+                        call nc_error_handler(history_file_id, ncstat, error_num, &
+                                                "Putting "//trim(history_filename)//" into redef mode")
+                        error_num = error_num + 1
+
+                        !---- now get the dimension ids for the parent variable
+                        ncstat = nf90_inquire_variable(history_file_id, var_id, dimids = dimids)
+                        call nc_error_handler(history_file_id, ncstat, error_num, &
+                                    "Extracting dim ids for "//trim(history_vars_to_write(i)%var_name)// &
+                                    " in "//trim(history_filename))
+                        error_num = error_num + 1
+
+                        !---- define new variable
+                        !   using only the first two (spatial dims) of the parent variable
+                        ncstat = nf90_def_var(history_file_id, crctn_varname, NF90_DOUBLE, dimids(1:2), crctn_id)
+                        call nc_error_handler(history_file_id, ncstat, error_num, &
+                                    "Defining correction var for "//trim(history_vars_to_write(i)%var_name)// &
+                                    " in "//trim(history_filename))
+                        error_num = error_num + 1
+
+                        !---- end def mode
+                        ncstat = nf90_enddef(history_file_id)
+                        call nc_error_handler(history_file_id, ncstat, error_num, &
+                                    "Ending (re)definition mode for "//trim(history_filename))
+                        error_num = error_num + 1
+
+                        ! write the correction variable
+                        ncstat = nf90_put_var(history_file_id, crctn_id, vals2d, &
+                                              start = (/ 1, 1 /),           &
+                                              count = (/nlon+olap, nlat/))
+                        call nc_error_handler(history_file_id, ncstat, error_num, &
+                                    " Writing correction var for "//trim(history_vars_to_write(i)%var_name)// &
+                                    " in "//trim(history_filename))
+                        error_num = error_num + 1
+
+
+                    else
+                        write(stderr,*) method, ": no correction found for ", trim(history_vars_to_write(i)%var_name)
+                        write(stderr,*) "   not including in history file"
+                        flush(stderr)
+                    end if
+                end if
+
+
+            end if
         end do
 
         !~~~~~~~~~~~~~~~~~~~~
@@ -214,6 +303,9 @@ contains
         ncstat = nf90_close(history_file_id)
         call nc_error_handler(history_file_id, ncstat, error_num, "closing "//trim(history_filename)//" after writing")
         deallocate(method, history_vars_to_write, uniq_short_grid_names, vals2d, vals)
+        if (allocated(crctn_varname)) then
+            deallocate(crctn_varname)
+        end if
 
     end subroutine history_write
 
@@ -721,6 +813,11 @@ contains
                     case ("FLND_atm_yin","FLND_atm_yang","GMSK_atm_yin","GMSK_atm_yang") ! we don't want these defined with a time dimension
                         is_ignored_variable = .true.
                 end select
+
+                ! check for correction vars (they get added in a different place without time dimensions
+                if ( index(trim(var_info%name), "_crctn") > 0 ) then
+                    is_ignored_variable = .true.
+                end if
 
             end function is_ignored_variable
 

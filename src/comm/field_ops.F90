@@ -945,15 +945,16 @@ module field_ops
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
             ! NOTE: we currently copy the use of filter_group_ID from the spectral system..
             !   but work should be done to assess the need
-            call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,  &
-                                    yin_src_fld_name  = yin_src_field_name,    &
-                                    yin_src_fld       = yin_src_field,         &
-                                    yang_src_info_var = yang_src_info_varname, &
-                                    yang_src_fld_name = yang_src_field_name,   &
-                                    yang_src_fld      = yang_src_field,        &
-                                    nemo_fld          = nemo_target_field,     &
-                                    nemo_fld_name     = nemo_output_name,      &
-                                    correct_neg2zero  = correct_negative_to_zero)
+            call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,       &
+                                    yin_src_fld_name  = yin_src_field_name,         &
+                                    yin_src_fld       = yin_src_field,              &
+                                    yang_src_info_var = yang_src_info_varname,      &
+                                    yang_src_fld_name = yang_src_field_name,        &
+                                    yang_src_fld      = yang_src_field,             &
+                                    nemo_fld          = nemo_target_field,          &
+                                    nemo_fld_name     = nemo_output_name,           &
+                                    correct_neg2zero  = correct_negative_to_zero,   &
+                                    yyg_crctn_type    = trim(yyg_correction_type) )
             gid = filter_group_ID(nemo_output_name, atm_gid)
             call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
 
@@ -984,34 +985,27 @@ module field_ops
             subroutine local_yinyang2orca(yin_src_info_var, yin_src_fld_name, yin_src_fld,    &
                                           yang_src_info_var, yang_src_fld_name, yang_src_fld, &
                                           nemo_fld, nemo_fld_name,                            &
-                                          correct_neg2zero)
+                                          correct_neg2zero, yyg_crctn_type)
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                ! Regrid source yin/yang fields onto nemo grid via
+                ! Regrid source yin/yang fields onto the nemo grid via:
                 !
-                !   1. Apply Goddard weights to the yin/yang fields,
-                !       which effectively masks out portions of the fields
-                !       that are in the overlapping region
+                !   1. preprocessing the fields according to the yyg correction method
                 !
-                !   2. Regrid the panel corrected fields:
+                !   2. regrid the preprocessed fields:
                 !       yin  -> orca_yin
                 !       yang -> orca_yang
                 !
-                !   3. orca_global = orca_yin + orca_yang
+                !   3. sum the orca_* fields to fully populate global orca field
+                !       orca_global = orca_yin + orca_yang
                 !
-                !   4. apply correction to smooth out seams
+                !   4. apply correction to global field to account to potential double
+                !       counting along the yyg seam, where the correction is derived
+                !       according to the yyg correction method
                 !
                 !   5. (if desired) correct negative values to 0
                 !
-                !   Note: To make use of the existing regrid toolset, we elected to
-                !       run the goddard weights through the regrid operations
-                !       at each regrid step. This isn't ideal, as the BEST
-                !       way to do this would be to attach it to route handles
-                !       as they are derived, which would allow us to only do it once.
-                !       However, for now we are okay with this inefficiency, as
-                !       once the regrid route handles are derived.. the operation is
-                !       cheap, and the coupler is definitely not the throughput bottleneck.
-                !       Nevertheless, we should do the work to refactor the route handle
-                !       derivation and only do the correction calculation once.
+                !   TODO:
+                !       - try to avoid allocations
                 !
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -1021,6 +1015,7 @@ module field_ops
                 character(*),                  intent(in) :: yin_src_info_var, yang_src_info_var ! used to get grid information
                 character(*),                  intent(in) :: yin_src_fld_name, yang_src_fld_name ! set ESMF field name
                 character(*),                  intent(in) :: nemo_fld_name
+                character(*),                  intent(in) :: yyg_crctn_type
                 logical,                       intent(in) :: correct_neg2zero
                 real(kind = dp), dimension(1:(atm_nlon*atm_nlat)), intent(in) :: yin_src_fld, yang_src_fld  ! source values on yin/yang grids
 
@@ -1029,36 +1024,43 @@ module field_ops
 
                 ! LOCAL
                 type(cpl_vinfo_t) :: nemo_dest_var_info
-                real(kind = dp), pointer, dimension(:) :: yin_global_correction
-                real(kind = dp), pointer, dimension(:) :: yang_global_correction
+                character(:), allocatable :: crctn_varname
+                integer                                :: nemo_fld_size
+                integer                                :: atm_fld_size
                 real(kind = dp), pointer, dimension(:) :: nemo_yin_contribution
                 real(kind = dp), pointer, dimension(:) :: nemo_yang_contribution
-                real(kind = dp), dimension(1:(atm_nlon*atm_nlat)) :: panel_corrected_yin_fld
-                real(kind = dp), dimension(1:(atm_nlon*atm_nlat)) :: panel_corrected_yang_fld
+                real(kind = dp), pointer, dimension(:) :: seam_correction
+                real(kind = dp), dimension(1:(atm_nlon*atm_nlat)) :: preprocd_yin_fld
+                real(kind = dp), dimension(1:(atm_nlon*atm_nlat)) :: preprocd_yang_fld
 
-                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                ! Get the destination regrid information
-                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                nemo_dest_var_info = find_cpl_vinfo(name = trim(nemo_fld_name))
-
-                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                ! Apply panel weights to limit yin/yang contributions to where
-                !   where there are unique solutions (i.e. remove contr from
-                !   overlap region)
-                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Make sure we have a valid configuration
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 if ( olap_a /= 0 ) then
                     write(stderr,*) "local_yinyang2orca: Yin-Yang -> Orca grid currently doesn't support olap_a /= 0!"
                     flush(stderr)
                     call err_exit("local_yinyang2orca",-1)
                 end if
-                panel_corrected_yin_fld  = atm_panel_weights_yin_1d*yin_src_fld
-                panel_corrected_yang_fld = atm_panel_weights_yang_1d*yang_src_fld
+
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Get the destination regrid information
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                nemo_dest_var_info = find_cpl_vinfo(name = trim(nemo_fld_name))
+                nemo_fld_size = (nemo_dest_var_info%nlon + nemo_dest_var_info%olap)*nemo_dest_var_info%nlat
+                atm_fld_size  = atm_nlon*atm_nlat ! needs to be updated if olap /= 0
+
+                !~~~~~~~~~~~~~~~~~~~
+                ! Preprocess fields
+                !~~~~~~~~~~~~~~~~~~~
+                call preprocess_yyg_fields( inp_yin_fld = yin_src_fld, inp_yang_fld = yang_src_fld, &
+                                            pp_yin_fld = preprocd_yin_fld, pp_yang_fld = preprocd_yang_fld, &
+                                            arr_size = atm_fld_size, yyg_crctn_type = yyg_crctn_type)
 
                 !~~~~~~~~~~~~~~~~~~~~
                 ! Regrid Yin -> Orca
                 !~~~~~~~~~~~~~~~~~~~~
                 call regrid_Field(src_name      = yin_src_info_var, &
-                                  src_data      = panel_corrected_yin_fld, &
+                                  src_data      = preprocd_yin_fld, &
                                   src_fld_name  = yin_src_fld_name, &
                                   dst_name      = nemo_fld_name, &
                                   dst_data      = nemo_yin_contribution, &
@@ -1072,7 +1074,7 @@ module field_ops
                 ! Regrid Yang -> Orca
                 !~~~~~~~~~~~~~~~~~~~~~
                 call regrid_Field(src_name      = yang_src_info_var, &
-                                  src_data      = panel_corrected_yang_fld, &
+                                  src_data      = preprocd_yang_fld, &
                                   src_fld_name  = yang_src_fld_name, &
                                   dst_name      = nemo_fld_name, &
                                   dst_data      = nemo_yang_contribution, &
@@ -1082,41 +1084,18 @@ module field_ops
                                   use_dst_mask  = nemo_dest_var_info%regrid%use_dst_mask, &
                                   missing_value = 0.0_8)
 
-                !~~~~~~~~~~~~~~~~~~~~
-                ! Derive correction
-                !~~~~~~~~~~~~~~~~~~~~
-                ! TODO: refactor routehandles so we don't need to do this every time
-                ! Yin portion
-                call regrid_Field(src_name      = yin_src_info_var, &
-                                  src_data      = atm_panel_weights_yin_1d, &
-                                  src_fld_name  = "god_weights_yin", &
-                                  dst_name      = nemo_fld_name, &
-                                  dst_data      = yin_global_correction, &
-                                  dst_fld_name  = "crctn_yin", &
-                                  method        = nemo_dest_var_info%regrid%method, &
-                                  norm_type     = nemo_dest_var_info%regrid%norm_opt, &
-                                  use_src_mask  = .false., &
-                                  use_dst_mask  = .false., &
-                                  missing_value = 0.0_8)
-
-                ! Yan portion
-                call regrid_Field(src_name      = yang_src_info_var, &
-                                  src_data      = atm_panel_weights_yang_1d, &
-                                  src_fld_name  = "god_weights_yang", &
-                                  dst_name      = nemo_fld_name, &
-                                  dst_data      = yang_global_correction, &
-                                  dst_fld_name  = "crctn_yang", &
-                                  method        = nemo_dest_var_info%regrid%method, &
-                                  norm_type     = nemo_dest_var_info%regrid%norm_opt, &
-                                  use_src_mask  = .false., &
-                                  use_dst_mask  = .false., &
-                                  missing_value = 0.0_8)
+                !~~~~~~~~~~~~~~~~~~~~~~~
+                ! Get/derive correction
+                !~~~~~~~~~~~~~~~~~~~~~~~
+                call get_yyg_seam_correction(var_info = nemo_dest_var_info, ocn_size = nemo_fld_size,   &
+                                                atm_size = atm_fld_size, correction = seam_correction,  &
+                                                yyg_crctn_type = yyg_crctn_type)
 
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Sum Yin/Yang contributions and apply correction to smooth out seam
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                allocate(nemo_fld(size(nemo_yang_contribution)))
-                nemo_fld = ( nemo_yin_contribution + nemo_yang_contribution ) / ( yin_global_correction + yang_global_correction )
+                allocate(nemo_fld(nemo_fld_size)) ! try to avoid allocating this
+                nemo_fld = ( nemo_yin_contribution + nemo_yang_contribution ) / seam_correction
 
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Correct negative values to zero
@@ -1124,7 +1103,168 @@ module field_ops
                 if ( correct_neg2zero ) then
                     where (nemo_fld < 0) nemo_fld = 0
                 end if
+
+                !~~~~~~~~~~
+                ! Clean up
+                !~~~~~~~~~~
+                deallocate(nemo_yin_contribution)
+                deallocate(nemo_yang_contribution)
+                deallocate(seam_correction)
             end subroutine local_yinyang2orca
+
+            subroutine preprocess_yyg_fields( inp_yin_fld, inp_yang_fld, pp_yin_fld, pp_yang_fld, arr_size, &
+                                                yyg_crctn_type)
+                use com_cpl, only: atm_panel_weights_yin_1d, atm_panel_weights_yang_1d
+                implicit none
+
+                ! INPUTS
+                integer,                              intent(in) :: arr_size
+                real(kind = dp), dimension(arr_size), intent(in) :: inp_yin_fld
+                real(kind = dp), dimension(arr_size), intent(in) :: inp_yang_fld
+                character(*),                         intent(in) :: yyg_crctn_type
+
+                ! OUTPUTS
+                real(kind = dp), dimension(arr_size), intent(out) :: pp_yin_fld
+                real(kind = dp), dimension(arr_size), intent(out) :: pp_yang_fld
+
+                ! LOCAL
+                character(22) :: method
+                method = "preprocess_yyg_fields"
+
+                select case ( trim(yyg_crctn_type) )
+                    case("goddard_weighting")
+                        if ( size(atm_panel_weights_yin_1d)  /= arr_size .or. &
+                             size(atm_panel_weights_yang_1d) /= arr_size) then
+                            write(stderr,*) method, ": goddard_weighting size mismatch!"
+                            write(stderr,*) "   the size of the goddard weight arrays are", size(atm_panel_weights_yin_1d),&
+                                            size(atm_panel_weights_yang_1d)
+                            write(stderr,*) "   but the input yin/yang fields are", arr_size
+                            flush(stderr)
+                            call err_exit(method,-1)
+                        end if
+
+                        ! Reduce the overlaps between the yin/yang fields by mutliplying them by the goddard weights
+                        pp_yin_fld  = inp_yin_fld*atm_panel_weights_yin_1d
+                        pp_yang_fld = inp_yang_fld*atm_panel_weights_yang_1d
+                    case default
+                        write(stderr,*) method, ": Unsupported correction type! --> ", trim(yyg_crctn_type), " <--"
+                        flush(stderr)
+                        call err_exit(method,-2)
+                end select
+            end subroutine preprocess_yyg_fields
+
+            subroutine get_yyg_seam_correction( var_info, ocn_size, atm_size, correction, yyg_crctn_type)
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! For the given variable, get its seam correction by
+                !   either pulling it from storage, or by deriving it
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                use com_cpl, only: atm_panel_weights_yin_1d, atm_panel_weights_yang_1d
+                implicit none
+
+                ! INPUTS
+                type(cpl_vinfo_t), intent(in) :: var_info
+                integer,           intent(in) :: ocn_size
+                integer,           intent(in) :: atm_size
+                character(*),      intent(in) :: yyg_crctn_type
+
+                ! OUTPUT
+                ! Note: we need to use a pointer here to satisfy existing interfaces :(
+                real(kind = dp), pointer, dimension(:), intent(out) :: correction
+
+                ! LOCAL
+                type(cpl_vinfo_t), pointer :: crctn_var_info ! UGH.. this needs to be a pointer to satisfy interfaces (TODO: refactor out all these improper pointers)
+                character(:), allocatable :: method, crctn_varname
+                integer :: rec_size
+                real(kind = dp), pointer, dimension(:) :: yin_crctn_contribution
+                real(kind = dp), pointer, dimension(:) :: yang_crctn_contribution
+                real(kind = dp), dimension(atm_size)   :: yin_crctn_src
+                real(kind = dp), dimension(atm_size)   :: yang_crtcn_src
+
+                method = "get_seam_correction"
+                crctn_varname  = trim(var_info%name)//"_crctn"
+
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Create a correction variable in the varlist
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Note: this is allows us to use the built in regrid tool
+                !   and get accurate print outs
+                allocate(crctn_var_info)
+                if ( .not. cpl_var_name_exists(name = crctn_varname) ) then
+                    call copy_cpl_vinfo_t(var_info, crctn_var_info)
+                    crctn_var_info%name      = crctn_varname
+                    crctn_var_info%ccc_name  = ""
+                    crctn_var_info%long_name = ""
+                    crctn_var_info%units     = ""
+                    crctn_var_info%tag       = cpl_var_new_tag(100)
+                    call add_cpl_var(crctn_var_info, exists = 2) ! abort if name exists
+                end if
+
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Pull correction from storage if it exists
+                !   else derive it and put into storage
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                if ( store_GetIndex(crctn_varname, anygid) > 0 ) then
+
+                    rec_size = store_readRecord(name = crctn_varname, gid = anygid, fdata = correction, idx = -1)
+                    if ( rec_size /= ocn_size ) then
+                        write(stderr,*) method, ": size mismatch! expected", ocn_size, &
+                                " but got", rec_size, " we extracting correction for "//trim(var_info%name)
+                        flush(stderr)
+                        call err_exit(method, -1)
+                    end if
+
+                else
+                    write(stdout,*) method, ": deriving "//trim(crctn_varname)//" for correction method"
+                    write(stdout,*) "   "//yyg_crctn_type
+                    flush(stdout)
+
+                    ! Derive correction
+                    select case(yyg_crctn_type)
+                        case("goddard_weighting")
+                            ! --- Yin contribution
+                            call regrid_Field(src_name      = "GMSK_atm_yin", &
+                                              src_data      = atm_panel_weights_yin_1d, &
+                                              src_fld_name  = "GMSK_atm_yang", &
+                                              dst_name      = crctn_varname, &
+                                              dst_data      = yin_crctn_contribution, &
+                                              dst_fld_name  = crctn_varname, &
+                                              method        = var_info%regrid%method, &
+                                              norm_type     = var_info%regrid%norm_opt, &
+                                              use_src_mask  = .false., &
+                                              use_dst_mask  = .false., &
+                                              missing_value = 0.0_8)
+
+                            ! --- Yan portion
+                            call regrid_Field(src_name      = "GMSK_atm_yang", &
+                                              src_data      = atm_panel_weights_yang_1d, &
+                                              src_fld_name  = "GMSK_atm_yang", &
+                                              dst_name      = crctn_varname, &
+                                              dst_data      = yang_crctn_contribution, &
+                                              dst_fld_name  = crctn_varname, &
+                                              method        = var_info%regrid%method, &
+                                              norm_type     = var_info%regrid%norm_opt, &
+                                              use_src_mask  = .false., &
+                                              use_dst_mask  = .false., &
+                                              missing_value = 0.0_8)
+
+                            allocate(correction(ocn_size))
+                            correction = yin_crctn_contribution + yang_crctn_contribution
+                        case default
+                            write(stderr,*) method, ": Unsupported correction type! --> ", trim(yyg_crctn_type), " <--"
+                            flush(stderr)
+                            call err_exit(method, -2)
+                    end select
+
+                    ! Put into storage for later usage
+                    call store_AppendRecord(crctn_varname, anygid, correction, create = .true.)
+                end if
+
+                !~~~~~~~~~
+                ! Cleanup
+                !~~~~~~~~~
+                deallocate(method, crctn_varname)
+                deallocate(crctn_var_info)
+            end subroutine get_yyg_seam_correction
 
     end subroutine prepare_nemo_fields_from_yy_agcm_grid
 
