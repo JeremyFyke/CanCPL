@@ -1087,9 +1087,13 @@ module field_ops
                 !~~~~~~~~~~~~~~~~~~~~~~~
                 ! Get/derive correction
                 !~~~~~~~~~~~~~~~~~~~~~~~
-                call get_yyg_seam_correction(var_info = nemo_dest_var_info, ocn_size = nemo_fld_size,   &
-                                                atm_size = atm_fld_size, correction = seam_correction,  &
-                                                yyg_crctn_type = yyg_crctn_type)
+                call get_yyg_seam_correction(dst_var_info   = nemo_dest_var_info, &
+                                             yin_src_var    = yin_src_info_var, &
+                                             yang_src_var   = yang_src_info_var, &
+                                             ocn_size       = nemo_fld_size, &
+                                             atm_size       = atm_fld_size, &
+                                             correction     = seam_correction, &
+                                             yyg_crctn_type = yyg_crctn_type)
 
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Sum Yin/Yang contributions and apply correction to smooth out seam
@@ -1143,9 +1147,15 @@ module field_ops
                             call err_exit(method,-1)
                         end if
 
-                        ! Reduce the overlaps between the yin/yang fields by mutliplying them by the goddard weights
+                        ! reduce the overlaps between the yin/yang fields by mutliplying them by the goddard weights
                         pp_yin_fld  = inp_yin_fld*atm_panel_weights_yin_1d
                         pp_yang_fld = inp_yang_fld*atm_panel_weights_yang_1d
+                    case("full_seam_ones")
+
+                        ! no preprocessing necessary, as we are using the full overlap region
+                        pp_yin_fld  = inp_yin_fld
+                        pp_yang_fld = inp_yang_fld
+
                     case default
                         write(stderr,*) method, ": Unsupported correction type! --> ", trim(yyg_crctn_type), " <--"
                         flush(stderr)
@@ -1153,7 +1163,8 @@ module field_ops
                 end select
             end subroutine preprocess_yyg_fields
 
-            subroutine get_yyg_seam_correction( var_info, ocn_size, atm_size, correction, yyg_crctn_type)
+            subroutine get_yyg_seam_correction( dst_var_info, yin_src_var, yang_src_var, &
+                                                    ocn_size, atm_size, correction, yyg_crctn_type)
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! For the given variable, get its seam correction by
                 !   either pulling it from storage, or by deriving it
@@ -1162,7 +1173,9 @@ module field_ops
                 implicit none
 
                 ! INPUTS
-                type(cpl_vinfo_t), intent(in) :: var_info
+                type(cpl_vinfo_t), intent(in) :: dst_var_info
+                character(*),      intent(in) :: yin_src_var
+                character(*),      intent(in) :: yang_src_var
                 integer,           intent(in) :: ocn_size
                 integer,           intent(in) :: atm_size
                 character(*),      intent(in) :: yyg_crctn_type
@@ -1179,9 +1192,10 @@ module field_ops
                 real(kind = dp), pointer, dimension(:) :: yang_crctn_contribution
                 real(kind = dp), dimension(atm_size)   :: yin_crctn_src
                 real(kind = dp), dimension(atm_size)   :: yang_crtcn_src
+                real(kind = dp), dimension(atm_size)   :: wrk_array
 
                 method = "get_seam_correction"
-                crctn_varname  = trim(var_info%name)//"_crctn"
+                crctn_varname  = trim(dst_var_info%name)//"_crctn"
 
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Create a correction variable in the varlist
@@ -1190,7 +1204,7 @@ module field_ops
                 !   and get accurate print outs
                 allocate(crctn_var_info)
                 if ( .not. cpl_var_name_exists(name = crctn_varname) ) then
-                    call copy_cpl_vinfo_t(var_info, crctn_var_info)
+                    call copy_cpl_vinfo_t(dst_var_info, crctn_var_info)
                     crctn_var_info%name      = crctn_varname
                     crctn_var_info%ccc_name  = ""
                     crctn_var_info%long_name = ""
@@ -1208,7 +1222,7 @@ module field_ops
                     rec_size = store_readRecord(name = crctn_varname, gid = anygid, fdata = correction, idx = -1)
                     if ( rec_size /= ocn_size ) then
                         write(stderr,*) method, ": size mismatch! expected", ocn_size, &
-                                " but got", rec_size, " we extracting correction for "//trim(var_info%name)
+                                " but got", rec_size, " when extracting correction for "//trim(dst_var_info%name)
                         flush(stderr)
                         call err_exit(method, -1)
                     end if
@@ -1221,6 +1235,7 @@ module field_ops
                     ! Derive correction
                     select case(yyg_crctn_type)
                         case("goddard_weighting")
+                            ! Remap the goddard weights themselves to get the seam correction
                             ! --- Yin contribution
                             call regrid_Field(src_name      = "GMSK_atm_yin", &
                                               src_data      = atm_panel_weights_yin_1d, &
@@ -1228,8 +1243,8 @@ module field_ops
                                               dst_name      = crctn_varname, &
                                               dst_data      = yin_crctn_contribution, &
                                               dst_fld_name  = crctn_varname, &
-                                              method        = var_info%regrid%method, &
-                                              norm_type     = var_info%regrid%norm_opt, &
+                                              method        = crctn_var_info%regrid%method, &
+                                              norm_type     = crctn_var_info%regrid%norm_opt, &
                                               use_src_mask  = .false., &
                                               use_dst_mask  = .false., &
                                               missing_value = 0.0_8)
@@ -1241,19 +1256,53 @@ module field_ops
                                               dst_name      = crctn_varname, &
                                               dst_data      = yang_crctn_contribution, &
                                               dst_fld_name  = crctn_varname, &
-                                              method        = var_info%regrid%method, &
-                                              norm_type     = var_info%regrid%norm_opt, &
+                                              method        = crctn_var_info%regrid%method, &
+                                              norm_type     = crctn_var_info%regrid%norm_opt, &
+                                              use_src_mask  = .false., &
+                                              use_dst_mask  = .false., &
+                                              missing_value = 0.0_8)
+                        case("full_seam_ones")
+                            ! Remap a field of ones to get the seam correction
+                            !   Note that we need to use registered source vars
+                            !   to satisfy the regrid_field checks... which is why we
+                            !   use yin_src_var and yang_src_var
+                            wrk_array(:) = 1.0_dp
+
+                            ! --- Yin portion
+                            call regrid_Field(src_name      = yin_src_var, &
+                                              src_data      = wrk_array, &
+                                              src_fld_name  = "ones_yin", &
+                                              dst_name      = crctn_varname, &
+                                              dst_data      = yin_crctn_contribution, &
+                                              dst_fld_name  = crctn_varname, &
+                                              method        = crctn_var_info%regrid%method, &
+                                              norm_type     = crctn_var_info%regrid%norm_opt, &
                                               use_src_mask  = .false., &
                                               use_dst_mask  = .false., &
                                               missing_value = 0.0_8)
 
-                            allocate(correction(ocn_size))
-                            correction = yin_crctn_contribution + yang_crctn_contribution
+                            ! --- Yan portion
+                            call regrid_Field(src_name      = yang_src_var, &
+                                              src_data      = wrk_array, &
+                                              src_fld_name  = "ones_yang", &
+                                              dst_name      = crctn_varname, &
+                                              dst_data      = yang_crctn_contribution, &
+                                              dst_fld_name  = crctn_varname, &
+                                              method        = crctn_var_info%regrid%method, &
+                                              norm_type     = crctn_var_info%regrid%norm_opt, &
+                                              use_src_mask  = .false., &
+                                              use_dst_mask  = .false., &
+                                              missing_value = 0.0_8)
+
+
                         case default
                             write(stderr,*) method, ": Unsupported correction type! --> ", trim(yyg_crctn_type), " <--"
                             flush(stderr)
                             call err_exit(method, -2)
                     end select
+
+                    allocate(correction(ocn_size))
+                    correction = yin_crctn_contribution + yang_crctn_contribution
 
                     ! Put into storage for later usage
                     call store_AppendRecord(crctn_varname, anygid, correction, create = .true.)
