@@ -21,11 +21,21 @@ module history
     integer(kind=idp), parameter :: secs_per_day=86400
     integer(kind=idp), parameter :: secs_per_year=31536000
 
-    !> Define all variable info needed for restart
+    !> Attach a grid name to each variable
     type history_var_info
         character(32)   :: var_name         = ""
         character(16)   :: short_grid_name  = "" ! short grid name (atm, atm_yin, atm_yang, ocn)
     end type history_var_info
+
+    !> type/array to store information about grids when defining vars
+    !   and accounting for lon overlap
+    type grid_info
+        character(16) :: short_grid_name
+        integer       :: lons_id
+        integer       :: lats_id
+        integer       :: expected_lon_overlap
+    end type grid_info
+    type(grid_info), allocatable, dimension(:) :: grid_dim_info
 
     interface add_overlaps
         module procedure add_overlaps_defreals
@@ -34,20 +44,26 @@ module history
 
 contains
 
-    subroutine history_write(history_filename, days_since_sim_start, date_of_sim_start, write_variable_correction)
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    subroutine history_write(history_filename, days_since_sim_start, date_of_sim_start, write_variable_correction, &
+                                write_srcdst_frac)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Write coupler variables to the history file at the given timestep
         !
         !
-        !   If write_variable_correction = .true., check if a correction field
-        !       has already been written to the history file. If so, do nothing.
-        !       If not, try to find a VARNAME_crctn field in the internal storage
-        !       and add it to the history file, where the correction field is
-        !       a correction that gets applied to the variable after regridding.
+        !   If write_variable_correction = .true., try to find a VARNAME_crctn field in the internal storage and add it to the
+        !       history file, where the correction field is a correction that gets applied to the variable after regridding.
         !
         !       See the pertinent local_* regrid routines under the prepare_*
         !       routines in field_ops if these are applied.
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        !
+        !       In all cases, if VARNAME_crctn has already been added to the history file, don't do anything.
+        !
+        !   If write_srcdst_frac = .true., loop through regrid list and if the regrid method is conservative or
+        !       conserve_2nd, extract the source and dest grid fractions from the coupler storage and write them
+        !       to the history file, on the associated grid.
+        !
+        !       In all cases, if the src/dest fractions have already been added to the history file, don't do anything
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
 
         !~~~~~~~~
@@ -57,6 +73,7 @@ contains
         real(kind=dp), intent(in)           :: days_since_sim_start
         character(*),  intent(in), optional :: date_of_sim_start
         logical,       intent(in)           :: write_variable_correction
+        logical,       intent(in)           :: write_srcdst_frac
 
         !~~~~~~
         ! LOCAL
@@ -278,7 +295,7 @@ contains
 
                         ! write the correction variable
                         ncstat = nf90_put_var(history_file_id, crctn_id, vals2d, &
-                                              start = (/ 1, 1 /),           &
+                                              start = (/ 1, 1 /), &
                                               count = (/nlon+olap, nlat/))
                         call nc_error_handler(history_file_id, ncstat, error_num, &
                                     " Writing correction var for "//trim(history_vars_to_write(i)%var_name)// &
@@ -292,10 +309,16 @@ contains
                         flush(stderr)
                     end if
                 end if
-
-
             end if
         end do
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Potentially write source/destination
+        !   fraction fields (for conservative remaps)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        if ( write_srcdst_frac ) then
+            call add_regrid_source_dest_fracs(history_file_id)
+        end if
 
         !~~~~~~~~~~~~~~~~~~~~
         ! Close and cleanup
@@ -336,6 +359,7 @@ contains
         integer                   :: var_id
         integer                   :: grid_id
         integer                   :: olap, nlat, nlon
+        integer                   :: grid_info_ind
         character(:), allocatable :: method
         character(16)             :: short_grid_name
         character(16)             :: dim_var_name
@@ -345,16 +369,6 @@ contains
         real, allocatable, dimension(:,:) :: lats_with_overlap
         type(cpl_vinfo_t) :: tmp_vinfo
 
-        ! type/array to store information about grids when defining vars
-        !   and accounting for lon overlap
-        type grid_info
-            character(16) :: short_grid_name
-            integer       :: lons_id
-            integer       :: lats_id
-            integer       :: expected_lon_overlap
-        end type grid_info
-        type(grid_info), allocatable, dimension(:) :: grid_dim_info
-        integer :: grid_info_ind
 
 
         method      = "history_create"
@@ -554,6 +568,229 @@ contains
         !~~~~~~~~~~
         deallocate(method)
     end subroutine history_create
+
+    subroutine add_regrid_source_dest_fracs(file_id)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Loop over all regrid operations and, if conservative, try to add the
+        !   source and destination fractions to the history file
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        use ccc_esmf, only: regrid_list, regrid_t, n_regrid_list
+        implicit none
+
+        !~~~~~~~~
+        ! Inputs
+        !~~~~~~~~
+        integer, intent(in) :: file_id      ! netcdf file id
+
+        !~~~~~~~
+        ! Local
+        !~~~~~~~
+        integer :: i, ncstat, rc
+        integer :: src_grid_id, dst_grid_id, regrid_id, tmp_id
+        integer :: src_grid_olap, dst_grid_olap
+        integer, dimension(2) :: src_grid_dimids, dst_grid_dimids
+        character(:), allocatable :: method
+        character(:), allocatable :: src_grid_name
+        character(:), allocatable :: dst_grid_name
+        character(:), allocatable :: srcfrac_var_name
+        character(:), allocatable :: dstfrac_var_name
+        character(1) :: use_src_mask_str, use_dst_mask_str
+        logical :: regrid_is_conservative
+        logical :: srcfrac_present
+        logical :: dstfrac_present
+        real(kind = dp), allocatable, dimension(:,:) :: wrk_array
+
+        method = "add_regrid_source_dest_fracs"
+
+        do i = 1, n_regrid_list
+
+            ! Check if this method is conservative
+            select case(trim(regrid_list(i)%regrid_method))
+                case ('conservative', 'conserve', 'cv', 'conserve_2nd')
+                    regrid_is_conservative = .true.
+                case default
+                    regrid_is_conservative = .false.
+            end select
+
+            ! If conservative, we want the source/dest fractions in the history file
+            if ( regrid_is_conservative ) then
+
+                ! determine associated grids
+                src_grid_id = regrid_list(i)%src_grid_id
+                src_grid_name = trim(find_grid_name(src_grid_id))
+                dst_grid_id = regrid_list(i)%dst_grid_id
+                dst_grid_name = trim(find_grid_name(dst_grid_id))
+
+
+                ! determine names
+                write(use_src_mask_str,'(L1)') regrid_list(i)%use_src_mask
+                write(use_dst_mask_str,'(L1)') regrid_list(i)%use_dst_mask
+                srcfrac_var_name = trim(src_grid_name)//"2"//trim(dst_grid_name)//&
+                                    "_srcmask"//use_src_mask_str//&
+                                    "_dstmask"//use_dst_mask_str//&
+                                    "_"//trim(regrid_list(i)%regrid_method)//&
+                                    "_"//trim(regrid_list(i)%norm_type)//"_srcfrac"
+                dstfrac_var_name = trim(src_grid_name)//"2"//trim(dst_grid_name)//&
+                                    "_srcmask"//use_src_mask_str//&
+                                    "_dstmask"//use_dst_mask_str//&
+                                    "_"//trim(regrid_list(i)%regrid_method)//&
+                                    "_"//trim(regrid_list(i)%norm_type)//"_dstfrac"
+
+                ! check if vars are already in file
+                !-- srcfrac
+                ncstat = nf90_inq_varid(file_id, srcfrac_var_name, tmp_id)
+                if ( ncstat == NF90_NOERR ) then
+                    srcfrac_present = .true.
+                else
+                    srcfrac_present = .false.
+                end if
+
+                !-- dstfrac
+                ncstat = nf90_inq_varid(file_id, dstfrac_var_name, tmp_id)
+                if ( ncstat == NF90_NOERR ) then
+                    dstfrac_present = .true.
+                else
+                    dstfrac_present = .false.
+                end if
+
+                ! add source fraction
+                if ( .not. srcfrac_present ) then
+                    call find_grid_info(src_grid_name, src_grid_dimids, src_grid_olap)
+
+                    call add_overlaps(wrk_array, regrid_list(i)%src_frac, src_grid_olap, rc)
+                    if ( rc /= 0 ) then
+                        write(stderr,*) method//": failed to add overlaps to the source fraction!"
+                        flush(stderr)
+                        call err_exit(method,-1)
+                    end if
+
+                    call add_static_var(file_id, srcfrac_var_name, wrk_array, src_grid_dimids)
+                end if
+
+                ! add dest fraction
+                if ( .not. dstfrac_present ) then
+                    call find_grid_info(dst_grid_name, dst_grid_dimids, dst_grid_olap)
+
+                    call add_overlaps(wrk_array, regrid_list(i)%dst_frac, dst_grid_olap, rc)
+                    if ( rc /= 0 ) then
+                        write(stderr,*) method//": failed to add overlaps to the dest fraction!"
+                        flush(stderr)
+                        call err_exit(method,-2)
+                    end if
+
+                    call add_static_var(file_id, dstfrac_var_name, wrk_array, dst_grid_dimids)
+                end if
+
+                deallocate(srcfrac_var_name, dstfrac_var_name, src_grid_name, dst_grid_name)
+            end if
+        end do
+
+        deallocate(method)
+        if ( allocated(wrk_array) ) then
+            deallocate(wrk_array)
+        end if
+        contains
+            function find_grid_name(grid_id) result(grid_name)
+                use ccc_esmf, only: id_atm_grid, id_atm_yin_grid, id_atm_yang_grid
+                use ccc_esmf, only: id_ocn_grid
+                implicit none
+                integer, intent(in) :: grid_id
+                character(12) :: grid_name
+
+                if ( grid_id == id_atm_grid ) then
+                    grid_name = "atm"
+                else if ( grid_id == id_atm_yin_grid ) then
+                    grid_name = "atm_yin"
+                else if ( grid_id == id_atm_yang_grid ) then
+                    grid_name = "atm_yang"
+                else if ( grid_id == id_ocn_grid ) then
+                    grid_name = "ocn"
+                else
+                    write(stdout,*) "find_grid_name: unsupported grid id!"
+                    flush(stdout)
+                    call err_exit("find_grid_name",-1)
+                end if
+            end function find_grid_name
+    end subroutine add_regrid_source_dest_fracs
+
+    subroutine find_grid_info(grid_name, grid_dimids, grid_olap)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! With the grid name, find the lat/lon ids within the history file
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        implicit none
+        character(*),           intent(in ) :: grid_name
+        integer, dimension(2),  intent(out) :: grid_dimids
+        integer,                intent(out) :: grid_olap
+        integer :: i
+
+        do i = 1, size(grid_dim_info)
+            if ( trim(grid_dim_info(i)%short_grid_name) == trim(grid_name) ) then
+                grid_dimids(1) = grid_dim_info(i)%lons_id
+                grid_dimids(2) = grid_dim_info(i)%lats_id
+                grid_olap = grid_dim_info(i)%expected_lon_overlap
+                exit
+            end if
+        end do
+
+    end subroutine find_grid_info
+
+    subroutine add_static_var(file_id, varname, vals2d, dimids)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Add a static variable to an existing netcdf file
+        !
+        !   Notes:
+        !       - its possible that we can use this subroutine
+        !           more within this module.. assess this
+        !           once changes to the history file machinery
+        !           settles down. Specifically note the duplication
+        !           of this and the add grid specific fields
+        !           routine
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        implicit none
+
+        !~~~~~~~~
+        ! Inputs
+        !~~~~~~~~
+        integer,                         intent(in) :: file_id
+        real(kind = dp), dimension(:,:), intent(in) :: vals2d
+        integer, dimension(2),           intent(in) :: dimids
+        character(*),                    intent(in) :: varname
+
+        !~~~~~~~
+        ! Local
+        !~~~~~~~
+        integer :: ncstat
+        integer :: var_id
+        integer :: error_num
+        integer :: lon_size, lat_size
+        character(:), allocatable :: method
+
+        method = "add_static_var"
+        error_num = 0
+        lon_size = size(vals2d,1)
+        lat_size = size(vals2d,2)
+
+        ! re-enter definition mode
+        ncstat = nf90_redef(file_id)
+        call nc_error_handler(file_id, ncstat, error_num, method//": re-entering definition mode!")
+        error_num = error_num + 1
+
+        ! define new variable
+        ncstat = nf90_def_var(file_id, varname, NF90_DOUBLE, dimids, var_id)
+        call nc_error_handler(file_id, ncstat, error_num, method//": defining new variable --> "//varname//" <--")
+        error_num = error_num + 1
+
+        ! exit definition mode
+        ncstat = nf90_enddef(file_id)
+        call nc_error_handler(file_id, ncstat, error_num, method//": exiting definition mode!")
+        error_num = error_num + 1
+
+        ! write the variable
+        ncstat = nf90_put_var(file_id, var_id, vals2d, start = (/ 1, 1 /), &
+                                count = (/lon_size, lat_size/))
+        call nc_error_handler(file_id, ncstat, error_num, method//": writing "//varname)
+        deallocate(method)
+    end subroutine add_static_var
 
     subroutine add_grid_specific_fields(grid_name, file_id, lons_id, lats_id, olap)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -810,11 +1047,12 @@ contains
 
                 ! check for specific names
                 select case( trim(var_info%name) )
-                    case ("FLND_atm_yin","FLND_atm_yang","GMSK_atm_yin","GMSK_atm_yang") ! we don't want these defined with a time dimension
+                    ! we don't want these defined with a time dimension
+                    case ("FLND_atm_yin","FLND_atm_yang","GMSK_atm_yin","GMSK_atm_yang")
                         is_ignored_variable = .true.
                 end select
 
-                ! check for correction vars (they get added in a different place without time dimensions
+                ! check for correction vars (they get added in a different place without time dimensions)
                 if ( index(trim(var_info%name), "_crctn") > 0 ) then
                     is_ignored_variable = .true.
                 end if
