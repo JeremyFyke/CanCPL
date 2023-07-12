@@ -1245,8 +1245,8 @@ module field_ops
                                               dst_fld_name  = crctn_varname, &
                                               method        = crctn_var_info%regrid%method, &
                                               norm_type     = crctn_var_info%regrid%norm_opt, &
-                                              use_src_mask  = .false., &
-                                              use_dst_mask  = .false., &
+                                              use_src_mask  = crctn_var_info%regrid%use_src_mask, &
+                                              use_dst_mask  = crctn_var_info%regrid%use_dst_mask, &
                                               missing_value = 0.0_8)
 
                             ! --- Yan portion
@@ -1258,8 +1258,8 @@ module field_ops
                                               dst_fld_name  = crctn_varname, &
                                               method        = crctn_var_info%regrid%method, &
                                               norm_type     = crctn_var_info%regrid%norm_opt, &
-                                              use_src_mask  = .false., &
-                                              use_dst_mask  = .false., &
+                                              use_src_mask  = crctn_var_info%regrid%use_src_mask, &
+                                              use_dst_mask  = crctn_var_info%regrid%use_dst_mask, &
                                               missing_value = 0.0_8)
                         case("full_seam_ones")
                             ! Remap a field of ones to get the seam correction
@@ -1277,8 +1277,8 @@ module field_ops
                                               dst_fld_name  = crctn_varname, &
                                               method        = crctn_var_info%regrid%method, &
                                               norm_type     = crctn_var_info%regrid%norm_opt, &
-                                              use_src_mask  = .false., &
-                                              use_dst_mask  = .false., &
+                                              use_src_mask  = crctn_var_info%regrid%use_src_mask, &
+                                              use_dst_mask  = crctn_var_info%regrid%use_dst_mask, &
                                               missing_value = 0.0_8)
 
                             ! --- Yan portion
@@ -1290,8 +1290,8 @@ module field_ops
                                               dst_fld_name  = crctn_varname, &
                                               method        = crctn_var_info%regrid%method, &
                                               norm_type     = crctn_var_info%regrid%norm_opt, &
-                                              use_src_mask  = .false., &
-                                              use_dst_mask  = .false., &
+                                              use_src_mask  = crctn_var_info%regrid%use_src_mask, &
+                                              use_dst_mask  = crctn_var_info%regrid%use_dst_mask, &
                                               missing_value = 0.0_8)
 
 
@@ -1303,6 +1303,9 @@ module field_ops
 
                     allocate(correction(ocn_size))
                     correction = yin_crctn_contribution + yang_crctn_contribution
+
+                    ! Replace any zeros (resulting from masking)
+                    where ( correction <= 0.0_dp ) correction = 1.0_dp
 
                     ! Put into storage for later usage
                     call store_AppendRecord(crctn_varname, anygid, correction, create = .true.)
