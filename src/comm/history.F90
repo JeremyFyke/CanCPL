@@ -264,44 +264,16 @@ contains
                         ! reshape into 2d field
                         vals2d(:,:) = reshape( vals(1:nwrds), (/nlon+olap, nlat/))
 
-                        ! define a new correction variable, with the same dimensions as the parent variable
-                        !   (which is the correction is applied to)
-                        !---- first enter redef mode
-                        ncstat = nf90_redef(history_file_id)
-                        call nc_error_handler(history_file_id, ncstat, error_num, &
-                                                "Putting "//trim(history_filename)//" into redef mode")
-                        error_num = error_num + 1
-
-                        !---- now get the dimension ids for the parent variable
+                        ! get the dimension ids for the parent variable
                         ncstat = nf90_inquire_variable(history_file_id, var_id, dimids = dimids)
                         call nc_error_handler(history_file_id, ncstat, error_num, &
                                     "Extracting dim ids for "//trim(history_vars_to_write(i)%var_name)// &
                                     " in "//trim(history_filename))
                         error_num = error_num + 1
 
-                        !---- define new variable
-                        !   using only the first two (spatial dims) of the parent variable
-                        ncstat = nf90_def_var(history_file_id, crctn_varname, NF90_DOUBLE, dimids(1:2), crctn_id)
-                        call nc_error_handler(history_file_id, ncstat, error_num, &
-                                    "Defining correction var for "//trim(history_vars_to_write(i)%var_name)// &
-                                    " in "//trim(history_filename))
-                        error_num = error_num + 1
-
-                        !---- end def mode
-                        ncstat = nf90_enddef(history_file_id)
-                        call nc_error_handler(history_file_id, ncstat, error_num, &
-                                    "Ending (re)definition mode for "//trim(history_filename))
-                        error_num = error_num + 1
-
-                        ! write the correction variable
-                        ncstat = nf90_put_var(history_file_id, crctn_id, vals2d, &
-                                              start = (/ 1, 1 /), &
-                                              count = (/nlon+olap, nlat/))
-                        call nc_error_handler(history_file_id, ncstat, error_num, &
-                                    " Writing correction var for "//trim(history_vars_to_write(i)%var_name)// &
-                                    " in "//trim(history_filename))
-                        error_num = error_num + 1
-
+                        ! add the correction variable!
+                        call add_static_var(vals2d = vals2d, varname = crctn_varname, &
+                                            file_id = history_file_id, dimids = dimids(1:2))
 
                     else
                         write(stderr,*) method, ": no correction found for ", trim(history_vars_to_write(i)%var_name)
@@ -664,7 +636,8 @@ contains
                         call err_exit(method,-1)
                     end if
 
-                    call add_static_var(file_id, srcfrac_var_name, wrk_array, src_grid_dimids)
+                    call add_static_var(vals2d = wrk_array, varname = srcfrac_var_name, &
+                                        file_id = file_id, dimids = src_grid_dimids)
                 end if
 
                 ! add dest fraction
@@ -678,7 +651,8 @@ contains
                         call err_exit(method,-2)
                     end if
 
-                    call add_static_var(file_id, dstfrac_var_name, wrk_array, dst_grid_dimids)
+                    call add_static_var(vals2d = wrk_array, varname = dstfrac_var_name, &
+                                        file_id = file_id, dimids = dst_grid_dimids)
                 end if
 
                 deallocate(srcfrac_var_name, dstfrac_var_name, src_grid_name, dst_grid_name)
@@ -734,27 +708,21 @@ contains
 
     end subroutine find_grid_info
 
-    subroutine add_static_var(file_id, varname, vals2d, dimids)
+    subroutine add_static_var(vals2d, varname, file_id, dimids, long_name, units)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Add a static variable to an existing netcdf file
-        !
-        !   Notes:
-        !       - its possible that we can use this subroutine
-        !           more within this module.. assess this
-        !           once changes to the history file machinery
-        !           settles down. Specifically note the duplication
-        !           of this and the add grid specific fields
-        !           routine
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
 
         !~~~~~~~~
         ! Inputs
         !~~~~~~~~
-        integer,                         intent(in) :: file_id
         real(kind = dp), dimension(:,:), intent(in) :: vals2d
-        integer, dimension(2),           intent(in) :: dimids
         character(*),                    intent(in) :: varname
+        integer,                         intent(in) :: file_id
+        integer, dimension(2),           intent(in) :: dimids
+        character(*),          optional, intent(in) :: long_name
+        character(*),          optional, intent(in) :: units
 
         !~~~~~~~
         ! Local
@@ -766,29 +734,37 @@ contains
         character(:), allocatable :: method
 
         method = "add_static_var"
-        error_num = 0
         lon_size = size(vals2d,1)
         lat_size = size(vals2d,2)
 
         ! re-enter definition mode
         ncstat = nf90_redef(file_id)
-        call nc_error_handler(file_id, ncstat, error_num, method//": re-entering definition mode!")
-        error_num = error_num + 1
+        call nc_error_handler(file_id, ncstat, 1, method//": re-entering definition mode!")
 
         ! define new variable
         ncstat = nf90_def_var(file_id, varname, NF90_DOUBLE, dimids, var_id)
-        call nc_error_handler(file_id, ncstat, error_num, method//": defining new variable --> "//varname//" <--")
-        error_num = error_num + 1
+        call nc_error_handler(file_id, ncstat, 2, method//": defining new variable --> "//varname//" <--")
+
+        ! (potentially) add long name
+        if ( present(long_name) ) then
+            ncstat = nf90_put_att(file_id, var_id, "long_name", long_name)
+            call nc_error_handler(file_id, ncstat, 3, method//": adding 'long_name' for --> "//varname//" <--")
+        end if
+
+        ! (potentially) add units
+        if ( present(units) ) then
+            ncstat = nf90_put_att(file_id, var_id, "units", units)
+            call nc_error_handler(file_id, ncstat, 4, method//": adding 'units' for --> "//varname//" <--")
+        end if
 
         ! exit definition mode
         ncstat = nf90_enddef(file_id)
-        call nc_error_handler(file_id, ncstat, error_num, method//": exiting definition mode!")
-        error_num = error_num + 1
+        call nc_error_handler(file_id, ncstat, 5, method//": exiting definition mode!")
 
         ! write the variable
         ncstat = nf90_put_var(file_id, var_id, vals2d, start = (/ 1, 1 /), &
                                 count = (/lon_size, lat_size/))
-        call nc_error_handler(file_id, ncstat, error_num, method//": writing "//varname)
+        call nc_error_handler(file_id, ncstat, 6, method//": writing values for"//varname)
         deallocate(method)
     end subroutine add_static_var
 
@@ -827,7 +803,9 @@ contains
         select case (trim(grid_name))
             case("ocn")
                 ! the tmask already had the overlaps added
-                call add_fields(nemo_tmask, "nemo_tmask",    "nemo_tmask",     "1")
+                call add_static_var(vals2d = nemo_tmask, varname = "nemo_tmask", &
+                                    file_id = file_id, dimids = (/lons_id, lats_id/), &
+                                    long_name = "nemo_tmask", units = "1")
 
                 ! the ocean grid cell area was pulled right from the grid definition
                 !   so it DOESN'T include overlaps. Need to add them
@@ -835,7 +813,9 @@ contains
                 if ( rc /= 0 ) then
                     call err_exit(method//": add overlaps for cell areas", -1)
                 end if
-                call add_fields(work_array, "cell_area_ocn", "Cell Areas Ocn", "m^2")
+                call add_static_var(vals2d = work_array, varname = "cell_area_ocn", &
+                                    file_id = file_id, dimids = (/lons_id, lats_id/), &
+                                    long_name = "Cell Areas Ocn", units = "m^2")
 
             case("atm_yin")
                 ! cell areas
@@ -843,42 +823,54 @@ contains
                 if ( rc /= 0 ) then
                     call err_exit(method//": add overlaps for yin cell areas", -1)
                 end if
-                call add_fields(work_array, "cell_area_atm_yin", "Cell Areas Yin", "m^2")
+                call add_static_var(vals2d = work_array, varname = "cell_area_atm_yin", &
+                                    file_id = file_id, dimids = (/lons_id, lats_id/), &
+                                    long_name = "Cell Areas Yin", units = "m^2")
 
                 ! goddard weights
                 call add_overlaps(work_array, atm_panel_weights_yin, olap, rc)
                 if ( rc /= 0 ) then
                     call err_exit(method//": add overlaps for yin goddard weights", -1)
                 end if
-                call add_fields(work_array, "god_weights_atm_yin", "Goddard Weights Yin", "1")
+                call add_static_var(vals2d = work_array, varname = "god_weights_atm_yin", &
+                                    file_id = file_id, dimids = (/lons_id, lats_id/), &
+                                    long_name = "Goddard Weights Yin", units = "1")
 
                 ! land fraction (non ocean)
                 call add_overlaps(work_array, atm_fland_yin, olap, rc)
                 if ( rc /= 0 ) then
                     call err_exit(method//": add overlaps for yin land fraction", -1)
                 end if
-                call add_fields(work_array, "flno_atm_yin", "Land Fraction (non ocean)", "1")
+                call add_static_var(vals2d = work_array, varname = "flno_atm_yin", &
+                                    file_id = file_id, dimids = (/lons_id, lats_id/), &
+                                    long_name = "Land Fraction (non ocean)", units = "1" )
             case("atm_yang")
                 ! cell areas
                 call add_overlaps(work_array, atm_cell_areas_yang, olap, rc)
                 if ( rc /= 0 ) then
                     call err_exit(method//": add overlaps for yang cell areas", -1)
                 end if
-                call add_fields(work_array, "cell_area_atm_yang", "Cell Areas Yang", "m^2")
+                call add_static_var(vals2d = work_array, varname = "cell_area_atm_yang", &
+                                    file_id = file_id, dimids = (/lons_id, lats_id/), &
+                                    long_name = "Cell Areas Yang", units = "m^2")
 
                 ! goddard weights
                 call add_overlaps(work_array, atm_panel_weights_yang, olap, rc)
                 if ( rc /= 0 ) then
                     call err_exit(method//": add overlaps for yang goddard weights", -1)
                 end if
-                call add_fields(work_array, "god_weights_atm_yang", "Goddard Weights Yang", "1")
+                call add_static_var(vals2d = work_array, varname = "god_weights_atm_yang", &
+                                    file_id = file_id, dimids = (/lons_id, lats_id/), &
+                                    long_name = "Goddard Weights Yang", units = "1")
 
                 ! land fraction (non ocean)
                 call add_overlaps(work_array, atm_fland_yang, olap, rc)
                 if ( rc /= 0 ) then
                     call err_exit(method//": add overlaps for yang land fraction", -1)
                 end if
-                call add_fields(atm_fland_yang, "flno_atm_yang", "Land Fraction (non ocean)", "1")
+                call add_static_var(vals2d = work_array, varname = "flno_atm_yang", &
+                                    file_id = file_id, dimids = (/lons_id, lats_id/), &
+                                    long_name = "Land Fraction (non ocean)", units = "1" )
             case default
                 ! no special consideration needed
                 return
@@ -888,58 +880,7 @@ contains
         if ( allocated(work_array) ) then
             deallocate(work_array)
         end if
-
-        contains
-
-            subroutine add_fields(vals, var_name, long_name, units)
-                implicit none
-
-                !~~~~~~~~
-                ! Inputs
-                !~~~~~~~~
-                real(kind=dp), dimension(:,:), intent(in) :: vals
-                character(*),                  intent(in) :: var_name
-                character(*),                  intent(in) :: long_name
-                character(*),                  intent(in) :: units
-
-                !~~~~~~~
-                ! Local
-                !~~~~~~~
-                character(:), allocatable :: method, err_string
-                integer :: var_id
-                method = "add_fields"
-                err_string = method//","//var_name//","//grid_name//":"
-
-                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                ! re-enter definition mode and define new var
-                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                ncstat = nf90_redef(file_id)
-                call nc_error_handler(file_id, ncstat, 1, err_string//" redef")
-
-                ncstat = nf90_def_var(file_id, var_name, NF90_DOUBLE, (/lons_id, lats_id/), var_id)
-                call nc_error_handler(file_id, ncstat, 2, err_string//" add var")
-                ncstat = nf90_put_att(file_id, var_id, "long_name", long_name)
-                call nc_error_handler(file_id, ncstat, 3, err_string//" add long name")
-                ncstat = nf90_put_att(file_id, var_id, "units", units)
-                call nc_error_handler(file_id, ncstat, 4, err_string//" add units")
-
-                !~~~~~~~~~~~~~~~~
-                ! write new vars
-                !~~~~~~~~~~~~~~~~
-                ncstat = nf90_enddef(file_id)
-                call nc_error_handler(file_id, ncstat, 5, method//" enddef")
-
-                ncstat = nf90_put_var(file_id, var_id, vals)
-                call nc_error_handler(file_id, ncstat, 6, err_string//" writing values")
-
-                !~~~~~~~~~~
-                ! Clean up
-                !~~~~~~~~~~
-                deallocate(method,err_string)
-            end subroutine add_fields
-
     end subroutine add_grid_specific_fields
-
 
     subroutine determine_history_vars(history_vars, uniq_short_grid_names)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
