@@ -22,6 +22,9 @@ module cpl_agcm
   logical, save, private :: cpl_carbon = .false.
   logical, save, private :: cpl_river_runoff = .false.
 
+  ! add as a namelist param if we want this to be a permanent option
+  logical, save, private :: use_ocn_tep_ice = .true.
+
   contains
 
       !******************************************************************
@@ -74,6 +77,12 @@ module cpl_agcm
           if ( cpl_carbon ) then
             atm_n_recv_var = atm_n_recv_var + 1
             tmp_var(atm_n_recv_var) = "CO2flx_atm"
+          endif
+
+          if ( use_ocn_tep_ice ) then
+            ! temp over the ice from the ocean
+            atm_n_recv_var = atm_n_recv_var + 1
+            tmp_var(atm_n_recv_var) = "GTIO_atm"
           endif
 
         endif
@@ -442,7 +451,7 @@ module cpl_agcm
       !--- Receive fields from the coupler
       !******************************************************************
       subroutine coupler_in ( &
-      gtpal,sicpak,sicnpak,snopat_iosic,fcoopak, &
+      gtpal,sicpak,sicnpak,snopat_iosic,fcoopak, gtpat_iosic, &
       ijpak,lon1,ilat,nlat)
 
       !--- Oct 10, 2018 - M.Lazare.
@@ -463,11 +472,15 @@ module cpl_agcm
 
       !--- Fields sent from the ocean to the AGCM
 
-      real, dimension (ijpak)      :: gtpal,sicpak,sicnpak, &
-                                      snopat_iosic,fcoopak
+      real, dimension (ijpak), intent(out) :: gtpal, &          ! ground temp
+                                              sicpak, &         ! sea ice thickness
+                                              sicnpak, &        ! sea ice fraction
+                                              snopat_iosic, &   ! snow mass per unit area over the sea ice frac
+                                              fcoopak, &        ! CO2 flux from the ocean
+                                              gtpat_iosic       ! ground temp over ice from the ocean
 
       !--- Array sizes etc
-      integer :: ijpak,lon1,ilat,nlat
+      integer, intent(in) :: ijpak,lon1,ilat,nlat
 
       !--- Local
       integer k,l,m,n,nam,idx,nc4to8
@@ -512,6 +525,10 @@ module cpl_agcm
             case ("CO2flx_atm")
               !--- CO2 flux from the ocean
               CALL MPI_GETCPL2(FCOOPAK, LON1,NLAT,1,atag)
+
+            case ("GTIO_atm")
+              !--- Ground temperature OVER ICE, from the ocean
+              call mpi_getcpl2(gtpat_iosic, lon1, nlat, ilat, 1, atag)
 
             case default
               write(6,'(2a)')'coupler_in: Unknown variable name ', &

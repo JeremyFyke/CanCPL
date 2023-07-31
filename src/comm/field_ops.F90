@@ -1451,6 +1451,23 @@ call flush(6)
         src_fld_name = " "
 
         select case (trim(adjustl(cpl2atm_name(idx1))))
+          case ("GTIO_atm")
+            ! Ground temperature over ice from the ocean
+            select case ( trim(adjustl(nemo_namsbc_cpl_cldes(1))) )
+                case ("oce and ice")
+                    nwrds = store_readRecord("O_TepIce", ocn_gid, wrk1, idx=-1)
+                    call ReadRecord_agcm_err("O_TepIce", -1)
+
+                case default
+                    write(6,*)"prepare_agcm_fields: Unsupported value of sn_snd_temp%cldes --> ", &
+                              trim(nemo_namsbc_cpl_cldes(1)),' <--'
+                    flush(6)
+                    call xit("prepare_agcm_fields",-99)
+            end select
+
+            ! Interpolate this onto the ATM grid
+            call local_regrid_Field("O_TepIce", wrk1, "GTIO_atm", wrk2)
+
           case ("GT_atm")
             !--- Ground temperature
             !--- Interpolated from NEMO variable O_SSTSST or O_TepMix
