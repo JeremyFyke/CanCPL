@@ -341,8 +341,6 @@ contains
         real, allocatable, dimension(:,:) :: lats_with_overlap
         type(cpl_vinfo_t) :: tmp_vinfo
 
-
-
         method      = "history_create"
         error_num   = 1
         num_vars    = size(variable_list)
@@ -374,6 +372,10 @@ contains
 
         ncstat = nf90_put_att(history_file_id, time_var_id, "units", "days since "//trim(date_of_sim_start))
         call nc_error_handler(history_file_id, ncstat, error_num, "add units to the time variable in "//trim(history_filename))
+        error_num = error_num+1
+
+        ncstat = nf90_put_att(history_file_id, time_var_id, "calendar", "365_day")
+        call nc_error_handler(history_file_id, ncstat, error_num, "add calendar to the time variable in "//trim(history_filename))
         error_num = error_num+1
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
