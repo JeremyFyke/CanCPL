@@ -3,6 +3,7 @@
 MKMF_TEMPLATE ?=
 CPL_EXE ?= cancpl.exe
 JOBS ?= 16
+USE_GEM ?= 0
 
 .PHONY = clean
 .DEFAULT_GOAL := $(CPL_EXE)
@@ -16,6 +17,13 @@ TARGETS_DEPS = mkmf.template
 # warn if no template files were given
 ifndef MKMF_TEMPLATE
 $(warning For all targets but 'clean' MKMF_TEMPLATE must be given at the make call)
+endif
+
+# if use gem is activated, compile the gem supporting driver
+ifeq ($(USE_GEM),1)
+COUPLER_SRC_LIST=path_names_cancpl_gem
+else
+COUPLER_SRC_LIST=path_names_cancpl
 endif
 
 # add coupler specific compilation flags
@@ -41,7 +49,7 @@ libAGCMdeps.a: $(TARGETS_DEPS) Makefile.AGCMdeps
 
 # build coupler executable with 64bit flags
 $(CPL_EXE): libdiag.a libAGCMdeps.a $(TARGETS_DEPS)
-	$(MKMF) -t mkmf.template -p $(CPL_EXE) -m Makefile.CPL -l "-L./ -ldiag -lAGCMdeps" -o "$(FFLAGS_COUPLER)" path_names_cancpl
+	$(MKMF) -t mkmf.template -p $(CPL_EXE) -m Makefile.CPL -l "-L./ -ldiag -lAGCMdeps" -o "$(FFLAGS_COUPLER)" $(COUPLER_SRC_LIST)
 	make -j$(JOBS) -f Makefile.CPL COMPILE_32BIT=0 COMPILE_WITH_ESMF=1
 
 clean:
