@@ -31,14 +31,14 @@ module history
     !   and accounting for lon overlap
     type grid_info
         character(16) :: short_grid_name
-        integer       :: lons_id
-        integer       :: lats_id
-        integer       :: expected_lon_overlap
+        integer(isp)  :: lons_id
+        integer(isp)  :: lats_id
+        integer(isp)  :: expected_lon_overlap
     end type grid_info
     type(grid_info), allocatable, dimension(:) :: grid_dim_info
 
     interface add_overlaps
-        module procedure add_overlaps_defreals
+        module procedure add_overlaps_sp
         module procedure add_overlaps_dp
     end interface
 
@@ -79,17 +79,17 @@ contains
         ! LOCAL
         !~~~~~~
         logical                     :: history_file_exists
-        integer                     :: history_file_id
+        integer(isp)                :: history_file_id
         integer                     :: i, j, nwrds
-        integer                     :: ncstat
         integer                     :: num_history_vars
+        integer(isp)                :: ncstat
         integer                     :: num_uniq_grids
         integer                     :: error_num = 1
-        integer                     :: nlat, nlon, olap
-        integer                     :: time_dim_id, time_var_id, num_time_levels, new_time_level
-        integer                     :: var_id
-        integer                     :: crctn_id
-        integer, dimension(3)       :: dimids
+        integer(isp)                :: nlat, nlon, olap
+        integer(isp)                :: time_dim_id, time_var_id, num_time_levels, new_time_level
+        integer(isp)                :: var_id
+        integer(isp)                :: crctn_id
+        integer(isp), dimension(3)  :: dimids
         integer(kind=idp)           :: seconds_since_sim_start
         type(cpl_vinfo_t)           :: tmp_vinfo
         character(:), allocatable   :: method
@@ -231,9 +231,9 @@ contains
             error_num = error_num+1
 
             ! write the variable
-            ncstat = nf90_put_var(history_file_id, var_id, vals2d,     &
-                                    start = (/ 1, 1, new_time_level/), &
-                                    count = (/nlon+olap, nlat, 1/))
+            ncstat = nf90_put_var(history_file_id, var_id, vals2d,             &
+                                    start = (/ 1_isp, 1_isp, new_time_level/), &
+                                    count = (/nlon+olap, nlat, 1_isp/))
             call nc_error_handler(history_file_id, ncstat, error_num, &
                                     "writing "//trim(history_vars_to_write(i)%var_name)//" in "//trim(history_filename))
             error_num = error_num+1
@@ -317,20 +317,21 @@ contains
         !~~~~~~~
         character(*), intent(in ) :: history_filename
         character(*), intent(in ) :: date_of_sim_start ! used to define the time units via, "Days since date_of_sim_start"
-        integer,      intent(out) :: history_file_id
+        integer(isp), intent(out) :: history_file_id
         type(history_var_info), dimension(:), intent(in) :: variable_list
         character(16),          dimension(:), intent(in) :: grid_list
 
         !~~~~~~~
         ! LOCAL
         !~~~~~~~
-        integer                   :: ncstat, error_num, i, j, rc
+        integer(isp)              :: ncstat, i, j, rc
+        integer                   :: error_num
         integer                   :: num_vars, num_grids
-        integer                   :: nlon_id, nlat_id
-        integer                   :: time_dim_id, time_var_id
-        integer                   :: var_id
+        integer(isp)              :: nlon_id, nlat_id
+        integer(isp)              :: time_dim_id, time_var_id
+        integer(isp)              :: var_id
         integer                   :: grid_id
-        integer                   :: olap, nlat, nlon
+        integer(isp)              :: olap, nlat, nlon
         integer                   :: grid_info_ind
         character(:), allocatable :: method
         character(16)             :: short_grid_name
@@ -554,15 +555,16 @@ contains
         !~~~~~~~~
         ! Inputs
         !~~~~~~~~
-        integer, intent(in) :: file_id      ! netcdf file id
+        integer(isp), intent(in) :: file_id      ! netcdf file id
 
         !~~~~~~~
         ! Local
         !~~~~~~~
-        integer :: i, ncstat, rc
-        integer :: src_grid_id, dst_grid_id, regrid_id, tmp_id
-        integer :: src_grid_olap, dst_grid_olap
-        integer, dimension(2) :: src_grid_dimids, dst_grid_dimids
+        integer(isp) :: i, ncstat, rc
+        integer      :: src_grid_id, dst_grid_id
+        integer(isp) :: regrid_id, tmp_id
+        integer(isp) :: src_grid_olap, dst_grid_olap
+        integer(isp), dimension(2):: src_grid_dimids, dst_grid_dimids
         character(:), allocatable :: method
         character(:), allocatable :: src_grid_name
         character(:), allocatable :: dst_grid_name
@@ -694,9 +696,9 @@ contains
         ! With the grid name, find the lat/lon ids within the history file
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
-        character(*),           intent(in ) :: grid_name
-        integer, dimension(2),  intent(out) :: grid_dimids
-        integer,                intent(out) :: grid_olap
+        character(*),               intent(in ) :: grid_name
+        integer(isp), dimension(2), intent(out) :: grid_dimids
+        integer(isp),               intent(out) :: grid_olap
         integer :: i
 
         do i = 1, size(grid_dim_info)
@@ -721,18 +723,18 @@ contains
         !~~~~~~~~
         real(kind = dp), dimension(:,:), intent(in) :: vals2d
         character(*),                    intent(in) :: varname
-        integer,                         intent(in) :: file_id
-        integer, dimension(2),           intent(in) :: dimids
+        integer(isp),                    intent(in) :: file_id
+        integer(isp), dimension(2),      intent(in) :: dimids
         character(*),          optional, intent(in) :: long_name
         character(*),          optional, intent(in) :: units
 
         !~~~~~~~
         ! Local
         !~~~~~~~
-        integer :: ncstat
-        integer :: var_id
-        integer :: error_num
-        integer :: lon_size, lat_size
+        integer(isp) :: ncstat
+        integer(isp) :: var_id
+        integer      :: error_num
+        integer(isp) :: lon_size, lat_size
         character(:), allocatable :: method
 
         method = "add_static_var"
@@ -764,7 +766,7 @@ contains
         call nc_error_handler(file_id, ncstat, 5, method//": exiting definition mode!")
 
         ! write the variable
-        ncstat = nf90_put_var(file_id, var_id, vals2d, start = (/ 1, 1 /), &
+        ncstat = nf90_put_var(file_id, var_id, vals2d, start = (/ 1_isp, 1_isp /), &
                                 count = (/lon_size, lat_size/))
         call nc_error_handler(file_id, ncstat, 6, method//": writing values for"//varname)
         deallocate(method)
@@ -789,15 +791,15 @@ contains
         ! Inputs
         !~~~~~~~~
         character(*), intent(in) :: grid_name
-        integer,      intent(in) :: file_id
-        integer,      intent(in) :: lons_id
-        integer,      intent(in) :: lats_id
-        integer,      intent(in) :: olap
+        integer(isp), intent(in) :: file_id
+        integer(isp), intent(in) :: lons_id
+        integer(isp), intent(in) :: lats_id
+        integer(isp), intent(in) :: olap
 
         !~~~~~~~
         ! Local
         !~~~~~~~
-        integer :: ncstat, rc
+        integer(isp) :: ncstat, rc
         real(kind=dp), allocatable, dimension(:,:) :: work_array
         character(:), allocatable :: method
         method = "add_grid_specific_fields for "//trim(grid_name)
@@ -1004,7 +1006,7 @@ contains
 
     end subroutine determine_history_vars
 
-    subroutine add_overlaps_defreals(array_with_olap, array, olap, return_code)
+    subroutine add_overlaps_sp(array_with_olap, array, olap, return_code)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Expand dimensions of the input array, to produce a new array
         !   with overlaps added
@@ -1024,14 +1026,14 @@ contains
         !~~~~~~~~~
         ! Outputs
         !~~~~~~~~~
-        real, allocatable, dimension(:,:), intent(out) :: array_with_olap
-        integer,                           intent(out) :: return_code
+        real(sp), allocatable, dimension(:,:), intent(out) :: array_with_olap
+        integer(isp),                          intent(out) :: return_code
 
         !~~~~~~~~
         ! Inputs
         !~~~~~~~~
-        real, dimension(:,:), intent(in)    :: array
-        integer,              intent(in)    :: olap
+        real(sp), dimension(:,:), intent(in) :: array
+        integer(isp),             intent(in) :: olap
 
         !~~~~~~~
         ! Local
@@ -1078,12 +1080,10 @@ contains
         !~~~~~~~~~
         deallocate(method)
 
-    end subroutine add_overlaps_defreals
+    end subroutine add_overlaps_sp
 
     subroutine add_overlaps_dp(array_with_olap, array, olap, return_code)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ! COPIED FROM DEFAULT REAL VERSION
-        !
         ! Expand dimensions of the input array, to produce a new array
         !   with overlaps added
         !
@@ -1103,13 +1103,13 @@ contains
         ! Outputs
         !~~~~~~~~~
         real(kind=dp), allocatable, dimension(:,:), intent(out) :: array_with_olap
-        integer,                                    intent(out) :: return_code
+        integer(isp),                               intent(out) :: return_code
 
         !~~~~~~~~
         ! Inputs
         !~~~~~~~~
         real(kind=dp), dimension(:,:), intent(in)    :: array
-        integer,                       intent(in)    :: olap
+        integer(isp),                  intent(in)    :: olap
 
         !~~~~~~~
         ! Local
