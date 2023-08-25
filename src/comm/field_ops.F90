@@ -1453,10 +1453,28 @@ call flush(6)
         select case (trim(adjustl(cpl2atm_name(idx1))))
           case ("GTIO_atm")
             ! Ground temperature over ice from the ocean
+            !   NOTE: mimiking old method
+            !       https://gitlab.science.gc.ca/scrd105/CanCPL/blob/fed78aa1a3e4a3efd989858ae40d95013d2e01f8/src/comm/field_ops.F90#L1915-1922
             select case ( trim(adjustl(nemo_namsbc_cpl_cldes(1))) )
                 case ("oce and ice")
+                    ! get temperature over ice
                     nwrds = store_readRecord("O_TepIce", ocn_gid, wrk1, idx=-1)
                     call ReadRecord_agcm_err("O_TepIce", -1)
+
+                    ! get ice fraction
+                    nwrds = store_readRecord("OIceFrc", ocn_gid, wrk3, idx=-1)
+                    call ReadRecord_agcm_err("OIceFrc", -1)
+
+                    ! Effectively mask with ice fraction to avoid open water
+                    wrk1 = wrk1*wrk3
+
+                    ! Now interpolate BOTH onto the AGCM grid
+                    call local_regrid_Field("O_TepIce", wrk1, "GTIO_atm", wrk2) ! masked ice temp
+                    call local_regrid_Field("OIceFrc",  wrk3, "GTIO_atm", wrk4) ! ice frac
+
+                    ! Now scale the interpolated ice temp by the inverse of the interpolated ice fraction
+                    where (wrk4 >  0.0_8) wrk2 = wrk2/wrk4
+                    where (wrk4 <= 0.0_8) wrk2 = 0.0_8
 
                 case default
                     write(6,*)"prepare_agcm_fields: Unsupported value of sn_snd_temp%cldes --> ", &
@@ -1464,9 +1482,6 @@ call flush(6)
                     flush(6)
                     call xit("prepare_agcm_fields",-99)
             end select
-
-            ! Interpolate this onto the ATM grid
-            call local_regrid_Field("O_TepIce", wrk1, "GTIO_atm", wrk2)
 
           case ("GT_atm")
             !--- Ground temperature

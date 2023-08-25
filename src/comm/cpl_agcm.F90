@@ -528,7 +528,7 @@ module cpl_agcm
 
             case ("GTIO_atm")
               !--- Ground temperature OVER ICE, from the ocean
-              call mpi_getcpl2(gtpat_iosic, lon1, nlat, ilat, 1, atag)
+              call mpi_getcpl2(gtpat_iosic, lon1, nlat, 1, atag)
 
             case default
               write(6,'(2a)')'coupler_in: Unknown variable name ', &
