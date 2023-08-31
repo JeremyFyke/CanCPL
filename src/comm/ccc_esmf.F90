@@ -1,8 +1,8 @@
 !--- cpp defs common to all files
-#include "cppdef_config.h"
+#define use_mpi
 !> CCCma specific routines that use ESMF procedures
 module ccc_esmf
-  
+
 
   use ESMF
 
@@ -52,7 +52,7 @@ module ccc_esmf
   !! since these alarms are to be associated, one to one, with each event
   type(ESMF_Alarm), pointer, save :: alarm(:) => null()
 
-  !> Define the grid of the coupler 
+  !> Define the grid of the coupler
   type cpl_grid_t
     character(128) ::     title = " "
     character(128) :: file_name = " "
@@ -72,10 +72,9 @@ module ccc_esmf
 
   !> The default grid for each component model is assigned an index in this
   !--- list (currently id_atm_grid, id_ocn_grid, id_ice_grid).
-  integer, save :: id_atm_grid=-1    !< Default grid identifier for the atmosphere 
+  integer, save :: id_atm_grid=-1    !< Default grid identifier for the atmosphere
   integer, save :: id_ocn_grid=-1    !< Default grid identifier for NEMO
-  integer, save :: id_ice_grid=-1    !< Default grid identifier for the ice model 
-  integer, save :: id_canom4_grid=-1 !< Default grid identifier for CanOM 
+  integer, save :: id_ice_grid=-1    !< Default grid identifier for the ice model
 
   !> Hold all values needed to define a transformation from one grid to another
   type regrid_t
@@ -101,7 +100,7 @@ module ccc_esmf
     type(ESMF_RouteHandle), pointer :: rh => null()
   end type regrid_t
 
-  integer, save :: n_regrid_list = 0 !< The number of regrid operations defined 
+  integer, save :: n_regrid_list = 0 !< The number of regrid operations defined
   integer, parameter :: max_regrid_list = 20 !< Define the maximum number of regrid operations
   type(regrid_t), save :: regrid_list(max_regrid_list) !< Allocate the maximum number of regrid operation types
   type(ESMF_RouteHandle), save, target :: regrid_rh_list(max_regrid_list) !< Hold the ESMF route handles that calculate
@@ -1078,7 +1077,7 @@ module ccc_esmf
 
     end subroutine create_ocn_grid_file
 
-    !> Read coordinate information from a netcdf file containing AGCM grid data that was created by 
+    !> Read coordinate information from a netcdf file containing AGCM grid data that was created by
     !! create_atm_grid_file
     subroutine read_atm_grid_file(fname)
       character(*), intent(in) :: fname
@@ -1539,8 +1538,6 @@ module ccc_esmf
             gids(idx1) = ice_gid
           case ("msg")
             gids(idx1) = msg_gid
-          case ("canom")
-            gids(idx1) = canom_gid
           case default
             gids(idx1) = other_gid
         end select
@@ -2268,11 +2265,6 @@ module ccc_esmf
     !! id_regrid index of the global array regrid_rh_list(:)
     !***************************************************************************
     subroutine define_regrid(id_regrid, use_src_mask, use_dst_mask, ignore_unmapped)
-#undef save_regrid_weights
-#ifdef save_regrid_weights
-      use ESMF_RegridWeightGenMod
-      use ESMF_RegridWeightGenCheckMod
-#endif
       integer, intent(in) :: id_regrid
       logical, intent(in), optional :: use_src_mask
       logical, intent(in), optional :: use_dst_mask
@@ -2460,29 +2452,33 @@ module ccc_esmf
 
       !--- Assign values to regrid_method, pole_method and pole_npts
       select case( trim(map_method) )
-      case ('conservative', 'conserve', 'cv')
-        regrid_method = ESMF_REGRIDMETHOD_CONSERVE
-        pole_method = ESMF_POLEMETHOD_NONE
-        pole_npts   = 0
-      case ('bilinear', 'bl')
-        regrid_method = ESMF_REGRIDMETHOD_BILINEAR
-        pole_method = ESMF_POLEMETHOD_ALLAVG
-        pole_npts   = -1
-      case ('patch')
-        regrid_method = ESMF_REGRIDMETHOD_PATCH
-        pole_method = ESMF_POLEMETHOD_ALLAVG
-        pole_npts   = -1
-      case ('nearest_stod')
-        regrid_method = ESMF_REGRIDMETHOD_NEAREST_STOD
-        pole_method = ESMF_POLEMETHOD_ALLAVG
-        pole_npts   = -1
-      case ('nearest_dtos')
-        regrid_method = ESMF_REGRIDMETHOD_NEAREST_DTOS
-        pole_method = ESMF_POLEMETHOD_ALLAVG
-        pole_npts   = -1
-      case default
-        write(6,*)'define_regrid: Unknown mapping method ',trim(map_method)
-        call xit("define_regrid",-1)
+        case ('conservative', 'conserve', 'cv')
+          regrid_method = ESMF_REGRIDMETHOD_CONSERVE
+          pole_method = ESMF_POLEMETHOD_NONE
+          pole_npts   = 0
+        case ('conserve_2nd')
+          regrid_method = ESMF_REGRIDMETHOD_CONSERVE_2ND
+          pole_method = ESMF_POLEMETHOD_NONE
+          pole_npts   = 0
+        case ('bilinear', 'bl')
+          regrid_method = ESMF_REGRIDMETHOD_BILINEAR
+          pole_method = ESMF_POLEMETHOD_ALLAVG
+          pole_npts   = -1
+        case ('patch')
+          regrid_method = ESMF_REGRIDMETHOD_PATCH
+          pole_method = ESMF_POLEMETHOD_ALLAVG
+          pole_npts   = -1
+        case ('nearest_stod')
+          regrid_method = ESMF_REGRIDMETHOD_NEAREST_STOD
+          pole_method = ESMF_POLEMETHOD_ALLAVG
+          pole_npts   = -1
+        case ('nearest_dtos')
+          regrid_method = ESMF_REGRIDMETHOD_NEAREST_DTOS
+          pole_method = ESMF_POLEMETHOD_ALLAVG
+          pole_npts   = -1
+        case default
+          write(6,*)'define_regrid: Unknown mapping method ',trim(map_method)
+          call xit("define_regrid",-1)
       end select
 
       !--- line_type allows the user to select the path of the line which connects two
@@ -2708,7 +2704,7 @@ module ccc_esmf
         call xit("define_regrid",-1)
       endif
 
-      if ( regrid_method == ESMF_REGRIDMETHOD_CONSERVE ) then
+      if ( is_conservative(regrid_method) ) then
         !--- This is a conservative remap
         !--- Create dst_frac for this element of regrid list and copy data from dst_fracfield
         !--- Extract the 2D dst_frac array from dst_fracfield
@@ -3147,7 +3143,7 @@ module ccc_esmf
       !--- Reformat source and destination grid area and grid fraction as 1D arrays
       !--- that are then placed in internal storage. These same arrays are written
       !--- to the weights file if it is created below.
-      if ( regrid_method == ESMF_REGRIDMETHOD_CONSERVE ) then
+      if ( is_conservative(regrid_method) ) then
         !--- This is a conservative remap
 
         !--- Compute src grid cell areas and store them in the src_field object
@@ -3354,124 +3350,6 @@ module ccc_esmf
         endif
 
       endif
-
-#ifdef save_regrid_weights
-      !--- Optionally save weights to an external file
-      save_weights_to_file = .true.
-      if ( save_weights_to_file ) then
-
-        !--- Save these weights to an external file
-        write(wgt_file,'(a,i3.3,a)')"regrid_weights",id_regrid,".nc"
-        regrid_list(id_regrid)%wgt_grid_file_name = trim(wgt_file)
-        if (verbose > 10) then
-          write(6,'(2a)')"define_regrid: Creating weights file ",trim(wgt_file)
-          call flush(6)
-        endif
-
-        grid_file_type = grid_desc_file_type(src_grid_file_name)
-        select case (grid_file_type)
-          case (1) !--- A SCRIP format file
-            call read_scrip_grid_file(src_grid_file_name, title=src_grid_title)
-          case (2) !---A NEMO "mesh_mask" format file
-            call read_NEMO_mesh_mask_file(src_grid_file_name, title=src_grid_title)
-          case default
-            write(6,*)'define_regrid: ',trim(src_grid_file_name), &
-                      '  Invalid grid_file_type = ',grid_file_type
-            call xit("define_regrid",-1)
-        end select
-
-        grid_file_type = grid_desc_file_type(dst_grid_file_name)
-        select case (grid_file_type)
-          case (1) !--- A SCRIP format file
-            call read_scrip_grid_file(dst_grid_file_name, title=dst_grid_title)
-          case (2) !---A NEMO "mesh_mask" format file
-            call read_NEMO_mesh_mask_file(dst_grid_file_name, title=dst_grid_title)
-          case default
-            write(6,*)'define_regrid: ',trim(dst_grid_file_name), &
-                      '  Invalid grid_file_type = ',grid_file_type
-            call xit("define_regrid",-1)
-        end select
-
-        wgt_title = " "
-        if ( regrid_method == ESMF_REGRIDMETHOD_CONSERVE ) then
-          write(wgt_title,'(4a)')"Weights for conservative remap from ", &
-              trim(src_grid_title)," to ",trim(dst_grid_title)
-        else if ( regrid_method == ESMF_REGRIDMETHOD_BILINEAR ) then
-          write(wgt_title,'(4a)')"Weights for bilinear remap from ", &
-              trim(src_grid_title)," to ",trim(dst_grid_title)
-        else if ( regrid_method == ESMF_REGRIDMETHOD_PATCH ) then
-          write(wgt_title,'(4a)')"Weights for patch recovery remap from ", &
-              trim(src_grid_title)," to ",trim(dst_grid_title)
-        else if ( regrid_method == ESMF_REGRIDMETHOD_NEAREST_STOD ) then
-          write(wgt_title,'(4a)')"Weights for nearest src to dst remap from ", &
-              trim(src_grid_title)," to ",trim(dst_grid_title)
-        else if ( regrid_method == ESMF_REGRIDMETHOD_NEAREST_DTOS ) then
-          write(wgt_title,'(4a)')"Weights for nearest dst to src remap from ", &
-              trim(src_grid_title)," to ",trim(dst_grid_title)
-        else
-          !--- Do not consider this an error
-          write(wgt_title,'(4a)')"Weights for remap from ", &
-              trim(src_grid_title)," to ",trim(dst_grid_title)
-        endif
-        if (verbose > 0) then
-          write(6,'(2a)')"define_regrid: Weights title: ",trim(wgt_title)
-          call flush(6)
-        endif
-
-        if ( regrid_method == ESMF_REGRIDMETHOD_CONSERVE ) then
-          !--- This is a conservative remap
-
-          !--- Create the external weights file
-          call ESMF_OutputScripWeightFile (wgt_file, factor_List, factor_Index_List, &
-                             srcFile = trim(src_grid_file_name), &
-                             dstFile = trim(dst_grid_file_name), &
-                         srcFileType = ESMF_FILEFORMAT_SCRIP,    &
-                         dstFileType = ESMF_FILEFORMAT_SCRIP,    &
-                              method = regrid_method,            &
-                            normType = norm_type,                &
-                               title = trim(wgt_title),          &
-                             srcArea = srcArea_out,              &
-                             dstArea = dstArea_out,              &
-                             srcFrac = srcFrac_out,              &
-                             dstFrac = dstFrac_out,              &
-                                  rc = rc)
-          lnum = __LINE__ ; call handle_ESMF_err(rc, &
-              "Unable to write weights file", line=lnum, method=method)
-
-        else
-          !--- This is a non-conservative remap
-
-          !--- Create the external weights file
-          call ESMF_OutputScripWeightFile (wgt_file, factor_List, factor_Index_List, &
-                             srcFile = trim(src_grid_file_name), &
-                             dstFile = trim(dst_grid_file_name), &
-                         srcFileType = ESMF_FILEFORMAT_SCRIP,    &
-                         dstFileType = ESMF_FILEFORMAT_SCRIP,    &
-                              method = regrid_method,            &
-                            normType = norm_type,                &
-                               title = trim(wgt_title),          &
-                                  rc = rc)
-          lnum = __LINE__ ; call handle_ESMF_err(rc, &
-              "Unable to write weights file", line=lnum, method=method)
-
-        endif
-
-!xxx ESMF_RegridWeightGenCheck requires the following modules
-!xxx use ESMF_RegridWeightGenMod
-!xxx use ESMF_RegridWeightGenCheckMod
-!xxx          !--- Print some info generated from this weights file by interpolating
-!xxx          !--- a known function namely (2 + cos(lat)**2 * cos(2*lon))
-!xxx          call ESMF_RegridWeightGenCheck(wgt_file, rc=rc)
-!xxx          lnum = __LINE__ ; call handle_ESMF_err(rc, &
-!xxx              "Problem checking weights", line=lnum, method=method)
-
-        if ( verbose > 0 ) then
-          write(6,'(2a)')'define_regrid: Created weights file ',trim(wgt_file)
-          call flush(6)
-        endif
-
-      endif
-#endif
 
       !--- Release resources used by this routine
 
@@ -4201,7 +4079,7 @@ module ccc_esmf
 
     end subroutine regrid_FieldById
 
-    !> Calculate the global integral and average for field given the regrid ID Note that ESMF_Field contains a 
+    !> Calculate the global integral and average for field given the regrid ID Note that ESMF_Field contains a
     !! pointer to an ESMF_FieldType class so that passing an ESMF_Field effectively passes a pointer (ie not data)
     !***************************************************************************
     function calc_global_integral(field_in, regridID, src_or_dst, mode, gsum) result(gavg)
@@ -4345,7 +4223,7 @@ module ccc_esmf
     end function calc_global_integral
 
     !> Find the grid ID given a grid name and, optionally, a mask If no initialized grid is found then return grid ID
-    !! = 0 unless the grid name is one of atm, ocn, canom (in which case we abort)
+    !! = 0 unless the grid name is one of atm, ocn
     function find_grid_id(grid_name, imask) result(grid_id)
       !--- The name associated with this grid
       character(*) :: grid_name
@@ -4377,14 +4255,6 @@ module ccc_esmf
             call xit("find_grid_id",-2)
           endif
           grid_id = id_ocn_grid
-
-        case ("canom")
-          if ( id_canom4_grid < 0 ) then
-            write(6,'(a)')"find_grid_id: Uninitialized canom grid."
-            call flush(6)
-            call xit("find_grid_id",-3)
-          endif
-          grid_id = id_canom4_grid
 
         case default
           !--- Is this a file name
@@ -4531,7 +4401,7 @@ module ccc_esmf
 
         if (verbose > 0) then
           write(6,'(2a)')'init_grids: Initialized atm grid from file ',trim(atm_grid_desc)
-          call flush(6)
+          flush(6)
         endif
 
         if (verbose > 1) then
@@ -4544,7 +4414,7 @@ module ccc_esmf
 
         if (verbose > 0) then
           write(6,'(2a)')'init_grids: Initialized atm grid from coord info passed from the AGCM'
-          call flush(6)
+          flush(6)
         endif
       endif
 
@@ -4591,22 +4461,6 @@ module ccc_esmf
 
         if (verbose > 1) then
           call print_grid_info( grid_list(id_ice_grid) )
-        endif
-      endif
-
-      !--- Read the default canom grid desciption file if present
-      id_canom4_grid = -1
-      if ( len_trim(canom4_grid_desc) > 0 ) then
-        id_canom4_grid = 4
-        call define_grid_from_file(id_canom4_grid, trim(canom4_grid_desc))
-
-        if (verbose > 0) then
-          write(6,'(2a)')'init_grids: Initialized canom grid from file ',trim(canom4_grid_desc)
-          call flush(6)
-        endif
-
-        if (verbose > 1) then
-          call print_grid_info( grid_list(id_canom4_grid) )
         endif
       endif
 
@@ -5348,7 +5202,7 @@ module ccc_esmf
 
     end subroutine compute_grid_area
 
-    !> Determine if all relevant AGCM grid information is available in memory. If the AGCM is coupled, this 
+    !> Determine if all relevant AGCM grid information is available in memory. If the AGCM is coupled, this
     !! infomation is passed from the AGCM to the coupler at runtime. If it is not then this information is read from a
     !! file named cplrs_atm_grid.nc which is saved in the coupler restart. The following required variables are found
     !! in the module cpl_com atm_lon, atm_lat, atm_gwt, atm_grid_cell_area, atm_nlon, atm_nlat atm_earth_radius
@@ -5418,7 +5272,7 @@ module ccc_esmf
 
     end function agcm_coords_available
 
-    !> Define a grid object using internal AGCM coordinate and mask data. 
+    !> Define a grid object using internal AGCM coordinate and mask data.
     !! This information is passed to the coupler from the AGCM at run time
     subroutine define_grid_from_agcm_coords(grid_id)
       !--- The index in grid_list and cpl_grid of this grid
@@ -5585,7 +5439,7 @@ module ccc_esmf
                                                     name=trim(grid_title), &
                                                     rc=rc )
       lnum = __LINE__ ; call handle_ESMF_err(rc, &
-          "Cannot create grid from NEMO coordinates", line=lnum, method=method)
+          "Cannot create grid from AGCM coordinates", line=lnum, method=method)
 
       !--- Allocate storage for the grid center coordinates
       call ESMF_GridAddCoord(grid_list(grid_id), staggerloc=ESMF_STAGGERLOC_CENTER, rc=rc)
@@ -6582,4 +6436,14 @@ module ccc_esmf
 
     end function store2Array
 
+    logical function is_conservative(esmf_regrid_method)
+      type(ESMF_RegridMethod_Flag) :: esmf_regrid_method !< The regrid method to be requested in ESMF
+
+      is_conservative = .false.
+      if (esmf_regrid_method == ESMF_REGRIDMETHOD_CONSERVE) &
+        is_conservative = is_conservative .or. .true.
+      if (esmf_regrid_method == ESMF_REGRIDMETHOD_CONSERVE_2ND) &
+        is_conservative = is_conservative .or. .true.
+
+    end function is_conservative
 end module ccc_esmf

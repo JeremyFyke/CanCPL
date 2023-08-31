@@ -1,4 +1,3 @@
-#include "cppdef_config.h"
 module atm_f_data
 
   use com_cpl
@@ -7,6 +6,7 @@ module atm_f_data
   use ncdf
   use strings
   use clip_boundary_values, only : time_interp_gt_sic_sicn, apply_clipping_gt_sic_sicn
+  use phys_consts, only : gtfsw, sicmin
 
   implicit none
 
@@ -86,7 +86,7 @@ module atm_f_data
 
       !--- Determine the number of days since time origin that represents the
       !--- current year and month
-      if ( specified_bc == 1 .or. specified_bc == 2 ) then
+      if ( specified_bc_type == 1 .or. specified_bc_type == 2 ) then
         !--- This is climatological data
         !--- This data has been converted from a CCCma AGCM "AN" file which
         !--- used an ibuf2 format which was mid month day of the year
@@ -180,8 +180,8 @@ module atm_f_data
       nullify(wrk1)
 
       !--- Validate the integer flag indicating the type of boundary data
-      if ( specified_bc < 1 .or. specified_bc > 4 ) then
-        write(6,*)"read_atm_forcing_data: specified_bc=",specified_bc," is out of range."
+      if ( specified_bc_type < 1 .or. specified_bc_type > 4 ) then
+        write(6,*)"read_atm_forcing_data: specified_bc_type=",specified_bc_type," is out of range."
         call xit ("read_atm_forcing_data",-1)
       endif
 
@@ -194,9 +194,9 @@ module atm_f_data
       if ( trim(adjustl(specified_bc_file)) .eq. "AN" .or. &
            trim(adjustl(specified_bc_file)) .eq. "AN.nc" ) then
         !--- The "AN" file only contains monthly averaged climatologies
-        if (specified_bc .ne. 1) then
-          write(6,*)"read_atm_forcing_data: Attempting to read AN file with specified_bc=", &
-              specified_bc
+        if (specified_bc_type .ne. 1) then
+          write(6,*)"read_atm_forcing_data: Attempting to read AN file with specified_bc_type=", &
+              specified_bc_type
           call xit ("read_atm_forcing_data",-3)
         endif
       endif
@@ -228,7 +228,7 @@ module atm_f_data
           gtano_from_netcdf = .false.
         endif
 
-        if ( specified_bc == 1 .or. specified_bc == 2 ) then
+        if ( specified_bc_type == 1 .or. specified_bc_type == 2 ) then
           !--- Climatological data
 
           !--- Ensure that the netcdf bc data files exist in the current working dir
@@ -256,7 +256,7 @@ module atm_f_data
           endif
         endif
 
-        if ( specified_bc == 3 .or. specified_bc == 4 ) then
+        if ( specified_bc_type == 3 .or. specified_bc_type == 4 ) then
           !--- Multi year data
 
           !--- Ensure that the GT netcdf bc data file exists in the current working dir
@@ -375,7 +375,7 @@ module atm_f_data
       !--- Read the specified boundary conditions from a file and
       !--- interpolate to the current day
       call read_spec_bc(gt,sic,sicn,sno,flnd,lon,lat,year,day, &
-                        specified_bc,specified_bc_file,verbose)
+                        specified_bc_type,specified_bc_file,verbose)
 
       !--- Write the fields returned from read_spec_bc to internal storage
       !--- These fields are associated with the ocn group because if the ocean was
@@ -422,7 +422,7 @@ module atm_f_data
     !--- Larry Solheim ...Jun,2016
     !***********************************************************************
     subroutine read_spec_bc(gt,sic,sicn,sno,flnd,lon,lat,year,day, &
-                            specified_bc,specified_bc_file,verbose)
+                            specified_bc_type,specified_bc_file,verbose)
       !--- Input/Output
 
       !--- Fields to be returned
@@ -439,11 +439,11 @@ module atm_f_data
 
       !--- An integer flag to indicate the type of boundary data
       !--- to be read from the file
-      !--- specified_bc = 1 ...Monthly climatology
-      !--- specified_bc = 2 ...Daily climatology
-      !--- specified_bc = 3 ...multi-year monthly data
-      !--- specified_bc = 4 ...multi-year daily data
-      integer :: specified_bc
+      !--- specified_bc_type = 1 ...Monthly climatology
+      !--- specified_bc_type = 2 ...Daily climatology
+      !--- specified_bc_type = 3 ...multi-year monthly data
+      !--- specified_bc_type = 4 ...multi-year daily data
+      integer :: specified_bc_type
 
       !--- Name of a file containing the boundary data
       character*(*) :: specified_bc_file
@@ -485,16 +485,6 @@ module atm_f_data
       !--- In coupled runs, always fix SICN_CRT=0.15
       real, parameter :: sicn_crt = 0.15
 
-      !--- Dummy arguments passed back from SPWCON11
-      real :: fvort, pii
-
-      !--- Common block used to define GTFSW in current routine
-      !--- These values are defined by the call to SPWCON11
-      real ::         csno, cpack, gtfsw, rkhi, sbc, snomax
-      real ::         coni, deni, sicmin, dfsic, conf
-      common /param3/ csno, cpack, gtfsw, rkhi, sbc, snomax
-      common /param5/ coni, deni, sicmin, dfsic, conf
-
       !.......Check on input values
       if (year.lt.1) then
         write(6,*)'READ_SPEC_BC: year=',year,' is out of range.'
@@ -504,29 +494,17 @@ module atm_f_data
         write(6,*)'READ_SPEC_BC: day=',day,' is out of range.'
         call xit("READ_SPEC_BC",-2)
       endif
-      if (specified_bc.lt.1 .or. specified_bc.gt.4) then
-        write(6,*)'READ_SPEC_BC: specified_bc=',specified_bc &
+      if (specified_bc_type.lt.1 .or. specified_bc_type.gt.4) then
+        write(6,*)'READ_SPEC_BC: specified_bc_type=',specified_bc_type &
           ,' is out of range.'
          call xit("READ_SPEC_BC",-3)
       endif
 
-      !--- Initialize common blocks used by PHSIL8
-      call spwcon11 (fvort,pii)
-
-      if (verbose.gt.10) then
-        strng=' '
-        write(strng,'(a,6g16.8)') &
-          ' csno, cpack, gtfsw, rkhi, sbc, snomax: ', &
-            csno, cpack, gtfsw, rkhi, sbc, snomax
-        caller_line      = __LINE__
-        call dbg_out(strng, caller_file_name, caller_line)
-      endif
-
       !.......................................................................
-      !.......Read GT/SIC/SICN from different files, depending on specified_bc
+      !.......Read GT/SIC/SICN from different files, depending on specified_bc_type
       !.......................................................................
 
-      if (specified_bc .eq. 1) then
+      if (specified_bc_type .eq. 1) then
         !-------------------------------------------------------
         !--- Monthly averaged climatological boundary conditions
         !-------------------------------------------------------
@@ -962,7 +940,7 @@ module atm_f_data
 
       !.......................................................................
 
-      if (specified_bc .eq. 2) then
+      if (specified_bc_type .eq. 2) then
         !-----------------------------------------------------
         !--- Daily averaged climatological boundary conditions
         !-----------------------------------------------------
@@ -1047,7 +1025,7 @@ module atm_f_data
 
       !.......................................................................
 
-      if (specified_bc .eq. 3) then
+      if (specified_bc_type .eq. 3) then
         !-------------------------------------------------------
         !--- Monthly multi-year boundary conditions
         !-------------------------------------------------------
@@ -1555,7 +1533,7 @@ call flush(6)
 
       !.......................................................................
 
-      if (specified_bc .eq. 4) then
+      if (specified_bc_type .eq. 4) then
         !-------------------------------------------------------
         !--- Daily multi-year boundary conditions
         !-------------------------------------------------------
@@ -1739,20 +1717,6 @@ call flush(6)
 
       character(256) :: usr_home, fname
       character(10)  :: curr_date=' ', curr_time=' '
-
-      !--- Set runid
-#ifdef _RUNID_
-      !--- The user has supplied a value for _RUNID_
-#ifdef CrayFTN
-#define QUOTEMAC(x) "x"
-#else
-#define QUOTEMAC(x) #x
-#endif
-#define QUOTEMACVAL(x) QUOTEMAC(x)
-      runid= QUOTEMACVAL(_RUNID_)
-#else
-      runid=' '
-#endif
 
       if (first_call) then
         first_call = .false.

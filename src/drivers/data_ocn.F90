@@ -41,11 +41,11 @@ program data_ocn
   call mpi_comm_size( ocn_comm, nproc, ierr )
   write(6,'(a,4i8)')'data_ocn: ocn_comm, rank, size, ocn_master ',ocn_comm,rank,nproc,ocn_master
 
-  !--- Determine rank in MPI_COMM_WORLD
-  call mpi_comm_rank( MPI_COMM_WORLD, mynode, ierr )
+  !--- Determine rank in model_communicator
+  call mpi_comm_rank( model_communicator, mynode, ierr )
 
   !--- IMPORTANT ---
-  !--- ocn_master is the rank in MPI_COMM_WORLD not the rank in ocn_comm
+  !--- ocn_master is the rank in model_communicator not the rank in ocn_comm
   !--- IMPORTANT ---
 
   !--- Initialize ibuf and wrk
@@ -85,10 +85,6 @@ program data_ocn
 !xxx        endif
 !xxx        call send_data_rec(wrk, ibuf, cpl_master, curr_size, curr_tag)
 !xxx      enddo
-
-!xxx#ifdef coupler_ctem
-!xxx      call ctem_ocn2cpl()
-!xxx#endif
 
       !--- XSFX_atm is transferred after ctem data so is added here explictly
       cpl_vinfo = find_cpl_vinfo( name="XSFX_atm" )

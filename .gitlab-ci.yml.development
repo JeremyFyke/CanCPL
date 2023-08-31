@@ -66,14 +66,12 @@ compile:spbc-agcm:32bit:
     # Build CanAM
     - cd CanAM/build
     - cp $CANESM5_SRC/CONFIG/$CPPDEF ./cppdef_config.h
-    - cp $CONFIG_PATH/cppdefs/cppdef_sizes.h ./
     - make clean
     - source comp_env; make AGCM_EXE=$AGCM_EXE AGCM32_BIT=$AGCM_32BIT DEBUG=1
     - cp $AGCM_EXE $CONFIG_PATH/run_directory/executables
     # Build CanCPL
     - cd $CANESM5_SRC/CanCPL/build
     - cp $CANESM5_SRC/CONFIG/$CPPDEF ./cppdef_config.h
-    - cp $CONFIG_PATH/cppdefs/cppdef_sizes.h ./
     - make clean
     - source comp_env; make CPL_EXE=$CPL_EXE DEBUG=1
     - cp $CPL_EXE $CONFIG_PATH/run_directory/executables
