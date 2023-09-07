@@ -2330,12 +2330,14 @@ module ccc_esmf
       logical :: local_use_src_mask, local_use_dst_mask
       logical :: local_ignore_unmapped
       logical :: exists
-      logical :: save_weights_to_file
+      logical :: routehandle_file_exists
       integer :: idx1, idx2, n_unmapped
       integer :: nx, ny, nx_src, ny_src, nx_dst, ny_dst
       character(256) :: wgt_file, wgt_title, this_norm_type
       character(256) :: src_grid_file_name, dst_grid_file_name
       character(256) :: src_grid_title, dst_grid_title
+      character(1) :: use_src_mask_str, use_dst_mask_str
+      character(:), allocatable :: routehandle_fname
       real :: time_in, time_out
       type(cpl_vinfo_t), pointer :: tmp_vinfo => null()
       character(128) :: strng = " "
@@ -2560,115 +2562,150 @@ module ccc_esmf
         dst_mask_values = regrid_list(id_regrid)%dst_mask_values
       endif
 
-      !--- Create the weights and store route handle in regrid_rh_list
-      if ( local_use_src_mask .and. local_use_dst_mask ) then
-        !--- Mask both source and destination fields
-        if ( .not. associated(src_mask_values) ) then
-          write(6,*)'define_regrid: Masking src field but src_mask_values is not allocated.'
-          call xit("define_regrid",-1)
-        endif
-        if ( .not. associated(dst_mask_values) ) then
-          write(6,*)'define_regrid: Masking dst field but dst_mask_values is not allocated.'
-          call xit("define_regrid",-1)
-        endif
-        write(6,'(2a,i6,a,i6)')"define_regrid: Both src and dst fields are masked. ", &
-        "src_mask values = ",src_mask_values,"  dst mask values = ",dst_mask_values
-        call ESMF_FieldRegridStore( src_field, dst_field, rc=rc, &
-                                   routehandle = regrid_rh_list(id_regrid), &
-                                    factorList = factor_list,               &
-                               factorIndexList = factor_index_list,         &
-                                  srcFracField = src_fracfield,             &
-                                  dstFracField = dst_fracfield,             &
-                                 srcMaskValues = src_mask_values,           &
-                                 dstMaskValues = dst_mask_values,           &
-                                  regridmethod = regrid_method,             &
-                                    polemethod = pole_method,               &
-                               regridPoleNPnts = pole_npts,                 &
-                                      lineType = line_type,                 &
-                                      normType = norm_type,                 &
-                                unmappedaction = unmapped_action,           &
-                              ignoreDegenerate = T_esmf,                    &
-                             srcTermProcessing = src_term_processing,       &
-                                 pipelineDepth = pipeline_depth,            &
-                               unmappedDstList = unmapped_dst_list)
-        lnum = __LINE__ ; call handle_ESMF_err(rc, &
-            "Problem creating regrid route handle", line=lnum, method=method)
-      else if ( local_use_src_mask ) then
-        !--- Mask only the source field
-        if ( .not. associated(src_mask_values) ) then
-          write(6,*)'define_regrid: Masking src field but src_mask_values is not allocated.'
-          call xit("define_regrid",-1)
-        endif
-        write(6,'(2a,i6)')"define_regrid: Only src field is masked. ", &
-                      "src mask values = ",src_mask_values
-        call ESMF_FieldRegridStore( src_field, dst_field, rc=rc, &
-                                   routehandle = regrid_rh_list(id_regrid), &
-                                    factorList = factor_list,               &
-                               factorIndexList = factor_index_list,         &
-                                  srcFracField = src_fracfield,             &
-                                  dstFracField = dst_fracfield,             &
-                                 srcMaskValues = src_mask_values,           &
-                                  regridmethod = regrid_method,             &
-                                    polemethod = pole_method,               &
-                               regridPoleNPnts = pole_npts,                 &
-                                      lineType = line_type,                 &
-                                      normType = norm_type,                 &
-                                unmappedaction = unmapped_action,           &
-                              ignoreDegenerate = T_esmf,                    &
-                             srcTermProcessing = src_term_processing,       &
-                                 pipelineDepth = pipeline_depth,            &
-                               unmappedDstList = unmapped_dst_list)
-        lnum = __LINE__ ; call handle_ESMF_err(rc, &
-            "Problem creating regrid route handle", line=lnum, method=method)
-      else if ( local_use_dst_mask ) then
-        !--- Mask only the destination field
-        if ( .not. associated(dst_mask_values) ) then
-          write(6,*)'define_regrid: Masking dst field but dst_mask_values is not allocated.'
-          call xit("define_regrid",-1)
-        endif
-        write(6,'(2a,i6)')"define_regrid: Only dst field is masked. ", &
-                      "dst mask values = ",dst_mask_values
-        call ESMF_FieldRegridStore( src_field, dst_field, rc=rc, &
-                                   routehandle = regrid_rh_list(id_regrid), &
-                                    factorList = factor_list,               &
-                               factorIndexList = factor_index_list,         &
-                                 dstMaskValues = dst_mask_values,           &
-                                  srcFracField = src_fracfield,             &
-                                  dstFracField = dst_fracfield,             &
-                                  regridmethod = regrid_method,             &
-                                    polemethod = pole_method,               &
-                               regridPoleNPnts = pole_npts,                 &
-                                      lineType = line_type,                 &
-                                      normType = norm_type,                 &
-                                unmappedaction = unmapped_action,           &
-                              ignoreDegenerate = T_esmf,                    &
-                             srcTermProcessing = src_term_processing,       &
-                                 pipelineDepth = pipeline_depth,            &
-                               unmappedDstList = unmapped_dst_list)
-        lnum = __LINE__ ; call handle_ESMF_err(rc, &
-            "Problem creating regrid route handle", line=lnum, method=method)
+      ! If using routehandle files, check if one exists for this route handle
+      if ( use_routehandle_files ) then
+
+        ! determine unique file names for this routehandle
+        write(use_src_mask_str,'(L1)') local_use_src_mask
+        write(use_dst_mask_str,'(L1)') local_use_dst_mask
+        routehandle_fname = trim(cpl_grid(id_src_grid)%title)//"2"//trim(cpl_grid(id_dst_grid)%title)//&
+                              "_srcmask"//use_src_mask_str//&
+                              "_dstmask"//use_dst_mask_str//&
+                              "_"//trim(map_method)//&
+                              "_"//trim(this_norm_type)//".RH"
+
+        inquire(file = routehandle_fname, exist = routehandle_file_exists )
+        if ( routehandle_file_exists ) then
+            write(stdout,*) "define_regrid: found routehandle file"
+            write(stdout,*) "   --> ", routehandle_fname, " <--"
+        else
+            write(stdout,*) "define_regrid: no route handle found.. will generate and save"
+        end if
+        flush(stdout)
+      end if
+
+      !--- Create the weights and store route handle in regrid_rh_list or load from file
+      if ( use_routehandle_files .and. routehandle_file_exists ) then
+        write(stdout,*) "define_regrid: loading route handle from binary file..."
+        flush(stdout)
+        regrid_rh_list(id_regrid) = ESMF_RouteHandleCreate(filename = routehandle_fname, rc=rc)
       else
-        !--- No mask used on either field
-        write(6,'(a)')"define_regrid: Neither src nor dst fields are masked."
-        call ESMF_FieldRegridStore( src_field, dst_field, rc=rc, &
-                                   routehandle = regrid_rh_list(id_regrid), &
-                                    factorList = factor_list,               &
-                               factorIndexList = factor_index_list,         &
-                                  srcFracField = src_fracfield,             &
-                                  dstFracField = dst_fracfield,             &
-                                  regridmethod = regrid_method,             &
-                                    polemethod = pole_method,               &
-                               regridPoleNPnts = pole_npts,                 &
-                                      lineType = line_type,                 &
-                                      normType = norm_type,                 &
-                                unmappedaction = unmapped_action,           &
-                              ignoreDegenerate = T_esmf,                    &
-                             srcTermProcessing = src_term_processing,       &
-                                 pipelineDepth = pipeline_depth,            &
-                               unmappedDstList = unmapped_dst_list)
-        lnum = __LINE__ ; call handle_ESMF_err(rc, &
-            "Problem creating regrid route handle", line=lnum, method=method)
+          if ( local_use_src_mask .and. local_use_dst_mask ) then
+            !--- Mask both source and destination fields
+            if ( .not. associated(src_mask_values) ) then
+              write(6,*)'define_regrid: Masking src field but src_mask_values is not allocated.'
+              call xit("define_regrid",-1)
+            endif
+            if ( .not. associated(dst_mask_values) ) then
+              write(6,*)'define_regrid: Masking dst field but dst_mask_values is not allocated.'
+              call xit("define_regrid",-1)
+            endif
+            write(6,'(2a,i6,a,i6)')"define_regrid: Both src and dst fields are masked. ", &
+            "src_mask values = ",src_mask_values,"  dst mask values = ",dst_mask_values
+            call ESMF_FieldRegridStore( src_field, dst_field, rc=rc, &
+                                       routehandle = regrid_rh_list(id_regrid), &
+                                        factorList = factor_list,               &
+                                   factorIndexList = factor_index_list,         &
+                                      srcFracField = src_fracfield,             &
+                                      dstFracField = dst_fracfield,             &
+                                     srcMaskValues = src_mask_values,           &
+                                     dstMaskValues = dst_mask_values,           &
+                                      regridmethod = regrid_method,             &
+                                        polemethod = pole_method,               &
+                                   regridPoleNPnts = pole_npts,                 &
+                                          lineType = line_type,                 &
+                                          normType = norm_type,                 &
+                                    unmappedaction = unmapped_action,           &
+                                  ignoreDegenerate = T_esmf,                    &
+                                 srcTermProcessing = src_term_processing,       &
+                                     pipelineDepth = pipeline_depth,            &
+                                   unmappedDstList = unmapped_dst_list)
+            lnum = __LINE__ ; call handle_ESMF_err(rc, &
+                "Problem creating regrid route handle", line=lnum, method=method)
+          else if ( local_use_src_mask ) then
+            !--- Mask only the source field
+            if ( .not. associated(src_mask_values) ) then
+              write(6,*)'define_regrid: Masking src field but src_mask_values is not allocated.'
+              call xit("define_regrid",-1)
+            endif
+            write(6,'(2a,i6)')"define_regrid: Only src field is masked. ", &
+                          "src mask values = ",src_mask_values
+            call ESMF_FieldRegridStore( src_field, dst_field, rc=rc, &
+                                       routehandle = regrid_rh_list(id_regrid), &
+                                        factorList = factor_list,               &
+                                   factorIndexList = factor_index_list,         &
+                                      srcFracField = src_fracfield,             &
+                                      dstFracField = dst_fracfield,             &
+                                     srcMaskValues = src_mask_values,           &
+                                      regridmethod = regrid_method,             &
+                                        polemethod = pole_method,               &
+                                   regridPoleNPnts = pole_npts,                 &
+                                          lineType = line_type,                 &
+                                          normType = norm_type,                 &
+                                    unmappedaction = unmapped_action,           &
+                                  ignoreDegenerate = T_esmf,                    &
+                                 srcTermProcessing = src_term_processing,       &
+                                     pipelineDepth = pipeline_depth,            &
+                                   unmappedDstList = unmapped_dst_list)
+            lnum = __LINE__ ; call handle_ESMF_err(rc, &
+                "Problem creating regrid route handle", line=lnum, method=method)
+          else if ( local_use_dst_mask ) then
+            !--- Mask only the destination field
+            if ( .not. associated(dst_mask_values) ) then
+              write(6,*)'define_regrid: Masking dst field but dst_mask_values is not allocated.'
+              call xit("define_regrid",-1)
+            endif
+            write(6,'(2a,i6)')"define_regrid: Only dst field is masked. ", &
+                          "dst mask values = ",dst_mask_values
+            call ESMF_FieldRegridStore( src_field, dst_field, rc=rc, &
+                                       routehandle = regrid_rh_list(id_regrid), &
+                                        factorList = factor_list,               &
+                                   factorIndexList = factor_index_list,         &
+                                     dstMaskValues = dst_mask_values,           &
+                                      srcFracField = src_fracfield,             &
+                                      dstFracField = dst_fracfield,             &
+                                      regridmethod = regrid_method,             &
+                                        polemethod = pole_method,               &
+                                   regridPoleNPnts = pole_npts,                 &
+                                          lineType = line_type,                 &
+                                          normType = norm_type,                 &
+                                    unmappedaction = unmapped_action,           &
+                                  ignoreDegenerate = T_esmf,                    &
+                                 srcTermProcessing = src_term_processing,       &
+                                     pipelineDepth = pipeline_depth,            &
+                                   unmappedDstList = unmapped_dst_list)
+            lnum = __LINE__ ; call handle_ESMF_err(rc, &
+                "Problem creating regrid route handle", line=lnum, method=method)
+          else
+            !--- No mask used on either field
+            write(6,'(a)')"define_regrid: Neither src nor dst fields are masked."
+            call ESMF_FieldRegridStore( src_field, dst_field, rc=rc, &
+                                       routehandle = regrid_rh_list(id_regrid), &
+                                        factorList = factor_list,               &
+                                   factorIndexList = factor_index_list,         &
+                                      srcFracField = src_fracfield,             &
+                                      dstFracField = dst_fracfield,             &
+                                      regridmethod = regrid_method,             &
+                                        polemethod = pole_method,               &
+                                   regridPoleNPnts = pole_npts,                 &
+                                          lineType = line_type,                 &
+                                          normType = norm_type,                 &
+                                    unmappedaction = unmapped_action,           &
+                                  ignoreDegenerate = T_esmf,                    &
+                                 srcTermProcessing = src_term_processing,       &
+                                     pipelineDepth = pipeline_depth,            &
+                                   unmappedDstList = unmapped_dst_list)
+            lnum = __LINE__ ; call handle_ESMF_err(rc, &
+                "Problem creating regrid route handle", line=lnum, method=method)
+          endif
       endif
+
+      if ( use_routehandle_files .and. .not. routehandle_file_exists ) then
+        ! write new route handle file for later use
+        write(stdout,*) "define_regrid: writing routehandle to file"
+        flush(stdout)
+        call ESMF_RouteHandleWrite(regrid_rh_list(id_regrid), fileName = routehandle_fname, rc = rc)
+      end if
 
       !--- Associate the route handle pointer in regrid_list with the
       !--- actual route handle in regrid_rh_list
@@ -3386,6 +3423,10 @@ module ccc_esmf
       call ESMF_FieldDestroy(dst_field, rc=rc)
       lnum = __LINE__ ; call handle_ESMF_err(rc, &
           "Unable to destroy dst_field", line=lnum, method=method)
+
+      if ( use_routehandle_files ) then
+         deallocate(routehandle_fname)
+      endif
 
     end subroutine define_regrid
 
@@ -5329,7 +5370,7 @@ module ccc_esmf
       endif
 
       !--- Set a grid title for use with cpl_grid(grid_id)
-      grid_title = "AGCM Grid"
+      grid_title = "AGCM_Grid"
 
       !--- Define 1D versions of lon/lat cell centers and boundaries
       allocate( lonm(atm_nlon), lonb(atm_nlon+1) )
@@ -5754,7 +5795,7 @@ module ccc_esmf
           gtype = 'T'
 
           !--- Set a grid title for use with cpl_grid(grid_id)
-          grid_title = "ORCA1 T Grid"
+          grid_title = "ORCA_T_Grid"
 
           nx = size(nemo_glamt,dim=1)
           ny = size(nemo_glamt,dim=2)

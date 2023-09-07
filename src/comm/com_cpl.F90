@@ -3,6 +3,10 @@
 module com_cpl
 
   use mpi
+  use, intrinsic :: iso_fortran_env, only : REAL64, INT64, REAL32, INT32, &
+                                            stdin  => input_unit,         &
+                                            stdout => output_unit,        &
+                                            stderr => error_unit
 
   use mpi_types_mod, only : group_info_t, id_coupler, id_ocean, id_atmosphere
 
@@ -37,6 +41,7 @@ module com_cpl
   public :: MPI_REAL, MPI_REAL4, MPI_REAL8, MPI_DOUBLE_PRECISION
   public :: MPI_INTEGER, MPI_INTEGER4, MPI_INTEGER8
   public :: MPI_CHARACTER, MPI_UNDEFINED, MPI_STATUS_SIZE
+  public :: stdout, stderr, stdin
   public :: define_group
   public :: com_mpi_init
   public :: cpl_initialize_events
@@ -619,6 +624,14 @@ module com_cpl
   !--- specified_bc_type = 3 ...multi-year monthly data
   !--- specified_bc_type = 4 ...multi-year daily data
 
+  !> Switch to produce/use binary route handle files instead of generating them.
+  !     If true:
+  !         If the appropriate route handles aren't present, define_regrid generates and saves
+  !         them for later use. If they are present, define_regrid loads them and uses them
+  !     If false:
+  !         define_regrid always generates the routehandles (computationally expensive)
+  logical, public :: use_routehandle_files = .true.
+
   !> A value to add to the year when reading AGCM specified boundary conditions
   !! (GT, SIC, SICN) from a file using the subroutine read_spec_bc.
   !! This is only used when reading multi-year boundary conditions and is required to
@@ -645,7 +658,7 @@ module com_cpl
         cpl_use_initial_conditions, env_model, env_start, env_runid, &
         env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, atm_forcing_from_file, &
-        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap
+        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, use_routehandle_files
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module
