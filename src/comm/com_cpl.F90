@@ -134,15 +134,8 @@ module com_cpl
     module procedure sprint_var_stats_data
   end interface
 
-
-  !--- _IMPI_ is the word size used for integer parameters
-  !--- passed in calls to mpi routines
-#ifndef _IMPI_
-#  define _IMPI_ 4
-#endif
-
   !--- Word size for integer parameters used in mpi calls
-  integer, parameter :: impi = _IMPI_
+  integer, parameter :: impi = MPI_INTEGER_KIND
 
   !--- Limit calls to MPI_COMM_RANK
   integer, public, save :: current_rank
@@ -688,8 +681,6 @@ module com_cpl
   !--- member is defined here for compatability with the old recv_fld and send_fld
   !--- which should be avoided in preference for the new recv_data_rec and send_data_rec
   character(len=8) :: member(0:1000)
-
-  integer(kind=MPI_INTEGER_KIND), parameter :: mpi_int_one = 1
 
   contains
 
