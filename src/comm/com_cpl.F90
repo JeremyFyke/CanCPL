@@ -630,7 +630,7 @@ module com_cpl
   !         them for later use. If they are present, define_regrid loads them and uses them
   !     If false:
   !         define_regrid always generates the routehandles (computationally expensive)
-  logical, public :: use_routehandle_files = .true.
+  logical, public :: use_routehandle_files = .false.
 
   !> A value to add to the year when reading AGCM specified boundary conditions
   !! (GT, SIC, SICN) from a file using the subroutine read_spec_bc.
