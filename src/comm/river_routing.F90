@@ -1,0 +1,495 @@
+!>\file
+subroutine river_routing(fout,fout_land,velocity, &
+           previous_gw_store,previous_sw_store,previous_sw_outflow, &
+           previous_sw_inflow,previous_depth,previous_gw_outflow, &
+           rof,rofo,ocean_fraction_mask,lake_fraction_mask, &
+           slope,width,geodesic_distance,flow_direction,gw_delay, &
+           neighbour_lat, neighbour_lon, &
+           cell_area_05deg, &
+           basin_number, coupling_freq, day_of_the_year)
+
+! model output
+!    following variables are reservoirs, so they go in, get modified, and then come out
+!         mrro, mrros, 1 everywhere, 0 everywhere       - these are also inputs
+!         mrro, mrros are fluxes
+!         inputs are following
+
+! c=======================================================================
+! c     * river routing algorithm - Vivek Arora, Aranildo Lima
+! 
+!       The code was tested using  the coordinate system based on 
+      ! -180 to 180 (starting on Pacific) and 90 to -90 (starting north pole).  
+      ! The code should also work with other coordnate systems 
+      ! (e.g. 0 to 360 stating on Greenwich) but tests are necessary.  
+    
+!      * input rof - total runoff per unit grid cell area
+!       (NOT per unit land area) at 0.5 degree resolution (kg/m2.s)
+!      * input rofo - overland runoff per unit grid cell area
+!       (NOT per unit land area) at 0.5 degree resolution (kg/m2.s) 
+!      * input ocean_fraction_mask - fraction of ocean in each grid cell at 0.5 degree resolution
+!      * output fout flux in kg/m^2.s, at the mouth of rivers all along
+!      * the continental edges and over inland water bodies.
+! 
+!      * fout_land - output flux in  m^3/s over land, using this we
+!      * can see what does the river discharge looks like at any point within
+!      * a river basin, as well as find the outflow into the ocean cells
+!      * along the continental edges, but fout_land cannot be used to find
+!      * fresh water flux (p-e) over ocean cells. thus this quantity is
+!      * essentially for diagnostics. the actual freshwater flux which
+!      * affects salinity is given by fout
+! 
+!      * details of river routing parameters
+      !  (read from the river parameters file put together by Aranildo L and Vivek A).
+!       * input lake_fraction_mask - fraction of inland lake fraction  
+      !  (this doesn't necessarily need to be the same as in CanESM)
+
+!      * slope - the slope between the grid cells found using the mean
+!      *         elevations
+! 
+!      * width - width of the river along the various sections of the
+!      *          digital river network at the gcm resolution parameterized
+!      *          using a width-mean annual discharge relationship
+! 
+!      * geodesic_distance - distance between the upstream and downstream cell in km.
+! 
+!      * flow_direction - direction of river flow
+!      *             1 - north, 2 - ne, 3 - east, 4 - se,
+!      *             5 - south, 6 - sw, 7 - west, 8 - nw
+!      *             0 - ocean
+!      *             9 - drained river mouth
+!       *             12 - internally drained cell
+
+!      * gw_delay - ground water delay factor for the gcm cell, function
+!      *            of major soil type in the grid cell
+!
+!       * neighbour_lat, neighbour_lon - 3d matrix of latitude and longitude of
+!       *                                neighbouring cell which
+!       *                                drains its water into the given gcm cell
+!       *                                there are upto 8 neighbouring upstream cells
+
+!       * cell_area_05deg - areas of gcm cells in m^2
+!
+!       * coupling_freq - Frequency in seconds of the coupler. For example, for a 3h=10800.
+! =======================================================================
+
+  implicit none
+  integer :: lon
+  parameter(lon=720)
+  
+  integer :: lat
+  parameter(lat=360)
+
+  integer, intent(inout) :: coupling_freq !Frequency in seconds of the coupler
+
+! c     * output.
+  real, intent(inout), dimension(lon,lat) :: fout !<output flux at the mouth of rivers \f$[kgm/m^2/s]\f$
+  real, intent(inout), dimension(lon,lat) :: fout_land !< output flux in over land \f$[m^3/s]\f$
+  real, intent(inout), dimension(lon,lat) :: velocity         !<river velocity \f$[m/s]\f$
+
+! c     * input/output.
+  real, intent(inout), dimension(lon,lat) :: previous_sw_inflow !<previous surface water inflow \f$[m^3/s]\f$
+  real, intent(inout), dimension(lon,lat) :: previous_depth     !<previous river depth \f$[m]\f$
+  real, intent(inout), dimension(lon,lat) :: previous_sw_store   !<previous surface water stored \f$[m^3/s]\f$
+  real, intent(inout), dimension(lon,lat) :: previous_sw_outflow       !<previous surface water outflow \f$[m^3/s]\f$
+  real, intent(inout), dimension(lon,lat) :: previous_gw_outflow       !<previous ground water outflow \f$[m^3/s]\f$
+  real, intent(inout), dimension(lon,lat) :: previous_gw_store       !<previous ground water stored \f$[m^3/s]\f$
+
+! c     * input.
+  real, intent(in), dimension(lon,lat) ::  rof                 !<variable description\f$[kg m^-2/s]\f$
+  real, intent(in), dimension(lon,lat) :: rofo               !<variable description\f$[kg m^-2/s]\f$
+  
+  real, intent(in), dimension(lon,lat) :: ocean_fraction_mask      !<fraction of land \f$[unitiless]\f$
+  real, intent(in), dimension(lon,lat) :: lake_fraction_mask    !<fraction of land in a lake \f$[unitless]\f$
+  real, intent(in), dimension(lon,lat) :: slope       !<(elev. change/distance) to downstream cell \f$[unitless]\f$
+  real, intent(in), dimension(lon,lat) :: width        !<river width \f$[m]\f$
+  real, intent(in), dimension(lon,lat) :: geodesic_distance        !<geodesic distance to downstream cell \f$[m]\f$
+  real, intent(in), dimension(lon,lat) :: flow_direction  !<flow direction to downstream cell \f$[unitless]\f$
+  real, intent(inout), dimension(lon,lat) :: gw_delay          !<ground water delay \f$[days]\f$
+
+  real, intent(in), dimension(8,lon,lat) :: neighbour_lat !<relative inflow position based on the neighbors of lat \f$[unitless]\f$
+  real, intent(in), dimension(8,lon,lat) :: neighbour_lon !<relative inflow position based on the neighbors of lon \f$[unitless]\f$
+
+  real, intent(in), dimension(lon,lat) :: cell_area_05deg !<cell area of a grid cell \f$[m^2]\f$
+  integer, intent(in), dimension(lon,lat) :: basin_number !<basin number based on TRIP dataset \f$[unitless]\f$
+  integer, intent(in) :: day_of_the_year
+
+! ==================================================================
+!  physical (adjustable) parameters
+! 
+!  define and document here any adjustable parameters.
+! ==================================================================
+! 
+!      * internal.
+  real, dimension(lon,lat) :: percolation
+  real, dimension(lon,lat) :: surface_runoff
+  real, dimension(lon,lat) :: neighbour_inflow
+
+  real, dimension(lon,lat) :: sw_inflow
+  real, dimension(lon,lat) :: depth
+  real, dimension(lon,lat) :: sw_store
+  real, dimension(lon,lat) :: sw_outflow
+  real, dimension(lon,lat) :: gw_outflow
+  real, dimension(lon,lat) :: gw_store
+  real, dimension(lon,lat) :: gw_inflow
+
+  real :: cc
+
+  real :: prev_depth
+  real :: prev_going_in
+  real :: cur_slope
+  real :: cur_distance
+  real :: cur_width
+  real :: vel
+  real :: cur_depth
+  real :: going_in
+  real :: coming_out
+  real :: dtcoup
+
+  integer :: i
+  integer :: j
+  integer :: dir
+  integer :: n
+  integer :: n_lat
+  integer :: n_lon
+  integer :: a
+  integer :: b
+  integer :: step_search
+  integer :: land_fraction_mask(lon, lat)
+
+  integer :: num_of_time_routing_called_in_day
+
+  real :: manningsn
+  parameter(manningsn=0.04)
+
+  real :: ice_jam
+  parameter(ice_jam=0.04)
+
+  real :: lake_delay
+  parameter(lake_delay=300.0)
+
+  real :: lake_fraction_threshold
+  parameter(lake_fraction_threshold=0.6)
+
+! -----------------------------------------------------------------------
+!     calculate coupling time frequency in seconds
+  num_of_time_routing_called_in_day= 24/(coupling_freq/3600)
+  dtcoup= 86400/num_of_time_routing_called_in_day
+
+!     first, initialize velocity, fout and fout_land to zero
+  fout(:,:)=0.0
+  fout_land(:,:)=0.0
+  velocity(:,:)=0.0
+  percolation(:,:) = 0.
+  sw_inflow(:,:)=0.
+
+  ! The land_fraction_mask has values 0 to land and 1 to ocean. 
+  ! It is necessary to change the mask because the scheme uses the opposite (1 to land 0 to ocean)
+  ! land_fraction_mask = merge(1, 0, ocean_fraction_mask < 0.5)
+  ! land_fraction_mask = merge(1.0 - land_fraction_mask, land_fraction_mask, land_fraction_mask<=1.0)
+  
+  ! TODO: The mask from the river parameters file is the one being used to define land and 
+  ! perform the routing.The previous code used fractional land to calculate the surface runoff
+  ! so we kept the format. However the actucal mask is binary so the code can be optimized to
+  ! take advantage of this. 
+  land_fraction_mask = merge(1, 0, flow_direction > 0.0)
+
+! do the routing bit cell by cell for each land cell & add p-e for ocean cells
+  do j = 1,lat
+    do i = 1,lon
+      prev_depth = 0.
+      prev_going_in = 0.
+      cur_slope = 0.
+      cur_distance = 0.
+      cur_width = 0.
+      vel = 0.
+      cur_depth = 0.
+      going_in = 0.
+      coming_out = 0.
+
+! do routing calculation for land cells based on TRIP dataset    
+      dir = nint(flow_direction(i,j))
+      if(dir > 0) then                 
+      ! ordinary land grid cells
+        if(dir >= 1 .and. dir <= 8) then
+          ! if lake fraction is greater than some threshold then we 
+          ! increase the gw_delay to some relatively larger number than our max. 
+          if(lake_fraction_mask(i,j) < lake_fraction_threshold) then
+            ! the land surface scheme saves rof - total runoff and rofo - the overland runoff.
+            ! so we have to find deep soil percolation/base flow ourselves for land cells only.
+            percolation(i,j) = rof(i,j) - rofo(i,j)
+            if(percolation(i,j) < 0.0)then
+              percolation(i,j) = 0.0
+            endif
+
+            ! convert kg/m^2/s into m^3/s; the conversion formula is:
+            ! flow(m^3/s) = flux(kg/m^2/s)*land_fraction_mask*area(m^2)/density(=1000 kg/m^3)
+            surface_runoff(i,j) = rofo(i,j)*land_fraction_mask(i,j)*cell_area_05deg(i,j)/1000.0
+            gw_inflow(i,j)=percolation(i,j)*land_fraction_mask(i,j)*cell_area_05deg(i,j)/1000.0
+          else
+            ! to deal with great lakes, and any large lakes for that matter, which affect river
+            ! flow we need a simple mechanism to increase the residence time of water. e.g. the 
+            ! residence time of water in lake superior (the largest great lake is ~200 yrs) and 
+            ! in lake erie is around 2-3 yrs. residence time in inland lakes depends on lake volume
+            ! (which, of course, depends on lake depth and area). we do have lake depth, but area
+            ! is tricky because a lake maybe spread across multiple grid cells.
+
+            ! note that since for this case all rof is assumed to contribute to gw store, there is
+            ! no sw store and as a result no velocity and water depth in the river channel
+
+            sw_store(i,j)=0.0
+            sw_inflow(i,j)=0.0
+            depth(i,j)=0.0
+            gw_delay(i,j)=lake_delay
+  
+            ! treat land cells with lakes similar to internally drained cells in that
+            ! all rof contributes to gw store with a big delay
+            gw_inflow(i,j) = rof(i,j)*land_fraction_mask(i,j)*cell_area_05deg(i,j)/1000.0
+          endif !lake fraction
+
+          ! so far we know what is the surface runoff and gw_inflow, now we find the inflow 
+          ! from neighbouring cells, which could even be a little far located internally drained cells
+          neighbour_inflow(i,j) = 0.0
+          do n = 1,8
+            n_lat = int(neighbour_lat(n,i,j))
+            n_lon = int(neighbour_lon(n,i,j))
+            if(n_lat /= 0 .and. n_lon /= 0) then
+              neighbour_inflow(i,j)=neighbour_inflow(i,j)+ &
+              previous_sw_outflow(n_lon,n_lat)
+            endif
+          enddo
+
+          ! find the gw factor using the gw delay factor
+          if(gw_delay(i,j) == 0.0)call        xit('river_routing',-1)
+
+          if(lake_fraction_mask(i,j) >= lake_fraction_threshold) then
+            ! add neighbour inflow to gw inflow
+            gw_inflow(i,j) = gw_inflow(i,j) + neighbour_inflow(i,j)
+          endif
+
+          ! find the gw outflow  and update the gw store
+          cc = exp(-1.0/(gw_delay(i,j)*num_of_time_routing_called_in_day))
+          gw_outflow(i,j)=cc*previous_gw_outflow(i,j)+(1.0-cc)*gw_inflow(i,j)
+          gw_store(i,j)=previous_gw_store(i,j)+gw_inflow(i,j)*dtcoup &
+          -gw_outflow(i,j)*dtcoup
+
+          ! TODO create a subrouting for this check
+          ! check if gw store goes below zero and correct accordingly
+          if(gw_store(i,j) < 0.0) then
+            if(previous_gw_store(i,j) > 0.0) then
+              gw_outflow(i,j)=previous_gw_store(i,j)/dtcoup+&
+              gw_inflow(i,j)-0.05
+            if(gw_outflow(i,j) < 0.0)gw_outflow(i,j)=0.0
+              gw_store(i,j)=previous_gw_store(i,j)+&
+              gw_inflow(i,j)*dtcoup - gw_outflow(i,j)*dtcoup
+            endif
+          endif
+
+          if(lake_fraction_mask(i,j) < lake_fraction_threshold) then
+            ! now we are ready to route the water thru the river channel
+            ! so we find what goes into the river channel
+            sw_inflow(i,j) = surface_runoff(i,j) + gw_outflow(i,j) + &
+            neighbour_inflow(i,j)
+
+            ! prepare to call the surface routing subroutine
+            going_in = sw_inflow(i,j)
+            prev_going_in = previous_sw_inflow(i,j)
+            prev_depth = previous_depth(i,j)
+            cur_slope = slope(i,j)
+            cur_distance = geodesic_distance(i,j)
+            cur_width = width(i,j)
+
+            ! check for -ve inflow
+            if(going_in < 0.0) then
+              write(*,*)'for cell (long,lat) [',i,',',j,']'
+              write(*,*)'-ve flow going in for surface routing = ',going_in
+              write(*,*)'rofo              = ',rofo(i,j)
+              write(*,*)'surface runoff    = ',surface_runoff(i,j)
+              write(*,*)'gw_outflow        = ',gw_outflow(i,j)
+              write(*,*)'neighbour_inflow  = ',neighbour_inflow(i,j)
+              call                  xit('river_routing',-2)
+            endif
+
+            ! call the surface routing subroutine
+            if ((basin_number(i,j) == 12 .or. basin_number(i,j) == 26) .and. day_of_the_year < 150) then
+              call do_surface_routing(going_in,coming_out,prev_depth,&
+              cur_slope,cur_distance,prev_going_in,cur_depth,vel,&
+              cur_width,dtcoup, (manningsn+ice_jam))
+            else
+              call do_surface_routing(going_in,coming_out,prev_depth,&
+                cur_slope,cur_distance,prev_going_in,cur_depth,vel,&
+                cur_width,dtcoup, manningsn)
+            endif
+
+            ! check for -ve outflow
+            if(coming_out < 0.0) then
+              write(*,*)'for cell (long,lat) [',i,',',j,']'
+              write(*,*)'-ve flow coming out of surface routing = '&
+              ,coming_out
+              write(*,*)'coming out= ',coming_out
+              call                  xit('river_routing',-3)
+            endif
+
+            sw_outflow(i,j) = coming_out
+            sw_store(i,j) = previous_sw_store(i,j)+(sw_inflow(i,j)-sw_outflow(i,j))*dtcoup
+
+            ! if sw store goes below zero, correct sw_outflow and adjust the flow 
+            ! depth accordingly
+            if(sw_store(i,j) < 0.0) then
+              if(previous_sw_store(i,j) > 0.0) then
+                sw_outflow(i,j)=previous_sw_store(i,j)/dtcoup+&
+                sw_inflow(i,j)-0.1
+                if(sw_outflow(i,j) < 0.0) then
+                  sw_outflow(i,j)=0.0
+                endif
+                sw_store(i,j)=previous_sw_store(i,j)+&
+                sw_inflow(i,j)*dtcoup - sw_outflow(i,j)*dtcoup
+
+                ! also adjust the flow depth to match the corrected outflow 
+                if ((basin_number(i,j) == 12 .or. basin_number(i,j) == 26) .and. day_of_the_year < 150) then
+                  cur_depth = ((sw_outflow(i,j)*(manningsn+ice_jam))/&
+                (width(i,j)*slope(i,j)**0.5))**(3./5.)
+                else
+                  cur_depth = ((sw_outflow(i,j)*manningsn)/&
+                  (width(i,j)*slope(i,j)**0.5))**(3./5.)
+                endif
+                ! save the new velocity as well
+                if ((basin_number(i,j) == 12 .or. basin_number(i,j) == 26) .and. day_of_the_year < 150) then
+                  vel=(1./(manningsn+ice_jam))*((cur_depth)**(2./3.))*(slope(i,j)**0.5)
+                else
+                  vel=(1./manningsn)*((cur_depth)**(2./3.))*(slope(i,j)**0.5)
+                endif
+              endif ! previous_sw_store(i,j).gt.0.0
+            endif ! (sw_store(i,j).lt.0.0)
+
+            velocity(i,j) = vel
+            depth(i,j) = cur_depth
+            fout_land(i,j) = sw_outflow(i,j)
+          else
+            ! finally gw outflow is treated same as sw outflow so that it becomes
+            ! neighbour inflow for the downstream cell
+            sw_outflow(i,j) = gw_outflow(i,j)
+            fout_land(i,j) = sw_outflow(i,j)
+          endif !lake fraction
+        endif                                ! if dir is between 1 and 8 ie ordinary cells
+
+        ! if internally drained cell everything goes into the groundwater store (time delay of 100 days)
+        if(dir == 12) then                
+          gw_inflow(i,j) = rof(i,j)*land_fraction_mask(i,j)*cell_area_05deg(i,j)/1000.0
+          neighbour_inflow(i,j) = 0.0
+          do n = 1,8
+            n_lat = int(neighbour_lat(n,i,j))
+            n_lon = int(neighbour_lon(n,i,j))
+            if(n_lat /= 0 .and. n_lon /= 0) then
+              neighbour_inflow(i,j)=neighbour_inflow(i,j)+previous_sw_outflow(n_lon,n_lat)
+            endif
+          enddo
+
+! add neighbour inflow to gw inflow as well and find the gw outflow and update the gw store
+          gw_inflow(i,j) = gw_inflow(i,j) + neighbour_inflow(i,j)
+          cc = exp(-1./100.)
+          gw_outflow(i,j)=cc*previous_gw_outflow(i,j)+(1.0-cc)*gw_inflow(i,j)
+          gw_store(i,j)=previous_gw_store(i,j)+gw_inflow(i,j)*dtcoup &
+          -gw_outflow(i,j)*dtcoup
+
+! check if gw store goes below zero and correct accordingly
+          if(gw_store(i,j) < 0.0)then
+            if(previous_gw_store(i,j) > 0.0)then
+              gw_outflow(i,j)=previous_gw_store(i,j)/dtcoup+&
+              gw_inflow(i,j)-0.05
+            if(gw_outflow(i,j) < 0.0)gw_outflow(i,j)=0.0
+              gw_store(i,j)=previous_gw_store(i,j)+&
+              gw_inflow(i,j)*dtcoup - gw_outflow(i,j)*dtcoup
+            endif
+          endif
+
+! and thus surface water outflow for a internally drained cell is nothing but its gw outflow and 
+! this will be moved to nearest outlet  cell (number 9). 
+! this is taken account of when relative neighbours (lat1..lat8) are created
+          sw_outflow(i,j) = gw_outflow(i,j)
+          fout_land(i,j) = sw_outflow(i,j)
+        endif                                ! if dir is 12 ie internally drained cells
+
+! these grid cells receive freshwaster from routed runoff at the continental
+! edges, plus their own rof without any routing. 
+! it's runoff contributes to freshwater to the ocean in the same grid cell.
+! these cells may also receive routed runoff from from nearby internally drained cells.
+
+! note that when routed runoff (m3/s) is moved to an ocean cell it needs to be converted to kg/(m^2.s) 
+! by division with agcm grid cell area into which this routed runoff is being dumped.
+        if(dir == 9)then
+          neighbour_inflow(i,j) = 0.0
+          do n = 1,8
+            n_lat = int(neighbour_lat(n,i,j))
+            n_lon = int(neighbour_lon(n,i,j))
+            if(n_lat /= 0 .and. n_lon /= 0) then
+              neighbour_inflow(i,j)=neighbour_inflow(i,j)+ previous_sw_outflow(n_lon,n_lat)
+            endif
+          enddo
+
+! this takes care of everything that drains into the given ocean cell, now convert this into 
+! kg/m^2/s by dividing by the gcm cell area, and this is what the agcm grid cell finally needs.
+! note that this water needs to be spread over the water area
+
+! add this grid cell's own runoff without any routing or groudwater 
+          fout_land(i,j) = neighbour_inflow(i,j) + (rof(i,j)*cell_area_05deg(i,j)/1000.0)
+          fout(i,j) = (fout_land(i,j)*1000.0)/cell_area_05deg(i,j)
+        endif                                ! this is if dir=9
+      else 
+!check for cells that has fractional land (thus also rof) but has flow_direction 0
+        if (rof(i,j) > 0.0) then
+            fout(i,j) = rof(i,j)
+        endif
+      endif                                ! if dir > 0 
+    enddo                                ! this is the do i = 1,lon loop
+  enddo                                 ! this is the do j = 1,lat loop
+
+
+! now we update all previous stores and flows
+  do j = 1,lat
+    do i = 1,lon
+      dir = nint(flow_direction(i,j))
+      if(dir > 0) then               !for land cells
+        if(dir >= 1 .and. dir <= 8)then        ! ordinary land grid cells
+          previous_gw_outflow(i,j) = gw_outflow(i,j)
+          previous_gw_store(i,j) = gw_store(i,j)
+          previous_sw_store(i,j) = sw_store(i,j)
+          previous_sw_outflow(i,j) = sw_outflow(i,j)
+          previous_sw_inflow(i,j) = sw_inflow(i,j)
+          previous_depth(i,j) = depth(i,j)
+        endif                                ! ordinary land grid cells
+
+        if(dir == 12)then                     ! if internally drained cells
+          previous_gw_outflow(i,j) = gw_outflow(i,j)
+          previous_gw_store(i,j) = gw_store(i,j)
+          previous_sw_outflow(i,j) = sw_outflow(i,j)
+        endif                                
+      endif                                 !if land
+
+      ! and slinshot the FOUT to ocean cells only
+      ! This guarantees that fout wil be dumped only on ocean cells.
+      ! If the cell is not an ocean cell then it searches for the closest ocean cell and adds fout there.
+      if (fout(i,j) > 0.0) then
+        if (ocean_fraction_mask(i,j) < 0.5) then
+          step_search = 0
+          do while (step_search >= 0)  
+            step_search = step_search +1
+            if (ANY(ocean_fraction_mask(i-step_search:i+step_search,j-step_search:j+step_search) >= 0.5)) then
+              do a = -step_search,step_search
+                do b = -step_search,step_search
+                  if ((step_search > 0) .and. (ocean_fraction_mask(i+a,j+b) >= 0.5)) then
+                    fout(i+a,j+b) = fout(i+a,j+b) + ((fout(i,j)*cell_area_05deg(i,j))/cell_area_05deg(i+a,j+b))
+                    fout(i,j) = 0.0
+                    step_search = -1
+                  end if
+                enddo  ! this is the do b = step
+              enddo ! this is the do a = step
+            endif ! any ocean cell
+          enddo ! this is the do step_search
+        endif ! if ocean fraction < 0.5 
+      endif ! if fout > 0
+    enddo                                ! this is the do i = 1,lon loop
+  enddo                                 ! this is the do j = 1,lat loop
+
+ return
+ end
+!> \file
