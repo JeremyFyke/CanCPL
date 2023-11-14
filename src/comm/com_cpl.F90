@@ -792,7 +792,7 @@ module com_cpl
       end select
 
       select case (nlon_o)
-        case (192, 256, 360,1440)
+        case ( 360,1440)
           !--- These are expected values
         case default
           write(6,'(a,i8,a,i4)') &
@@ -803,7 +803,7 @@ module com_cpl
       end select
 
       select case (nlat_o)
-        case (96, 192, 292, 332, 1207)
+        case ( 333, 1208)
           !--- These are expected values
         case default
           write(6,'(a,i8,a,i4)') &
