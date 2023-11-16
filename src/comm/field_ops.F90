@@ -1290,9 +1290,7 @@ call flush(6)
 
 write(6,'(2(a,g18.8))')"PMSL_atm: Received from AGCM  min=",minval(wrk1),"  max=",maxval(wrk1)
 
-            !--- Convert from hPa to atmospheres
-            !wrk1 = wrk1/1013.25_8
-            !--- Convert from hPa to Pa (nil001: why was it in atm? does changinig here will have downstream consequence?)
+            !--- Convert from hPa to Pa 
             wrk1 = wrk1*100. 
 
             !--- Interpolate this onto the OCN grid
