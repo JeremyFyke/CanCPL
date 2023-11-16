@@ -426,7 +426,8 @@ module com_cpl
   !!  14) sn_rcv_cal % cldes
   !!  15) sn_rcv_iceflx % cldes
   !!  16) sn_rcv_co2 % cldes
-  character(32), public ::  nemo_namsbc_cpl_cldes(16)
+  !!  17) sn_rcv_mslp % cldes
+  character(32), public ::  nemo_namsbc_cpl_cldes(17)
 
   !--- nemo_glamt, nemo_glamu, nemo_glamv, nemo_glamf are cell center longitudes, or lamda in spherical coords,
   !--- (in degrees) on the global NEMO T,U,V,F grids respectively
@@ -3207,6 +3208,7 @@ module com_cpl
                                "OOEvaMPr                        ", &
                                "O_Wind10                        ", &
                                "O_dQnsdT                        ", &
+                               "O_MSLP                          ", &
                                "O_Runoff                        " /)
           endif
           if ( verbose > 2 ) then
