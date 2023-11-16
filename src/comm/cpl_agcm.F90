@@ -134,21 +134,19 @@ module cpl_agcm
         atm_n_send_var = atm_n_send_var + 1
         tmp_var(atm_n_send_var) = "FSGI_atm"
 
-        if ( cpl_carbon ) then
-          !--- Mean sea level pressure
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "PMSL_atm"
-        endif
+        !--- Mean sea level pressure
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "PMSL_atm"
 
         !--- 10 meter wind
         atm_n_send_var = atm_n_send_var + 1
         tmp_var(atm_n_send_var) = "SWMX_atm"
 
-        if ( cpl_carbon ) then
+        !if ( cpl_carbon ) then
           !--- Atmospheric CO2
           atm_n_send_var = atm_n_send_var + 1
           tmp_var(atm_n_send_var) = "CO2_atm"
-        endif
+        !endif
 
         !--- The folowing fields are required for NEMO
         !--- but are not used by the old ocean model (CanOM4)
