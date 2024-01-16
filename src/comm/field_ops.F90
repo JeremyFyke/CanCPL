@@ -1564,6 +1564,7 @@ call flush(6)
 
             !--- Interpolation can lead to small negative values
             where ( wrk2 < 0.0 ) wrk2 = 0.0
+            where ( wrk2 > 1.0 ) wrk2 = 1.0
 
           case ("SIC_atm")
             !--- Interpolated from NEMO variable OIceTck
