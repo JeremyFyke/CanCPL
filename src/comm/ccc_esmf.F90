@@ -2462,8 +2462,8 @@ module ccc_esmf
           pole_npts   = 0
         case ('bilinear', 'bl')
           regrid_method = ESMF_REGRIDMETHOD_BILINEAR
-          pole_method = ESMF_POLEMETHOD_ALLAVG
-          pole_npts   = -1
+          pole_method = ESMF_POLEMETHOD_NPNTAVG
+          pole_npts   = 5
         case ('patch')
           regrid_method = ESMF_REGRIDMETHOD_PATCH
           pole_method = ESMF_POLEMETHOD_ALLAVG
