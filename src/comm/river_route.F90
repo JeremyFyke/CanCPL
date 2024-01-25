@@ -19,37 +19,78 @@ module river_route
 
     ! Define dimensions
     ! TODO: assess if these can be inferred from the parameter file
-    integer, parameter :: nlons = 720 ! 0.5 degrees
-    integer, parameter :: nlats = 360 ! 0.5 degrees
+    integer(kind=isp), parameter :: nlons = 720 ! 0.5 degrees
+    integer(kind=isp), parameter :: nlats = 360 ! 0.5 degrees
 
     ! Define type that will contain the prognostic state of the river-routing scheme.
     !   Is updated throughout the run!
     type river_route_state
-        real(kind=sp), dimension(nlons, nlats) :: gw_storage     ! ground water storage  (m^3)
-        real(kind=sp), dimension(nlons, nlats) :: gw_output      ! ground water outflow  (m^3/s)
-        real(kind=sp), dimension(nlons, nlats) :: sw_storage     ! surface water storage (m^3)
-        real(kind=sp), dimension(nlons, nlats) :: sw_outflow     ! surface water outflow (m^3/s)
-        real(kind=sp), dimension(nlons, nlats) :: sw_inflow      ! surface water inflow  (m^3/s)
-        real(kind=sp), dimension(nlons, nlats) :: river_depth    ! river depth           (m)
+        real(kind=dp), dimension(nlons, nlats) :: gw_storage     ! ground water storage  (m^3)
+        real(kind=dp), dimension(nlons, nlats) :: gw_output      ! ground water outflow  (m^3/s)
+        real(kind=dp), dimension(nlons, nlats) :: sw_storage     ! surface water storage (m^3)
+        real(kind=dp), dimension(nlons, nlats) :: sw_outflow     ! surface water outflow (m^3/s)
+        real(kind=dp), dimension(nlons, nlats) :: sw_inflow      ! surface water inflow  (m^3/s)
+        real(kind=dp), dimension(nlons, nlats) :: river_depth    ! river depth           (m)
     end type river_route_state
 
     ! Define type that contain the static routing parameters
     type river_route_static_params
-        real(kind=sp), dimension(nlons, nlats) :: lake_frac_mask        ! fraction of lake in a cell (1)
-        real(kind=sp), dimension(nlons, nlats) :: slope                 ! elev. change/distance (1)
-        real(kind=sp), dimension(nlons, nlats) :: width                 ! river width (m)
-        real(kind=sp), dimension(nlons, nlats) :: geodesic_distance     ! geodesic dist to downstream cell (m)
-        real(kind=sp), dimension(nlons, nlats) :: flow_direction        ! (unitless)
-        real(kind=sp), dimension(nlons, nlats) :: gw_delay              ! ground water delay (days)
-        real(kind=sp), dimension(nlons, nlats) :: neighbour_lat         ! relative inflow position based on the neighbors of lat (unitless)
-        real(kind=sp), dimension(nlons, nlats) :: neighbour_lon         ! relative inflow position based on the neighbors of lon (unitless)
-        real(kind=sp), dimension(nlons, nlats) :: cell_area             ! (m^2)
-        real(kind=sp), dimension(nlons, nlats) :: basin_num             ! basin number based on trip data set (unitless)
+        real(kind=dp), dimension(nlons, nlats) :: lake_frac_mask        ! fraction of lake in a cell (1)
+        real(kind=dp), dimension(nlons, nlats) :: slope                 ! elev. change/distance (1)
+        real(kind=dp), dimension(nlons, nlats) :: width                 ! river width (m)
+        real(kind=dp), dimension(nlons, nlats) :: geodesic_distance     ! geodesic dist to downstream cell (m)
+        real(kind=dp), dimension(nlons, nlats) :: flow_direction        ! (unitless)
+        real(kind=dp), dimension(nlons, nlats) :: gw_delay              ! ground water delay (days)
+        real(kind=dp), dimension(nlons, nlats) :: neighbour_lat         ! relative inflow position based on the neighbors of lat (unitless)
+        real(kind=dp), dimension(nlons, nlats) :: neighbour_lon         ! relative inflow position based on the neighbors of lon (unitless)
+        real(kind=dp), dimension(nlons, nlats) :: cell_area             ! (m^2)
+        integer(kind=isp), dimension(nlons, nlats) :: basin_num         ! basin number based on trip data set (unitless)
     end type river_route_static_params
 
 contains
-    subroutine river_routing_init()
+    subroutine river_routing_init(dyn_state, static_state, static_param_file, dynamic_restart_file)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Initialize the river routing scheme by:
+        !   - reading in the static parameter file (slope, river width, lake frac, etc.)
+        !   - initializing the dynamic state of the scheme by either setting everything
+        !       to 0, or reading from a restart
+        !
+        !   TODO:
+        !       - assess having the static/dynamic state for this scheme only contained
+        !           in this module as private variables.
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
+
+        !~~~~~~~~~
+        ! Inputs
+        !~~~~~~~~~
+        character(len=*), intent(in) :: static_param_file
+        character(len=*), intent(in) :: dynamic_restart_file
+
+        !~~~~~~~~~
+        ! Outputs
+        !~~~~~~~~~
+        type(river_route_state),         intent(inout) :: dyn_state
+        type(river_route_static_params), intent(inout) :: static_state
+
+        !~~~~~~~
+        ! Local
+        !~~~~~~~
+        logical :: file_exists
+
+        ! Load static state
+        inquire(file = trim(static_param_file), exist = file_exists)
+        if ( .not. file_exists ) then
+            write(stderr,*) trim(static_param_file), " doesn't exist!"
+            flush(stderr)
+            call xit("river_routing_init", -1)
+        end if
+        call get_river_param(static_param_file, static_state%slope, static_state%width, static_state%geodesic_distance, &
+                                static_state%flow_direction, static_state%gw_delay, static_state%cell_area,             &
+                                static_state%lake_frac_mask, static_state%basin_num, static_state%neighbour_lon,        &
+                                static_state%neighbour_lat, nlons, nlats)
+
+        ! Load dynamic state
 
         return
     end subroutine river_routing_init
@@ -67,23 +108,23 @@ contains
         !~~~~~~~~~
         ! Inputs
         !~~~~~~~~~
-        integer, intent(in) :: deg_05_lat
-        integer, intent(in) :: deg_05_lon
+        integer(kind=isp), intent(in) :: deg_05_lat
+        integer(kind=isp), intent(in) :: deg_05_lon
         character (len = *), intent(in) :: param_file_name
 
         !~~~~~~~~~
         ! Outputs
         !~~~~~~~~~
-        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: flow_direction       ! (unitless)
-        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: slope                ! elev. change/distance (1)
-        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: geodesic_distance    ! geodesic dist to downstream to cell (m)
-        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: gw_delay             ! ground water delay (days)
-        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: width                ! river width (m)
-        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: grid_area            ! (m^2)
-        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: lake_fraction_mask   ! fraction of lake in a cell (1)
-        integer, intent(out), dimension(deg_05_lon,deg_05_lat) :: basin             ! basin number (unitless)
-        real, intent(out), dimension(8, deg_05_lon,deg_05_lat) :: neighbour_lon     ! relative inflow position based on the neighbors of lat (unitless)
-        real, intent(out), dimension(8, deg_05_lon,deg_05_lat) :: neighbour_lat     ! relative inflow position based on the neighbors of lon (unitless)
+        real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: flow_direction       ! (unitless)
+        real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: slope                ! elev. change/distance (1)
+        real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: geodesic_distance    ! geodesic dist to downstream to cell (m)
+        real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: gw_delay             ! ground water delay (days)
+        real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: width                ! river width (m)
+        real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: grid_area            ! (m^2)
+        real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: lake_fraction_mask   ! fraction of lake in a cell (1)
+        real(kind=dp), intent(out), dimension(8, deg_05_lon,deg_05_lat) :: neighbour_lon     ! relative inflow position based on the neighbors of lat (unitless)
+        real(kind=dp), intent(out), dimension(8, deg_05_lon,deg_05_lat) :: neighbour_lat     ! relative inflow position based on the neighbors of lon (unitless)
+        integer(kind=isp), intent(out), dimension(deg_05_lon,deg_05_lat) :: basin            ! basin number (unitless)
 
         !~~~~~~~
         ! Local
