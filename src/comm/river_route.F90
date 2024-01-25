@@ -35,7 +35,7 @@ module river_route
 
     ! Define type that contain the static routing parameters
     type river_route_static_params
-        real(kind=sp), dimension(nlons, nlats) :: lake_frac_mask        ! fraction of land in a cell (1)
+        real(kind=sp), dimension(nlons, nlats) :: lake_frac_mask        ! fraction of lake in a cell (1)
         real(kind=sp), dimension(nlons, nlats) :: slope                 ! elev. change/distance (1)
         real(kind=sp), dimension(nlons, nlats) :: width                 ! river width (m)
         real(kind=sp), dimension(nlons, nlats) :: geodesic_distance     ! geodesic dist to downstream cell (m)
@@ -54,37 +54,48 @@ contains
         return
     end subroutine river_routing_init
 
-    subroutine get_river_param(mask_file_name,slope,width,geodesic_distance, flow_direction,&
+    subroutine get_river_param(param_file_name,slope,width,geodesic_distance, flow_direction,&
                             gw_delay, grid_area, lake_fraction_mask, basin, &
                             neighbour_lon, neighbour_lat, deg_05_lon,deg_05_lat)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Extract river parameters from the given parameter file
+        !
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         use netcdf
-
         implicit none
 
+        !~~~~~~~~~
+        ! Inputs
+        !~~~~~~~~~
         integer, intent(in) :: deg_05_lat
         integer, intent(in) :: deg_05_lon
-        character (len = *), intent(in) :: mask_file_name
+        character (len = *), intent(in) :: param_file_name
 
-        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: flow_direction
-        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: slope !< Variable description\f$[units]\f$
-        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: geodesic_distance
-        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: gw_delay !< Variable description\f$[units]\f$
-        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: width !< Variable description\f$[units]\f$
-        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: grid_area !< Variable description\f$[units]\f$
-        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: lake_fraction_mask !< Variable description\f$[units]\f$
-        integer, intent(out), dimension(deg_05_lon,deg_05_lat) :: basin !< Variable description\f$[units]\f$
+        !~~~~~~~~~
+        ! Outputs
+        !~~~~~~~~~
+        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: flow_direction       ! (unitless)
+        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: slope                ! elev. change/distance (1)
+        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: geodesic_distance    ! geodesic dist to downstream to cell (m)
+        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: gw_delay             ! ground water delay (days)
+        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: width                ! river width (m)
+        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: grid_area            ! (m^2)
+        real, intent(out), dimension(deg_05_lon,deg_05_lat) :: lake_fraction_mask   ! fraction of lake in a cell (1)
+        integer, intent(out), dimension(deg_05_lon,deg_05_lat) :: basin             ! basin number (unitless)
+        real, intent(out), dimension(8, deg_05_lon,deg_05_lat) :: neighbour_lon     ! relative inflow position based on the neighbors of lat (unitless)
+        real, intent(out), dimension(8, deg_05_lon,deg_05_lat) :: neighbour_lat     ! relative inflow position based on the neighbors of lon (unitless)
 
-        real, intent(out), dimension(8, deg_05_lon,deg_05_lat) :: neighbour_lon
-        real, intent(out), dimension(8, deg_05_lon,deg_05_lat) :: neighbour_lat
-
+        !~~~~~~~
+        ! Local
+        !~~~~~~~
         character (len = 17) :: read_var
         integer(kind=isp) :: lat_varid, lon_varid, time_varid, lat_dimid, lon_dimid, time_dimid
         integer(kind=isp) :: mask_ncid, read_varid
         integer :: neighbour
         real :: relative_matrix(deg_05_lon,deg_05_lat)
 
-        ! Open the mask file. NF90_NOWRITE tells netCDF we want read-only access to the file.
-        call check(nf90_open(mask_file_name, NF90_NOWRITE, mask_ncid))
+        ! Open the file. NF90_NOWRITE tells netCDF we want read-only access to the file.
+        call check(nf90_open(param_file_name, NF90_NOWRITE, mask_ncid))
 
         read_var = "slope"
         ! Get the varid of the data variable, based on its name.
