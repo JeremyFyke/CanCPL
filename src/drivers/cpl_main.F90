@@ -39,7 +39,7 @@ program cpl_main
   call cpl_initialize_events()
 
   if ( cpl_river_route ) then
-     call river_routing_init( river_state = river_state, static_param_file = cpl_river_param_file, &
+     call river_routing_init( static_param_file = cpl_river_param_file, &
                               dynamic_restart_file = cpl_river_restart_file  )
   endif
 

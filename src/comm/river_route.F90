@@ -1,5 +1,12 @@
 module river_route
-    ! NOTE: could be a good idea to get these from a central place within CanCPL
+    ! NOTES:
+    !   - I (Clint) would've preferred to be able to define the 'river_state' object
+    !       closer to the driver level. However, CanCPL has been developed such that com_cpl
+    !       is expected to be the location where these types of things are contained. As such
+    !       if we want to use a derived type to track the river state, com_cpl would need to use
+    !       this module, which means BOTH THE OCEAN AND AGCM would have a dependence on this module.
+    !
+    !       As such, I elected to go with a module level state variable. But we should re-assess this.
     use, intrinsic :: iso_fortran_env, only : REAL64, INT64, REAL32, INT32, &
                                               stdin  => input_unit,         &
                                               stdout => output_unit,        &
@@ -45,8 +52,12 @@ module river_route
         integer(kind=isp), dimension(nlons, nlats) :: basin_num     ! basin number based on trip data set (unitless)
     end type river_state_obj
 
+    ! Define module level state variable that will contain the evolving river state and
+    !   and its geometry
+    type(river_state_obj) :: river_state
+
 contains
-    subroutine river_routing_init(river_state, static_param_file, dynamic_restart_file)
+    subroutine river_routing_init(static_param_file, dynamic_restart_file)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Initialize the river routing state
         !
@@ -64,15 +75,10 @@ contains
         character(len=*), intent(in) :: static_param_file
         character(len=*), intent(in) :: dynamic_restart_file
 
-        !~~~~~~~~~
-        ! Outputs
-        !~~~~~~~~~
-        type(river_state_obj), intent(inout) :: river_state
-
         ! Load static state
         call init_static_params(static_param_file, river_state%slope, river_state%width, river_state%geodesic_distance, &
-                                river_state%flow_direction, river_state%gw_delay, river_state%cell_area,             &
-                                river_state%lake_frac_mask, river_state%basin_num, river_state%neighbour_lon,        &
+                                river_state%flow_direction, river_state%gw_delay, river_state%cell_area,                &
+                                river_state%lake_frac_mask, river_state%basin_num, river_state%neighbour_lon,           &
                                 river_state%neighbour_lat, nlons, nlats)
 
         ! Load dynamic state

@@ -28,7 +28,7 @@ module cpl_main_mod
 
   ! TODO: assess placement of these various things and see if we can better organize things
   use com_cpl,      only : cpl_river_route
-  use river_route,  only : river_routing_init, river_state_obj
+  use river_route,  only : river_routing_init
 
   use ccc_io, only : dump_farray
   use store
@@ -138,7 +138,6 @@ module cpl_main_mod
   !     the river outflow directly from the AGCM.
   character(len=256), public    :: cpl_river_param_file   = "cpl_river_parameters.nc"
   character(len=256), public    :: cpl_river_restart_file = "cpl_river_restart.nc"
-  type(river_state_obj), public :: river_state
 
 contains
 
