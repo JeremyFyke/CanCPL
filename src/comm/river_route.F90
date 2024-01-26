@@ -8,8 +8,7 @@ module river_route
     private
     public :: river_routing
     public :: river_routing_init
-    public :: river_route_state
-    public :: river_route_static_params
+    public :: river_state_obj
 
     ! Define module level precision types
     integer, parameter :: dp  = REAL64
@@ -22,42 +21,39 @@ module river_route
     integer(kind=isp), parameter :: nlons = 720 ! 0.5 degrees
     integer(kind=isp), parameter :: nlats = 360 ! 0.5 degrees
 
-    ! Define type that will contain the prognostic state of the river-routing scheme.
-    !   Is updated throughout the run!
-    type river_route_state
+    ! Define type that will contain the river state
+    type river_state_obj
+        ! Dynamic Variables (updated throughout the run)
         real(kind=dp), dimension(nlons, nlats) :: gw_storage     ! ground water storage  (m^3)
         real(kind=dp), dimension(nlons, nlats) :: gw_output      ! ground water outflow  (m^3/s)
         real(kind=dp), dimension(nlons, nlats) :: sw_storage     ! surface water storage (m^3)
         real(kind=dp), dimension(nlons, nlats) :: sw_outflow     ! surface water outflow (m^3/s)
         real(kind=dp), dimension(nlons, nlats) :: sw_inflow      ! surface water inflow  (m^3/s)
         real(kind=dp), dimension(nlons, nlats) :: river_depth    ! river depth           (m)
-    end type river_route_state
 
-    ! Define type that contain the static routing parameters
-    type river_route_static_params
-        real(kind=dp), dimension(nlons, nlats) :: lake_frac_mask        ! fraction of lake in a cell (1)
-        real(kind=dp), dimension(nlons, nlats) :: slope                 ! elev. change/distance (1)
-        real(kind=dp), dimension(nlons, nlats) :: width                 ! river width (m)
-        real(kind=dp), dimension(nlons, nlats) :: geodesic_distance     ! geodesic dist to downstream cell (m)
-        real(kind=dp), dimension(nlons, nlats) :: flow_direction        ! (unitless)
-        real(kind=dp), dimension(nlons, nlats) :: gw_delay              ! ground water delay (days)
-        real(kind=dp), dimension(nlons, nlats) :: neighbour_lat         ! relative inflow position based on the neighbors of lat (unitless)
-        real(kind=dp), dimension(nlons, nlats) :: neighbour_lon         ! relative inflow position based on the neighbors of lon (unitless)
-        real(kind=dp), dimension(nlons, nlats) :: cell_area             ! (m^2)
-        integer(kind=isp), dimension(nlons, nlats) :: basin_num         ! basin number based on trip data set (unitless)
-    end type river_route_static_params
+        ! Static Variables
+        real(kind=dp), dimension(nlons, nlats) :: lake_frac_mask    ! fraction of lake in a cell (1)
+        real(kind=dp), dimension(nlons, nlats) :: slope             ! elev. change/distance (1)
+        real(kind=dp), dimension(nlons, nlats) :: width             ! river width (m)
+        real(kind=dp), dimension(nlons, nlats) :: geodesic_distance ! geodesic dist to downstream cell (m)
+        real(kind=dp), dimension(nlons, nlats) :: flow_direction    ! (unitless)
+        real(kind=dp), dimension(nlons, nlats) :: gw_delay          ! ground water delay (days)
+        real(kind=dp), dimension(nlons, nlats) :: neighbour_lat     ! relative inflow position based on the neighbors of lat (unitless)
+        real(kind=dp), dimension(nlons, nlats) :: neighbour_lon     ! relative inflow position based on the neighbors of lon (unitless)
+        real(kind=dp), dimension(nlons, nlats) :: cell_area         ! (m^2)
+        integer(kind=isp), dimension(nlons, nlats) :: basin_num     ! basin number based on trip data set (unitless)
+    end type river_state_obj
 
 contains
-    subroutine river_routing_init(dyn_state, static_state, static_param_file, dynamic_restart_file)
+    subroutine river_routing_init(river_state, static_param_file, dynamic_restart_file)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ! Initialize the river routing scheme by:
-        !   - reading in the static parameter file (slope, river width, lake frac, etc.)
-        !   - initializing the dynamic state of the scheme by either setting everything
-        !       to 0, or reading from a restart
+        ! Initialize the river routing state
         !
-        !   TODO:
-        !       - assess having the static/dynamic state for this scheme only contained
-        !           in this module as private variables.
+        !   TODO: We will ultimately require some sort of restart capability for this
+        !       scheme. Clint's goal for this would be to be able to get EVERYTHING from
+        !       the restart file, including the static params. However we should have
+        !       the ability to provide the static param file as an optional variable,
+        !       so these could be overwritten.
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
 
@@ -70,8 +66,7 @@ contains
         !~~~~~~~~~
         ! Outputs
         !~~~~~~~~~
-        type(river_route_state),         intent(inout) :: dyn_state
-        type(river_route_static_params), intent(inout) :: static_state
+        type(river_state_obj), intent(inout) :: river_state
 
         !~~~~~~~
         ! Local
@@ -85,10 +80,10 @@ contains
             flush(stderr)
             call xit("river_routing_init", -1)
         end if
-        call get_river_param(static_param_file, static_state%slope, static_state%width, static_state%geodesic_distance, &
-                                static_state%flow_direction, static_state%gw_delay, static_state%cell_area,             &
-                                static_state%lake_frac_mask, static_state%basin_num, static_state%neighbour_lon,        &
-                                static_state%neighbour_lat, nlons, nlats)
+        call get_river_param(static_param_file, river_state%slope, river_state%width, river_state%geodesic_distance, &
+                                river_state%flow_direction, river_state%gw_delay, river_state%cell_area,             &
+                                river_state%lake_frac_mask, river_state%basin_num, river_state%neighbour_lon,        &
+                                river_state%neighbour_lat, nlons, nlats)
 
         ! Load dynamic state
 
