@@ -122,6 +122,18 @@ contains
         integer(kind=isp) :: mask_ncid, read_varid
         integer :: neighbour
         real :: relative_matrix(deg_05_lon,deg_05_lat)
+        logical :: input_file_exists
+        character (len=56) :: method
+
+        method = "init_static_params"
+
+        ! Check for presence of input file
+        inquire(file = trim(param_file_name), exist = input_file_exists)
+        if ( .not. input_file_exists ) then
+            write(stderr,*) trim(method), ": input file --> ", trim(param_file_name), " <-- doesn't exist!"
+            flush(stderr)
+            call xit(trim(method), -1)
+        end if
 
         ! Open the file. NF90_NOWRITE tells netCDF we want read-only access to the file.
         call check(nf90_open(param_file_name, NF90_NOWRITE, mask_ncid))

@@ -3,11 +3,9 @@
 module com_cpl
 
   use mpi
-
   use mpi_types_mod, only : group_info_t, id_coupler, id_ocean, id_atmosphere
 
   implicit none
-
   private
 
   public :: impi, model_communicator
@@ -629,6 +627,11 @@ module com_cpl
   logical, public       :: landfrac_bug = .false. !< If true, retain bug in atmospheric land mask
   character(32) , public :: windstress_remap = 'bilinear' !< Method used to remap stress from atmosphere to ocean
 
+  !> Switch to turn on river-routing calculations in CanCPL
+  !     .true.  : get overland runoff from AGCM and calculate outflow at continental edges and send to ocean
+  !     .false. : get outflow at contentinent edges from AGCM and send directly do ocean
+  logical, public :: cpl_river_route = .false.
+
   !> Namelist containing parameters that must be set for the main coupler program
   !! Values should be moved to comm_coupler_par if they need to be accessed/set across
   !! multiple programs (i.e. coupler, ocean, and agcm)
@@ -638,7 +641,7 @@ module com_cpl
         cpl_use_initial_conditions, env_model, env_start, env_runid, &
         env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, atm_forcing_from_file, &
-        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap
+        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, cpl_river_route
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module

@@ -1,24 +1,10 @@
+#!/bin/bash
 #=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#
 # Coupler set up prior to execution
 #=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#
 #
 # NOTE:
 #   - this script relies on CanESM_shell_functions.sh
-
-# Local Functions (these should be revaluated)
-cpl_acc_chksum() {
-  # Attempt to access a file and add a checksum for that file to a local log file
-  [ -z "$1" ] && bail "--> cpl_acc_chksum <-- requires a local file name as the first arg"
-  local_file=$1
-  [ -z "$2" ] && bail "--> cpl_acc_chksum $1 <-- requires a remote file name as the second arg"
-  remote_file=$2
-  shift 2
-  access $local_file $remote_file $* ||
-    bail "--> cpl_acc_chksum $local_file $remote_file $* <-- Unable to locate $remote_file"
-
-  [ -f "$local_file" ] &&  sha1sum $local_file >> cpl_access_log || :
-  [ -d "$local_file" ] &&  sha1sum ${local_file}/* >> cpl_access_log || :
-}
 
 echo " "
 echo "#################### Start coupler pre-processing #################"
@@ -91,6 +77,11 @@ sha1sum $coupler_exec >> cpl_access_log
 for f in $coupler_namelists; do
   ! is_file $f && cp ${WRK_DIR}/config/namelists/${f} .
 done
+
+# new river routing parameters if desired
+if [[ "$cancpl_river_route" == ".true." ]] && is_defined $cancpl_river_param_file; then
+    access cpl_river_parameters.nc $cancpl_river_param_file
+fi
 
 # output main namelist for logging
 cat nl_coupler_par
