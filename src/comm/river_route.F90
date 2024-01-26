@@ -80,17 +80,18 @@ contains
             flush(stderr)
             call xit("river_routing_init", -1)
         end if
-        call get_river_param(static_param_file, river_state%slope, river_state%width, river_state%geodesic_distance, &
+        call init_static_params(static_param_file, river_state%slope, river_state%width, river_state%geodesic_distance, &
                                 river_state%flow_direction, river_state%gw_delay, river_state%cell_area,             &
                                 river_state%lake_frac_mask, river_state%basin_num, river_state%neighbour_lon,        &
                                 river_state%neighbour_lat, nlons, nlats)
 
         ! Load dynamic state
 
+
         return
     end subroutine river_routing_init
 
-    subroutine get_river_param(param_file_name,slope,width,geodesic_distance, flow_direction,&
+    subroutine init_static_params(param_file_name,slope,width,geodesic_distance, flow_direction,&
                             gw_delay, grid_area, lake_fraction_mask, basin, &
                             neighbour_lon, neighbour_lat, deg_05_lon,deg_05_lat)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -194,7 +195,7 @@ contains
               stop "Stopped"
             end if
           end subroutine check
-    end subroutine get_river_param
+    end subroutine init_static_params
 
     subroutine river_routing(fout,fout_land,velocity, &
                 previous_gw_store,previous_sw_store,previous_sw_outflow, &
