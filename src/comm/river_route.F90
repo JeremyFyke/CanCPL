@@ -17,7 +17,8 @@ module river_route
     integer, parameter :: isp = INT32
 
     ! Define dimensions
-    ! TODO: assess if these can be inferred from the parameter file
+    ! TODO: assess if these can be inferred from the parameter file (they probably shouldn't be hard coded)
+    !   but this will have knock on effects due to the need to allocate arrays
     integer(kind=isp), parameter :: nlons = 720 ! 0.5 degrees
     integer(kind=isp), parameter :: nlats = 360 ! 0.5 degrees
 
@@ -68,25 +69,14 @@ contains
         !~~~~~~~~~
         type(river_state_obj), intent(inout) :: river_state
 
-        !~~~~~~~
-        ! Local
-        !~~~~~~~
-        logical :: file_exists
-
         ! Load static state
-        inquire(file = trim(static_param_file), exist = file_exists)
-        if ( .not. file_exists ) then
-            write(stderr,*) trim(static_param_file), " doesn't exist!"
-            flush(stderr)
-            call xit("river_routing_init", -1)
-        end if
         call init_static_params(static_param_file, river_state%slope, river_state%width, river_state%geodesic_distance, &
                                 river_state%flow_direction, river_state%gw_delay, river_state%cell_area,             &
                                 river_state%lake_frac_mask, river_state%basin_num, river_state%neighbour_lon,        &
                                 river_state%neighbour_lat, nlons, nlats)
 
         ! Load dynamic state
-
+        call init_dynamic_params(dynamic_restart_file, river_state)
 
         return
     end subroutine river_routing_init
@@ -97,6 +87,8 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Extract river parameters from the given parameter file
         !
+        ! TODO:
+        !   - make the routine check for the presence of the file
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         use netcdf
         implicit none
@@ -196,6 +188,30 @@ contains
             end if
           end subroutine check
     end subroutine init_static_params
+
+    subroutine init_dynamic_params(restart_filename, river_state)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Currently just set everything to 0
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        implicit none
+
+        !~~~~~~~~
+        ! Inputs
+        !~~~~~~~~
+        character(len=*), intent(in) :: restart_filename
+
+        !~~~~~~~~~~~
+        ! Modified
+        !~~~~~~~~~~~
+        type(river_state_obj), intent(inout) :: river_state
+
+        river_state%gw_storage(:,:) = 0.0
+        river_state%gw_output(:,:)  = 0.0
+        river_state%sw_storage(:,:) = 0.0
+        river_state%sw_outflow(:,:) = 0.0
+        river_state%sw_inflow(:,:)  = 0.0
+        river_state%river_depth(:,:)= 0.0
+    end subroutine
 
     subroutine river_routing(fout,fout_land,velocity, &
                 previous_gw_store,previous_sw_store,previous_sw_outflow, &
