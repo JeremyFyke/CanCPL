@@ -1,9 +1,4 @@
 module cpl_main_mod
-  use, intrinsic :: iso_fortran_env, only : REAL64, INT64, REAL32, INT32, &
-                                            stdin  => input_unit,         &
-                                            stdout => output_unit,        &
-                                            stderr => error_unit
-
   use mpi
 
   use ESMF
@@ -25,6 +20,7 @@ module cpl_main_mod
   use com_cpl,  only : comm_coupler_horz_dims, nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o
   use com_cpl,  only : nlon_i, nlat_i, olap_i
   use com_cpl,  only : init_common_coupler_parameters
+  use com_cpl,  only : stdout, stdin, stderr
 
   ! TODO: assess placement of these various things and see if we can better organize things
   use com_cpl,      only : cpl_river_route
