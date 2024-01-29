@@ -8,7 +8,8 @@ module ccc_esmf
 
   use com_cpl
   use grid_comm
-  use strings, only: lowerc, upperc, split_on_delim
+  use strings,      only : lowerc, upperc, split_on_delim
+  use river_route,  only : river_state
   use ccc_netcdf
   use ccc_io
   use store
@@ -4463,6 +4464,7 @@ module ccc_esmf
           call print_grid_info( grid_list(id_ice_grid) )
         endif
       endif
+
 
     end subroutine init_grids
 

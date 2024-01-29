@@ -15,7 +15,7 @@ module river_route
     private
     public :: river_routing
     public :: river_routing_init
-    public :: river_state_obj
+    public :: river_state
 
     ! Define module level precision types
     integer, parameter :: dp  = REAL64
@@ -26,6 +26,8 @@ module river_route
     ! Define dimensions
     ! TODO: assess if these can be inferred from the parameter file (they probably shouldn't be hard coded)
     !   but this will have knock on effects due to the need to allocate arrays
+    !
+    ! We should aim to allocate the arrays here
     integer(kind=isp), parameter :: nlons = 720 ! 0.5 degrees
     integer(kind=isp), parameter :: nlats = 360 ! 0.5 degrees
 
@@ -49,6 +51,8 @@ module river_route
         real(kind=dp), dimension(nlons, nlats) :: neighbour_lat     ! relative inflow position based on the neighbors of lat (unitless)
         real(kind=dp), dimension(nlons, nlats) :: neighbour_lon     ! relative inflow position based on the neighbors of lon (unitless)
         real(kind=dp), dimension(nlons, nlats) :: cell_area         ! (m^2)
+        real(kind=dp), dimension(nlons, nlats) :: lons              ! (degrees)
+        real(kind=dp), dimension(nlons, nlats) :: lats              ! (degress)
         integer(kind=isp), dimension(nlons, nlats) :: basin_num     ! basin number based on trip data set (unitless)
     end type river_state_obj
 
@@ -79,7 +83,7 @@ contains
         call init_static_params(static_param_file, river_state%slope, river_state%width, river_state%geodesic_distance, &
                                 river_state%flow_direction, river_state%gw_delay, river_state%cell_area,                &
                                 river_state%lake_frac_mask, river_state%basin_num, river_state%neighbour_lon,           &
-                                river_state%neighbour_lat, nlons, nlats)
+                                river_state%neighbour_lat, river_state%lons, river_state%lats, nlons, nlats)
 
         ! Load dynamic state
         call init_dynamic_params(dynamic_restart_file, river_state)
@@ -89,12 +93,10 @@ contains
 
     subroutine init_static_params(param_file_name,slope,width,geodesic_distance, flow_direction,&
                             gw_delay, grid_area, lake_fraction_mask, basin, &
-                            neighbour_lon, neighbour_lat, deg_05_lon,deg_05_lat)
+                            neighbour_lon, neighbour_lat, lons, lats, deg_05_lon, deg_05_lat)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Extract river parameters from the given parameter file
         !
-        ! TODO:
-        !   - make the routine check for the presence of the file
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         use netcdf
         implicit none
@@ -104,7 +106,7 @@ contains
         !~~~~~~~~~
         integer(kind=isp), intent(in) :: deg_05_lat
         integer(kind=isp), intent(in) :: deg_05_lon
-        character (len = *), intent(in) :: param_file_name
+        character(len=*),  intent(in) :: param_file_name
 
         !~~~~~~~~~
         ! Outputs
@@ -116,20 +118,25 @@ contains
         real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: width                ! river width (m)
         real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: grid_area            ! (m^2)
         real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: lake_fraction_mask   ! fraction of lake in a cell (1)
-        real(kind=dp), intent(out), dimension(8, deg_05_lon,deg_05_lat) :: neighbour_lon     ! relative inflow position based on the neighbors of lat (unitless)
-        real(kind=dp), intent(out), dimension(8, deg_05_lon,deg_05_lat) :: neighbour_lat     ! relative inflow position based on the neighbors of lon (unitless)
+        real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: lons
+        real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: lats
+        real(kind=dp), intent(out), dimension(8,deg_05_lon,deg_05_lat) :: neighbour_lon      ! relative inflow position based on the neighbors of lat (unitless)
+        real(kind=dp), intent(out), dimension(8,deg_05_lon,deg_05_lat) :: neighbour_lat      ! relative inflow position based on the neighbors of lon (unitless)
         integer(kind=isp), intent(out), dimension(deg_05_lon,deg_05_lat) :: basin            ! basin number (unitless)
 
         !~~~~~~~
         ! Local
         !~~~~~~~
-        character (len = 17) :: read_var
+        character(len = 17) :: read_var
         integer(kind=isp) :: lat_varid, lon_varid, time_varid, lat_dimid, lon_dimid, time_dimid
         integer(kind=isp) :: mask_ncid, read_varid
         integer :: neighbour
-        real :: relative_matrix(deg_05_lon,deg_05_lat)
+        integer :: i
         logical :: input_file_exists
-        character (len=56) :: method
+        character(len=56) :: method
+        real, dimension(deg_05_lon, deg_05_lat) :: relative_matrix
+        real(kind=dp), dimension(deg_05_lon) :: lons_1d
+        real(kind=dp), dimension(deg_05_lat) :: lats_1d
 
         method = "init_static_params"
 
@@ -177,6 +184,20 @@ contains
         call check( nf90_inq_varid(mask_ncid, read_var, read_varid) )
         call check( nf90_get_var(mask_ncid, read_varid, grid_area) )
 
+        read_var = "lon"
+        call check( nf90_inq_varid(mask_ncid, read_var, read_varid) )
+        call check( nf90_get_var(mask_ncid, read_varid, lons_1d) )
+        do i = 1, deg_05_lat
+            lons(:,i) = lons_1d(:)
+        end do
+
+        read_var = "lat"
+        call check( nf90_inq_varid(mask_ncid, read_var, read_varid) )
+        call check( nf90_get_var(mask_ncid, read_varid, lats_1d) )
+        do i = 1, deg_05_lon
+            lats(i,:) = lats_1d(:)
+        end do
+
         ! read relative neighbors LAT1..LAT8 (LON1..)
         do neighbour = 1,8
           relative_matrix(:,:) = 0
@@ -197,7 +218,7 @@ contains
 
         contains
           subroutine check(status)
-            integer, intent (in) :: status
+            integer(kind=isp), intent (in) :: status
 
             if(status /= nf90_noerr) then
               write(stderr,*), trim(nf90_strerror(status))
