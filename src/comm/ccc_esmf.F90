@@ -76,6 +76,7 @@ module ccc_esmf
   integer, save :: id_atm_grid=-1    !< Default grid identifier for the atmosphere
   integer, save :: id_ocn_grid=-1    !< Default grid identifier for NEMO
   integer, save :: id_ice_grid=-1    !< Default grid identifier for the ice model
+  integer, save :: id_river_grid=-1  !< Default grid identifier for river grid (rerouting scheme)
 
   !> Hold all values needed to define a transformation from one grid to another
   type regrid_t
@@ -4465,7 +4466,15 @@ module ccc_esmf
         endif
       endif
 
-
+      !--- Initiate river routing grid if necessary
+      id_river_grid = -1
+      if ( cpl_river_route ) then
+        id_river_grid = 4
+        call define_esmf_grid(grid_id = id_river_grid, grid_title = "CPL River Route Grid", grid_type = "1peri",        &
+                                center_latitudes = river_state%lats,      center_longitudes = river_state%lons,         &
+                                corner_latitudes = river_state%corn_lats, corner_longitudes = river_state%corn_lons,    &
+                                normalized_cell_areas = river_state%cell_area/(atm_earth_radius**2))
+      end if
     end subroutine init_grids
 
     !> Add a grid object using info from a grid description file
