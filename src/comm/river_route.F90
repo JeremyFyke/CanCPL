@@ -48,13 +48,13 @@ module river_route
         real(kind=dp), dimension(nlons, nlats)   :: geodesic_distance   ! geodesic dist to downstream cell (m)
         real(kind=dp), dimension(nlons, nlats)   :: flow_direction      ! (unitless)
         real(kind=dp), dimension(nlons, nlats)   :: gw_delay            ! ground water delay (days)
-        real(kind=dp), dimension(nlons, nlats)   :: neighbour_lat       ! relative inflow position based on the neighbors of lat (unitless)
-        real(kind=dp), dimension(nlons, nlats)   :: neighbour_lon       ! relative inflow position based on the neighbors of lon (unitless)
         real(kind=dp), dimension(nlons, nlats)   :: cell_area           ! (m^2)
         real(kind=dp), dimension(nlons, nlats)   :: lons                ! center longitudes (degrees)
         real(kind=dp), dimension(nlons, nlats)   :: lats                ! center latitutdes (degress)
         real(kind=dp), dimension(nlons+1, nlats+1) :: corn_lons         ! corner longitudes (degrees)
         real(kind=dp), dimension(nlons+1, nlats+1) :: corn_lats         ! corner latitutdes (degress)
+        real(kind=dp), dimension(8,nlons, nlats)   :: neighbour_lat     ! relative inflow position based on the neighbors of lat (unitless)
+        real(kind=dp), dimension(8,nlons, nlats)   :: neighbour_lon     ! relative inflow position based on the neighbors of lon (unitless)
         integer(kind=isp), dimension(nlons, nlats) :: basin_num         ! basin number based on trip data set (unitless)
     end type river_state_obj
 
@@ -82,11 +82,20 @@ contains
         character(len=*), intent(in) :: dynamic_restart_file
 
         ! Load static state
-        call init_static_params(static_param_file, river_state%slope, river_state%width, river_state%geodesic_distance, &
-                                river_state%flow_direction, river_state%gw_delay, river_state%cell_area,                &
-                                river_state%lake_frac_mask, river_state%basin_num, river_state%neighbour_lon,           &
-                                river_state%neighbour_lat, river_state%lons, river_state%lats,                          &
-                                river_state%corn_lons, river_state%corn_lats, nlons, nlats)
+        call init_static_params( param_file_name = static_param_file, slope = river_state%slope, width = river_state%width, &
+                                    geodesic_distance = river_state%geodesic_distance,  &
+                                    flow_direction = river_state%flow_direction,        &
+                                    gw_delay = river_state%gw_delay,                    &
+                                    grid_area = river_state%cell_area,                  &
+                                    lake_fraction_mask = river_state%lake_frac_mask,    &
+                                    basin = river_state%basin_num,                      &
+                                    neighbour_lon = river_state%neighbour_lon,          &
+                                    neighbour_lat = river_state%neighbour_lat,          &
+                                    lons = river_state%lons,                            &
+                                    lats = river_state%lats,                            &
+                                    corn_lons = river_state%corn_lons,                  &
+                                    corn_lats = river_state%corn_lats,                  &
+                                    deg_05_lon = nlons, deg_05_lat = nlats )
 
         ! Load dynamic state
         call init_dynamic_params(dynamic_restart_file, river_state)
@@ -96,7 +105,7 @@ contains
 
     subroutine init_static_params(param_file_name,slope,width,geodesic_distance, flow_direction,&
                             gw_delay, grid_area, lake_fraction_mask, basin, &
-                            neighbour_lon, neighbour_lat, corn_lons, corn_lats, lons, lats, deg_05_lon, deg_05_lat)
+                            neighbour_lon, neighbour_lat, lons, lats, corn_lons, corn_lats, deg_05_lon, deg_05_lat)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Extract river parameters from the given parameter file
         !
@@ -114,20 +123,20 @@ contains
         !~~~~~~~~~
         ! Outputs
         !~~~~~~~~~
-        real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: flow_direction       ! (unitless)
-        real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: slope                ! elev. change/distance (1)
-        real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: geodesic_distance    ! geodesic dist to downstream to cell (m)
-        real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: gw_delay             ! ground water delay (days)
-        real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: width                ! river width (m)
-        real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: grid_area            ! (m^2)
-        real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: lake_fraction_mask   ! fraction of lake in a cell (1)
-        real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: lons
-        real(kind=dp), intent(out), dimension(deg_05_lon,deg_05_lat) :: lats
-        real(kind=dp), intent(out), dimension(deg_05_lon+1,deg_05_lat+1) :: corn_lons
-        real(kind=dp), intent(out), dimension(deg_05_lon+1,deg_05_lat+1) :: corn_lats
-        real(kind=dp), intent(out), dimension(8,deg_05_lon,deg_05_lat) :: neighbour_lon      ! relative inflow position based on the neighbors of lat (unitless)
-        real(kind=dp), intent(out), dimension(8,deg_05_lon,deg_05_lat) :: neighbour_lat      ! relative inflow position based on the neighbors of lon (unitless)
-        integer(kind=isp), intent(out), dimension(deg_05_lon,deg_05_lat) :: basin            ! basin number (unitless)
+        real(kind=dp), intent(inout), dimension(deg_05_lon,deg_05_lat) :: flow_direction       ! (unitless)
+        real(kind=dp), intent(inout), dimension(deg_05_lon,deg_05_lat) :: slope                ! elev. change/distance (1)
+        real(kind=dp), intent(inout), dimension(deg_05_lon,deg_05_lat) :: geodesic_distance    ! geodesic dist to downstream to cell (m)
+        real(kind=dp), intent(inout), dimension(deg_05_lon,deg_05_lat) :: gw_delay             ! ground water delay (days)
+        real(kind=dp), intent(inout), dimension(deg_05_lon,deg_05_lat) :: width                ! river width (m)
+        real(kind=dp), intent(inout), dimension(deg_05_lon,deg_05_lat) :: grid_area            ! (m^2)
+        real(kind=dp), intent(inout), dimension(deg_05_lon,deg_05_lat) :: lake_fraction_mask   ! fraction of lake in a cell (1)
+        real(kind=dp), intent(inout), dimension(deg_05_lon,deg_05_lat) :: lons
+        real(kind=dp), intent(inout), dimension(deg_05_lon,deg_05_lat) :: lats
+        real(kind=dp), intent(inout), dimension(deg_05_lon+1,deg_05_lat+1) :: corn_lons
+        real(kind=dp), intent(inout), dimension(deg_05_lon+1,deg_05_lat+1) :: corn_lats
+        real(kind=dp), intent(inout), dimension(8,deg_05_lon,deg_05_lat) :: neighbour_lon      ! relative inflow position based on the neighbors of lat (unitless)
+        real(kind=dp), intent(inout), dimension(8,deg_05_lon,deg_05_lat) :: neighbour_lat      ! relative inflow position based on the neighbors of lon (unitless)
+        integer(kind=isp), intent(inout), dimension(deg_05_lon,deg_05_lat) :: basin            ! basin number (unitless)
 
         !~~~~~~~
         ! Local
