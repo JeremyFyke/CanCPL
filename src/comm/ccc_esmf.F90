@@ -1752,21 +1752,31 @@ module ccc_esmf
     subroutine find_regrid_id(id, src_grid_name, dst_grid_name, regrid_method, &
                  use_src_mask, use_dst_mask, src_mask_values, dst_mask_values, &
                  src_grid_id, dst_grid_id, norm_type, line_type, create)
-      integer,      intent(out) :: id
-      character(*), intent(in)  :: src_grid_name
-      character(*), intent(in)  :: dst_grid_name
-      character(*), intent(in)  :: regrid_method
-      logical,      intent(in)  :: use_src_mask
-      logical,      intent(in)  :: use_dst_mask
-      integer,      intent(in)  :: src_mask_values(:)
-      integer,      intent(in)  :: dst_mask_values(:)
-      integer,      intent(in), optional :: src_grid_id
-      integer,      intent(in), optional :: dst_grid_id
-      character(*), intent(in), optional :: norm_type
-      character(*), intent(in), optional :: line_type
-      logical,      intent(in), optional :: create
 
-      !--- Local
+      !~~~~~~~~
+      ! Outputs
+      !~~~~~~~~
+      integer, intent(out) :: id ! the id of the matching regrid operation or the newly created one
+
+      !~~~~~~~~
+      ! Inputs
+      !~~~~~~~~
+      character(*), intent(in)  :: src_grid_name            ! used to find the grid id if grid_id isn't provided
+      character(*), intent(in)  :: dst_grid_name            ! used to find the grid id if grid_id isn't provided
+      character(*), intent(in)  :: regrid_method            ! ESMF regrid method (ex: 'bilinear' or 'conservative' - see define_regrid for options)
+      logical,      intent(in)  :: use_src_mask             ! if true will mask out regrid using source grid's mask
+      logical,      intent(in)  :: use_dst_mask             ! if true will mask out regrid using destination grid's mask
+      integer,      intent(in)  :: src_mask_values(:)       ! the mask values that are considered to be "masked out" on source grid
+      integer,      intent(in)  :: dst_mask_values(:)       ! the mask values that are considered to be "masked out" on dest grid
+      integer,      intent(in), optional :: src_grid_id     ! if given, stops the routine from trying to find a grid matching src_grid_name
+      integer,      intent(in), optional :: dst_grid_id     ! if given, stops the routine from trying to find a grid matching dst_grid_name
+      character(*), intent(in), optional :: norm_type       ! if conservative regrid, the normalization method to use ('destarea' or 'fracarea')
+      character(*), intent(in), optional :: line_type       ! defines 'the path of the line which connects two points on the surface of a sphere' (typically 'spherical' but can be 'cartesian' see define_regrid for additional details)
+      logical,      intent(in), optional :: create          ! if true, creates a new regird operation
+
+      !~~~~~~~
+      ! Local
+      !~~~~~~~
       integer :: idx1, idx2, verbose=3
       logical :: found, local_ignore_unmapped
       type(regrid_t), pointer :: new_regrid => null()
@@ -4384,6 +4394,7 @@ module ccc_esmf
       type(ESMF_DistGrid) :: distGrid
       logical :: exists
       character(128) :: grid_title
+      integer :: tmp_regrid_id
 
       !--- Allocate the grid list
       !--- The first 4 elements in this list are reserved
@@ -4469,11 +4480,20 @@ module ccc_esmf
       !--- Initiate river routing grid if necessary
       id_river_grid = -1
       if ( cpl_river_route ) then
+        !-- Define Grid
         id_river_grid = 4
         call define_esmf_grid(grid_id = id_river_grid, grid_title = "CPL River Route Grid", grid_type = "1peri",        &
                                 center_latitudes = river_state%lats,      center_longitudes = river_state%lons,         &
                                 corner_latitudes = river_state%corn_lats, corner_longitudes = river_state%corn_lons,    &
                                 normalized_cell_areas = river_state%cell_area/(atm_earth_radius**2))
+
+        !-- Regrid nemo land mask to high res grid
+        ! first define the regrid operation
+        call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ORCA1 T Grid", dst_grid_name = "CPL River Route Grid", &
+                            regrid_method = "conservative", use_src_mask = .false., use_dst_mask = .false.,             &
+                            src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
+                            src_grid_id = id_ocn_grid, dst_grid_id = id_river_grid,                                     &
+                            create = .true.)
       end if
     end subroutine init_grids
 
