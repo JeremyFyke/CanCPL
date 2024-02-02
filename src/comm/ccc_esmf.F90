@@ -9,7 +9,7 @@ module ccc_esmf
   use com_cpl
   use grid_comm
   use strings,      only : lowerc, upperc, split_on_delim
-  use river_route,  only : river_state
+  use river_route,  only : river_state, river_grid_flno_mask
   use ccc_netcdf
   use ccc_io
   use store
@@ -3775,10 +3775,14 @@ module ccc_esmf
     end subroutine regrid_FieldByName
 
     !> Regrid one field onto another field using the specifed route handle
+    ! NOTE: wrk MUST be large enought to contain BOTH the src OR the dest fields, as it is essentially just a buffer
+    !   that should hold a 1d version of the source field as an input, and is turned into a 1d version of the dest field
+    !   at output
     subroutine regrid_FieldById(id_regrid, src_olap, dst_olap, wrk, &
                                 missing_value, renormalize_destarea, &
                                 src_fld_name, dst_fld_name, &
                                 src_gavg, dst_gavg)
+      implicit none
       integer, intent(in)  :: id_regrid
       integer, intent(in)  :: src_olap
       integer, intent(in)  :: dst_olap
@@ -4395,6 +4399,8 @@ module ccc_esmf
       logical :: exists
       character(128) :: grid_title
       integer :: tmp_regrid_id
+      real(kind = dp), allocatable, dimension(:) :: wrk_array
+      integer :: river_grid_nx, river_grid_ny
 
       !--- Allocate the grid list
       !--- The first 4 elements in this list are reserved
@@ -4494,6 +4500,22 @@ module ccc_esmf
                             src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
                             src_grid_id = id_ocn_grid, dst_grid_id = id_river_grid,                                     &
                             create = .true.)
+
+
+        ! allocate space for the input/output buffer of the regrid
+        allocate(wrk_array(max(size(river_grid_flno_mask), size(nemo_tmask))))
+
+        ! fill input buffer with source field (nemo binary mask)
+        wrk_array(:) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
+
+        ! execute the regrid
+        call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
+                               src_olap = 0, dst_olap = 0, missing_value = 0.)
+
+        ! populate the river grid mask array
+        river_grid_nx = size(river_grid_flno_mask,1)
+        river_grid_ny = size(river_grid_flno_mask,2)
+        river_grid_flno_mask(:,:) = reshape(wrk_array(1:river_grid_nx*river_grid_ny), (/river_grid_nx, river_grid_ny/))
       end if
     end subroutine init_grids
 

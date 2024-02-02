@@ -16,6 +16,7 @@ module river_route
     public :: river_routing
     public :: river_routing_init
     public :: river_state
+    public :: river_grid_flno_mask
 
     ! Define module level precision types
     integer, parameter :: dp  = REAL64
@@ -30,6 +31,9 @@ module river_route
     ! We should aim to allocate the arrays here
     integer(kind=isp), parameter :: nlons = 720 ! 0.5 degrees
     integer(kind=isp), parameter :: nlats = 360 ! 0.5 degrees
+
+    ! Define fractional land (non-ocean) mask
+    real(kind=dp), dimension(nlons,nlats) :: river_grid_flno_mask
 
     ! Define type that will contain the river state
     type river_state_obj
