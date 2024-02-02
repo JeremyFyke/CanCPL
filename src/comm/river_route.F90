@@ -147,7 +147,7 @@ contains
         !~~~~~~~
         character(len=17) :: read_var
         integer(kind=isp) :: lat_varid, lon_varid, time_varid, lat_dimid, lon_dimid, time_dimid
-        integer(kind=isp) :: mask_ncid, read_varid
+        integer(kind=isp) :: file_id, read_varid
         integer :: neighbour
         integer :: i
         logical :: input_file_exists
@@ -171,44 +171,44 @@ contains
         end if
 
         ! Open the file. NF90_NOWRITE tells netCDF we want read-only access to the file.
-        call check(nf90_open(param_file_name, NF90_NOWRITE, mask_ncid))
+        call check(nf90_open(param_file_name, NF90_NOWRITE, file_id))
 
         read_var = "slope"
         ! Get the varid of the data variable, based on its name.
-        call check( nf90_inq_varid(mask_ncid, read_var, read_varid) )
-        call check( nf90_get_var(mask_ncid, read_varid, slope) )
+        call check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call check( nf90_get_var(file_id, read_varid, slope) )
 
         read_var = "river_width"
-        call check( nf90_inq_varid(mask_ncid, read_var, read_varid) )
-        call check( nf90_get_var(mask_ncid, read_varid, width) )
+        call check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call check( nf90_get_var(file_id, read_varid, width) )
 
         read_var = "geodesic_distance"
-        call check( nf90_inq_varid(mask_ncid, read_var, read_varid) )
-        call check( nf90_get_var(mask_ncid, read_varid, geodesic_distance) )
+        call check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call check( nf90_get_var(file_id, read_varid, geodesic_distance) )
 
         read_var = "flow_direction"
-        call check( nf90_inq_varid(mask_ncid, read_var, read_varid) )
-        call check( nf90_get_var(mask_ncid, read_varid, flow_direction) )
+        call check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call check( nf90_get_var(file_id, read_varid, flow_direction) )
 
         read_var = "groundwaterdelay"
-        call check( nf90_inq_varid(mask_ncid, read_var, read_varid) )
-        call check( nf90_get_var(mask_ncid, read_varid, gw_delay) )
+        call check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call check( nf90_get_var(file_id, read_varid, gw_delay) )
 
         read_var = "lake_fraction"
-        call check( nf90_inq_varid(mask_ncid, read_var, read_varid) )
-        call check( nf90_get_var(mask_ncid, read_varid, lake_fraction_mask) )
+        call check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call check( nf90_get_var(file_id, read_varid, lake_fraction_mask) )
 
         read_var = "rbasin"
-        call check( nf90_inq_varid(mask_ncid, read_var, read_varid) )
-        call check( nf90_get_var(mask_ncid, read_varid, basin) )
+        call check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call check( nf90_get_var(file_id, read_varid, basin) )
 
         read_var = "cell_area"
-        call check( nf90_inq_varid(mask_ncid, read_var, read_varid) )
-        call check( nf90_get_var(mask_ncid, read_varid, grid_area) )
+        call check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call check( nf90_get_var(file_id, read_varid, grid_area) )
 
         read_var = "lon"
-        call check( nf90_inq_varid(mask_ncid, read_var, read_varid) )
-        call check( nf90_get_var(mask_ncid, read_varid, lons_1d) )
+        call check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call check( nf90_get_var(file_id, read_varid, lons_1d) )
         corn_lons_1d(1:deg_05_lon) = lons_1d - assumed_resolution/2
         corn_lons_1d(deg_05_lon+1) = lons_1d(deg_05_lon) + assumed_resolution/2
         do i = 1, deg_05_lat
@@ -218,8 +218,8 @@ contains
         corn_lons(:,deg_05_lat+1) = corn_lons_1d(:)
 
         read_var = "lat"
-        call check( nf90_inq_varid(mask_ncid, read_var, read_varid) )
-        call check( nf90_get_var(mask_ncid, read_varid, lats_1d) )
+        call check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call check( nf90_get_var(file_id, read_varid, lats_1d) )
         corn_lats_1d(1:deg_05_lat) = lats_1d + assumed_resolution/2
         corn_lats_1d(deg_05_lat+1) = lats_1d(deg_05_lat) - assumed_resolution/2
         do i = 1, deg_05_lon
@@ -232,18 +232,18 @@ contains
         do neighbour = 1,8
           relative_matrix(:,:) = 0
           write(read_var, '(A,I0)') 'lat', neighbour
-          call check( nf90_inq_varid(mask_ncid, read_var, read_varid) )
-          call check( nf90_get_var(mask_ncid, read_varid, relative_matrix) )
+          call check( nf90_inq_varid(file_id, read_var, read_varid) )
+          call check( nf90_get_var(file_id, read_varid, relative_matrix) )
           neighbour_lat(neighbour,:,:) = relative_matrix(:,:)
 
           relative_matrix(:,:) = 0
           write(read_var, '(A,I0)') 'lng', neighbour
-          call check( nf90_inq_varid(mask_ncid, read_var, read_varid) )
-          call check( nf90_get_var(mask_ncid, read_varid, relative_matrix) )
+          call check( nf90_inq_varid(file_id, read_var, read_varid) )
+          call check( nf90_get_var(file_id, read_varid, relative_matrix) )
           neighbour_lon(neighbour,:,:) = relative_matrix(:,:)
         end do
 
-        call check(nf90_close(mask_ncid))
+        call check(nf90_close(file_id))
         return
 
         contains
