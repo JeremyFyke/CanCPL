@@ -1,9 +1,22 @@
 module ncdf
+
   !***************************************************************
   ! Common netcdf related routines
+  !
+  ! Main interfaces:
+  !     ncdf_write_var      : write a variable to an open netcdf file
+  !     ncdf_read_var       : read a variable from an open netcdf file
+  !     ncdf_add_coord      : add a coordinate variable to an open netcdf file
+  !     ncdf_add_var        : add a variable to an open netcdf file
+  !     ncdf_add_att        : add an attribute globally or to a variable in an open netcdf file
+  !     ncdf_inquire_vars   : get variable information from an open netcdf file
+  !
   !***************************************************************
 
   use netcdf
+  use com_cpl, only : dp, sp, idp, isp ! precision vars
+  use com_cpl, only : stdout, stderr, stdin
+  use com_cpl, only : err_exit
 
   implicit none
 
@@ -4684,5 +4697,131 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
       endif
 
     end subroutine ncdf_read_var_byname_4d_r8
+
+    subroutine dump_to_ncdf(var_name, vals, nc_filename, lons, lats)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Dump 2D, real (double precision) to a netcdf file
+        !
+        !   NOTES:
+        !       - currently assumes that lat/lons can be represented
+        !           as 1D arrays (won't work for Yin-Yang or ORCA grid).
+        !       - we could do some work to avoid duplication of code
+        !           that is used in adding/defining the dimensions
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        implicit none
+
+        !~~~~~~~~
+        ! Inputs
+        !~~~~~~~~
+        character(*),                    intent(in) :: var_name
+        real(kind=dp), dimension(:,:), intent(in) :: vals
+        character(*),                    intent(in) :: nc_filename
+        real(kind=dp), dimension(:),   intent(in), optional :: lons
+        real(kind=dp), dimension(:),   intent(in), optional :: lats
+
+        !~~~~~~~
+        ! Local
+        !~~~~~~~
+        integer(kind=isp) :: file_id, var_id, dimx_id, dimy_id
+        integer(kind=isp) :: nx, ny
+        integer :: nc_cmd_number
+        character(len=64) :: method
+
+        method = "dump_to_ncdf"
+
+        ! Open file
+        nc_cmd_number = 1
+        call nc_error_handler(fid = file_id, status = nf90_create(trim(nc_filename), NF90_NETCDF4, file_id), eid = nc_cmd_number)
+
+        ! Define dimensions
+        !-- lons or x
+        nx = size(vals,1)
+        if ( present(lons) ) then
+            ! define and add values for lons
+            if ( nx /= size(lons) ) then
+                write(stderr,*) method, ": size mismatch between the given lons and the given array!"
+                write(stderr,*)     " size(vals,1) =", nx, "    size(lons) =", size(lons)
+                flush(stderr)
+                call err_exit(method,-1)
+            end if
+
+            ! define dimension
+            nc_cmd_number = nc_cmd_number+1
+            call nc_error_handler(fid = file_id, status = nf90_def_dim(file_id, "lons", nx, dimx_id), eid = nc_cmd_number)
+
+            ! define dimensional variable
+            nc_cmd_number = nc_cmd_number+1
+            call nc_error_handler(fid = file_id, status = nf90_def_var(file_id, "lons", NF90_REAL, dimx_id, var_id), eid = nc_cmd_number)
+
+            ! assign lon values
+            !-- momentarily take the file out of definition mode so we can write the lons
+            nc_cmd_number = nc_cmd_number+1
+            call nc_error_handler(fid = file_id, status = nf90_enddef(file_id), eid = nc_cmd_number)
+
+            !-- write lons
+            nc_cmd_number = nc_cmd_number+1
+            call nc_error_handler(fid = file_id, status = nf90_put_var(file_id, var_id, lons), eid = nc_cmd_number)
+
+            !-- re-enter def mode
+            nc_cmd_number = nc_cmd_number+1
+            call nc_error_handler(fid = file_id, status = nf90_redef(file_id), eid = nc_cmd_number)
+        else
+            ! just define the dimensions as "x"
+            nc_cmd_number = nc_cmd_number+1
+            call nc_error_handler(fid = file_id, status = nf90_def_dim(file_id, "x", nx, dimx_id), eid = nc_cmd_number)
+        end if
+
+        !-- lats or y
+        ny = size(vals,2)
+        if ( present(lats) ) then
+            ! define and add values for lats
+            if ( ny /= size(lats) ) then
+                write(stderr,*) method, ": size mismatch between the given lats and the given array!"
+                write(stderr,*)     " size(vals,2) =", ny, "    size(lats) =", size(lats)
+                flush(stderr)
+                call err_exit(method,-1)
+            end if
+
+            ! define dimension
+            nc_cmd_number = nc_cmd_number+1
+            call nc_error_handler(fid = file_id, status = nf90_def_dim(file_id, "lats", ny, dimy_id), eid = nc_cmd_number)
+
+            ! define dimensional variable
+            nc_cmd_number = nc_cmd_number+1
+            call nc_error_handler(fid = file_id, status = nf90_def_var(file_id, "lats", NF90_REAL, dimy_id, var_id), eid = nc_cmd_number)
+
+            ! assign lon values
+            !-- momentarily take it out of definition mode so we can write the lats
+            nc_cmd_number = nc_cmd_number+1
+            call nc_error_handler(fid = file_id, status = nf90_enddef(file_id), eid = nc_cmd_number)
+
+            !-- write lats
+            nc_cmd_number = nc_cmd_number+1
+            call nc_error_handler(fid = file_id, status = nf90_put_var(file_id, dimy_id, lats), eid = nc_cmd_number)
+
+            !-- re-enter def mode
+            nc_cmd_number = nc_cmd_number+1
+            call nc_error_handler(fid = file_id, status = nf90_redef(file_id), eid = nc_cmd_number)
+        else
+            ! just define the dimensions as "y"
+            nc_cmd_number = nc_cmd_number+1
+            call nc_error_handler(fid = file_id, status = nf90_def_dim(file_id, "ny", ny, var_id), eid = nc_cmd_number)
+        end if
+
+        ! Define variable
+        nc_cmd_number = nc_cmd_number+1
+        call nc_error_handler(fid = file_id, status = nf90_def_var(file_id, trim(var_name), NF90_REAL, (/dimx_id,dimy_id/), var_id),&
+                                eid = nc_cmd_number)
+
+        ! Write variable
+        nc_cmd_number = nc_cmd_number+1
+        call nc_error_handler(fid = file_id, status = nf90_put_var(file_id, var_id, vals), eid = nc_cmd_number)
+
+        ! Close netcdf file
+        nc_cmd_number = nc_cmd_number+1
+        call nc_error_handler(fid = file_id, status = nf90_close(file_id), eid = nc_cmd_number)
+
+        return
+    end subroutine dump_to_ncdf
 
 end module ncdf
