@@ -4747,11 +4747,11 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
 
             ! define dimension
             nc_cmd_number = nc_cmd_number+1
-            call nc_error_handler(fid = file_id, status = nf90_def_dim(file_id, "lons", nx, dimx_id), eid = nc_cmd_number)
+            call nc_error_handler(fid = file_id, status = nf90_def_dim(file_id, "lon", nx, dimx_id), eid = nc_cmd_number)
 
             ! define dimensional variable
             nc_cmd_number = nc_cmd_number+1
-            call nc_error_handler(fid = file_id, status = nf90_def_var(file_id, "lons", NF90_REAL, dimx_id, var_id), eid = nc_cmd_number)
+            call nc_error_handler(fid = file_id, status = nf90_def_var(file_id, "lon", NF90_REAL, dimx_id, var_id), eid = nc_cmd_number)
 
             ! assign lon values
             !-- momentarily take the file out of definition mode so we can write the lons
@@ -4784,11 +4784,11 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
 
             ! define dimension
             nc_cmd_number = nc_cmd_number+1
-            call nc_error_handler(fid = file_id, status = nf90_def_dim(file_id, "lats", ny, dimy_id), eid = nc_cmd_number)
+            call nc_error_handler(fid = file_id, status = nf90_def_dim(file_id, "lat", ny, dimy_id), eid = nc_cmd_number)
 
             ! define dimensional variable
             nc_cmd_number = nc_cmd_number+1
-            call nc_error_handler(fid = file_id, status = nf90_def_var(file_id, "lats", NF90_REAL, dimy_id, var_id), eid = nc_cmd_number)
+            call nc_error_handler(fid = file_id, status = nf90_def_var(file_id, "lat", NF90_REAL, dimy_id, var_id), eid = nc_cmd_number)
 
             ! assign lon values
             !-- momentarily take it out of definition mode so we can write the lats
