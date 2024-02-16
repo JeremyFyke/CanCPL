@@ -4494,12 +4494,6 @@ module ccc_esmf
                                 corner_latitudes = river_state%corn_lats, corner_longitudes = river_state%corn_lons,    &
                                 normalized_cell_areas = river_state%cell_area/(atm_earth_radius**2))
 
-        ! TEMPORARY - NEED TO FIGURE OUT WHAT TO DO WITH THIS SO WE ARE GETTING THE RIGHT VALUES FROM 
-        !   NEMO DIRECTLY
-        nemo_tmask(:,292) = nemo_tmask(:,291)
-        nemo_tmask(362,:) = nemo_tmask(2,:)
-        nemo_tmask(1,:) = nemo_tmask(361,:)
-
         !-- Regrid nemo land mask to high res grid
         ! first define the regrid operation
         call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ORCA1 T Grid", dst_grid_name = "CPL River Route Grid", &
@@ -4523,7 +4517,6 @@ module ccc_esmf
         river_grid_ny = size(river_grid_flno_mask,2)
         river_grid_flno_mask(:,:) = reshape(wrk_array(1:river_grid_nx*river_grid_ny), (/river_grid_nx, river_grid_ny/))
         deallocate(wrk_array)
-
       end if
     end subroutine init_grids
 
