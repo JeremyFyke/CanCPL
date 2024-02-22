@@ -1451,7 +1451,7 @@ module com_cpl
         flush(6)
       endif
 
-      n_atm_vars = 54
+      n_atm_vars = 55
       nullify(atm_var_list)
       allocate( atm_var_list(n_atm_vars) )
       atm_var_list = &
@@ -1499,19 +1499,21 @@ module com_cpl
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('ROFO_atm',   'atm', 124, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "ROFO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SICN_atm',   'atm', 125, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SICN", &
+         cpl_vinfo_t('ROF_atm',    'atm', 125, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "ROFO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBEI_atm',   'atm', 126, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OBEI", &
+         cpl_vinfo_t('SICN_atm',   'atm', 126, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SICN", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OFSG_atm',   'atm', 127, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OFSG", &
+         cpl_vinfo_t('OBEI_atm',   'atm', 127, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OBEI", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('PMSL_atm',   'atm', 128, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "PMSL", &
+         cpl_vinfo_t('OFSG_atm',   'atm', 128, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OFSG", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SWMX_atm',   'atm', 129, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SWMX", &
+         cpl_vinfo_t('PMSL_atm',   'atm', 129, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "PMSL", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('XSRF_atm',   'atm', 130, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSRF", &
+         cpl_vinfo_t('SWMX_atm',   'atm', 130, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SWMX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('XSFX_atm',   'atm', 131, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSFX", &
+         cpl_vinfo_t('XSRF_atm',   'atm', 131, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSRF", &
+                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
+         cpl_vinfo_t('XSFX_atm',   'atm', 132, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSFX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('NAOD_atm',   'atm', 159, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XXXX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
