@@ -13,7 +13,6 @@ echo "#################### Start coupler pre-processing #################"
 # Make sure we have necessary variables from parent code
 # ======================================================
 is_defined $model                               || bail "cpl_prelude: model must be defined"
-is_defined $coupler_exec                        || bail "cpl_prelude: coupler_exec must be defined"
 is_defined $chunk_start_year                    || bail "cpl_prelude: chunk_start_year must be defined"
 is_defined $chunk_start_month                   || bail "cpl_prelude: chunk_start_month must be defined"
 is_defined $chunk_start_date                    || bail "cpl_prelude: chunk_start_date must be defined"
@@ -25,31 +24,49 @@ is_defined $cancpl_cpl_use_initial_conditions   || bail "cpl_prelude: cancpl_use
 rm -f cpl_access_log
 touch cpl_access_log
 
-#~~~~~~~~~~~~~~~~~~~~~~~~~
-# Pull in Coupler Restart
-#~~~~~~~~~~~~~~~~~~~~~~~~~
-# Set coupler restart name
-cplrs_sfx="cplrs"
-cplrs_file=${uxxx}_${runid}_${input_rs_date_string}_${cplrs_sfx}
-
+# =======================================
+# Pull in Coupler Restart if Necessary
+# =======================================
 echo "===== cpl_prelude:  chunk_start_year = $chunk_start_year  chunk_start_month = $chunk_start_month"
-echo "===== cpl_prelude:  model = $model  cplrs_file = $cplrs_file"
+if [[ "$cancpl_cpl_use_initial_conditions" == ".true." ]] && [[ "$chunk_start_date" == "$run_start_date" ]]; then
+    echo "==== cpl_prelude: initializing new restart for the coupler.."
+else
+    if [[ "$cancpl_cpl_use_initial_conditions" == ".true." ]]; then
+        # toggle the namelist switch to .false. so the coupler expects a restart as we
+        # are no longer at the start of a run
+        cpl_use_initial_conditions=".false."
+        mod_nl nl_couper_par cpl_use_initial_conditions
+    fi
 
-rm -f cplrs_cpl_main cplrs_cpl_restart.nc
-rm -f CPL_RESTART_ARC
+    # Set coupler restart name
+    cplrs_sfx="cplrs.tar"
+    cplrs_file=${uxxx}_${runid}_${input_rs_date_string}_${cplrs_sfx}
 
-# access the restart directory, copying it into the local dir
-#   and pull the files out
-access CPL_RESTART_ARC $cplrs_file nocp=off
-sha1sum CPL_RESTART_ARC/* >> cpl_access_log
-mv CPL_RESTART_ARC/* . || bail "Cannot get files from restart directory"
+    echo "===== cpl_prelude:  model = $model  cplrs_file = $cplrs_file"
 
-release CPL_RESTART_ARC
-chmod 644 cplrs_*
+    rm -f cplrs_cpl_main cplrs_cpl_restart.nc
+    rm -f CPL_RESTART_ARC
 
-rm -f cpl_restart.nc
-if is_file cplrs_cpl_restart.nc; then
-    mv cplrs_cpl_restart.nc cpl_restart.nc
+    # Try to access the restart directory. If that fails, look for the tar file.
+    access CPL_RESTART_ARC $(basename $cplrs_file .tar) nocp=off || access CPL_RESTART_ARC $cplrs_file
+
+    if ! tar tf CPL_RESTART_ARC &> /dev/null; then
+       # This is the directory. Checksum all files inside it.
+       sha1sum CPL_RESTART_ARC/* >> cpl_access_log
+       mv CPL_RESTART_ARC/* . || bail "Cannot get files from restart directory"
+    else
+       # This is the tar file. Checksum it.
+       sha1sum CPL_RESTART_ARC >> cpl_access_log
+       # Ensure that we can overwrite existing files with files from the restart
+       tar tf CPL_RESTART_ARC | grep -v '\.nc$' | xargs -I'{}' chmod u+rw {} || :
+       tar xf CPL_RESTART_ARC || bail "Cannot extract files from $cplrs_file"
+    fi
+
+    release CPL_RESTART_ARC
+    chmod 644 cplrs_*
+
+    release cpl_restart.nc
+    [ -s cplrs_cpl_restart.nc ] && mv cplrs_cpl_restart.nc cpl_restart.nc
 fi
 
 [ -s cpl_restart.nc ] || bail "cplrs_cpl_restart.nc is missing"
