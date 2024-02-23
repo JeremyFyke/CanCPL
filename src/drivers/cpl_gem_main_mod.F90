@@ -402,17 +402,18 @@ contains
             call err_exit("init_cpl_fields", -1)
         endif
 
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ! Check if the restart exists and generate one if desired
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        inquire( file = trim(cpl_rs_file_name_in),  exist = exists )
-        if ( .not. exists ) then
-            if ( cpl_use_initial_conditions ) then
-                ! initialize a restart for the beginning of the simulation
-                time_string = get_time_string(cpl_clock)
-                write(stdout,*) "Initializing restart with date ", time_string
-                call restart_write(trim(cpl_rs_file_name_in), time_string, initial=.true.)
-            else
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Check if we want a fresh restart, or if we _should_ find one on disk
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        if ( cpl_use_initial_conditions ) then
+            ! initialize a restart for the beginning of the simulation
+            time_string = get_time_string(cpl_clock)
+            write(stdout,*) "Initializing restart with date ", time_string
+            call restart_write(trim(cpl_rs_file_name_in), time_string, initial=.true.)
+        else
+            ! look for the restart on disk
+            inquire( file = trim(cpl_rs_file_name_in),  exist = exists )
+            if ( .not. exists ) then
                 write(stderr,*) "Failed to find a coupler restart file, ", trim(cpl_rs_file_name_in)
                 write(stderr,*) "   but cpl_use_initial_conditions is false!"
                 call err_exit("init_cpl_fields", -1)
