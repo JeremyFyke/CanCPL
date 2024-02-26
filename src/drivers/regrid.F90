@@ -13,14 +13,15 @@ program regrid
   integer :: src_dims(2)
 
   integer :: nc4to8
-  integer :: ios
+  integer (4):: ncid,ncfid,ncstat,nvars, recdim, varid,dimids(5),ndims,nstart(3),ncount(3)
   integer, parameter :: iuin=1, iuout=2, iuorig=3
   logical :: remote, remote_src_grid, remote_dst_grid
   logical :: match_found, testing=.false.
-  character(4) :: cckind, ccname
+  character(30) :: cckind, ccname
 
   real(kind=8), allocatable :: fld_in(:,:), fld_out(:,:)
   real(kind=8), allocatable :: src_arr(:), dst_arr(:), src_arr2(:), dst_arr2(:)
+  real(kind=8), allocatable :: values(:,:)
 
   !--- Index of the current grid description returned from create_grid_desc
   integer :: curr_grid
@@ -462,8 +463,8 @@ program regrid
 !xxxcall flush(6)
 
   !--- Determine which grid masks are to be used
-  use_src_mask=.false.
-  use_dst_mask=.true.
+  use_src_mask=.true.
+  use_dst_mask=.false.
   if ( associated(src_mask_values) ) deallocate(src_mask_values)
   allocate( src_mask_values(1) )
   src_mask_values = 0
@@ -576,22 +577,50 @@ endif
   !--- Loop over input files and read/interpolate every GRID record found
   READ_FILES: do kfile=1,nfiles
     curr_file = files(kfile)
-    call cc_open(iuin,trim(curr_file),remote,1)
+    if ( nc_in ) then
+       ncstat = nf90_open(trim(curr_file), NF90_NOWRITE, ncid)
+       ncstat = nf90_inquire(ncid, nVariables=nvars, unlimitedDimId=recdim) 
+       varid = 0
+    else
+       call cc_open(iuin,trim(curr_file),remote,1)
+    endif
 
     ok = .true.
     nrec = 0
     READ_RECORDS: do while (ok)
-      !--- Read the next GRID record from the input file
-      call getfld2(iuin, wrk, nc4to8("GRID"), -1, -1, -1, ibuf, maxx, ok)
-      if (verbose > 1) then
-        write(6,'(a,a4,1x,i10,1x,a4,1x,5i8)')'read: ',ibuf(1:8)
+      if ( nc_in ) then
+        varid=varid+1
+        if ( varid.ge.nvars) exit READ_RECORDS
+        ncstat = nf90_inquire_variable(ncid, varid, name=ccname, ndims=ndims,dimids=dimids)
+        if (ndims.lt.3) cycle READ_RECORDS
+        ncstat = nf90_inquire_dimension(ncid, dimid=dimids(1), len=nx)
+        ncstat = nf90_inquire_dimension(ncid, dimid=dimids(2), len=ny)
+        ncstat = nf90_inquire_dimension(ncid, dimid=dimids(2), len=max_rec_read)
+        if ( nx == nx1+2 ) then !not read first/last column if lon cyclic detected
+            nx=nx1
+            nstart=(/ 2,1,nrec+1 /)
+        else
+            nstart=(/ 1,1,nrec+1 /)
+        endif
+        ncount=(/ nx,ny,1_4 /)
+        allocate(values(nx,ny))
+        ncstat=nf90_get_var(ncid, varid, values, start = nstart, count = ncount )
+        if(ncstat /= nf90_NoErr) ok=.false.
+        wrk(1:nx*ny) = reshape(values,(/ nx*ny /))
+        deallocate(values)
+      else
+        !--- Read the next GRID record from the input file
+        call getfld2(iuin, wrk, nc4to8("GRID"), -1, -1, -1, ibuf, maxx, ok)
+        if (verbose > 1) then
+          write(6,'(a,a4,1x,i10,1x,a4,1x,5i8)')'read: ',ibuf(1:8)
+        endif
+        !--- Get KIND and NAME as char from the integer label
+        cckind = transfer(ibuf(1),cckind)
+        ccname(1:4) = transfer(ibuf(3),ccname(1:4))
+        nx = ibuf(5)
+        ny = ibuf(6)
       endif
-
       if ( .not. ok ) exit READ_RECORDS
-
-      !--- Get KIND and NAME as char from the integer label
-      cckind = transfer(ibuf(1),cckind)
-      ccname = transfer(ibuf(3),ccname)
 
       if (nvlist.gt.0) then
         !--- Include only names found in vlist
@@ -600,7 +629,7 @@ endif
           if ( trim(adjustl(ccname)) .eq. &
                trim(adjustl(vlist(idx1))) ) then
             match_found = .true.
-            exit
+            varid = 0
           endif
         enddo
         !--- If this variable name is not in the list then skip
@@ -616,9 +645,7 @@ endif
       endif
 
       !--- Determine size of input record and compare with input grid size
-      nx = ibuf(5)
-      ny = ibuf(6)
-      if ( (nx /= nx1 .and. nx /= nx1+1) .or. ny /= ny1 ) then
+      if ( (nx /= nx1 .and. nx /= nx1+2 .and. nx /= nx1+1 ) .or. ny /= ny1 ) then
         !--- The current record is not defined on the input grid
         if (verbose > 0) then
           write(6,'(a,a4,1x,i10,1x,a4,1x,5i8)')'Skipping: ',ibuf(1:8)
@@ -651,7 +678,8 @@ endif
       call regrid_Field(src_vinfo%name, src_data, dst_vinfo%name, dst_data, &
                         method=trim(regrid_method), norm_type=this_norm_opt, &
                         use_src_mask=use_src_mask, use_dst_mask=use_dst_mask, &
-                        src_grid_id=id_src_grid, dst_grid_id=id_dst_grid)
+                        src_grid_id=id_src_grid, dst_grid_id=id_dst_grid,   &
+                        src_dynmask_value=273.149993896484_8,dst_dynmask_value=273.149993896484_8 )
 
       if (verbose > -1) then
         write(6,'(a,2g14.6,a,i8)')'source min,max: ', &
@@ -729,11 +757,10 @@ endif
 
       if ( nc_out ) then
         !--- Write the interpolated field to a netcdf file
-        curr_time = ibuf(2)
+        curr_time = nrec
         nc_file = " "
         nc_file = trim(curr_file)//".nc"
-        nc_name = " "
-        nc_name = transfer(ibuf(3),"XXXX")
+        nc_name = ccname
         nwrds = nx2*ny2
         if ( nrec == 1 ) then
           call write_nc1(nc_file, dst_data, nc_name, curr_time, dst_grid, nwrds, create=.true.)
@@ -779,11 +806,11 @@ endif
 
         if ( nc_out ) then
           !--- Write the interpolated field to a netcdf file
-          curr_time = ibuf(2)
+          curr_time = nrec
           nc_file = " "
           nc_file = trim(curr_file)//".nc"
           nc_name = " "
-          nc_name = transfer(ibuf(3),"XXXX")//"_diff"
+          nc_name = ccname
           nwrds = nx*ny
           src_arr2(1:nx*ny) = wrk(1:nx*ny)
           call write_nc1(nc_file, src_arr2, nc_name, curr_time, src_grid, nwrds)
@@ -810,7 +837,11 @@ endif
     enddo READ_RECORDS
 
     !--- Close the current input file
-    call cc_close(iuin,trim(curr_file),remote,1)
+    if ( nc_in ) then
+        ncstat = nf90_close(ncid)
+    else
+        call cc_close(iuin,trim(curr_file),remote,1)
+    endif
 
   enddo READ_FILES
 
@@ -1038,7 +1069,7 @@ contains
     character(128) :: title
     character(256) :: etxt
 
-    integer (4) :: ncstat, ncfid, ncvid, grid_rank, grid_size
+    integer (4) :: ncvid, grid_rank, grid_size
     integer (4), allocatable, dimension(:) :: grid_dims
     real(8), allocatable :: grid_lon(:,:), grid_lat(:,:), wrk(:)
 
@@ -1165,7 +1196,7 @@ contains
     real(kind=8), allocatable :: time_vals(:)
 
     logical :: create_new_file, found, new_lat, new_lon
-    real(kind=8), allocatable :: var_tmp(:)
+    real(kind=8), allocatable :: var_tmp(:,:)
     character(len=NF90_MAX_NAME) :: curr_name
     character(len=2) :: ch2
     integer :: nx_grid, ny_grid, lon_n, lat_n, dim_n
@@ -1443,10 +1474,14 @@ contains
     call nc_error_handler(fid, ncstat, 14)
 
     if ( allocated(var_tmp) ) deallocate(var_tmp)
-    allocate( var_tmp(nx*ny) )
+    allocate( var_tmp(nx,ny) )
     if ( nwrds == nx*ny ) then
       !---- The input data does not contain an overlap lon
-      var_tmp(1:nx*ny) = var(1:nx*ny)
+      var_tmp(1:nx,1:ny) = reshape(var(1:nx*ny),(/ nx,ny/))
+    elseif ( nwrds == (nx-1)*ny ) then
+      !---- The input data does not contain an overlap lon
+      var_tmp(1:nx-1,1:ny) = reshape(var(1:(nx-1)*ny),(/ nx-1,ny-0 /))
+      var_tmp(nx,1:ny) = var_tmp(nx-1,1:ny) 
     else if (nwrds == (nx+1)*ny) then
       !---- The input data contains an overlap lon
       nxx = nx + 1
@@ -1460,7 +1495,7 @@ contains
             cycle
           endif
           idx2=idx2+1
-          var_tmp(idx2) = var(idx1)
+          var_tmp(ix,iy) = var(idx1)
         end do
       end do
       if (idx2 .ne. nx*ny) then
