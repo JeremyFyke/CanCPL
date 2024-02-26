@@ -2322,7 +2322,7 @@ module ccc_esmf
       integer(ESMF_KIND_I), pointer, dimension(:) :: src_mask_values => null()
       integer(ESMF_KIND_I), pointer, dimension(:) :: dst_mask_values => null()
 
-      integer(ESMF_KIND_I) :: src_term_processing = 0
+      integer(ESMF_KIND_I) :: src_term_processing = 0 ! 0 is required with DynamicMask
       integer(ESMF_KIND_I) :: pipeline_depth = 1
 
       integer(ESMF_KIND_I) :: rc, lnum
@@ -2462,8 +2462,8 @@ module ccc_esmf
           pole_npts   = 0
         case ('bilinear', 'bl')
           regrid_method = ESMF_REGRIDMETHOD_BILINEAR
-          pole_method = ESMF_POLEMETHOD_NPNTAVG
-          pole_npts   = 5
+          pole_method = ESMF_POLEMETHOD_ALLAVG
+          pole_npts   = -1
         case ('patch')
           regrid_method = ESMF_REGRIDMETHOD_PATCH
           pole_method = ESMF_POLEMETHOD_ALLAVG
@@ -3471,7 +3471,7 @@ module ccc_esmf
                                   src_grid_id, dst_grid_id, &
                                   src_fld_name, dst_fld_name, &
                                   method, norm_type, line_type, renormalize_destarea, &
-                                  use_src_mask, use_dst_mask, &
+                                  use_src_mask, use_dst_mask, src_dynmask_value, dst_dynmask_value, &
                                   src_mask_values, dst_mask_values, missing_value)
       character(*), intent(in)  :: src_name
       real(kind=8), intent(in)  :: src_data(:)
@@ -3493,6 +3493,8 @@ module ccc_esmf
       integer, intent(in), optional :: src_mask_values(:)
       integer, intent(in), optional :: dst_mask_values(:)
       real(kind=8), intent(in), optional :: missing_value
+      real(ESMF_KIND_R8), intent(in), optional :: src_dynmask_value
+      real(ESMF_KIND_R8), intent(in), optional :: dst_dynmask_value
 
       !--- Local
       integer :: id_regrid
@@ -3507,9 +3509,10 @@ module ccc_esmf
       real(ESMF_KIND_R8), pointer :: tmp_data(:) => null()
       character(128) :: strng1 = " "
       character(128) :: strng2 = " "
-      logical :: local_use_src_mask, local_use_dst_mask
+      logical :: local_use_src_mask, local_use_dst_mask 
       integer, pointer :: local_src_mask_values(:) => null()
       integer, pointer :: local_dst_mask_values(:) => null()
+      real(ESMF_KIND_R8) :: local_src_dynmask_value,local_dst_dynmask_value
       real(ESMF_KIND_R8) :: local_missing_value
       real(ESMF_KIND_R8) :: local_src_gavg, local_dst_gavg
 
@@ -3614,6 +3617,20 @@ module ccc_esmf
         call print_cpl_vinfo_t(dst_vinfo)
         call flush(6)
         call xit("regrid_FieldByName",-5)
+      endif
+
+      !--- Verify that the input src_dynmask_value is present and true
+      if ( present(src_dynmask_value) ) then
+        local_src_dynmask_value= src_dynmask_value
+      else ! this will effectively disable the dynamicMask because no cells of the source field have the value huge(..)
+        local_src_dynmask_value =  huge(local_src_dynmask_value)
+      endif
+
+      !--- Verify that the input dst_dynmask_value is present and true
+      if ( present(dst_dynmask_value) ) then
+        local_dst_dynmask_value= dst_dynmask_value
+      else
+        local_dst_dynmask_value =  huge(local_dst_dynmask_value)
       endif
 
       !--- Determine source grid ID
@@ -3721,6 +3738,8 @@ module ccc_esmf
                             renormalize_destarea=local_renormalize_destarea, &
                             src_fld_name=local_src_fld_name,                 &
                             dst_fld_name=local_dst_fld_name,                 &
+                            src_dynmask_value=local_src_dynmask_value,       &
+                            dst_dynmask_value=local_dst_dynmask_value,       &
                             src_gavg=local_src_gavg,                         &
                             dst_gavg=local_dst_gavg)
 
@@ -3765,7 +3784,8 @@ module ccc_esmf
     !> Regrid one field onto another field using the specifed route handle
     subroutine regrid_FieldById(id_regrid, src_olap, dst_olap, wrk, &
                                 missing_value, renormalize_destarea, &
-                                src_fld_name, dst_fld_name, &
+                                src_fld_name, dst_fld_name,   &
+                                src_dynmask_value,dst_dynmask_value, &
                                 src_gavg, dst_gavg)
       integer, intent(in)  :: id_regrid
       integer, intent(in)  :: src_olap
@@ -3777,9 +3797,12 @@ module ccc_esmf
       character(*), intent(in), optional :: dst_fld_name
       real(ESMF_KIND_R8), intent(out), optional :: src_gavg
       real(ESMF_KIND_R8), intent(out), optional :: dst_gavg
+      real(ESMF_KIND_R8), intent(in), optional :: src_dynmask_value
+      real(ESMF_KIND_R8), intent(in), optional :: dst_dynmask_value
 
       !--- Local
       type(ESMF_Field) :: src_field, dst_field
+      type(ESMF_DynamicMask) :: dynamicMask_Field
 
       !--- Pointer used to access data in field objects
       real(ESMF_KIND_R8), pointer, dimension(:,:) :: a2d_ptr => null()
@@ -3789,6 +3812,7 @@ module ccc_esmf
       real(ESMF_KIND_R8) :: local_missing_value
 
       integer(ESMF_KIND_I) :: rc, lnum
+      logical(ESMF_KIND_L) :: AllElements
       character(64) :: method = "regrid_FieldById"
       character(128) :: strng
       integer :: nx, ny, sz, idx1
@@ -3922,6 +3946,31 @@ module ccc_esmf
         call xit("regrid_FieldById",-5)
       endif
 
+
+      ! Defining the DynamicMask object in ESMF term
+      if ( present(src_dynmask_value).and. present(dst_dynmask_value).and. &
+          src_dynmask_value.ne.huge(src_dynmask_value).and.dst_dynmask_value.ne.huge(dst_dynmask_value)) then
+          AllElements=.true.
+          call ESMF_DynamicMaskSetR8R8R8(dynamicMask_Field, &
+              dynamicSrcMaskValue=src_dynmask_value, &
+              dynamicDstMaskValue=dst_dynmask_value, & 
+              dynamicMaskRoutine=simpleDynMaskProc, &
+              handleAllElements=AllElements, &
+              rc=rc)
+         write(6,*)"dynamicMask_Field enabled"
+         flush(6)
+      else ! this will effectively disable the dynamicMask_Field even if the argument is passed in ESMF_FieldRegrid
+          AllElements=.false.
+          call ESMF_DynamicMaskSetR8R8R8(dynamicMask_Field, &
+              dynamicSrcMaskValue=huge(src_dynmask_value), &
+              dynamicDstMaskValue=huge(dst_dynmask_value), & 
+              dynamicMaskRoutine=simpleDynMaskProc, &
+              handleAllElements=AllElements, &
+              rc=rc)
+         write(6,*)"dynamicMask_Field disabled"
+         flush(6)
+      endif
+
       !--- zeroregion ---
       !---     ESMF_REGION_TOTAL  ...(default) the total regions of all DEs in dstField will
       !---                           be initialized to zero before updating the elements
@@ -3963,6 +4012,7 @@ module ccc_esmf
                               zeroregion = ESMF_REGION_SELECT,    &
                            termorderflag = ESMF_TERMORDER_SRCSEQ, &
                                checkflag = T_esmf,                &
+                               dynamicMask=dynamicMask_Field,     &
                                       rc = rc )
 
       !--- a2d_ptr should still be pointing at the fortran array in dst_field
@@ -4078,6 +4128,56 @@ module ccc_esmf
           "Unable to destroy dst_field", line=lnum, method=method)
 
     end subroutine regrid_FieldById
+
+
+    subroutine simpleDynMaskProc(dynMaskList, dynamicSrcMaskValue, &
+                                 dynamicDstMaskValue, rc)
+      ! This subroutine is executed over the entire source field cells (dynMaskList). 
+      ! Every cells of the source field that has the value "dynamicSrcMaskValue" will be effectivelly 
+      ! removed from the remapping operation. The cells on the destination field that does not have 
+      ! any source cell left for the remapping get the value "dynamicDstMaskValue". Both 
+      ! "dynamicSrcMaskValue" and "dynamicDstMaskValue" often are 0. but doesn't have to be. 
+      type(ESMF_DynamicMaskElementR8R8R8), pointer :: dynMaskList(:)
+      real(ESMF_KIND_R8), intent(in), optional :: dynamicSrcMaskValue
+      real(ESMF_KIND_R8), intent(in), optional :: dynamicDstMaskValue
+      integer(ESMF_KIND_I), intent(out) :: rc
+      real max_val_all
+      integer :: i, j, verbose=2
+      real(ESMF_KIND_R8) :: renorm
+      if ( verbose > 1 ) then
+         write(6,*)"In simpleDynMaskProc:", dynamicSrcMaskValue,dynamicDstMaskValue
+         call flush(6)
+      endif
+      if (associated(dynMaskList)) then
+          max_val_all = 0.
+          do i=1, size(dynMaskList)
+              dynMaskList(i)%dstElement = 0.d0 ! set to zero
+              renorm = 0.d0 ! reset
+              do j=1, size(dynMaskList(i)%factor)
+                if ( dynamicSrcMaskValue.ne.dynMaskList(i)%srcElement(j)) then
+                   dynMaskList(i)%dstElement = dynMaskList(i)%dstElement &
+                  + dynMaskList(i)%factor(j) &
+                  * dynMaskList(i)%srcElement(j)
+                  renorm = renorm + dynMaskList(i)%factor(j)
+                endif
+              enddo
+              if (renorm > 0.d0) then
+                  dynMaskList(i)%dstElement = dynMaskList(i)%dstElement / renorm
+              else if (present(dynamicDstMaskValue)) then
+                  dynMaskList(i)%dstElement = dynamicDstMaskValue
+              else if (present(dynamicSrcMaskValue)) then
+                  dynMaskList(i)%dstElement = dynamicSrcMaskValue
+              else
+                  rc = ESMF_RC_ARG_BAD ! error detected
+                  return
+              endif
+              max_val_all=max(max_val_all,dynMaskList(i)%dstElement)
+          enddo
+      endif
+      ! return successfully
+      rc = ESMF_SUCCESS
+    end subroutine
+
 
     !> Calculate the global integral and average for field given the regrid ID Note that ESMF_Field contains a
     !! pointer to an ESMF_FieldType class so that passing an ESMF_Field effectively passes a pointer (ie not data)
