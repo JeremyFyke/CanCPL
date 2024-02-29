@@ -282,14 +282,12 @@ contains
         river_state%river_depth(:,:)= 0.0
     end subroutine
 
-    subroutine river_routing(fout,fout_land,velocity, &
-                previous_gw_store,previous_sw_store,previous_sw_outflow, &
-                previous_sw_inflow,previous_depth,previous_gw_outflow, &
-                rof,rofo,ocean_fraction_mask,lake_fraction_mask, &
-                slope,width,geodesic_distance,flow_direction,gw_delay, &
-                neighbour_lat, neighbour_lon, &
-                cell_area_05deg, &
-                basin_number, coupling_freq, day_of_the_year)
+    subroutine river_routing(fout, previous_gw_store, previous_sw_store, previous_sw_outflow, &
+                                previous_sw_inflow, previous_depth, previous_gw_outflow, &
+                                rof, rofo, ocean_fraction_mask, lake_fraction_mask, &
+                                slope, width, geodesic_distance, flow_direction,gw_delay, &
+                                neighbour_lat, neighbour_lon, &
+                                cell_area_05deg, basin_number, coupling_freq, day_of_the_year)
 
     ! c=======================================================================
     ! c     * river routing algorithm - Vivek Arora, Aranildo Lima
@@ -360,8 +358,6 @@ contains
 
     ! c     * output.
       real, intent(inout), dimension(lon,lat) :: fout !<output flux at the mouth of rivers \f$[kgm/m^2/s]\f$
-      real, intent(inout), dimension(lon,lat) :: fout_land !< output flux in over land \f$[m^3/s]\f$
-      real, intent(inout), dimension(lon,lat) :: velocity         !<river velocity \f$[m/s]\f$
 
     ! c     * input/output.
       real, intent(inout), dimension(lon,lat) :: previous_sw_inflow !<previous surface water inflow \f$[m^3/s]\f$
@@ -397,6 +393,8 @@ contains
     ! ==================================================================
     !
     !      * internal.
+      real, dimension(lon,lat) :: velocity         !< river velocity \f$[m/s]\f$
+      real, dimension(lon,lat) :: fout_land        !< flux in over land \f$[m^3/s]\f$
       real, dimension(lon,lat) :: percolation
       real, dimension(lon,lat) :: surface_runoff
       real, dimension(lon,lat) :: neighbour_inflow
