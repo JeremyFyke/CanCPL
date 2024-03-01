@@ -4401,6 +4401,7 @@ module ccc_esmf
       character(128) :: grid_title
       integer :: tmp_regrid_id
       real(kind = dp), allocatable, dimension(:) :: wrk_array
+      real(kind = ESMF_KIND_I4), pointer, dimension(:,:) :: river_lfno_mask_ptr => null()
       integer :: river_grid_nx, river_grid_ny
 
       !--- Allocate the grid list
@@ -4487,6 +4488,7 @@ module ccc_esmf
       !--- Initiate river routing grid if necessary
       id_river_grid = -1
       if ( cpl_river_route ) then
+        ! TODO: consider making this its own subroutine
         !-- Define Grid
         size_rvr_grid = size(river_grid_flno_mask)
         id_river_grid = 4
@@ -4497,13 +4499,13 @@ module ccc_esmf
 
         !-- Regrid nemo land mask to high res grid
         ! first define the regrid operation
-        call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ORCA1 T Grid", dst_grid_name = "CPL River Route Grid", &
+        call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ORCA1 T Grid", dst_grid_name = "CPL River Route Grid",     &
                             regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,               &
                             src_mask_values = (/0/), dst_mask_values = (/0/),                                               &
                             src_grid_id = id_ocn_grid, dst_grid_id = id_river_grid,                                         &
                             create = .true.)
 
-        !! allocate space for the input/output buffer of the regrid
+        ! allocate space for the input/output buffer of the regrid
         allocate(wrk_array(max(size_rvr_grid, size(nemo_tmask))))
 
         ! fill input buffer with source field (nemo binary mask)
@@ -4518,6 +4520,12 @@ module ccc_esmf
         river_grid_ny = size(river_grid_flno_mask,2)
         river_grid_flno_mask(:,:) = reshape(wrk_array(1:river_grid_nx*river_grid_ny), (/river_grid_nx, river_grid_ny/))
         deallocate(wrk_array)
+
+        !-- Apply new land mask to river grid
+        call ESMF_GridGetItem(grid_list(id_river_grid), staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                itemflag = ESMF_GRIDITEM_MASK, farrayPtr = river_lfno_mask_ptr, rc = rc)
+        if ( rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag = ESMF_END_ABORT)
+        river_lfno_mask_ptr = river_grid_flno_mask(:,:)
       end if
     end subroutine init_grids
 
@@ -5330,7 +5338,7 @@ module ccc_esmf
     subroutine define_esmf_grid(grid_id, grid_title, grid_type, center_latitudes, center_longitudes, &
                                 corner_latitudes, corner_longitudes, mask, normalized_cell_areas)
 
-        !===========================================================
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         !> @author
         !> Clint Seinen
         !
@@ -5340,12 +5348,12 @@ module ccc_esmf
         !   If no mask is provided, assumes no masking is needed and will
         !   apply an integer flag of 1 everywhere, indicating that all cells
         !   are to be included in remapping operations.
-        !=================================================================
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
 
-        !========
+        !~~~~~~~~
         ! INPUTS
-        !========
+        !~~~~~~~~
         integer,                                        intent(in) :: grid_id
         character(len=*),                               intent(in) :: grid_title
         character(len=*),                               intent(in) :: grid_type             ! Either '1peri' or 'noperi'
@@ -5356,9 +5364,9 @@ module ccc_esmf
         real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: normalized_cell_areas ! normalized by RadiusOfEarth**2
         integer(ESMF_KIND_I), dimension(:,:), optional, intent(in) :: mask                  ! @ cell centers
 
-        !=======
+        !~~~~~~~
         ! LOCAL
-        !=======
+        !~~~~~~~
         integer                            :: file_id_max, file_id, i, j
         integer(ESMF_KIND_I)               :: num_lats, num_lons, esmf_one, esmf_two
         integer(ESMF_KIND_I)               :: esmf_rc
