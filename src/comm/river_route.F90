@@ -17,6 +17,9 @@ module river_route
     public :: river_routing_init
     public :: river_state
     public :: river_grid_flno_mask
+    public :: total_runoff
+    public :: overland_runoff
+    public :: output_ocean_flux
 
     ! Define module level precision types
     integer, parameter :: dp  = REAL64
@@ -34,6 +37,11 @@ module river_route
 
     ! Define fractional land (non-ocean) mask
     real(kind=dp), dimension(nlons,nlats) :: river_grid_flno_mask
+
+    ! Define fields that will store input/output arrays from the river-routing routine
+    real(kind=dp), dimension(nlons,nlats) :: total_runoff       ! total runoff per unit grid cell area (kg/m2/s)
+    real(kind=dp), dimension(nlons,nlats) :: overland_runoff    ! overland runoff per unit grid cell area (kg/m2/s)
+    real(kind=dp), dimension(nlons,nlats) :: output_ocean_flux  ! output ocean flux at (kg/m2/s)
 
     ! Define type that will contain the river state
     type river_state_obj
@@ -354,37 +362,37 @@ contains
       integer :: lat
       parameter(lat=360)
 
-      integer, intent(inout) :: coupling_freq !Frequency in seconds of the coupler
+      integer(kind=idp), intent(inout) :: coupling_freq !Frequency in seconds of the coupler
 
     ! c     * output.
-      real, intent(inout), dimension(lon,lat) :: fout !<output flux at the mouth of rivers \f$[kgm/m^2/s]\f$
+      real(kind=dp), intent(inout), dimension(lon,lat) :: fout !<output flux at the mouth of rivers \f$[kgm/m^2/s]\f$
 
     ! c     * input/output.
-      real, intent(inout), dimension(lon,lat) :: previous_sw_inflow !<previous surface water inflow \f$[m^3/s]\f$
-      real, intent(inout), dimension(lon,lat) :: previous_depth     !<previous river depth \f$[m]\f$
-      real, intent(inout), dimension(lon,lat) :: previous_sw_store   !<previous surface water stored \f$[m^3/s]\f$
-      real, intent(inout), dimension(lon,lat) :: previous_sw_outflow       !<previous surface water outflow \f$[m^3/s]\f$
-      real, intent(inout), dimension(lon,lat) :: previous_gw_outflow       !<previous ground water outflow \f$[m^3/s]\f$
-      real, intent(inout), dimension(lon,lat) :: previous_gw_store       !<previous ground water stored \f$[m^3/s]\f$
+      real(kind=dp), intent(inout), dimension(lon,lat) :: previous_sw_inflow !<previous surface water inflow \f$[m^3/s]\f$
+      real(kind=dp), intent(inout), dimension(lon,lat) :: previous_depth     !<previous river depth \f$[m]\f$
+      real(kind=dp), intent(inout), dimension(lon,lat) :: previous_sw_store   !<previous surface water stored \f$[m^3/s]\f$
+      real(kind=dp), intent(inout), dimension(lon,lat) :: previous_sw_outflow       !<previous surface water outflow \f$[m^3/s]\f$
+      real(kind=dp), intent(inout), dimension(lon,lat) :: previous_gw_outflow       !<previous ground water outflow \f$[m^3/s]\f$
+      real(kind=dp), intent(inout), dimension(lon,lat) :: previous_gw_store       !<previous ground water stored \f$[m^3/s]\f$
 
     ! c     * input.
-      real, intent(in), dimension(lon,lat) ::  rof                 !<variable description\f$[kg m^-2/s]\f$
-      real, intent(in), dimension(lon,lat) :: rofo               !<variable description\f$[kg m^-2/s]\f$
+      real(kind=dp), intent(in), dimension(lon,lat) ::  rof                 !<variable description\f$[kg m^-2/s]\f$
+      real(kind=dp), intent(in), dimension(lon,lat) :: rofo               !<variable description\f$[kg m^-2/s]\f$
 
-      real, intent(in), dimension(lon,lat) :: ocean_fraction_mask      !<fraction of land \f$[unitiless]\f$
-      real, intent(in), dimension(lon,lat) :: lake_fraction_mask    !<fraction of land in a lake \f$[unitless]\f$
-      real, intent(in), dimension(lon,lat) :: slope       !<(elev. change/distance) to downstream cell \f$[unitless]\f$
-      real, intent(in), dimension(lon,lat) :: width        !<river width \f$[m]\f$
-      real, intent(in), dimension(lon,lat) :: geodesic_distance        !<geodesic distance to downstream cell \f$[m]\f$
-      real, intent(in), dimension(lon,lat) :: flow_direction  !<flow direction to downstream cell \f$[unitless]\f$
-      real, intent(inout), dimension(lon,lat) :: gw_delay          !<ground water delay \f$[days]\f$
+      real(kind=dp), intent(in), dimension(lon,lat) :: ocean_fraction_mask      !<fraction of land \f$[unitiless]\f$
+      real(kind=dp), intent(in), dimension(lon,lat) :: lake_fraction_mask    !<fraction of land in a lake \f$[unitless]\f$
+      real(kind=dp), intent(in), dimension(lon,lat) :: slope       !<(elev. change/distance) to downstream cell \f$[unitless]\f$
+      real(kind=dp), intent(in), dimension(lon,lat) :: width        !<river width \f$[m]\f$
+      real(kind=dp), intent(in), dimension(lon,lat) :: geodesic_distance        !<geodesic distance to downstream cell \f$[m]\f$
+      real(kind=dp), intent(in), dimension(lon,lat) :: flow_direction  !<flow direction to downstream cell \f$[unitless]\f$
+      real(kind=dp), intent(inout), dimension(lon,lat) :: gw_delay          !<ground water delay \f$[days]\f$
 
-      real, intent(in), dimension(8,lon,lat) :: neighbour_lat !<relative inflow position based on the neighbors of lat \f$[unitless]\f$
-      real, intent(in), dimension(8,lon,lat) :: neighbour_lon !<relative inflow position based on the neighbors of lon \f$[unitless]\f$
+      real(kind=dp), intent(in), dimension(8,lon,lat) :: neighbour_lat !<relative inflow position based on the neighbors of lat \f$[unitless]\f$
+      real(kind=dp), intent(in), dimension(8,lon,lat) :: neighbour_lon !<relative inflow position based on the neighbors of lon \f$[unitless]\f$
 
-      real, intent(in), dimension(lon,lat) :: cell_area_05deg !<cell area of a grid cell \f$[m^2]\f$
-      integer, intent(in), dimension(lon,lat) :: basin_number !<basin number based on TRIP dataset \f$[unitless]\f$
-      integer, intent(in) :: day_of_the_year
+      real(kind=dp), intent(in), dimension(lon,lat) :: cell_area_05deg !<cell area of a grid cell \f$[m^2]\f$
+      integer(kind=isp), intent(in), dimension(lon,lat) :: basin_number !<basin number based on TRIP dataset \f$[unitless]\f$
+      integer(kind=isp), intent(in) :: day_of_the_year
 
     ! ==================================================================
     !  physical (adjustable) parameters
