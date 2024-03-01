@@ -3816,7 +3816,7 @@ module ccc_esmf
 
       !--- Ensure we have a valid regrid ID
       if ( id_regrid < 1 .or. id_regrid > n_regrid_list ) then
-        write(6,*)'regrid_FieldById: Invalid regrid ID = ',id_regrid
+        write(stderr,*)'regrid_FieldById: Invalid regrid ID = ',id_regrid
         call xit("regrid_FieldById",-1)
       endif
 
@@ -3871,15 +3871,15 @@ module ccc_esmf
         sz_in = (nx + src_olap) * ny
 
         if ( sz_in > size(wrk) ) then
-          write(6,*)"regrid_FieldById: Requesting ",sz_in, &
+          write(stderr,*)"regrid_FieldById: Requesting ",sz_in, &
               " words from input data array of size ",size(wrk)
           call xit("regrid_FieldById",-2)
         endif
 
         if ( verbose > 2 ) then
-          write(6,'(a,3i5,i8)') &
+          write(stdout,'(a,3i5,i8)') &
             'regrid_FieldById: Incomming field nx,ny,olap,size = ',nx,ny,src_olap,sz_in
-          call flush(6)
+          flush(stdout)
         endif
 
         !--- Handle cases with extra longitudes in the incomming data
@@ -4000,34 +4000,34 @@ module ccc_esmf
             !--- Renormalize destination values by destination fraction
             if ( size(regrid_list(id_regrid)%dst_frac,dim=1) /= nx .or. &
                  size(regrid_list(id_regrid)%dst_frac,dim=2) /= ny ) then
-              write(6,*)"regrid_FieldById: Size mismatch between current field and dst_frac"
-              write(6,*)"    shape(field   ) = ",shape(a2d_ptr)
-              write(6,*)"    shape(dst_frac) = ",shape(regrid_list(id_regrid)%dst_frac)
+              write(stdout,*)"regrid_FieldById: Size mismatch between current field and dst_frac"
+              write(stdout,*)"    shape(field   ) = ",shape(a2d_ptr)
+              write(stdout,*)"    shape(dst_frac) = ",shape(regrid_list(id_regrid)%dst_frac)
               call xit("regrid_FieldById",-6)
             endif
-            write(6,*)"regrid_FieldById: Regrid ID=",id_regrid, &
+            write(stdout,*)"regrid_FieldById: Regrid ID=",id_regrid, &
                       "  Renormalize with destination fraction."
-            call flush(6)
+            flush(stdout)
             !--- For each grid cell: if dst fraction is non-zero then divide by dst fraction
             where ( regrid_list(id_regrid)%dst_frac .ne. 0.0 ) &
               a2d_ptr = a2d_ptr/regrid_list(id_regrid)%dst_frac
           else
-            write(6,*)"regrid_FieldById: Regrid ID=",id_regrid, &
+            write(stdout,*)"regrid_FieldById: Regrid ID=",id_regrid, &
                       "  Do not renormalize with destination fraction."
-            call flush(6)
+            flush(stdout)
           endif
         endif
 
         if ( sz_out > size(wrk) ) then
-          write(6,*)"regrid_FieldById: Writing ",sz_out, &
+          write(stderr,*)"regrid_FieldById: Writing ",sz_out, &
               " words to output data array of size ",size(wrk)
           call xit("regrid_FieldById",-6)
         endif
 
         if ( verbose > 2 ) then
-          write(6,'(a,3i5,i8)') &
+          write(stderr,'(a,3i5,i8)') &
             'regrid_FieldById:  Outgoing field nx,ny,olap,size = ',nx,ny,dst_olap,sz_out
-          call flush(6)
+          flush(stderr)
         endif
 
         !--- Zero out the wrk array before reassigning
@@ -4060,14 +4060,14 @@ module ccc_esmf
             deallocate( rtmp2d )
 
           case default  !--- Anything else is invalid
-            write(6,*)"regrid_FieldById: Dimension size mismatch on destination field."
-            write(6,*)"    field nx, ny, olap, size = ",nx,ny,dst_olap,sz_out
+            write(stderr,*)"regrid_FieldById: Dimension size mismatch on destination field."
+            write(stderr,*)"    field nx, ny, olap, size = ",nx,ny,dst_olap,sz_out
             call xit("regrid_FieldById",-7)
 
         end select
 
       else
-        write(*,*)'Failed to get a valid dst grid array pointer from ESMF_FieldGet'
+        write(stderr,*)'Failed to get a valid dst grid array pointer from ESMF_FieldGet'
         call xit("regrid_FieldById",-8)
       endif
 
@@ -4488,6 +4488,7 @@ module ccc_esmf
       id_river_grid = -1
       if ( cpl_river_route ) then
         !-- Define Grid
+        size_rvr_grid = size(river_grid_flno_mask)
         id_river_grid = 4
         call define_esmf_grid(grid_id = id_river_grid, grid_title = "CPL River Route Grid", grid_type = "1peri",        &
                                 center_latitudes = river_state%lats,      center_longitudes = river_state%lons,         &
@@ -4503,7 +4504,7 @@ module ccc_esmf
                             create = .true.)
 
         !! allocate space for the input/output buffer of the regrid
-        allocate(wrk_array(max(size(river_grid_flno_mask), size(nemo_tmask))))
+        allocate(wrk_array(max(size_rvr_grid, size(nemo_tmask))))
 
         ! fill input buffer with source field (nemo binary mask)
         wrk_array(:) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))

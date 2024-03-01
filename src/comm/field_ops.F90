@@ -579,8 +579,11 @@ module field_ops
       real(kind=8), pointer :: wrk3(:) => null()
       real(kind=8), pointer :: wrk4(:) => null()
       real(kind=8), pointer :: wrk5(:) => null()
+      real(kind=idp), dimension(:), allocatable :: work_buff
       character(64) :: src_fld_name
       integer(kind=8) :: store_time
+      integer :: tmp_regrid_id
+      integer :: max_buff_size
 
       real(kind=8), dimension(:,:), pointer :: rnf_in    => null()
       real(kind=8), dimension(:,:), pointer :: rnf_out   => null()
@@ -1170,22 +1173,53 @@ module field_ops
             !--- Runoff (jpr_rnf=28)
 
             if ( cpl_river_route ) then
-                ! Calculating runoff from overland runoff
+                ! Create buffer space (used to hold input/output from regrid ops)
+                max_buff_size = max(size_atm_grid, size_ocn_grid, size_rvr_grid)
+                if ( allocated(work_buff) ) then
+                    if ( size(work_buff) < max_buff_size ) then
+                        deallocate(work_buff)
+                        allocate(work_buff(max_buff_size))
+                    endif
+                else
+                    allocate(work_buff(max_buff_size))
+                endif
+
+                ! Regrid agcm runoff values to river routing grid
                 ! -- get arrays of runoff over land
                 nwrds = store_readRecord("ROFO_atm", atm_gid, wrk1, idx=-1)
                 call ReadRecord_nemo_err("ROFO_atm", -1)
                 nwrds = store_readRecord("ROF_atm", atm_gid, wrk3, idx=-1)
                 call ReadRecord_nemo_err("ROF_atm", -1)
 
-                ! -- regrid overland runoff to river grid and reshape into 2d array
-                call local_regrid_field("ROFO_atm", wrk1, "ROFO_riv", wrk4, dest_mask_values=(/1/))
-                call local_regrid_field("ROF_atm",  wrk3, "ROF_riv",  wrk5, dest_mask_values=(/1/))
+                ! -- first define/get the regrid id
+                call find_regrid_id(id = tmp_regrid_id, &
+                                    src_grid_name = "AGCM Grid", &
+                                    dst_grid_name = "CPL River Route Grid", &
+                                    regrid_method = "conservative", &
+                                    use_src_mask = .false., &
+                                    use_dst_mask = .true., &
+                                    src_mask_values = (/0/), &
+                                    dst_mask_values = (/1/), &
+                                    src_grid_id = id_atm_grid, &
+                                    dst_grid_id = id_river_grid, &
+                                    create = .true.)
 
-                ! -- reshape 1d input arrays into 2d
-                total_runoff    = reshape(wrk5, shape(total_runoff))
-                overland_runoff = reshape(wrk4, shape(overland_runoff))
+                ! -- execute AGCM -> River Grid
+                ! -- -- total runoff
+                work_buff(:) = 0.
+                work_buff(1:size_atm_grid) = wrk1(1:size_atm_grid)
+                call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
+                                       src_olap = 1, dst_olap = 0)
+                total_runoff = reshape(work_buff(1:size_rvr_grid), shape(total_runoff))
 
-                ! -- calculate runoff at continental edges
+                ! -- -- overland runoff
+                work_buff(:) = 0.
+                work_buff(1:size_atm_grid) = wrk3(1:size_atm_grid)
+                call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff,&
+                                        src_olap = 1, dst_olap = 0)
+                overland_runoff = reshape(work_buff(1:size_rvr_grid), shape(overland_runoff))
+
+                ! Calculate runoff at continental edges on the river grid
                 call river_routing(               fout = output_ocean_flux,  &
                                      previous_gw_store = river_state%gw_storage, &
                                      previous_sw_store = river_state%sw_storage, &
@@ -1209,10 +1243,29 @@ module field_ops
                                          coupling_freq = cpl_atm_freq, &
                                        day_of_the_year = cpl_day_of_year)
 
-                ! -- regrid runoff at continental edges to ocean grid
+                ! Regrid runoff at continental edges to ocean grid
+                ! -- first define/get the regrid id
+                call find_regrid_id(id = tmp_regrid_id, &
+                                    src_grid_name = "CPL River Route Grid", &
+                                    dst_grid_name = "ORCA1 T Grid", &
+                                    regrid_method = "conservative", &
+                                    use_src_mask  = .true., &
+                                    use_dst_mask  = .true., &
+                                    src_mask_values = (/1/), &
+                                    dst_mask_values = (/0/), &
+                                    src_grid_id = id_river_grid, &
+                                    dst_grid_id = id_ocn_grid, &
+                                    create = .true.)
 
-                ! -- reshape runoff into 1d array to be stored (below)
+                ! -- execute River Grid -> OCN
+                work_buff(:) = 0
+                work_buff(1:size_rvr_grid) = reshape(output_ocean_flux, (/size_rvr_grid/))
+                call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
+                                        src_olap = 0, dst_olap = 2)
 
+                ! Store in wrk2 to be stored below
+                allocate(wrk2(size_ocn_grid))
+                wrk2(1:size_ocn_grid) = work_buff(1:size_ocn_grid)
             else
                 ! Sending runoff directly from atmosphere
                 !--- Get field data from internal storage
@@ -1418,25 +1471,27 @@ module field_ops
         call store_AppendRecord(cpl2ocn_name(idx1), gid, wrk2, create=.true.)
 
         !--- Clean up
-        if ( associated(wrk1) ) deallocate(wrk1)
-        if ( associated(wrk2) ) deallocate(wrk2)
-        if ( associated(wrk3) ) deallocate(wrk3)
-        if ( associated(wrk4) ) deallocate(wrk4)
-        if ( associated(wrk5) ) deallocate(wrk5)
+        if ( associated(wrk1) )     deallocate(wrk1)
+        if ( associated(wrk2) )     deallocate(wrk2)
+        if ( associated(wrk3) )     deallocate(wrk3)
+        if ( associated(wrk4) )     deallocate(wrk4)
+        if ( associated(wrk5) )     deallocate(wrk5)
+        if ( allocated(work_buff) ) deallocate(work_buff)
       enddo
 
       contains
 
-        subroutine local_regrid_field(src_name, src_data, dst_name, dst_data, methin, dest_mask_values)
+        subroutine local_regrid_field(src_name, src_data, dst_name, dst_data, methin)
           !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-          ! Remap source data -> dest data, assuming that we are using destination masking
+          ! Remap source data -> dest data:
+          !     - assuming that we are using destination masking as we are regridding
+          !         onto the ocean grid
           !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
           ! arguments
-          real(kind=dp),     intent(inout), pointer             :: src_data(:), dst_data(:)
-          character(*),      intent(in)                         :: src_name, dst_name
-          character(*),      intent(in), optional               :: methin
-          integer,           intent(in), dimension(:), optional :: dest_mask_values ! defines what the regridding will think is 
-                                                                                    !   masked
+          real(kind=dp), intent(inout), pointer :: src_data(:), dst_data(:)
+          character(*),  intent(in)             :: src_name, dst_name
+          character(*),  intent(in), optional   :: methin
+
           ! local
           character(len=32) :: rmmethod
 
@@ -1450,19 +1505,10 @@ module field_ops
              rmmethod="conservative"
           endif
 
-          if (present(dest_mask_values)) then
-              ! use user define mask values
-              call regrid_Field(src_name, src_data, dst_name, dst_data, &
-                                method=trim(rmmethod), norm_type="fracarea", &
-                                src_fld_name=trim(src_fld_name), &
-                                dst_mask_values=dest_mask_values, missing_value=0.0_8)
-          else
-              ! assume destination mask is where 0s are
-              call regrid_Field(src_name, src_data, dst_name, dst_data, &
-                                method=trim(rmmethod), norm_type="fracarea", &
-                                src_fld_name=trim(src_fld_name), &
-                                dst_mask_values=(/0/), missing_value=0.0_8)
-          endif
+          call regrid_Field(src_name, src_data, dst_name, dst_data, &
+                            method=trim(rmmethod), norm_type="fracarea", &
+                            src_fld_name=trim(src_fld_name), &
+                            dst_mask_values=(/0/), missing_value=0.0_8)
 
         end subroutine local_regrid_field
 

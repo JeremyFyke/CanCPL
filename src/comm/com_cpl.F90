@@ -17,7 +17,7 @@ module com_cpl
   public :: nlon_a, nlat_a, nlon_o, nlat_o, nlon_i, nlat_i
   public :: olap_a, olap_o, olap_i
   public :: nlon_a_with_olap, nlon_o_with_olap
-  public :: size_atm_grid, size_ocn_grid, size_ice_grid
+  public :: size_atm_grid, size_ocn_grid, size_ice_grid, size_rvr_grid
   public :: a_mask, a_flnd
   public :: find_cpl_vinfo
   public :: cpl_vinfo_t
@@ -685,6 +685,7 @@ module com_cpl
   integer(kind=4), save :: size_atm_grid    !< total number of grid points on the atm grid
   integer(kind=4), save :: size_ocn_grid    !< total number of grid points on the ocn grid
   integer(kind=4), save :: size_ice_grid    !< total number of grid points on the ice grid
+  integer(kind=4), save :: size_rvr_grid    !< total number of grid points on the river routing grid ( only populated if in-cpl routing is used )
 
   ! These arrays define integer tags associated with certain records
   ! that are passed via MPI
