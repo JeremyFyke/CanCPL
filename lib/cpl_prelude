@@ -13,6 +13,7 @@ echo "#################### Start coupler pre-processing #################"
 # Make sure we have necessary variables from parent code
 # ======================================================
 is_defined $model                               || bail "cpl_prelude: model must be defined"
+is_defined $coupler_exec                        || bail "cpl_prelude: coupler_exec must be defined"
 is_defined $chunk_start_year                    || bail "cpl_prelude: chunk_start_year must be defined"
 is_defined $chunk_start_month                   || bail "cpl_prelude: chunk_start_month must be defined"
 is_defined $chunk_start_date                    || bail "cpl_prelude: chunk_start_date must be defined"
@@ -24,9 +25,22 @@ is_defined $cancpl_cpl_use_initial_conditions   || bail "cpl_prelude: cancpl_use
 rm -f cpl_access_log
 touch cpl_access_log
 
-# =======================================
-# Pull in Coupler Restart if Necessary
-# =======================================
+#~~~~~~~~~~~~~~~~~~~~~~
+# Bring in input files
+#~~~~~~~~~~~~~~~~~~~~~~
+#-- executable
+! is_file $coupler_exec && cp ${EXEC_STORAGE_DIR}/${coupler_exec} .
+sha1sum $coupler_exec >> cpl_access_log
+
+#-- namelists
+for f in $coupler_namelists; do
+  ! is_file $f && cp ${WRK_DIR}/config/namelists/${f} .
+done
+
+# output main namelist for logging
+cat nl_coupler_par
+
+#-- Restart (if necessary)
 echo "===== cpl_prelude:  chunk_start_year = $chunk_start_year  chunk_start_month = $chunk_start_month"
 if [[ "$cancpl_cpl_use_initial_conditions" == ".true." ]] && [[ "$chunk_start_date" == "$run_start_date" ]]; then
     echo "==== cpl_prelude: initializing new restart for the coupler.."
@@ -35,7 +49,7 @@ else
         # toggle the namelist switch to .false. so the coupler expects a restart as we
         # are no longer at the start of a run
         cpl_use_initial_conditions=".false."
-        mod_nl nl_couper_par cpl_use_initial_conditions
+        mod_nl nl_coupler_par cpl_use_initial_conditions
     fi
 
     # Set coupler restart name
@@ -68,35 +82,6 @@ else
     release cpl_restart.nc
     [ -s cplrs_cpl_restart.nc ] && mv cplrs_cpl_restart.nc cpl_restart.nc
 fi
-
-#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# Bring in other additional files and prep if needed
-#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-# executable
-! is_defined $coupler_exec && bail "coupler_exec must be definied!"
-! is_file $coupler_exec && cp ${EXEC_STORAGE_DIR}/${coupler_exec} .
-sha1sum $coupler_exec >> cpl_access_log
-
-# namelists
-for f in $coupler_namelists; do
-  ! is_file $f && cp ${WRK_DIR}/config/namelists/${f} .
-done
-
-# new river routing parameters if desired
-if [[ "$cancpl_river_route" == ".true." ]] && is_defined $cancpl_river_param_file; then
-    access cpl_river_parameters.nc $cancpl_river_param_file
-fi
-
-# only apply the restart option if this is the first run
-if [[ $chunk_start_date == $run_start_date ]] && [[ $cancpl_cpl_use_initial_conditions == ".true." ]]; then
-  cpl_use_initial_conditions=$cancpl_cpl_use_initial_conditions
-else
-  cpl_use_initial_conditions=".false."
-fi
-mod_nl nl_coupler_par  cpl_use_initial_conditions >> .mod_nl_$$_change.log 2>&1
-
-# output main namelist for logging
-cat nl_coupler_par
 
 # Create a file containing a snapshot of the shell environment
 # This will be saved in the restart archive after the current run completes
