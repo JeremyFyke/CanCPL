@@ -579,7 +579,7 @@ module field_ops
       real(kind=8), pointer :: wrk3(:) => null()
       real(kind=8), pointer :: wrk4(:) => null()
       real(kind=8), pointer :: wrk5(:) => null()
-      real(kind=idp), dimension(:), allocatable :: work_buff
+      real(kind=dp), dimension(:), allocatable :: work_buff
       character(64) :: src_fld_name
       integer(kind=8) :: store_time
       integer :: tmp_regrid_id
@@ -1209,14 +1209,14 @@ module field_ops
                 work_buff(:) = 0.
                 work_buff(1:size_atm_grid) = wrk1(1:size_atm_grid)
                 call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
-                                       src_olap = 1, dst_olap = 0)
+                                       src_olap = 1, dst_olap = 0, missing_value = 0.0_dp)
                 total_runoff = reshape(work_buff(1:size_rvr_grid), shape(total_runoff))
 
                 ! -- -- overland runoff
                 work_buff(:) = 0.
                 work_buff(1:size_atm_grid) = wrk3(1:size_atm_grid)
                 call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff,&
-                                        src_olap = 1, dst_olap = 0)
+                                        src_olap = 1, dst_olap = 0, missing_value = 0.0_dp)
                 overland_runoff = reshape(work_buff(1:size_rvr_grid), shape(overland_runoff))
 
                 ! Calculate runoff at continental edges on the river grid
@@ -1606,9 +1606,9 @@ module field_ops
                 src_fld_name = "O_TepMix"
 
               case default
-                write(6,*)"prepare_agcm_fields: Invalid description for O_SSTSST --> ", &
+                write(stderr,*)"prepare_agcm_fields: Invalid description for O_SSTSST --> ", &
                           trim(nemo_namsbc_cpl_cldes(1)),' <--'
-                call flush(6)
+                flush(stderr)
                 call xit("prepare_agcm_fields",-1)
 
             end select
@@ -1684,9 +1684,9 @@ module field_ops
                 !--- This is what SIC_atm should be. No processing is required.
 
               case default
-                write(6,*)"prepare_agcm_fields: Invalid description for OIceTck --> ", &
+                write(stderr,*)"prepare_agcm_fields: Invalid description for OIceTck --> ", &
                           trim(nemo_namsbc_cpl_cldes(3)),' <--'
-                call flush(6)
+                flush(stderr)
                 call xit("prepare_agcm_fields",-3)
 
             end select
@@ -1712,8 +1712,8 @@ module field_ops
             !xxx nwrds = store_readRecord("OSnwTck", ocn_gid, wrk1, time=store_time)
             nwrds = store_readRecord("OSnwTck", ocn_gid, wrk1, idx=-1)
             call  ReadRecord_agcm_err("OSnwTck", -1)
-write(6,'(2(a,g18.8))')"SNO_atm: Received OSnwTck from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
-write(6,*)"SNO_atm: desc = ",trim(adjustl(nemo_namsbc_cpl_cldes(3)))
+            write(stdout,'(2(a,g18.8))')"SNO_atm: Received OSnwTck from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
+            write(stdout,*)"SNO_atm: desc = ",trim(adjustl(nemo_namsbc_cpl_cldes(3)))
 
             !--- nemo_namsbc_cpl_cldes(3) is sn_snd_thick%cldes sent from NEMO
             select case ( trim(adjustl(nemo_namsbc_cpl_cldes(3))) )
@@ -1760,9 +1760,9 @@ write(6,*)"SNO_atm: desc = ",trim(adjustl(nemo_namsbc_cpl_cldes(3)))
                 where (wrk4 <= 0.0_8) wrk2 = 0.0_8
 
               case default
-                write(6,*)"prepare_agcm_fields: Invalid description for OSnwTck --> ", &
+                write(stdout,*)"prepare_agcm_fields: Invalid description for OSnwTck --> ", &
                           trim(nemo_namsbc_cpl_cldes(3)),' <--'
-                call flush(6)
+                call flush(stdout)
                 call xit("prepare_agcm_fields",-4)
 
             end select
@@ -1771,7 +1771,7 @@ write(6,*)"SNO_atm: desc = ",trim(adjustl(nemo_namsbc_cpl_cldes(3)))
 
             !--- Interpolation can lead to small negative values
             where ( wrk2 < 0.0 ) wrk2 = 0.0
-write(6,'(2(a,g18.8))')"SNO_atm: Sending SNO_atm to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
+            write(stdout,'(2(a,g18.8))')"SNO_atm: Sending SNO_atm to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
 
           case ("CO2flx_atm")
             !--- CO2 flux received from NEMO and sent to the AGCM
@@ -1779,7 +1779,7 @@ write(6,'(2(a,g18.8))')"SNO_atm: Sending SNO_atm to AGCM  min=",minval(wrk2),"  
             nwrds = store_readRecord("O_CO2FLX", ocn_gid, wrk1, idx=-1)
             call  ReadRecord_agcm_err("O_CO2FLX", -1)
 
-write(6,'(2(a,g18.8))')"O_CO2FLX: Received from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
+            write(stdout,'(2(a,g18.8))')"O_CO2FLX: Received from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
 
             !--- Convert from (mol C m-2 s-1) to (kg CO2 m-2 s-1), and switch to +ve up (*-1)
             wrk1 = wrk1*0.044011*-1.0
@@ -1787,8 +1787,8 @@ write(6,'(2(a,g18.8))')"O_CO2FLX: Received from NEMO  min=",minval(wrk1),"  max=
             !--- Interpolate this onto the ATM grid
             call local_regrid_Field("O_CO2FLX", wrk1, "CO2flx_atm", wrk2)
 
-write(6,'(2(a,g18.8))')"CO2flx_atm: Sent to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
-call flush(6)
+            write(stdout,'(2(a,g18.8))')"CO2flx_atm: Sent to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
+            flush(stdout)
 
           case ("RES_atm")
             !--- Residual over lakes
@@ -1802,9 +1802,9 @@ call flush(6)
           case default
             !--- Only the field names listed above are currently recognized
             !--- Add additional cases as required
-            write(6,'(3a)') &
+            write(stderr,'(3a)') &
               'prepare_agcm_fields: Unknown field name --> ',trim(cpl2atm_name(idx1)),' <--'
-            call flush(6)
+            flush(stderr)
             call xit("prepare_agcm_fields",-90)
         end select
 
@@ -1851,7 +1851,7 @@ call flush(6)
           integer :: err
           if ( nwrds < 0 ) then
             !--- The field was not found in storage
-            write(6,*)"prepare_agcm_fields: ",trim(cpl2atm_name(idx1)), &
+            write(stderr,*)"prepare_agcm_fields: ",trim(cpl2atm_name(idx1)), &
                 " ...",trim(name)," is missing from storage."
             call xit("prepare_agcm_fields",err)
           endif
