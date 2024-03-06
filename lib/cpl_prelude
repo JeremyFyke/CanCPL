@@ -37,6 +37,13 @@ for f in $coupler_namelists; do
   ! is_file $f && cp ${WRK_DIR}/config/namelists/${f} .
 done
 
+# new river routing parameters if desired
+if [[ "$cancpl_river_route" == ".true." ]]; then
+    is_defined $cancpl_river_param_file ||
+        bail "cancpl_river_route is .true. but no cancpl_river_param_file is provided!"
+    access cpl_river_parameters.nc $cancpl_river_param_file
+fi
+
 # output main namelist for logging
 cat nl_coupler_par
 
