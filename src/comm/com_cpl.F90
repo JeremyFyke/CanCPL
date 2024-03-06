@@ -1448,8 +1448,8 @@ module com_cpl
       integer :: verbose=0
 
       if ( verbose > 1 ) then
-        write(6,*)"define_cpl_var_list: IN"
-        flush(6)
+        write(stdout,*)"define_cpl_var_list: IN"
+        flush(stdout)
       endif
 
       n_atm_vars = 55
@@ -1568,8 +1568,8 @@ module com_cpl
                      regrid_info_t('bilinear', 'fracarea', .false.) )  /)
 
       if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(atm_var_list)=",size(atm_var_list)
-        call flush(6)
+        write(stdout,*)"define_cpl_var_list: size(atm_var_list)=",size(atm_var_list)
+        flush(stdout)
       endif
 
       n_ice_vars = 1
@@ -1580,8 +1580,8 @@ module com_cpl
                      regrid_info_t('bilinear', 'fracarea', .false.) )  /)
 
       if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(ice_var_list)=",size(ice_var_list)
-        call flush(6)
+        write(stdout,*)"define_cpl_var_list: size(ice_var_list)=",size(ice_var_list)
+        flush(stdout)
       endif
 
       n_nemo_vars = 53
@@ -1696,8 +1696,8 @@ module com_cpl
                      regrid_info_t('conservative', 'fracarea', .false.) )  /)
 
       if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(nemo_var_list)=",size(nemo_var_list)
-        call flush(6)
+        write(stdout,*)"define_cpl_var_list: size(nemo_var_list)=",size(nemo_var_list)
+        flush(stdout)
       endif
 
       n_msg_vars = 5
@@ -1711,8 +1711,8 @@ module com_cpl
          cpl_vinfo_t('MSG_nemo', 'msg', 904, size_char_msg, size_char_msg, 1, 0, 1, -1, "MSGN", default_regrid )  /)
 
       if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(msg_var_list)=",size(msg_var_list)
-        call flush(6)
+        write(stdout,*)"define_cpl_var_list: size(msg_var_list)=",size(msg_var_list)
+        flush(stdout)
       endif
 
       n_misc_vars = 34
@@ -1743,8 +1743,8 @@ module com_cpl
          cpl_vinfo_t('stop_ice2cpl',  'msg', 834, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ) /)
 
       if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(misc_var_list)=",size(misc_var_list)
-        call flush(6)
+        write(stdout,*)"define_cpl_var_list: size(misc_var_list)=",size(misc_var_list)
+        flush(stdout)
       endif
 
       n_cpl_var_list = n_atm_vars + n_ice_vars + n_nemo_vars &
@@ -1775,12 +1775,12 @@ module com_cpl
       enddo
 
       if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(cpl_var_list)=",size(cpl_var_list)
-        call flush(6)
+        write(stdout,*)"define_cpl_var_list: size(cpl_var_list)=",size(cpl_var_list)
+        flush(stdout)
       endif
 
       if ( n_list /= n_cpl_var_list ) then
-        write(6,*)'define_cpl_var_list: Size mismatch.'
+        write(stderr,*)'define_cpl_var_list: Size mismatch.'
         call err_exit("define_cpl_var_list",-1)
       endif
 

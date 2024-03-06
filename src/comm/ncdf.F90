@@ -4713,9 +4713,9 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
         !~~~~~~~~
         ! Inputs
         !~~~~~~~~
-        character(*),                    intent(in) :: var_name
+        character(*),                  intent(in) :: var_name
         real(kind=dp), dimension(:,:), intent(in) :: vals
-        character(*),                    intent(in) :: nc_filename
+        character(*),                  intent(in) :: nc_filename
         real(kind=dp), dimension(:),   intent(in), optional :: lons
         real(kind=dp), dimension(:),   intent(in), optional :: lats
 
