@@ -9,7 +9,7 @@ module ccc_esmf
   use com_cpl
   use grid_comm
   use strings,      only : lowerc, upperc, split_on_delim
-  use river_route,  only : river_state, river_grid_flno_mask
+  use river_route,  only : river_state, river_grid_flno_mask, river_grid_land_mask
   use ccc_netcdf
   use ccc_io
   use store
@@ -4401,7 +4401,8 @@ module ccc_esmf
       character(128) :: grid_title
       integer :: tmp_regrid_id
       real(kind = dp), allocatable, dimension(:) :: wrk_array
-      real(kind = ESMF_KIND_I4), pointer, dimension(:,:) :: river_lfno_mask_ptr => null()
+      real(kind = dp) :: is_ocean_tol = 1e-3
+      integer(kind = ESMF_KIND_I4), pointer, dimension(:,:) :: river_lfno_mask_ptr => null()
       integer :: river_grid_nx, river_grid_ny
 
       !--- Allocate the grid list
@@ -4499,10 +4500,10 @@ module ccc_esmf
 
         !-- Regrid nemo land mask to high res grid
         ! first define the regrid operation
-        call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ORCA1 T Grid", dst_grid_name = "CPL River Route Grid",     &
-                            regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,               &
-                            src_mask_values = (/0/), dst_mask_values = (/0/),                                               &
-                            src_grid_id = id_ocn_grid, dst_grid_id = id_river_grid,                                         &
+        call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ORCA1 T Grid", dst_grid_name = "CPL River Route Grid", &
+                            regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
+                            src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
+                            src_grid_id = id_ocn_grid, dst_grid_id = id_river_grid,                                     &
                             create = .true.)
 
         ! allocate space for the input/output buffer of the regrid
@@ -4515,17 +4516,22 @@ module ccc_esmf
         call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
                                src_olap = 2, dst_olap = 0, missing_value = 0.)
 
-        ! populate the river grid mask array and clean up
+        ! populate the river grid mask array, populate a binary mask and clean up
         river_grid_nx = size(river_grid_flno_mask,1)
         river_grid_ny = size(river_grid_flno_mask,2)
         river_grid_flno_mask(:,:) = reshape(wrk_array(1:river_grid_nx*river_grid_ny), (/river_grid_nx, river_grid_ny/))
+        where(river_grid_flno_mask < 1.0 - is_ocean_tol)
+            river_grid_land_mask = 0
+        else where
+            river_grid_land_mask = 1
+        end where
         deallocate(wrk_array)
 
-        !-- Apply new land mask to river grid
+        !-- Apply new BINARY land mask to river grid
         call ESMF_GridGetItem(grid_list(id_river_grid), staggerloc = ESMF_STAGGERLOC_CENTER, &
                                 itemflag = ESMF_GRIDITEM_MASK, farrayPtr = river_lfno_mask_ptr, rc = rc)
         if ( rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag = ESMF_END_ABORT)
-        river_lfno_mask_ptr = river_grid_flno_mask(:,:)
+        river_lfno_mask_ptr = river_grid_land_mask(:,:)
       end if
     end subroutine init_grids
 

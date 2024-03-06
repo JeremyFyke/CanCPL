@@ -17,6 +17,7 @@ module river_route
     public :: river_routing_init
     public :: river_state
     public :: river_grid_flno_mask
+    public :: river_grid_land_mask
     public :: total_runoff
     public :: overland_runoff
     public :: output_ocean_flux
@@ -35,8 +36,9 @@ module river_route
     integer(kind=isp), parameter :: nlons = 720 ! 0.5 degrees
     integer(kind=isp), parameter :: nlats = 360 ! 0.5 degrees
 
-    ! Define fractional land (non-ocean) mask
-    real(kind=dp), dimension(nlons,nlats) :: river_grid_flno_mask
+    ! Define fractional/binary land (non-ocean) mask
+    real(kind=dp),     dimension(nlons,nlats) :: river_grid_flno_mask
+    integer(kind=isp), dimension(nlons,nlats) :: river_grid_land_mask
 
     ! Define fields that will store input/output arrays from the river-routing routine
     real(kind=dp), dimension(nlons,nlats) :: total_runoff       ! total runoff per unit grid cell area (kg/m2/s)
