@@ -79,7 +79,9 @@ for f in $coupler_namelists; do
 done
 
 # new river routing parameters if desired
-if [[ "$cancpl_river_route" == ".true." ]] && is_defined $cancpl_river_param_file; then
+if [[ "$cancpl_river_route" == ".true." ]]; then
+    is_defined $cancpl_river_param_file ||
+        bail "cancpl_river_route is .true. but no cancpl_river_param_file is provided!"
     access cpl_river_parameters.nc $cancpl_river_param_file
 fi
 
