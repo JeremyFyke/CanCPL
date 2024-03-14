@@ -673,7 +673,7 @@ module com_cpl
   integer(kind=4), save :: olap_o           = 2     !< Number of points that overlap in the zonal direction for the ocean
   integer(kind=4), save :: nlon_o           = 360   !< Number of points in the zonal direction for the ocean
   integer(kind=4), save :: nlon_o_with_olap         !< Number of points in the zonal direction for the ocean including overlap points
-  integer(kind=4), save :: nlat_o           = 292   !< Number of points in the meridional direction for the ocean
+  integer(kind=4), save :: nlat_o           = 291   !< Number of points in the meridional direction for the ocean
   integer(kind=4), save :: olap_i           = 0     !< Number of points in the halo region for the ice
   integer(kind=4), save :: nlon_i           = 360   !< Number of points in the zonal direction for the ice
   integer(kind=4), save :: nlat_i           = 292   !< Number of points in the meridional direction for the ice
@@ -798,7 +798,7 @@ module com_cpl
       end select
 
       select case (nlat_o)
-        case (96, 192, 292)
+        case (95, 191, 291)
           !--- These are expected values
         case default
           write(6,'(a,i8,a,i4)') &
