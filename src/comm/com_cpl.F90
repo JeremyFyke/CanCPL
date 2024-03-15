@@ -1718,7 +1718,7 @@ module com_cpl
         call flush(6)
       endif
 
-      n_misc_vars = 34
+      n_misc_vars = 22
       nullify(misc_var_list)
       allocate( misc_var_list(n_misc_vars) )
       misc_var_list = &

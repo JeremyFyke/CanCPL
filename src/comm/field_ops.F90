@@ -1264,13 +1264,13 @@ call flush(6)
             call local_regrid_Field("UFSO_atm", wrk1, "O_TauMod", wrk2, ocean_regrid_methods%momentum_flux )
 
           case ("O_AtmCO2")
-            !--- CO2 concentration sent from the atm to NEMO (jpr_co2=31)
+            !--- CO2 concentration sent from the atm to NEMO (jpr_co2=31) in [ppm]
 
             !--- Get field data from internal storage
             nwrds = store_readRecord("CO2_atm", atm_gid, wrk1, idx=-1)
             call  ReadRecord_nemo_err("CO2_atm", -1)
 
-write(6,'(2(a,g18.8))')"CO2_atm: Received from AGCM  min=",minval(wrk1),"  max=",maxval(wrk1)
+            write(6,'(2(a,g18.8))')"CO2_atm: Received from AGCM  min=",minval(wrk1),"  max=",maxval(wrk1)
 
             !--- Convert from mass mixing ratio to ppm
             wrk1 = co2_mmr2ppm * wrk1
@@ -1278,8 +1278,7 @@ write(6,'(2(a,g18.8))')"CO2_atm: Received from AGCM  min=",minval(wrk1),"  max="
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("CO2_atm", wrk1, "O_AtmCO2", wrk2, ocean_regrid_methods%tracer)
 
-write(6,'(2(a,g18.8))')"O_AtmCO2: Sent to NEMO  min=",minval(wrk2),"  max=",maxval(wrk2)
-call flush(6)
+            write(6,'(2(a,g18.8))')"O_AtmCO2: Sent to NEMO  min=",minval(wrk2),"  max=",maxval(wrk2)
 
           case ("O_MSLP")
             !--- Mean sea level pressure sent from the atm to NEMO (jpr_mslp=34)
@@ -1288,7 +1287,7 @@ call flush(6)
             nwrds = store_readRecord("PMSL_atm", atm_gid, wrk1, idx=-1)
             call  ReadRecord_nemo_err("PMSL_atm", -1)
 
-write(6,'(2(a,g18.8))')"PMSL_atm: Received from AGCM  min=",minval(wrk1),"  max=",maxval(wrk1)
+            write(6,'(2(a,g18.8))')"PMSL_atm: Received from AGCM  min=",minval(wrk1),"  max=",maxval(wrk1)
 
             !--- Convert from hPa to Pa 
             wrk1 = wrk1*100. 
@@ -1296,8 +1295,7 @@ write(6,'(2(a,g18.8))')"PMSL_atm: Received from AGCM  min=",minval(wrk1),"  max=
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("PMSL_atm", wrk1, "O_MSLP", wrk2, ocean_regrid_methods%pressure)
 
-write(6,'(2(a,g18.8))')"O_MSLP: Sent to NEMO  min=",minval(wrk2),"  max=",maxval(wrk2)
-call flush(6)
+            write(6,'(2(a,g18.8))')"O_MSLP: Sent to NEMO  min=",minval(wrk2),"  max=",maxval(wrk2)
 
           case ("OTopMlt")
             !--- top melt (jpr_topm=32)
@@ -1663,7 +1661,7 @@ write(6,*)"SNO_atm: desc = ",trim(adjustl(nemo_namsbc_cpl_cldes(3)))
 
             !--- Interpolation can lead to small negative values
             where ( wrk2 < 0.0 ) wrk2 = 0.0
-write(6,'(2(a,g18.8))')"SNO_atm: Sending SNO_atm to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
+            write(6,'(2(a,g18.8))')"SNO_atm: Sending SNO_atm to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
 
           case ("CO2flx_atm")
             !--- CO2 flux received from NEMO and sent to the AGCM
@@ -1671,7 +1669,7 @@ write(6,'(2(a,g18.8))')"SNO_atm: Sending SNO_atm to AGCM  min=",minval(wrk2),"  
             nwrds = store_readRecord("O_CO2FLX", ocn_gid, wrk1, idx=-1)
             call  ReadRecord_agcm_err("O_CO2FLX", -1)
 
-write(6,'(2(a,g18.8))')"O_CO2FLX: Received from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
+            write(6,'(2(a,g18.8))')"O_CO2FLX: Received from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
 
             !--- Convert from (mol C m-2 s-1) to (kg CO2 m-2 s-1), and switch to +ve up (*-1)
             wrk1 = wrk1*0.044011*-1.0
@@ -1679,8 +1677,7 @@ write(6,'(2(a,g18.8))')"O_CO2FLX: Received from NEMO  min=",minval(wrk1),"  max=
             !--- Interpolate this onto the ATM grid
             call local_regrid_Field("O_CO2FLX", wrk1, "CO2flx_atm", wrk2)
 
-write(6,'(2(a,g18.8))')"CO2flx_atm: Sent to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
-call flush(6)
+            write(6,'(2(a,g18.8))')"CO2flx_atm: Sent to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
 
           case ("RES_atm")
             !--- Residual over lakes
