@@ -209,6 +209,7 @@ module com_cpl
     !! Possible values are:
     !!     cv, conservative
     !!     bl, bilinear
+    !!     bv, bilinear_vec
     !!     bc, bicubic
     !!     nn, distwgt
     character(64) :: method = 'conservative'
@@ -1457,7 +1458,7 @@ module com_cpl
         flush(6)
       endif
 
-      n_atm_vars = 54
+      n_atm_vars = 55
       nullify(atm_var_list)
       allocate( atm_var_list(n_atm_vars) )
       atm_var_list = &
@@ -1568,7 +1569,9 @@ module com_cpl
          cpl_vinfo_t('RIVO_atm',   'atm', 180, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "RIVO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('BWGI_atm',   'atm', 181, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "BWGI", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) )  /)
+                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
+         cpl_vinfo_t('GTIO_atm',   'atm', 182, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -2, "GTIO", &
+                     regrid_info_t('bilinear', 'fracarea', .false.) ) /)
 
       if ( verbose > 0 ) then
         write(6,*)"define_cpl_var_list: size(atm_var_list)=",size(atm_var_list)

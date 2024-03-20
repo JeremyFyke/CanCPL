@@ -11,9 +11,10 @@ module regrid_mod
   character(256) :: clarg, pname, pval
   character(256), allocatable :: clargs(:)
 
-  integer :: idx1, idx2, verbose=1
+  integer :: idx1, idx2, verbose=2
   integer :: nrec, kfile, nfiles=0
-  integer :: nx, ny, nwrds, nx1, ny1, nx2, ny2
+  integer(4) :: nx, ny
+  integer :: nwrds, nx1, ny1, nx2, ny2
 
   character(256) :: curr_file, files(100)
   character(256) :: fout, forig
@@ -47,7 +48,7 @@ module regrid_mod
   logical :: olaplon = .true.
 
   !--- The maximum number of records that may be read from a single input file
-  integer :: max_rec_read = 9999999
+  integer(4) :: max_rec_read = 9999999
 
   integer :: nvlist=0
   character(256) :: vlist(100)
@@ -56,6 +57,7 @@ module regrid_mod
   character(128) :: nc_file, nc_name
   integer(kind=8) :: curr_time
   logical :: nc_out = .false.
+  logical :: nc_in  = .false.
 
   character(64) :: method = "regrid"
   integer(ESMF_KIND_I) :: lnum
@@ -70,8 +72,8 @@ module regrid_mod
   !--- The type of normalization to be done for a conservative remap
   character(64) :: this_norm_opt = 'fracarea'
 
-  real(kind=8), pointer :: src_data(:)
-  real(kind=8), pointer :: dst_data(:)
+  real(ESMF_KIND_R8), pointer :: src_data(:)
+  real(ESMF_KIND_R8), pointer :: dst_data(:)
 
   integer(kind=8), pointer :: itmp_data(:)
   real(kind=8), pointer    :: rtmp_data(:)
@@ -111,9 +113,9 @@ module regrid_mod
 
   logical :: create_frac_land_mask = .false.
   logical :: frac_land_mask_add_olap = .false.
-  real(kind=8), pointer :: src_fld(:), dst_fld(:)
+  real(ESMF_KIND_R8), pointer :: src_fld(:), dst_fld(:)
 
-  real(kind=8), pointer :: src_frac(:), dst_frac(:), src_area(:), dst_area(:)
+  real(ESMF_KIND_R8), pointer :: src_frac(:), dst_frac(:), src_area(:), dst_area(:)
   integer :: nx_sfrac, ny_sfrac, nx_dfrac, ny_dfrac
   integer :: nx_sarea, ny_sarea, nx_darea, ny_darea
 
@@ -122,8 +124,8 @@ module regrid_mod
   integer, pointer :: src_mask_values(:), dst_mask_values(:)
 
   !--- Hard code the min/max values used in test_function
-  real(kind=8), parameter :: test_func_xmin=0.0_8, test_func_xmax=6.0_8
-  real(kind=8), parameter :: test_func_ymin=0.0_8, test_func_ymax=6.0_8
+  real(ESMF_KIND_R8), parameter :: test_func_xmin=0.0_8, test_func_xmax=6.0_8
+  real(ESMF_KIND_R8), parameter :: test_func_ymin=0.0_8, test_func_ymax=6.0_8
 
   !--- Used by test_function
   logical, save :: interp_mask=.false., interp_sicn=.false.
@@ -139,7 +141,7 @@ contains
 
   subroutine process_clg()
     !--- Determine the number of command line arguments
-    nargs=iargc
+    nargs=command_argument_count()
 
     !--- If there were no command line args then print
     !--- complete usage info to stdout and quit
@@ -156,7 +158,7 @@ contains
 
       !--- Populate clargs with all command line arguments
       do iarg=1,nargs
-        call getarg(iarg,clargs(iarg))
+        call get_command_argument(iarg,clargs(iarg))
       enddo
 
       !--- Process command line arguments
@@ -179,6 +181,7 @@ contains
             olaplon = .false.
           else if (len_trim(clarg).eq.3 .and. clarg(1:3).eq.'-nc') then
             nc_out = .true.
+            nc_in  = .true.
           else if (len_trim(clarg).eq.11 .and. clarg(1:11).eq.'-nosrc_mask') then
             !--- Do not use any mask on the source grid during interpolation
             src_masked = .false.

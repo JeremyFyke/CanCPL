@@ -1076,13 +1076,15 @@ module field_ops
             call  ReadRecord_nemo_err("SLIM_atm", -1)
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("SLIM_atm", wrk1, "O_dQnsdT", wrk2, ocean_regrid_methods%heat_flux)
+            call local_regrid_Field("SLIM_atm", wrk1, "O_dQnsdT", wrk2, ocean_regrid_methods%windspeed,  &
+                src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
 
             if ( store_GetIndex("SLIMlw_atm", anygid) > 0 ) then
               !--- Also interpolate component terms of O_dQnsdT that are passed from the atm
               nwrds = store_readRecord("SLIMlw_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
-                call local_regrid_Field("SLIMlw_atm", wrk1, "O_dQlwdT", wrk3, ocean_regrid_methods%heat_flux)
+                call local_regrid_Field("SLIMlw_atm", wrk1, "O_dQlwdT", wrk3, ocean_regrid_methods%windspeed, &
+                src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
                 gid = filter_group_ID("O_dQlwdT", atm_gid)
                 call store_AppendRecord("O_dQlwdT", gid, wrk3, create=.true.)
               endif
@@ -1091,7 +1093,8 @@ module field_ops
             if ( store_GetIndex("SLIMsh_atm", anygid) > 0 ) then
               nwrds = store_readRecord("SLIMsh_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
-                call local_regrid_Field("SLIMsh_atm", wrk1, "O_dQshdT", wrk3, ocean_regrid_methods%heat_flux)
+                call local_regrid_Field("SLIMsh_atm", wrk1, "O_dQshdT", wrk3, ocean_regrid_methods%windspeed, &
+                src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
                 gid = filter_group_ID("O_dQshdT", atm_gid)
                 call store_AppendRecord("O_dQshdT", gid, wrk3, create=.true.)
               endif
@@ -1100,7 +1103,8 @@ module field_ops
             if ( store_GetIndex("SLIMlh_atm", anygid) > 0 ) then
               nwrds = store_readRecord("SLIMlh_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
-                call local_regrid_Field("SLIMlh_atm", wrk1, "O_dQlhdT", wrk3, ocean_regrid_methods%heat_flux)
+                call local_regrid_Field("SLIMlh_atm", wrk1, "O_dQlhdT", wrk3, ocean_regrid_methods%windspeed, &
+                src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
                 gid = filter_group_ID("O_dQlhdT", atm_gid)
                 call store_AppendRecord("O_dQlhdT", gid, wrk3, create=.true.)
               endif
@@ -1378,11 +1382,13 @@ call flush(6)
 
       contains
 
-        subroutine local_regrid_field(src_name, src_data, dst_name, dst_data, methin)
+        subroutine local_regrid_field(src_name, src_data, dst_name, dst_data, methin,src_dynmask_value,dst_dynmask_value)
           character(*) :: src_name, dst_name
           character(*), optional :: methin
           character(len=32) :: rmmethod
           real(kind=8), intent(inout), pointer :: src_data(:), dst_data(:)
+          real(kind=8), intent(in) , optional :: src_dynmask_value,dst_dynmask_value 
+          real(kind=8) src_dynmask_local,dst_dynmask_local 
 
           if ( len_trim(src_fld_name) < 1 ) then
             src_fld_name = trim(src_name)
@@ -1394,13 +1400,27 @@ call flush(6)
              rmmethod="conservative"
           endif
 
+          if (present(src_dynmask_value)) then
+              src_dynmask_local=src_dynmask_value
+          else
+              ! dynamic mask feature is disable if src_dynmask_value is not present in src_data
+              src_dynmask_local=HUGE(src_dynmask_local) 
+          endif
+
+          if (present(dst_dynmask_value)) then
+              dst_dynmask_local=dst_dynmask_value
+          else
+              ! dynamic mask feature is disable if dst_dynmask_value is not present in dst_data
+              dst_dynmask_local=HUGE(dst_dynmask_local) 
+          endif
 
           !--- Conservative-fracarea remap from AGCM to NEMO grid with land values on
           !--- the NEMO grid masked (land does not take part in the remap calculation)
           call regrid_Field(src_name, src_data, dst_name, dst_data, &
                             method=trim(rmmethod), norm_type="fracarea", &
                             src_fld_name=trim(src_fld_name), &
-                            dst_mask_values=(/0/), missing_value=0.0_8)
+                            dst_mask_values=(/0/), missing_value=0.0_8,  & 
+                            src_dynmask_value=src_dynmask_local,dst_dynmask_value=dst_dynmask_local)
 
         end subroutine local_regrid_field
 
@@ -1451,6 +1471,37 @@ call flush(6)
         src_fld_name = " "
 
         select case (trim(adjustl(cpl2atm_name(idx1))))
+          case ("GTIO_atm")
+            ! Ground temperature over ice from the ocean
+            !   NOTE: mimiking old method
+            !       https://gitlab.science.gc.ca/scrd105/CanCPL/blob/fed78aa1a3e4a3efd989858ae40d95013d2e01f8/src/comm/field_ops.F90#L1915-1922
+            select case ( trim(adjustl(nemo_namsbc_cpl_cldes(1))) )
+                case ("oce and ice")
+                    ! get temperature over ice
+                    nwrds = store_readRecord("O_TepIce", ocn_gid, wrk1, idx=-1)
+                    call ReadRecord_agcm_err("O_TepIce", -1)
+
+                    ! get ice fraction
+                    nwrds = store_readRecord("OIceFrc", ocn_gid, wrk3, idx=-1)
+                    call ReadRecord_agcm_err("OIceFrc", -1)
+
+                    ! Effectively mask with ice fraction to avoid open water
+                    where(wrk3 <= 0.0_8) wrk1 = 0.0_8
+
+                    ! Now interpolate BOTH onto the AGCM grid
+                    call local_regrid_Field("O_TepIce", wrk1, "GTIO_atm", wrk2,src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8) ! masked ice temp
+                    call local_regrid_Field("OIceFrc",  wrk3, "GTIO_atm", wrk4) ! ice frac
+
+                    ! Make sure 0.0_8 is put over the open ocean cells of the destination field
+                    where (wrk4 <= 0.0_8) wrk2 = 0.0_8
+
+                case default
+                    write(6,*)"prepare_agcm_fields: Unsupported value of sn_snd_temp%cldes --> ", &
+                              trim(nemo_namsbc_cpl_cldes(1)),' <--'
+                    flush(6)
+                    call xit("prepare_agcm_fields",-99)
+            end select
+
           case ("GT_atm")
             !--- Ground temperature
             !--- Interpolated from NEMO variable O_SSTSST or O_TepMix
@@ -1532,6 +1583,7 @@ call flush(6)
 
             !--- Interpolation can lead to small negative values
             where ( wrk2 < 0.0 ) wrk2 = 0.0
+            where ( wrk2 > 1.0 ) wrk2 = 1.0
 
           case ("SIC_atm")
             !--- Interpolated from NEMO variable OIceTck
@@ -1721,20 +1773,45 @@ call flush(6)
 
       contains
 
-        subroutine local_regrid_field(src_name, src_data, dst_name, dst_data)
+        subroutine local_regrid_field(src_name, src_data, dst_name, dst_data,methin,src_dynmask_value,dst_dynmask_value)
           character(*) :: src_name, dst_name
           real(kind=8), intent(inout), pointer :: src_data(:), dst_data(:)
+          character(*), optional :: methin
+          real(kind=8), intent(in) , optional :: src_dynmask_value,dst_dynmask_value 
+          real(kind=8) src_dynmask_local,dst_dynmask_local 
+          character(len=32) :: rmmethod
 
           if ( len_trim(src_fld_name) < 1 ) then
             src_fld_name = trim(src_name)
           endif
 
+          if (present(methin)) then
+             rmmethod=trim(methin)
+          else
+             rmmethod="conservative"
+          endif
+
+          if (present(src_dynmask_value)) then
+              src_dynmask_local=src_dynmask_value
+          else
+              ! dynamic mask feature is disable if src_dynmask_value is not present in src_data
+              src_dynmask_local=HUGE(src_dynmask_local) 
+          endif
+
+          if (present(dst_dynmask_value)) then
+              dst_dynmask_local=dst_dynmask_value
+          else
+              ! dynamic mask feature is disable if dst_dynmask_value is not present in dst_data
+              dst_dynmask_local=HUGE(dst_dynmask_local) 
+          endif
+
           !--- Conservative-fracarea remap from NEMO to AGCM grid with land values on
           !--- the NEMO grid masked (land does not take part in the remap calculation)
           call regrid_Field(src_name, src_data, dst_name, dst_data, &
-                            method="conservative", norm_type="fracarea", &
+                            method=trim(rmmethod), norm_type="fracarea", &
                             src_fld_name=trim(src_fld_name), &
-                            src_mask_values=(/0/), missing_value=0.0_8)
+                            src_mask_values=(/0/), missing_value=0.0_8,  &
+                            src_dynmask_value=src_dynmask_local,dst_dynmask_value=dst_dynmask_local)
 
         end subroutine local_regrid_field
 
