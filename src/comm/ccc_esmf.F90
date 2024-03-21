@@ -2460,7 +2460,7 @@ module ccc_esmf
           regrid_method = ESMF_REGRIDMETHOD_CONSERVE_2ND
           pole_method = ESMF_POLEMETHOD_NONE
           pole_npts   = 0
-        case ('bilinear', 'bl')
+        case ('bilinear', 'bl','bilinear_dyn_ice_mask')
           regrid_method = ESMF_REGRIDMETHOD_BILINEAR
           pole_method = ESMF_POLEMETHOD_ALLAVG
           pole_npts   = -1
@@ -3957,8 +3957,6 @@ module ccc_esmf
               dynamicMaskRoutine=simpleDynMaskProc, &
               handleAllElements=AllElements, &
               rc=rc)
-         write(6,*)"dynamicMask_Field enabled"
-         flush(6)
       else ! this will effectively disable the dynamicMask_Field even if the argument is passed in ESMF_FieldRegrid
           AllElements=.false.
           call ESMF_DynamicMaskSetR8R8R8(dynamicMask_Field, &
@@ -3967,8 +3965,6 @@ module ccc_esmf
               dynamicMaskRoutine=simpleDynMaskProc, &
               handleAllElements=AllElements, &
               rc=rc)
-         write(6,*)"dynamicMask_Field disabled"
-         flush(6)
       endif
 
       !--- zeroregion ---

@@ -293,6 +293,7 @@ contains
                          water_flux,    &
                          heat_flux,     &
                          windspeed,     &
+                         ice_sens,      &
                          ice_melt,      &
                          pressure,      &
                          tracer
@@ -304,6 +305,7 @@ contains
                             water_flux,    &
                             heat_flux,     &
                             windspeed,     &
+                            ice_sens,      &
                             ice_melt,      &
                             pressure,      &
                             tracer
@@ -313,6 +315,7 @@ contains
     water_flux    = "conservative"
     heat_flux     = "conservative"
     windspeed     = "conservative"
+    ice_sens      = "bilinear"
     ice_melt      = "conservative"
     pressure      = "conservative"
     tracer        = "conservative"
@@ -337,6 +340,7 @@ contains
     ocean_regrid_methods%water_flux    = water_flux
     ocean_regrid_methods%heat_flux     = heat_flux
     ocean_regrid_methods%windspeed     = windspeed
+    ocean_regrid_methods%ice_sens      = ice_sens
     ocean_regrid_methods%ice_melt      = ice_melt
     ocean_regrid_methods%pressure      = pressure
     ocean_regrid_methods%tracer        = tracer

@@ -57,6 +57,7 @@ module field_ops
     character(len=24) ::  water_flux    !< Method for freshwater fluxes (e.g. precip/evap)
     character(len=24) ::  heat_flux     !< Method for heat fluxes and related quantities (e.g. insolation)
     character(len=24) ::  windspeed     !< Method for wind speed modulus (not stress)
+    character(len=24) ::  ice_sens      !< Method for non-Solar sensitivity over ice
     character(len=24) ::  ice_melt      !< Method for ice melt quantities
     character(len=24) ::  pressure      !< Method for sea level pressure
     character(len=24) ::  tracer        !< Method for tracer concentrations (here atmospheric CO2)
@@ -584,6 +585,7 @@ module field_ops
       real(kind=8), dimension(:,:), pointer :: rnf_out   => null()
       real(kind=8), dimension(:,:), pointer :: rnf_tmask => null()
       real(kind=8), dimension(:,:), pointer :: rnf_area  => null()
+      real(ESMF_KIND_R8) :: local_src_dynmask_value,local_dst_dynmask_value
 
       !--- ESMF error string
       character(64) :: curr_method = "prepare_nemo_fields"
@@ -1071,20 +1073,29 @@ module field_ops
             !--- non-Solar sensitivity over ice (jpr_dqnsdt=27)
             !--- Interpolated from AGCM variable SLIM_atm
 
+            ! use or not the dynamic mask ( huge() mean dynamic mask disabled)
+            IF (INDEX(ocean_regrid_methods%ice_sens,'dyn_ice_mask').ne.0) then 
+                local_src_dynmask_value=0.0_8
+                local_dst_dynmask_value=0.0_8
+            ELSE
+                local_src_dynmask_value=huge(local_src_dynmask_value) 
+                local_dst_dynmask_value=huge(local_dst_dynmask_value)
+            ENDIF
+
             !--- Get field data from internal storage
             nwrds = store_readRecord("SLIM_atm", atm_gid, wrk1, idx=-1)
             call  ReadRecord_nemo_err("SLIM_atm", -1)
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("SLIM_atm", wrk1, "O_dQnsdT", wrk2, ocean_regrid_methods%windspeed,  &
-                src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
+            call local_regrid_Field("SLIM_atm", wrk1, "O_dQnsdT", wrk2, ocean_regrid_methods%ice_sens,  &
+                src_dynmask_value=local_src_dynmask_value,dst_dynmask_value= local_dst_dynmask_value )
 
             if ( store_GetIndex("SLIMlw_atm", anygid) > 0 ) then
               !--- Also interpolate component terms of O_dQnsdT that are passed from the atm
               nwrds = store_readRecord("SLIMlw_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
-                call local_regrid_Field("SLIMlw_atm", wrk1, "O_dQlwdT", wrk3, ocean_regrid_methods%windspeed, &
-                src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
+                call local_regrid_Field("SLIMlw_atm", wrk1, "O_dQlwdT", wrk3, ocean_regrid_methods%ice_sens, &
+                src_dynmask_value=local_src_dynmask_value,dst_dynmask_value= local_dst_dynmask_value )
                 gid = filter_group_ID("O_dQlwdT", atm_gid)
                 call store_AppendRecord("O_dQlwdT", gid, wrk3, create=.true.)
               endif
@@ -1093,8 +1104,8 @@ module field_ops
             if ( store_GetIndex("SLIMsh_atm", anygid) > 0 ) then
               nwrds = store_readRecord("SLIMsh_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
-                call local_regrid_Field("SLIMsh_atm", wrk1, "O_dQshdT", wrk3, ocean_regrid_methods%windspeed, &
-                src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
+                call local_regrid_Field("SLIMsh_atm", wrk1, "O_dQshdT", wrk3, ocean_regrid_methods%ice_sens, &
+                src_dynmask_value=local_src_dynmask_value,dst_dynmask_value= local_dst_dynmask_value )
                 gid = filter_group_ID("O_dQshdT", atm_gid)
                 call store_AppendRecord("O_dQshdT", gid, wrk3, create=.true.)
               endif
@@ -1103,8 +1114,8 @@ module field_ops
             if ( store_GetIndex("SLIMlh_atm", anygid) > 0 ) then
               nwrds = store_readRecord("SLIMlh_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
-                call local_regrid_Field("SLIMlh_atm", wrk1, "O_dQlhdT", wrk3, ocean_regrid_methods%windspeed, &
-                src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
+                call local_regrid_Field("SLIMlh_atm", wrk1, "O_dQlhdT", wrk3, ocean_regrid_methods%ice_sens, &
+                src_dynmask_value=local_src_dynmask_value,dst_dynmask_value= local_dst_dynmask_value )
                 gid = filter_group_ID("O_dQlhdT", atm_gid)
                 call store_AppendRecord("O_dQlhdT", gid, wrk3, create=.true.)
               endif
