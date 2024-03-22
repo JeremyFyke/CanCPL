@@ -1173,6 +1173,7 @@ module field_ops
             !--- Runoff (jpr_rnf=28)
 
             if ( cpl_river_route ) then
+
                 ! Create buffer space (used to hold input/output from regrid ops)
                 max_buff_size = max(size_atm_grid, size_ocn_grid, size_rvr_grid)
                 if ( allocated(work_buff) ) then
@@ -1261,7 +1262,7 @@ module field_ops
                 work_buff(:) = 0
                 work_buff(1:size_rvr_grid) = reshape(output_ocean_flux, (/size_rvr_grid/))
                 call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
-                                        src_olap = 0, dst_olap = 2)
+                                        src_olap = 0, dst_olap = 2, missing_value = 0.0_dp)
 
                 ! Store in wrk2 to be stored below
                 allocate(wrk2(size_ocn_grid))
