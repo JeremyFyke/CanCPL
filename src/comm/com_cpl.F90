@@ -1211,7 +1211,7 @@ module com_cpl
       if ( zero_count > 0 ) write(zero_str,'(a,i8)') '  zeros=',zero_count
 
       spval_str = " "
-      if ( spval_count > 0 ) write(spval_str,'(a,i8)') '  spvals=',spval_count
+      if ( spval_count > 0 ) write(spval_str,'(a,i8)') '  fillvals=',spval_count
 
       vmin_idx_str = " "
       vmax_idx_str = " "
