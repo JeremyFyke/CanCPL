@@ -25,10 +25,46 @@ is_defined $cancpl_cpl_use_initial_conditions   || bail "cpl_prelude: cancpl_use
 rm -f cpl_access_log
 touch cpl_access_log
 
-#~~~~~~~~~~~~~~~~~~~~~~
-# Bring in input files
-#~~~~~~~~~~~~~~~~~~~~~~
-#-- executable
+# ========================
+# Pull in Coupler Restart
+# ========================
+# require_cplrs = on  means abort when the coupler restart does not exist
+# require_cplrs = off means do not abort when the coupler restart does not exist
+require_cplrs=${require_cplrs:=on}
+ToF require_cplrs
+
+# Set coupler restart name
+cplrs_sfx="cplrs.tar"
+cplrs_file=${uxxx}_${runid}_${input_rs_date_string}_${cplrs_sfx}
+
+echo "===== cpl_prelude:  chunk_start_year = $chunk_start_year  chunk_start_month = $chunk_start_month"
+echo "===== cpl_prelude:  model = $model  cplrs_file = $cplrs_file"
+
+rm -f cplrs_cpl_main cplrs_cpl_restart.nc
+rm -f CPL_RESTART_ARC
+
+# access the restart directory, copying it into the local dir
+#   and pull the files out
+access CPL_RESTART_ARC $cplrs_file nocp=off
+sha1sum CPL_RESTART_ARC/* >> cpl_access_log
+mv CPL_RESTART_ARC/* . || bail "Cannot get files from restart directory"
+
+release CPL_RESTART_ARC
+chmod 644 cplrs_*
+
+release cpl_restart.nc
+[ -s cplrs_cpl_restart.nc ] && mv cplrs_cpl_restart.nc cpl_restart.nc
+
+# If there was no coupler restart file found then conditionally abort
+if [ $require_cplrs -eq 1 ]; then
+  [ -s cpl_restart.nc ] || bail "cplrs_cpl_restart.nc is missing"
+fi
+
+# ================================
+# Bring in other additional files
+# ================================
+# executable
+! is_defined $coupler_exec && bail "coupler_exec must be definied!"
 ! is_file $coupler_exec && cp ${EXEC_STORAGE_DIR}/${coupler_exec} .
 sha1sum $coupler_exec >> cpl_access_log
 
@@ -42,6 +78,12 @@ if [[ "$cancpl_river_route" == ".true." ]]; then
     is_defined $cancpl_river_param_file ||
         bail "cancpl_river_route is .true. but no cancpl_river_param_file is provided!"
     access cpl_river_parameters.nc $cancpl_river_param_file
+fi
+
+if [[ "$cancpl_use_initial_conditions" == ".true." ]] && [[ "$job_start_date" != "$run_start_date" ]]; then
+    # toggle initial condition switch so we use restarts produced from previous chunks
+    cpl_use_initial_conditions=.false.
+    mod_nl nl_coupler_par cpl_use_initial_conditions
 fi
 
 # output main namelist for logging
