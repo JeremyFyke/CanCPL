@@ -7,6 +7,7 @@ module river_route
     !       this module, which means BOTH THE OCEAN AND AGCM would have a dependence on this module.
     !
     !       As such, I elected to go with a module level state variable. But we should re-assess this.
+    use netcdf
     use, intrinsic :: iso_fortran_env, only : REAL64, INT64, REAL32, INT32, &
                                               stdin  => input_unit,         &
                                               stdout => output_unit,        &
@@ -45,6 +46,14 @@ module river_route
     real(kind=dp), dimension(nlons,nlats) :: overland_runoff    ! overland runoff per unit grid cell area (kg/m2/s)
     real(kind=dp), dimension(nlons,nlats) :: output_ocean_flux  ! output ocean flux at (kg/m2/s)
 
+    ! Define names of dynamic state variables to allow for consistent use in restarts
+    character(len=25) :: gw_storage_name  = "ground_water_storage"
+    character(len=25) :: gw_output_name   = "ground_water_outflow"
+    character(len=25) :: sw_storage_name  = "surface_water_storage"
+    character(len=25) :: sw_outflow_name  = "surface_water_outflow"
+    character(len=25) :: sw_inflow_name   = "surface_water_inflow"
+    character(len=25) :: river_depth_name = "river_depth"
+
     ! Define type that will contain the river state
     type river_state_obj
         ! Dynamic Variables (updated throughout the run)
@@ -77,7 +86,7 @@ module river_route
     type(river_state_obj) :: river_state
 
 contains
-    subroutine river_routing_init(static_param_file, dynamic_restart_file)
+    subroutine river_routing_init(static_param_file, dynamic_restart_file, init_dyn_fields)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Initialize the river routing state
         !
@@ -94,6 +103,7 @@ contains
         !~~~~~~~~~
         character(len=*), intent(in) :: static_param_file
         character(len=*), intent(in) :: dynamic_restart_file
+        logical,          intent(in) :: init_dyn_fields
 
         ! Load static state
         call init_static_params( param_file_name = static_param_file, slope = river_state%slope, width = river_state%width, &
@@ -112,7 +122,7 @@ contains
                                     deg_05_lon = nlons, deg_05_lat = nlats )
 
         ! Load dynamic state
-        call init_dynamic_params(dynamic_restart_file, river_state)
+        call init_dynamic_params(dynamic_restart_file, river_state, init_dyn_fields)
 
         return
     end subroutine river_routing_init
@@ -124,7 +134,6 @@ contains
         ! Extract river parameters from the given parameter file
         !
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        use netcdf
         implicit none
 
         !~~~~~~~~~
@@ -156,7 +165,6 @@ contains
         ! Local
         !~~~~~~~
         character(len=17) :: read_var
-        integer(kind=isp) :: lat_varid, lon_varid, time_varid, lat_dimid, lon_dimid, time_dimid
         integer(kind=isp) :: file_id, read_varid
         integer :: neighbour
         integer :: i
@@ -181,44 +189,44 @@ contains
         end if
 
         ! Open the file. NF90_NOWRITE tells netCDF we want read-only access to the file.
-        call check(nf90_open(param_file_name, NF90_NOWRITE, file_id))
+        call nc_check(nf90_open(param_file_name, NF90_NOWRITE, file_id))
 
         read_var = "slope"
         ! Get the varid of the data variable, based on its name.
-        call check( nf90_inq_varid(file_id, read_var, read_varid) )
-        call check( nf90_get_var(file_id, read_varid, slope) )
+        call nc_check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call nc_check( nf90_get_var(file_id, read_varid, slope) )
 
         read_var = "river_width"
-        call check( nf90_inq_varid(file_id, read_var, read_varid) )
-        call check( nf90_get_var(file_id, read_varid, width) )
+        call nc_check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call nc_check( nf90_get_var(file_id, read_varid, width) )
 
         read_var = "geodesic_distance"
-        call check( nf90_inq_varid(file_id, read_var, read_varid) )
-        call check( nf90_get_var(file_id, read_varid, geodesic_distance) )
+        call nc_check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call nc_check( nf90_get_var(file_id, read_varid, geodesic_distance) )
 
         read_var = "flow_direction"
-        call check( nf90_inq_varid(file_id, read_var, read_varid) )
-        call check( nf90_get_var(file_id, read_varid, flow_direction) )
+        call nc_check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call nc_check( nf90_get_var(file_id, read_varid, flow_direction) )
 
         read_var = "groundwaterdelay"
-        call check( nf90_inq_varid(file_id, read_var, read_varid) )
-        call check( nf90_get_var(file_id, read_varid, gw_delay) )
+        call nc_check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call nc_check( nf90_get_var(file_id, read_varid, gw_delay) )
 
         read_var = "lake_fraction"
-        call check( nf90_inq_varid(file_id, read_var, read_varid) )
-        call check( nf90_get_var(file_id, read_varid, lake_fraction_mask) )
+        call nc_check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call nc_check( nf90_get_var(file_id, read_varid, lake_fraction_mask) )
 
         read_var = "rbasin"
-        call check( nf90_inq_varid(file_id, read_var, read_varid) )
-        call check( nf90_get_var(file_id, read_varid, basin) )
+        call nc_check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call nc_check( nf90_get_var(file_id, read_varid, basin) )
 
         read_var = "cell_area"
-        call check( nf90_inq_varid(file_id, read_var, read_varid) )
-        call check( nf90_get_var(file_id, read_varid, grid_area) )
+        call nc_check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call nc_check( nf90_get_var(file_id, read_varid, grid_area) )
 
         read_var = "lon"
-        call check( nf90_inq_varid(file_id, read_var, read_varid) )
-        call check( nf90_get_var(file_id, read_varid, lons_1d) )
+        call nc_check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call nc_check( nf90_get_var(file_id, read_varid, lons_1d) )
         corn_lons_1d(1:deg_05_lon) = lons_1d - assumed_resolution/2
         corn_lons_1d(deg_05_lon+1) = lons_1d(deg_05_lon) + assumed_resolution/2
         do i = 1, deg_05_lat
@@ -228,8 +236,8 @@ contains
         corn_lons(:,deg_05_lat+1) = corn_lons_1d(:)
 
         read_var = "lat"
-        call check( nf90_inq_varid(file_id, read_var, read_varid) )
-        call check( nf90_get_var(file_id, read_varid, lats_1d) )
+        call nc_check( nf90_inq_varid(file_id, read_var, read_varid) )
+        call nc_check( nf90_get_var(file_id, read_varid, lats_1d) )
         corn_lats_1d(1:deg_05_lat) = lats_1d + assumed_resolution/2
         corn_lats_1d(deg_05_lat+1) = lats_1d(deg_05_lat) - assumed_resolution/2
         do i = 1, deg_05_lon
@@ -242,54 +250,111 @@ contains
         do neighbour = 1,8
           relative_matrix(:,:) = 0
           write(read_var, '(A,I0)') 'lat', neighbour
-          call check( nf90_inq_varid(file_id, read_var, read_varid) )
-          call check( nf90_get_var(file_id, read_varid, relative_matrix) )
+          call nc_check( nf90_inq_varid(file_id, read_var, read_varid) )
+          call nc_check( nf90_get_var(file_id, read_varid, relative_matrix) )
           neighbour_lat(neighbour,:,:) = relative_matrix(:,:)
 
           relative_matrix(:,:) = 0
           write(read_var, '(A,I0)') 'lng', neighbour
-          call check( nf90_inq_varid(file_id, read_var, read_varid) )
-          call check( nf90_get_var(file_id, read_varid, relative_matrix) )
+          call nc_check( nf90_inq_varid(file_id, read_var, read_varid) )
+          call nc_check( nf90_get_var(file_id, read_varid, relative_matrix) )
           neighbour_lon(neighbour,:,:) = relative_matrix(:,:)
         end do
 
-        call check(nf90_close(file_id))
+        call nc_check(nf90_close(file_id))
         return
-
-        contains
-          subroutine check(status)
-            integer(kind=isp), intent (in) :: status
-
-            if(status /= nf90_noerr) then
-              write(stderr,*), trim(nf90_strerror(status))
-              flush(stderr)
-              stop "Stopped"
-            end if
-          end subroutine check
     end subroutine init_static_params
 
-    subroutine init_dynamic_params(restart_filename, river_state)
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ! Currently just set everything to 0
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    subroutine init_dynamic_params(restart_filename, river_state, init_fields)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Load dynamic state of the river routing scheme (ground/surface water storage, etc)
+        !
+        !   TODO: implement dimension check
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
 
         !~~~~~~~~
         ! Inputs
         !~~~~~~~~
-        character(len=*), intent(in) :: restart_filename
+        character(len=*), intent(in)    :: restart_filename
+        logical, intent(in), optional   :: init_fields
 
         !~~~~~~~~~~~
         ! Modified
         !~~~~~~~~~~~
         type(river_state_obj), intent(inout) :: river_state
 
-        river_state%gw_storage(:,:) = 0.0
-        river_state%gw_output(:,:)  = 0.0
-        river_state%sw_storage(:,:) = 0.0
-        river_state%sw_outflow(:,:) = 0.0
-        river_state%sw_inflow(:,:)  = 0.0
-        river_state%river_depth(:,:)= 0.0
+        !~~~~~~
+        ! Local
+        !~~~~~~
+        logical :: init_fields_local    ! if true, will re-init the dynamic vars to 0
+        logical :: restart_file_exists
+        character(len=56) :: method
+        integer(kind=isp) :: file_id, var_id
+
+        method = "init_dynamic_params"
+
+        ! check if we are initiating the fields from scratch
+        if (present(init_fields)) then
+            init_fields_local = init_fields
+        else
+            init_fields_local = .false.
+        end if
+
+        if (init_fields_local) then
+            write(stdout,*) trim(method), ": initiating river route dynamic state vars to 0"
+            flush(stdout)
+            river_state%gw_storage(:,:) = 0.0
+            river_state%gw_output(:,:)  = 0.0
+            river_state%sw_storage(:,:) = 0.0
+            river_state%sw_outflow(:,:) = 0.0
+            river_state%sw_inflow(:,:)  = 0.0
+            river_state%river_depth(:,:)= 0.0
+        else
+            ! we need a restart file, check if it exists
+            inquire(file = trim(restart_filename), exist = restart_file_exists)
+            if ( .not. restart_file_exists ) then
+                write(stderr,*) trim(method), ": river route dyn restart file --> ", trim(restart_filenam), " <-- doesn't exist!"
+                flush(stderr)
+                call xit(trim(method),-1)
+            end if
+
+            ! file exists.. proceed
+            write(stdout,*) trim(method), ": initiating river route dynamic state from --> ", trim(restart_filename), " <--"
+            flush(stdout)
+
+            ! open restart file
+            call nc_check(nf90_open(restart_filename, NF90_NOWRITE, file_id))
+
+            ! get variables
+            !-- ground water storage
+            call nc_check( nf90_inq_varid(file_id, gw_storage_name, var_id) )
+            call nc_check( nf90_get_var(file_id, var_id, river_state%gw_storage(:,:)) )
+
+            !-- ground water output
+            call nc_check( nf90_inq_varid(file_id, gw_output_name, var_id) )
+            call nc_check( nf90_get_var(file_id, var_id, river_state%gw_output(:,:)) )
+
+            !-- surface water storage
+            call nc_check( nf90_inq_varid(file_id, sw_storage_name, var_id) )
+            call nc_check( nf90_get_var(file_id, var_id, river_state%sw_storage(:,:)) )
+
+            !-- surface water output
+            call nc_check( nf90_inq_varid(file_id, sw_outflow_name, var_id) )
+            call nc_check( nf90_get_var(file_id, var_id, river_state%sw_outflow(:,:)) )
+
+            !-- surface water inflow
+            call nc_check( nf90_inq_varid(file_id, sw_inflow_name, var_id) )
+            call nc_check( nf90_get_var(file_id, var_id, river_state%sw_inflow(:,:)) )
+
+            !-- river depth
+            call nc_check( nf90_inq_varid(file_id, river_depth_name, var_id) )
+            call nc_check( nf90_get_var(file_id, var_id, river_state%river_depth(:,:)) )
+
+            ! close file
+            call nc_check(nf90_close(file_id))
+        end if
+        return
     end subroutine
 
     subroutine river_routing(fout, previous_gw_store, previous_sw_store, previous_sw_outflow, &
@@ -892,4 +957,16 @@ contains
         if (d2.lt.0.0) call                  XIT('DO_SURFACE_ROUTING',-2)
         return
     end subroutine do_surface_routing
+
+    subroutine nc_check(status)
+        ! module level check for netcdf reading so we can avoid dependency on other netcdf module
+        implicit none
+        integer(kind=isp), intent (in) :: status
+
+        if(status /= nf90_noerr) then
+            write(stderr,*), trim(nf90_strerror(status))
+            flush(stderr)
+            stop "Stopped"
+        end if
+  end subroutine nc_check
 end module river_route
