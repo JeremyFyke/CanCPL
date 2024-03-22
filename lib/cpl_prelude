@@ -39,20 +39,11 @@ echo "===== cpl_prelude:  model = $model  cplrs_file = $cplrs_file"
 rm -f cplrs_cpl_main cplrs_cpl_restart.nc
 rm -f CPL_RESTART_ARC
 
-# Try to access the restart directory. If that fails, look for the tar file.
-access CPL_RESTART_ARC $(basename $cplrs_file .tar) nocp=off || access CPL_RESTART_ARC $cplrs_file
-
-if ! tar tf CPL_RESTART_ARC &> /dev/null; then
-   # This is the directory. Checksum all files inside it.
-   sha1sum CPL_RESTART_ARC/* >> cpl_access_log
-   mv CPL_RESTART_ARC/* . || bail "Cannot get files from restart directory"
-else
-   # This is the tar file. Checksum it.
-   sha1sum CPL_RESTART_ARC >> cpl_access_log
-   # Ensure that we can overwrite existing files with files from the restart
-   tar tf CPL_RESTART_ARC | grep -v '\.nc$' | xargs -I'{}' chmod u+rw {} || :
-   tar xf CPL_RESTART_ARC || bail "Cannot extract files from $cplrs_file"
-fi
+# access the restart directory, copying it into the local dir
+#   and pull the files out
+access CPL_RESTART_ARC $cplrs_file nocp=off
+sha1sum CPL_RESTART_ARC/* >> cpl_access_log
+mv CPL_RESTART_ARC/* . || bail "Cannot get files from restart directory"
 
 release CPL_RESTART_ARC
 chmod 644 cplrs_*
@@ -83,6 +74,12 @@ if [[ "$cancpl_river_route" == ".true." ]]; then
     is_defined $cancpl_river_param_file ||
         bail "cancpl_river_route is .true. but no cancpl_river_param_file is provided!"
     access cpl_river_parameters.nc $cancpl_river_param_file
+fi
+
+if [[ "$cancpl_use_initial_conditions" == ".true." ]] && [[ "$job_start_date" != "$run_start_date" ]]; then
+    # toggle initial condition switch so we use restarts produced from previous chunks
+    cpl_use_initial_conditions=.false.
+    mod_nl nl_coupler_par cpl_use_initial_conditions
 fi
 
 # output main namelist for logging
