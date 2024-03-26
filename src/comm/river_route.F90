@@ -355,7 +355,93 @@ contains
             call nc_check(nf90_close(file_id))
         end if
         return
-    end subroutine
+    end subroutine init_dynamic_params
+
+    subroutine write_river_route_restart(restart_filename, date_string)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Output the current river routing scheme prognostic state to a
+        !   river routing specific restart file
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        implicit none
+
+        !~~~~~~~~
+        ! Inputs
+        !~~~~~~~~
+        character(len=*), intent(in) :: restart_filename
+
+        !~~~~~~~
+        ! Local
+        !~~~~~~~
+        character(len=32) :: method
+        integer           :: i
+        integer(kind=isp) :: file_id, var_id, lon_dim_id, lat_dim_id
+        integer(kind=isp) :: lons_id, lats_id
+        logical           :: restart_file_exists
+
+        ! type/array of type to help with treating vars consistently
+        integer(kind=isp) :: num_restart_vars = 6
+        type var2write
+            real(kind=dp), dimension(nlons,nlats) :: vals
+            character(len=25) :: var_name
+            character(len=10) :: units
+        end type var2write
+        type(var2write), dimension(num_restart_vars) :: vars2write
+
+        method = "write_river_route_restart"
+
+        ! check if file exists before trying to open a new one
+        inquire(file = trim(restart_filename), exist = restart_file_exists)
+        if ( restart_file_exists ) then
+            write(stderr,*) method, ": restart file already exists! --> ", trim(restart_filename), " <--"
+            flush(stderr)
+            call xit(trim(method),-1)
+        end if
+
+        ! define which vars we want to write (note that the array size needs to
+        !   be adjusted if vars are added/removed)
+        vars2write(1) = ( river_state%gw_storage,       trim(gw_storage_name),  "m^3" )
+        vars2write(2) = ( river_state%gw_output,        trim(gw_output_name),   "m^3/s" )
+        vars2write(3) = ( river_state%sw_storage,       trim(sw_storage_name),  "m^3" )
+        vars2write(4) = ( river_state%sw_outflow,       trim(sw_outflow_name),  "m^3/s" )
+        vars2write(5) = ( river_state%sw_inflow,        trim(sw_inflow_name),   "m^3/s" )
+        vars2write(6) = ( river_state%river_depth_name, trim(river_depth_name), "m" )
+
+        ! create the file
+        call nc_check( nf90_create(trim(restart_filename), NF90_NETCDF4, file_id) )
+
+        ! add the stop time
+        call nc_check( nf90_put_att(file_id, "restart_time", trim(date_string)) )
+
+        ! define lat/lon
+        !-- number of lat/lons
+        call nc_check( nf90_def_dim(file_id, "nlat", nlats, lat_dim_id) )
+        call nc_check( nf90_def_dim(file_id, "nlon", nlons, lon_dim_id) )
+
+        !-- actual coords
+        call nc_check( nf90_def_var(file_id, "lats", NF90_DOUBLE, (/lon_dim_id,lat_dim_id/), lats_id) )
+        call nc_check( nf90_def_var(file_id, "lons", NF90_DOUBLE, (/lon_dim_id,lat_dim_id/), lons_id) )
+
+        ! define variables
+        do i = 1, num_restart_vars
+            call nc_check( nf90_def_var(file_id, trim(vars2write(i)%var_name), NF90_DOUBLE, &
+                            (/lons_id, lats_id/), var_id) )
+            call nc_check( nf90_putt_att(file_id, var_id, trim(vars2write(i)%units)) )
+        end do
+
+        ! end definition state
+        call nc_check( nf90_enddef(file_id) )
+
+        ! write variables
+        do i = 1, num_restart_vars
+            call nc_check( nf90_inq_varid(file_id, trim(vars2write(i)%var_name), var_id) )
+            call nc_check( nf90_put_var(  file_id, var_id, vars2write(i)%values) )
+        end do
+
+        ! close netcdf file and return!
+        call nc_check( nf90_close(file_id) )
+        return
+
+    end subroutine write_river_route_restart
 
     subroutine river_routing(fout, previous_gw_store, previous_sw_store, previous_sw_outflow, &
                                 previous_sw_inflow, previous_depth, previous_gw_outflow, &
