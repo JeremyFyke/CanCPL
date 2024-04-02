@@ -24,7 +24,7 @@ module cpl_main_mod
 
   ! TODO: assess placement of these various things and see if we can better organize things
   use com_cpl,      only : cpl_river_route
-  use river_route,  only : river_routing_init
+  use river_route,  only : river_routing_init, write_river_route_restart
 
   use ccc_io, only : dump_farray
   use store
@@ -132,8 +132,9 @@ module cpl_main_mod
   !     If activated (cpl_river_route = .true.) the coupler expects to receive runoff overland from the AGCM,
   !     and uses that to calculate river outflow at the continental edges. If deactivated, expectes to receive
   !     the river outflow directly from the AGCM.
-  character(len=256), public    :: cpl_river_param_file   = "cpl_river_parameters.nc"
-  character(len=256), public    :: cpl_river_restart_file = "cpl_river_restart.nc"
+  character(len=256), public :: cpl_river_param_file       = "cpl_river_parameters.nc"
+  character(len=256), public :: cpl_river_restart_file_in  = "cpl_river_restart.nc"
+  character(len=256), public :: cpl_river_restart_file_out = "cpl_river_restart_out.nc"
 
 contains
 

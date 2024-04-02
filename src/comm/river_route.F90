@@ -16,6 +16,7 @@ module river_route
     private
     public :: river_routing
     public :: river_routing_init
+    public :: write_river_route_restart
     public :: river_state
     public :: river_grid_flno_mask
     public :: river_grid_land_mask
@@ -314,7 +315,7 @@ contains
             ! we need a restart file, check if it exists
             inquire(file = trim(restart_filename), exist = restart_file_exists)
             if ( .not. restart_file_exists ) then
-                write(stderr,*) trim(method), ": river route dyn restart file --> ", trim(restart_filenam), " <-- doesn't exist!"
+                write(stderr,*) trim(method), ": river route dyn restart file --> ", trim(restart_filename), " <-- doesn't exist!"
                 flush(stderr)
                 call xit(trim(method),-1)
             end if
@@ -368,6 +369,7 @@ contains
         ! Inputs
         !~~~~~~~~
         character(len=*), intent(in) :: restart_filename
+        character(len=*), intent(in) :: date_string
 
         !~~~~~~~
         ! Local
@@ -379,7 +381,7 @@ contains
         logical           :: restart_file_exists
 
         ! type/array of type to help with treating vars consistently
-        integer(kind=isp) :: num_restart_vars = 6
+        integer(kind=isp), parameter :: num_restart_vars = 6
         type var2write
             real(kind=dp), dimension(nlons,nlats) :: vals
             character(len=25) :: var_name
@@ -399,18 +401,18 @@ contains
 
         ! define which vars we want to write (note that the array size needs to
         !   be adjusted if vars are added/removed)
-        vars2write(1) = ( river_state%gw_storage,       trim(gw_storage_name),  "m^3" )
-        vars2write(2) = ( river_state%gw_output,        trim(gw_output_name),   "m^3/s" )
-        vars2write(3) = ( river_state%sw_storage,       trim(sw_storage_name),  "m^3" )
-        vars2write(4) = ( river_state%sw_outflow,       trim(sw_outflow_name),  "m^3/s" )
-        vars2write(5) = ( river_state%sw_inflow,        trim(sw_inflow_name),   "m^3/s" )
-        vars2write(6) = ( river_state%river_depth_name, trim(river_depth_name), "m" )
+        vars2write(1) = var2write( river_state%gw_storage,  trim(gw_storage_name),  "m^3" )
+        vars2write(2) = var2write( river_state%gw_output,   trim(gw_output_name),   "m^3/s" )
+        vars2write(3) = var2write( river_state%sw_storage,  trim(sw_storage_name),  "m^3" )
+        vars2write(4) = var2write( river_state%sw_outflow,  trim(sw_outflow_name),  "m^3/s" )
+        vars2write(5) = var2write( river_state%sw_inflow,   trim(sw_inflow_name),   "m^3/s" )
+        vars2write(6) = var2write( river_state%river_depth, trim(river_depth_name), "m" )
 
         ! create the file
         call nc_check( nf90_create(trim(restart_filename), NF90_NETCDF4, file_id) )
 
         ! add the stop time
-        call nc_check( nf90_put_att(file_id, "restart_time", trim(date_string)) )
+        call nc_check( nf90_put_att(file_id, NF90_GLOBAL, "restart_time", trim(date_string)) )
 
         ! define lat/lon
         !-- number of lat/lons
@@ -425,7 +427,7 @@ contains
         do i = 1, num_restart_vars
             call nc_check( nf90_def_var(file_id, trim(vars2write(i)%var_name), NF90_DOUBLE, &
                             (/lons_id, lats_id/), var_id) )
-            call nc_check( nf90_putt_att(file_id, var_id, trim(vars2write(i)%units)) )
+            call nc_check( nf90_put_att(file_id, var_id, "units",  trim(vars2write(i)%units)) )
         end do
 
         ! end definition state
@@ -434,7 +436,7 @@ contains
         ! write variables
         do i = 1, num_restart_vars
             call nc_check( nf90_inq_varid(file_id, trim(vars2write(i)%var_name), var_id) )
-            call nc_check( nf90_put_var(  file_id, var_id, vars2write(i)%values) )
+            call nc_check( nf90_put_var(  file_id, var_id, vars2write(i)%vals) )
         end do
 
         ! close netcdf file and return!

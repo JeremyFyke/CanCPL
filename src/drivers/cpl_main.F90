@@ -39,8 +39,8 @@ program cpl_main
   call cpl_initialize_events()
 
   if ( cpl_river_route ) then
-     call river_routing_init( static_param_file = cpl_river_param_file,      &
-                              dynamic_restart_file = cpl_river_restart_file, &
+     call river_routing_init( static_param_file = cpl_river_param_file,         &
+                              dynamic_restart_file = cpl_river_restart_file_in, &
                               init_dyn_fields = cpl_use_initial_conditions)
   endif
 
@@ -428,6 +428,9 @@ program cpl_main
 
   !--- Write the coupler restart file
   call restart_write(cpl_rs_file_name_out, time_string)
+  if ( cpl_river_route ) then
+     call write_river_route_restart(trim(cpl_river_restart_file_out), trim(time_string))
+  end if
 
   !--- Get the elapsed wall time
   call wall_time("total", verbose=0)
