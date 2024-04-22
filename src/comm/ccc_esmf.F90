@@ -9,7 +9,7 @@ module ccc_esmf
   use com_cpl
   use grid_comm
   use strings,      only : lowerc, upperc, split_on_delim
-  use river_route,  only : river_state, river_grid_flno_mask, river_grid_land_mask
+  use river_route,  only : river_state, river_grid_flno_mask, river_grid_land_mask, river_grid_areas
   use ccc_netcdf
   use ccc_io
   use store
@@ -4403,6 +4403,7 @@ module ccc_esmf
       real(kind = dp), allocatable, dimension(:) :: wrk_array
       real(kind = dp) :: is_ocean_tol = 1e-3
       integer(kind = ESMF_KIND_I4), pointer, dimension(:,:) :: river_lfno_mask_ptr => null()
+      real(kind = ESMF_KIND_R8),    pointer, dimension(:,:) :: river_area_ptr      => null()
       integer :: river_grid_nx, river_grid_ny
 
       !--- Allocate the grid list
@@ -4495,8 +4496,14 @@ module ccc_esmf
         id_river_grid = 4
         call define_esmf_grid(grid_id = id_river_grid, grid_title = "CPL River Route Grid", grid_type = "1peri",        &
                                 center_latitudes = river_state%lats,      center_longitudes = river_state%lons,         &
-                                corner_latitudes = river_state%corn_lats, corner_longitudes = river_state%corn_lons,    &
-                                normalized_cell_areas = river_state%cell_area/(atm_earth_radius**2))
+                                corner_latitudes = river_state%corn_lats, corner_longitudes = river_state%corn_lons)
+
+        !-- store derived river grid area for use downstream
+        !       mutiplying the normalized values by the AGCM earth rad (as the river routing scheme needs it in m^2)
+        call ESMF_GridGetItem(grid_list(id_river_grid), staggerloc = ESMF_STAGGERLOC_CENTER, itemflag = ESMF_GRIDITEM_AREA, &
+                                farrayPtr=river_area_ptr, rc = rc)
+        if ( rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag = ESMF_END_ABORT)
+        river_grid_areas = river_area_ptr(:,:)*(atm_earth_radius**2)
 
         !-- Regrid nemo land mask to high res grid
         ! first define the regrid operation
@@ -5354,6 +5361,9 @@ module ccc_esmf
         !   If no mask is provided, assumes no masking is needed and will
         !   apply an integer flag of 1 everywhere, indicating that all cells
         !   are to be included in remapping operations.
+        !
+        !   If no (normalized) cell areas are provided, let ESMF calculate
+        !   the areas from the lat/lons and store those on the grid object
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
 
@@ -5367,7 +5377,7 @@ module ccc_esmf
         real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: center_longitudes
         real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: corner_latitudes
         real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: corner_longitudes
-        real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: normalized_cell_areas ! normalized by RadiusOfEarth**2
+        real(ESMF_KIND_R8),   dimension(:,:), optional, intent(in) :: normalized_cell_areas ! normalized by RadiusOfEarth**2
         integer(ESMF_KIND_I), dimension(:,:), optional, intent(in) :: mask                  ! @ cell centers
 
         !~~~~~~~
@@ -5387,6 +5397,10 @@ module ccc_esmf
         real(ESMF_KIND_R8), pointer, dimension(:,:)     :: pt_area_at_grid_centers => null()
         real(ESMF_KIND_R8), pointer, dimension(:,:)     :: pt_lons_at_grid_corners => null()
         real(ESMF_KIND_R8), pointer, dimension(:,:)     :: pt_lats_at_grid_corners => null()
+
+        ! if needed, define ESMF field to be used to derive the area and a pointer to point to it
+        type(ESMF_field) :: fld_derived_area
+        real(ESMF_KIND_R8), pointer, dimension(:,:) ::pt_derived_area_at_grid_centers => null()
 
         method = "define_esmf_grid"
         esmf_one = 1
@@ -5503,9 +5517,11 @@ module ccc_esmf
         if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
 
         ! AREA AT CENTER POINTS
-        call ESMF_GridAddItem(grid_list(grid_id), itemflag = ESMF_GRIDITEM_AREA, &
-                                staggerloc = ESMF_STAGGERLOC_CENTER, rc = esmf_rc)
-        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        if (present(normalized_cell_areas)) then
+            call ESMF_GridAddItem(grid_list(grid_id), itemflag = ESMF_GRIDITEM_AREA, &
+                                    staggerloc = ESMF_STAGGERLOC_CENTER, rc = esmf_rc)
+            if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        endif
 
         !~~~~~~~~~~~~~~~~~~~~~~~
         ! Assign values to grid
@@ -5550,13 +5566,40 @@ module ccc_esmf
                             size(pt_mask_at_grid_centers, dim=1), size(pt_mask_at_grid_centers, dim=2)
         pt_mask_at_grid_centers = local_mask(:,:)
 
-        ! AREA AT CENTERS (normalized by EarthsRadius**2)
-        call ESMF_GridGetItem(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, &
-                                itemflag = ESMF_GRIDITEM_AREA, farrayPtr = pt_area_at_grid_centers, rc = esmf_rc)
-        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
-        write(stdout,*) "Cell center area size (lon,lat) = ", &
-                            size(pt_area_at_grid_centers, dim=1), size(pt_area_at_grid_centers, dim=2)
-        pt_area_at_grid_centers = normalized_cell_areas
+        ! AREA AT CENTERS
+        !   (normalized by EarthsRadius**2)
+        if ( present(normalized_cell_areas) ) then
+            ! caller gave area.. use it
+            call ESMF_GridGetItem(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                    itemflag = ESMF_GRIDITEM_AREA, farrayPtr = pt_area_at_grid_centers, rc = esmf_rc)
+            if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+            write(stdout,*) "Cell center area size (lon,lat) = ", &
+                                size(pt_area_at_grid_centers, dim=1), size(pt_area_at_grid_centers, dim=2)
+            pt_area_at_grid_centers = normalized_cell_areas
+        else
+            ! caller didn't give area.. let ESMF calculate it and apply it to the grid
+            ! -- define field
+            fld_derived_area = ESMF_FieldCreate(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                                typekind = ESMF_TYPEKIND_R8, rc = esmf_rc)
+            if (esmf_rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+
+            ! -- get esmf to calculate the area and store it in the new field and get a pointer to it
+            call ESMF_FieldRegridGetArea(fld_derived_area, esmf_rc)
+            if (esmf_rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+            call ESMF_FieldGet(field = fld_derived_area, farrayPtr = pt_derived_area_at_grid_centers, rc = esmf_rc)
+            if (esmf_rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+
+            ! -- _now_ define the area item on the grid
+            call ESMF_GridAddItem(grid_list(grid_id), itemflag = ESMF_GRIDITEM_AREA, &
+                                    staggerloc = ESMF_STAGGERLOC_CENTER, rc = esmf_rc)
+            if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+
+            ! -- get a pointer to the area and store the derived values in it
+            call ESMF_GridGetItem(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                    itemflag = ESMF_GRIDITEM_AREA, farrayPtr = pt_area_at_grid_centers, rc = esmf_rc)
+            if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+            pt_area_at_grid_centers = pt_derived_area_at_grid_centers
+        endif
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Assign grid details to cpl_grid array

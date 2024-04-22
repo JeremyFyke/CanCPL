@@ -18,7 +18,7 @@ module field_ops
   use timer
   use restart
   use spreading
-  use river_route, only: river_state, river_routing, &
+  use river_route, only: river_state, river_routing, river_grid_areas, &
                          total_runoff, overland_runoff, output_ocean_flux
 
   implicit none; private
@@ -1239,7 +1239,7 @@ module field_ops
                                               gw_delay = river_state%gw_delay, &
                                          neighbour_lat = river_state%neighbour_lat, &
                                          neighbour_lon = river_state%neighbour_lon, &
-                                       cell_area_05deg = river_state%cell_area, &
+                                             cell_area = river_grid_areas, &
                                           basin_number = river_state%basin_num, &
                                          coupling_freq = cpl_atm_freq, &
                                        day_of_the_year = cpl_day_of_year)
