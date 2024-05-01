@@ -20,6 +20,7 @@ module river_route
     public :: river_state
     public :: river_grid_flno_mask
     public :: river_grid_land_mask
+    public :: river_grid_areas
     public :: total_runoff
     public :: overland_runoff
     public :: output_ocean_flux
@@ -41,6 +42,9 @@ module river_route
     ! Define fractional/binary land (non-ocean) mask
     real(kind=dp),     dimension(nlons,nlats) :: river_grid_flno_mask
     integer(kind=isp), dimension(nlons,nlats) :: river_grid_land_mask
+
+    ! Define derived area field
+    real(kind=dp), dimension(nlons,nlats) :: river_grid_areas
 
     ! Define fields that will store input/output arrays from the river-routing routine
     real(kind=dp), dimension(nlons,nlats) :: total_runoff       ! total runoff per unit grid cell area (kg/m2/s)
@@ -72,7 +76,6 @@ module river_route
         real(kind=dp), dimension(nlons, nlats)   :: geodesic_distance   ! geodesic dist to downstream cell (m)
         real(kind=dp), dimension(nlons, nlats)   :: flow_direction      ! (unitless)
         real(kind=dp), dimension(nlons, nlats)   :: gw_delay            ! ground water delay (days)
-        real(kind=dp), dimension(nlons, nlats)   :: cell_area           ! (m^2)
         real(kind=dp), dimension(nlons, nlats)   :: lons                ! center longitudes (degrees)
         real(kind=dp), dimension(nlons, nlats)   :: lats                ! center latitutdes (degress)
         real(kind=dp), dimension(nlons+1, nlats+1) :: corn_lons         ! corner longitudes (degrees)
@@ -111,7 +114,6 @@ contains
                                     geodesic_distance = river_state%geodesic_distance,  &
                                     flow_direction = river_state%flow_direction,        &
                                     gw_delay = river_state%gw_delay,                    &
-                                    grid_area = river_state%cell_area,                  &
                                     lake_fraction_mask = river_state%lake_frac_mask,    &
                                     basin = river_state%basin_num,                      &
                                     neighbour_lon = river_state%neighbour_lon,          &
@@ -129,7 +131,7 @@ contains
     end subroutine river_routing_init
 
     subroutine init_static_params(param_file_name,slope,width,geodesic_distance, flow_direction,&
-                            gw_delay, grid_area, lake_fraction_mask, basin, &
+                            gw_delay, lake_fraction_mask, basin, &
                             neighbour_lon, neighbour_lat, lons, lats, corn_lons, corn_lats, deg_05_lon, deg_05_lat)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Extract river parameters from the given parameter file
@@ -152,7 +154,6 @@ contains
         real(kind=dp), intent(inout), dimension(deg_05_lon,deg_05_lat) :: geodesic_distance    ! geodesic dist to downstream to cell (m)
         real(kind=dp), intent(inout), dimension(deg_05_lon,deg_05_lat) :: gw_delay             ! ground water delay (days)
         real(kind=dp), intent(inout), dimension(deg_05_lon,deg_05_lat) :: width                ! river width (m)
-        real(kind=dp), intent(inout), dimension(deg_05_lon,deg_05_lat) :: grid_area            ! (m^2)
         real(kind=dp), intent(inout), dimension(deg_05_lon,deg_05_lat) :: lake_fraction_mask   ! fraction of lake in a cell (1)
         real(kind=dp), intent(inout), dimension(deg_05_lon,deg_05_lat) :: lons
         real(kind=dp), intent(inout), dimension(deg_05_lon,deg_05_lat) :: lats
@@ -220,10 +221,6 @@ contains
         read_var = "rbasin"
         call nc_check( nf90_inq_varid(file_id, read_var, read_varid) )
         call nc_check( nf90_get_var(file_id, read_varid, basin) )
-
-        read_var = "cell_area"
-        call nc_check( nf90_inq_varid(file_id, read_var, read_varid) )
-        call nc_check( nf90_get_var(file_id, read_varid, grid_area) )
 
         read_var = "lon"
         call nc_check( nf90_inq_varid(file_id, read_var, read_varid) )
@@ -450,7 +447,7 @@ contains
                                 rof, rofo, ocean_fraction_mask, lake_fraction_mask, &
                                 slope, width, geodesic_distance, flow_direction,gw_delay, &
                                 neighbour_lat, neighbour_lon, &
-                                cell_area_05deg, basin_number, coupling_freq, day_of_the_year)
+                                cell_area, basin_number, coupling_freq, day_of_the_year)
 
     ! c=======================================================================
     ! c     * river routing algorithm - Vivek Arora, Aranildo Lima
@@ -505,7 +502,7 @@ contains
     !       *                                drains its water into the given gcm cell
     !       *                                there are upto 8 neighbouring upstream cells
 
-    !       * cell_area_05deg - areas of gcm cells in m^2
+    !       * cell_area - areas of gcm cells in m^2
     !
     !       * coupling_freq - Frequency in seconds of the coupler. For example, for a 3h=10800.
     ! =======================================================================
@@ -545,7 +542,7 @@ contains
       real(kind=dp), intent(in), dimension(8,lon,lat) :: neighbour_lat !<relative inflow position based on the neighbors of lat \f$[unitless]\f$
       real(kind=dp), intent(in), dimension(8,lon,lat) :: neighbour_lon !<relative inflow position based on the neighbors of lon \f$[unitless]\f$
 
-      real(kind=dp), intent(in), dimension(lon,lat) :: cell_area_05deg !<cell area of a grid cell \f$[m^2]\f$
+      real(kind=dp), intent(in), dimension(lon,lat) :: cell_area !<cell area of a grid cell \f$[m^2]\f$
       integer(kind=isp), intent(in), dimension(lon,lat) :: basin_number !<basin number based on TRIP dataset \f$[unitless]\f$
       integer(kind=isp), intent(in) :: day_of_the_year
 
@@ -661,8 +658,8 @@ contains
 
                 ! convert kg/m^2/s into m^3/s; the conversion formula is:
                 ! flow(m^3/s) = flux(kg/m^2/s)*land_fraction_mask*area(m^2)/density(=1000 kg/m^3)
-                surface_runoff(i,j) = rofo(i,j)*land_fraction_mask(i,j)*cell_area_05deg(i,j)/1000.0
-                gw_inflow(i,j)=percolation(i,j)*land_fraction_mask(i,j)*cell_area_05deg(i,j)/1000.0
+                surface_runoff(i,j) = rofo(i,j)*land_fraction_mask(i,j)*cell_area(i,j)/1000.0
+                gw_inflow(i,j)=percolation(i,j)*land_fraction_mask(i,j)*cell_area(i,j)/1000.0
               else
                 ! to deal with great lakes, and any large lakes for that matter, which affect river
                 ! flow we need a simple mechanism to increase the residence time of water. e.g. the
@@ -681,7 +678,7 @@ contains
 
                 ! treat land cells with lakes similar to internally drained cells in that
                 ! all rof contributes to gw store with a big delay
-                gw_inflow(i,j) = rof(i,j)*land_fraction_mask(i,j)*cell_area_05deg(i,j)/1000.0
+                gw_inflow(i,j) = rof(i,j)*land_fraction_mask(i,j)*cell_area(i,j)/1000.0
               endif !lake fraction
 
               ! so far we know what is the surface runoff and gw_inflow, now we find the inflow
@@ -812,7 +809,7 @@ contains
 
             ! if internally drained cell everything goes into the groundwater store (time delay of 100 days)
             if(dir == 12) then
-              gw_inflow(i,j) = rof(i,j)*land_fraction_mask(i,j)*cell_area_05deg(i,j)/1000.0
+              gw_inflow(i,j) = rof(i,j)*land_fraction_mask(i,j)*cell_area(i,j)/1000.0
               neighbour_inflow(i,j) = 0.0
               do n = 1,8
                 n_lat = int(neighbour_lat(n,i,j))
@@ -869,8 +866,8 @@ contains
     ! note that this water needs to be spread over the water area
 
     ! add this grid cell's own runoff without any routing or groudwater
-              fout_land(i,j) = neighbour_inflow(i,j) + (rof(i,j)*cell_area_05deg(i,j)/1000.0)
-              fout(i,j) = (fout_land(i,j)*1000.0)/cell_area_05deg(i,j)
+              fout_land(i,j) = neighbour_inflow(i,j) + (rof(i,j)*cell_area(i,j)/1000.0)
+              fout(i,j) = (fout_land(i,j)*1000.0)/cell_area(i,j)
             endif                                ! this is if dir=9
           else
     !check for cells that has fractional land (thus also rof) but has flow_direction 0
@@ -915,7 +912,7 @@ contains
                   do a = -step_search,step_search
                     do b = -step_search,step_search
                       if ((step_search > 0) .and. (ocean_fraction_mask(i+a,j+b) >= 0.5)) then
-                        fout(i+a,j+b) = fout(i+a,j+b) + ((fout(i,j)*cell_area_05deg(i,j))/cell_area_05deg(i+a,j+b))
+                        fout(i+a,j+b) = fout(i+a,j+b) + ((fout(i,j)*cell_area(i,j))/cell_area(i+a,j+b))
                         fout(i,j) = 0.0
                         step_search = -1
                       end if
