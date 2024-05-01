@@ -1208,14 +1208,14 @@ module field_ops
                 ! -- execute AGCM -> River Grid
                 ! -- -- total runoff
                 work_buff(:) = 0.
-                work_buff(1:size_atm_grid) = wrk1(1:size_atm_grid)
+                work_buff(1:size_atm_grid) = wrk3(1:size_atm_grid)
                 call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
                                        src_olap = 1, dst_olap = 0, missing_value = 0.0_dp)
                 total_runoff = reshape(work_buff(1:size_rvr_grid), shape(total_runoff))
 
                 ! -- -- overland runoff
                 work_buff(:) = 0.
-                work_buff(1:size_atm_grid) = wrk3(1:size_atm_grid)
+                work_buff(1:size_atm_grid) = wrk1(1:size_atm_grid)
                 call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff,&
                                         src_olap = 1, dst_olap = 0, missing_value = 0.0_dp)
                 overland_runoff = reshape(work_buff(1:size_rvr_grid), shape(overland_runoff))
