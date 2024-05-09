@@ -68,7 +68,7 @@ if [[ "$cancpl_river_route" == ".true." ]]; then
     rm -f cpl_river_parameters.nc
     if is_defined $cancpl_river_param_file; then
         # user has given a new river param file - access it
-        access cpl_river_parameters.nc $cancpl_river_param_file
+        access cpl_river_parameters.nc $cancpl_river_param_file nocp=off
     else
         # assume that there should be a 'cplrs_river_parameters.nc' file present
         if is_file cplrs_river_parameters.nc; then
