@@ -91,7 +91,7 @@ if [[ "$cancpl_river_route" == ".true." ]]; then
     if ! is_file cpl_river_parameters.nc; then
         bail "No coupler river routing parameter file present!"
     fi
-    mv cpl_river_parameters.nc cplrs_river_paramters.nc
+    mv cpl_river_parameters.nc cplrs_river_parameters.nc
     tarlist="$tarlist cplrs_river_parameters.nc"
 fi
 
