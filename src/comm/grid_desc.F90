@@ -832,6 +832,8 @@ contains
     !--- Used to compute gaussian latitudes using gaussg/trigl
     real(kind=8) :: sinl(1025), wgt(1025), cosl(1025), rad(1025), wocs(1025)
     real(kind=8) :: glat(1025), glat_bnds(1026), cfac, total_area
+    integer :: nc4to8
+    external   nc4to8
 
     !-----------------------------------------------------------------------
     ! Start executable statements
@@ -1263,6 +1265,8 @@ contains
       minLon, maxLon,    &! lon range for each cell
       minLat, maxLat,    &! lat range for each cell
       midLat, midLon      ! latitude,longitude of cell center
+    integer :: nc4to8
+    external   nc4to8
 
     !-----------------------------------------------------------------------
     ! Start executable statements

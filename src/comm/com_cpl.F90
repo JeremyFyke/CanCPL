@@ -658,6 +658,14 @@ module com_cpl
   !--- specified_bc_type = 3 ...multi-year monthly data
   !--- specified_bc_type = 4 ...multi-year daily data
 
+  !> Switch to produce/use binary route handle files instead of generating them.
+  !     If true:
+  !         If the appropriate route handles aren't present, define_regrid generates and saves
+  !         them for later use. If they are present, define_regrid loads them and uses them
+  !     If false:
+  !         define_regrid always generates the routehandles (computationally expensive)
+  logical, public :: use_routehandle_files = .false.
+
   !> A value to add to the year when reading AGCM specified boundary conditions
   !! (GT, SIC, SICN) from a file using the subroutine read_spec_bc.
   !! This is only used when reading multi-year boundary conditions and is required to
@@ -688,7 +696,7 @@ module com_cpl
         sim_stop_year, sim_stop_month, sim_stop_day,  sim_stop_hour, sim_stop_min, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, &
         cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, write_history, &
-        yyg_correction_type
+        yyg_correction_type, use_routehandle_files
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module
@@ -778,6 +786,28 @@ module com_cpl
         flush(stderr)
         call err_exit("init_common_coupler_parameters", -6)
       end if
+
+      select case (nlon_o)
+        case ( 360,1440)
+          !--- These are expected values
+        case default
+          write(6,'(a,i8,a,i4)') &
+            'init_common_coupler_parameters: Invalid number of longitudes nlon_o = ',nlon_o, &
+            '  on rank ', current_rank
+          flush(6)
+          call err_exit("init_common_coupler_parameters",-4)
+      end select
+
+      select case (nlat_o)
+        case ( 333, 1208)
+          !--- These are expected values
+        case default
+          write(6,'(a,i8,a,i4)') &
+            'init_common_coupler_parameters: Invalid number of latitudes nlat_o = ',nlat_o, &
+            '  on rank ', current_rank
+          flush(6)
+          call err_exit("init_common_coupler_parameters",-5)
+      end select
 
       !~~~~~~~~~~~~~~~~~~~~~
       ! set inherited values
