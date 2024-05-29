@@ -144,15 +144,8 @@ module com_cpl
     module procedure sprint_var_stats_data
   end interface
 
-
-  !--- _IMPI_ is the word size used for integer parameters
-  !--- passed in calls to mpi routines
-#ifndef _IMPI_
-#  define _IMPI_ 4
-#endif
-
   !--- Word size for integer parameters used in mpi calls
-  integer, parameter :: impi = _IMPI_
+  integer, parameter :: impi = MPI_INTEGER_KIND
 
   !--- Limit calls to MPI_COMM_RANK/SIZE
   integer(impi), public, save :: current_rank
@@ -170,11 +163,6 @@ module com_cpl
   integer, parameter, public :: ice_gid = 4    !> Group id for the ice model
   integer, parameter, public :: msg_gid = 5    !> Group id for the msg???
   integer, parameter, public :: other_gid = 7    !> Group id for another, unknown component
-
-  !--- CTEM dimension sizes
-  integer, parameter :: ictem=9 !> number of CTEM plant functional types
-  integer, parameter ::  ignd=3 !> number of SOIL layers
-  integer, parameter ::  ican=4 !> number of CLASS plant functional types
 
   !> A derived type used to hold details of a data transfer between
   !! two component modules, sent through the coupler
@@ -2620,7 +2608,7 @@ module com_cpl
       endif
 
       !--- Define model communicator
-      call MPI_COMM_SPLIT(MPI_COMM_WORLD, 99, 1, model_communicator, ierr)
+      call MPI_COMM_SPLIT(MPI_COMM_WORLD, 99_impi, 1_impi, model_communicator, ierr)
 
       !--- Set the default real type
       ! We currently assume double precision, regardless of compilation settings
@@ -2809,17 +2797,17 @@ module com_cpl
       ! Define the masters as the lowest rank in the group and sync the group info across all ranks
       if (use_cpl) then
         call mpi_allreduce( group_info(id_coupler)%leader, &
-                            cpl_master, 1, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
+                            cpl_master, 1_impi, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
         call group_info(id_coupler)%broadcast(cpl_master, model_communicator)
       endif
       if (use_ocn) then
         call mpi_allreduce( group_info(id_ocean)%leader, &
-                            ocn_master, 1, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
+                            ocn_master, 1_impi, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
         call group_info(id_ocean)%broadcast(ocn_master, model_communicator)
       endif
       if (use_atm) then
         call mpi_allreduce( group_info(id_atmosphere)%leader, &
-                            atm_master, 1, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
+                            atm_master, 1_impi, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
         call group_info(id_atmosphere)%broadcast(atm_master, model_communicator)
       endif
 
