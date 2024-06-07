@@ -36,6 +36,14 @@ for f in $coupler_namelists; do
   ! is_file $f && cp ${WRK_DIR}/config/namelists/${f} .
 done
 
+# only apply the restart option if this is the first run
+if [[ $chunk_start_date == $run_start_date ]] && [[ $cancpl_cpl_use_initial_conditions == ".true." ]]; then
+  cpl_use_initial_conditions=$cancpl_cpl_use_initial_conditions
+else
+  cpl_use_initial_conditions=".false."
+fi
+mod_nl nl_coupler_par  cpl_use_initial_conditions >> .mod_nl_$$_change.log 2>&1
+
 # output main namelist for logging
 cat nl_coupler_par
 

@@ -2221,7 +2221,8 @@ module field_ops
             write(stdout,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
 
             rnf_in = reshape(wrk2, (/nemo_jpiglo,nemo_jpjglo/) )
-            call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
+            !call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
+            rnf_out = rnf_in 
             wrk2 = reshape(rnf_out, (/nemo_jpiglo*nemo_jpjglo/) )
 
             write(stdout,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
@@ -2314,8 +2315,8 @@ module field_ops
 
             write(stdout,'(2(a,g18.8))')"PMSL_atm: Received from AGCM  min=",minval(wrk1),"  max=",maxval(wrk1)
 
-            !--- Convert from hPa to atmospheres
-            wrk1 = wrk1/1013.25_8
+            !--- Convert from hPa to Pa 
+            wrk1 = wrk1*100. 
 
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("PMSL_atm", wrk1, "O_MSLP", wrk2, src_fld_name)
