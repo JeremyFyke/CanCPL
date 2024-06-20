@@ -429,7 +429,7 @@ module history
         !--- Variables to be sent to the agcm
         if ( trim(adjustl(event(idx1)%put_model)) .eq. "atm" ) then
           name = trim(adjustl(event(idx1)%put_var))
-          if ( atm_forcing_from_file ) then
+          if ( .not. use_nemo ) then
             !--- Origin is atm when reading AGCM forcing data from a file
             gid  = filter_group_ID(event(idx1)%put_var, atm_gid)
           else

@@ -404,7 +404,7 @@ contains
     !--- Process and return if this event is a special op
     if ( special_ops(event_id) ) return
 
-    if ( atm_forcing_from_file ) then
+    if ( .not. use_nemo ) then
       !--- Do not transfer any fields destined for the ocean
       !--- These fields will exist but are only meant to be written
       !--- to the coupler history file

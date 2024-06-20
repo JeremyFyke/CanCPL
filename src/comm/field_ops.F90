@@ -430,7 +430,7 @@ module field_ops
             !--- Start timing the transfer from coupler to OCN
             call wall_time("transfer CPL to OCN", reset=.true.)
 
-            if ( .not. atm_forcing_from_file ) then
+            if (use_nemo) then
               !--- Send a time and date string from the coupler to the ocean
               !--- cpl_time_string is found in the com_cpl module
               call bcast_inter(cpl_time_string, cpl_master, "ocn")

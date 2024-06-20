@@ -2,7 +2,7 @@ module cpl_agcm
   
   use mpi
   use com_cpl, only : model_communicator
-  use com_cpl, only : atm_forcing_from_file, atm_n_recv_var, atm_recv_var
+  use com_cpl, only : atm_n_recv_var, atm_recv_var
   use com_cpl, only : atm_n_send_var, atm_send_var
   use com_cpl, only : a_flnd, atm_delt, atm_earth_radius, atm_grid_cell_area, atm_gwt, atm_kfinal
   use com_cpl, only : atm_kount, atm_kstart, atm_ksteps, atm_lat, atm_lon, atm_nlat, atm_nlon
@@ -41,51 +41,34 @@ module cpl_agcm
         tmp_var(:) = " "
         atm_n_recv_var = 0
 
-        if ( atm_forcing_from_file ) then
-          !--- AGCM forcing data is being read from a file in the coupler
 
-          !--- Ground temperature
+        !--- Ground temperature
+        atm_n_recv_var = atm_n_recv_var + 1
+        tmp_var(atm_n_recv_var) = "GT_atm"
+
+        !--- Sea ice thickness
+        atm_n_recv_var = atm_n_recv_var + 1
+        tmp_var(atm_n_recv_var) = "SIC_atm"
+
+        !--- Sea ice fraction
+        atm_n_recv_var = atm_n_recv_var + 1
+        tmp_var(atm_n_recv_var) = "SICN_atm"
+
+        !--- Snow thickness
+        atm_n_recv_var = atm_n_recv_var + 1
+        tmp_var(atm_n_recv_var) = "SNO_atm"
+
+        if ( cpl_carbon ) then
           atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "GT_atm"
-
-          !--- Sea ice thickness
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SIC_atm"
-
-          !--- Sea ice fraction
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SICN_atm"
-
-        else
-
-          !--- Ground temperature
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "GT_atm"
-
-          !--- Sea ice thickness
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SIC_atm"
-
-          !--- Sea ice fraction
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SICN_atm"
-
-          !--- Snow thickness
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SNO_atm"
-
-          if ( cpl_carbon ) then
-            atm_n_recv_var = atm_n_recv_var + 1
-            tmp_var(atm_n_recv_var) = "CO2flx_atm"
-          endif
-
-          if ( use_ocn_tep_ice ) then
-            ! temp over the ice from the ocean
-            atm_n_recv_var = atm_n_recv_var + 1
-            tmp_var(atm_n_recv_var) = "GTIO_atm"
-          endif
-
+          tmp_var(atm_n_recv_var) = "CO2flx_atm"
         endif
+
+        if ( use_ocn_tep_ice ) then
+          ! temp over the ice from the ocean
+          atm_n_recv_var = atm_n_recv_var + 1
+          tmp_var(atm_n_recv_var) = "GTIO_atm"
+        endif
+
 
         if ( associated(atm_recv_var) ) deallocate(atm_recv_var)
         allocate( atm_recv_var(atm_n_recv_var) )
