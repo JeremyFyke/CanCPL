@@ -25,6 +25,7 @@ set(coupler_source
 set(agcm_source
     ../../CanAM/glue/xit2.F90
     ../../CanAM/glue/phys_consts.F90
+    ../../CanAM/glue/mpi_info_mod.F90
 )
 set(diag_source
     ../../CanDIAG/lssub/comm/io/getfld2.f
