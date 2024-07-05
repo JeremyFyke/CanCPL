@@ -92,6 +92,8 @@ module restart
             ! NOTE: in the restart_init routine there was some odd filtering done on the group ids, via
             !   filter_group_ID.. This is skipped for now as its not clear this is necessary.
             select case ( trim(adjustl(event(i)%put_model)) )
+                case("riv")
+                    return
                 case ( "ocn" )
                     ! going to the ocn, assumed to come from the atmosphere
                     group_id = atm_gid
@@ -621,6 +623,7 @@ module restart
             shrt_grid_name = grid_dim_var_ids(i)%shrt_grid_name
             grid_id = find_grid_id(grid_name = shrt_grid_name)
 
+            if (grid_id .eq.0) cycle
             ! get raw grid arrays
             call get_grid_coord(grid_lons, grid_id, "center", 1)
             call get_grid_coord(grid_lats, grid_id, "center", 2)

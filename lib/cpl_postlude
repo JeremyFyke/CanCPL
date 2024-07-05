@@ -18,6 +18,11 @@ echo "===== cpl_postlude:  model = $model  chunk_start_year = $chunk_start_year 
 # ================================
 # Process the coupler history file
 # ================================
+if [ -s cpl_history_riv.nc ]; then
+    cpl_hist_saved_name=${model}cplhist_riv.nc
+    save cpl_history_riv.nc $cpl_hist_saved_name
+    release cpl_history_riv.nc 
+fi
 if [ -s cpl_history.nc ]; then
   save_cplhist_tavg=${save_cplhist_tavg:=off}
   ToF save_cplhist_tavg

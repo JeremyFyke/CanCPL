@@ -658,6 +658,7 @@ module com_cpl
   integer(kind=8), public :: specified_bc_years_in_loop = 0
 
   logical, public :: write_history = .false.
+  logical, public :: write_history_river = .false.
 
   ! Options used to reproduce the CMIP6 p2 or p1 variants of CanESM5
   logical, public       :: landfrac_bug = .false. !< If true, retain bug in atmospheric land mask
@@ -679,7 +680,7 @@ module com_cpl
         sim_stop_year, sim_stop_month, sim_stop_day,  sim_stop_hour, sim_stop_min, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, &
         cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, write_history, &
-        yyg_correction_type, cpl_river_route
+        yyg_correction_type, cpl_river_route, write_history_river
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module

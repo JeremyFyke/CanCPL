@@ -19,7 +19,7 @@ module field_ops
   use restart
   use spreading
   use river_route, only: river_state, river_routing, river_grid_areas, &
-                         total_runoff, overland_runoff, output_ocean_flux
+                         total_runoff, overland_runoff, output_ocean_flux, conserv_test
 
   implicit none; private
 
@@ -590,6 +590,11 @@ module field_ops
         logical :: correct_negative_to_zero, make_default_remap
         integer :: tmp_regrid_id
 
+        ! netcdf write fariable
+        logical :: exist_riv_out  ! detect if cpl_history_riv file exist
+        integer(kind=4),save :: fid, vid(20), dimid(10)
+        integer, save :: nrec
+
         ! field pointers
         real(kind = dp), pointer, dimension(:) :: yin_src_field     => null()
         real(kind = dp), pointer, dimension(:) :: yang_src_field    => null()
@@ -902,6 +907,57 @@ module field_ops
 
                 case("O_Runoff") ! runoff into ocean
                     if ( cpl_river_route ) then
+                      ! -----------------------------------------
+                      ! create the riv fields in the history file and write the 1st record (zeroes)
+                      ! 
+                      inquire(file =  "cpl_history_riv.nc", exist = exist_riv_out)
+                      ! Create the grid and the first entry
+                      if (write_history_river.and..not.exist_riv_out) then
+                
+                        ! open the file and add dimension
+                        call ncdf_open(fid, "cpl_history_riv.nc", "create")
+                        call ncdf_add_dim(fid, dimid(1), "nlon_riv", size(river_state%lons,1))
+                        call ncdf_add_dim(fid, dimid(2), "nlat_riv", size(river_state%lats,2))
+                        call ncdf_add_dim(fid, dimid(3), "time", 0 )
+                        !--- Define and assign longitude/latitude
+                        call ncdf_add_var(fid, vid(1), "lon_riv", dimid(1:2), vals=river_state%lons)
+                        call ncdf_add_att(fid, vid(1), "long_name", "Riv Cell Center Longitude")
+                        call ncdf_add_att(fid, vid(1), "units", "degrees_east")
+                        call ncdf_add_var(fid, vid(2), "lat_riv", dimid(1:2), vals=river_state%lats)
+                        call ncdf_add_att(fid, vid(2), "long_name", "Riv Cell Center Latitude")
+                        call ncdf_add_att(fid, vid(2), "units", "degrees_north")
+                        call ncdf_add_var(fid, vid(3), "area_riv", dimid(1:2), vals=river_grid_areas)
+                        call ncdf_add_att(fid, vid(3), "long_name", "areas of gcm cells")
+                        call ncdf_add_att(fid, vid(3), "units", "m2")
+                        call ncdf_add_var(fid, vid(4), "ocean_fraction_mask", dimid(1:2), vals=river_grid_flno_mask)
+                        call ncdf_add_att(fid, vid(4), "long_name", "fraction of land")
+                        call ncdf_add_att(fid, vid(4), "units", "-")
+                        call ncdf_add_var(fid, vid(5), "lake_fraction_mask", dimid(1:2), vals=river_state%lake_frac_mask)
+                        call ncdf_add_att(fid, vid(5), "long_name", "fraction of land in lakes")
+                        call ncdf_add_att(fid, vid(5), "units", "-")
+
+                        ! put only the first record here
+                        conserv_test=1.
+                        call ncdf_add_var(fid, vid(9), "conserv_test", dimid(1:3), vals=conserv_test)
+                        call ncdf_add_att(fid, vid(9), "long_name", "conservative test for the remaping.")
+                        call ncdf_add_att(fid, vid(9), "units", "1")
+      
+                        call ncdf_add_var(fid, vid(6), "ROF", dimid(1:3), vals=total_runoff)
+                        call ncdf_add_att(fid, vid(6), "long_name", "total runoff per unit grid cell area")
+                        call ncdf_add_att(fid, vid(6), "units", "kg/m2.s")
+      
+                        call ncdf_add_var(fid, vid(7), "ROFO", dimid(1:3), vals=overland_runoff)
+                        call ncdf_add_att(fid, vid(7), "long_name", "overland runoff per unit grid cell area")
+                        call ncdf_add_att(fid, vid(7), "units", "kg/m2.s")
+      
+                        call ncdf_add_var(fid, vid(8), "FOUT", dimid(1:3), vals=output_ocean_flux)
+                        call ncdf_add_att(fid, vid(8), "long_name", "flux at the mouth of rivers")
+                        call ncdf_add_att(fid, vid(8), "units", "kg/m2.s")
+      
+                        call ncdf_close(fid)
+                        nrec=0
+                      endif
+
                       ! routing routine use two fields from GEM and remap them on the rivers' grid (not the ocean)
                       make_default_remap=.false. 
                       correct_negative_to_zero = .true.
@@ -1030,6 +1086,20 @@ module field_ops
                       nemo_target_field = tmp_target_field3(1:size_ocn_grid)
                       gid = filter_group_ID(nemo_output_name, atm_gid)
                       call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
+
+                      ! -----------------------------------------
+                      ! save the riv fields in the history file
+                      ! 
+                      if ( write_history_river.and.exist_riv_out ) then
+                          ! Put the 2nd, 3rd, 4th,... records
+                          nrec=nrec+1
+                          call ncdf_open(fid, "cpl_history_riv.nc", "write")
+                          call ncdf_write_var(fid, vid(6), vals=total_runoff, nt=nrec)
+                          call ncdf_write_var(fid, vid(7), vals=overland_runoff, nt=nrec)
+                          call ncdf_write_var(fid, vid(8), vals=output_ocean_flux, nt=nrec)
+                          call ncdf_write_var(fid, vid(9), vals=conserv_test, nt=nrec)
+                          call ncdf_close(fid)
+                      endif
 
                     else
                       ! ZERO OUT THE VALUES
@@ -1767,6 +1837,11 @@ module field_ops
       !--- passed to NEMO be grid box mean or per unit area
       logical :: cice_flux_per_unit_area
 
+      ! netcdf write fariable
+      logical :: exist_riv_out  ! detect if cpl_history_riv file exist
+      integer(kind=4),save :: fid, vid(20), dimid(10)
+      integer, save :: nrec
+
       curr_method = "prepare_nemo_fields_from_mono_agcm_grid"
 
       nullify(wrk1, wrk2, wrk3, wrk4, wrk5)
@@ -2352,6 +2427,53 @@ module field_ops
                     allocate(work_buff(max_buff_size))
                 endif
 
+                ! -----------------------------------------
+                ! create the riv fields in the history file and write the 1st record (from restart)
+                ! 
+                inquire(file =  "cpl_history_riv.nc", exist = exist_riv_out)
+                ! Create the grid and the first entry
+                if (write_history_river.and..not.exist_riv_out) then
+                
+                  ! open the file and add dimension
+                  call ncdf_open(fid, "cpl_history_riv.nc", "create")
+                  call ncdf_add_dim(fid, dimid(1), "nlon_riv", size(river_state%lons,1))
+                  call ncdf_add_dim(fid, dimid(2), "nlat_riv", size(river_state%lats,2))
+                  call ncdf_add_dim(fid, dimid(3), "time", 0 )
+                  !--- Define and assign longitude/latitude
+                  call ncdf_add_var(fid, vid(1), "lon_riv", dimid(1:2), vals=river_state%lons)
+                  call ncdf_add_att(fid, vid(1), "long_name", "Riv Cell Center Longitude")
+                  call ncdf_add_att(fid, vid(1), "units", "degrees_east")
+                  call ncdf_add_var(fid, vid(2), "lat_riv", dimid(1:2), vals=river_state%lats)
+                  call ncdf_add_att(fid, vid(2), "long_name", "Riv Cell Center Latitude")
+                  call ncdf_add_att(fid, vid(2), "units", "degrees_north")
+                  call ncdf_add_var(fid, vid(3), "area_riv", dimid(1:2), vals=river_grid_areas)
+                  call ncdf_add_att(fid, vid(3), "long_name", "areas of gcm cells")
+                  call ncdf_add_att(fid, vid(3), "units", "m2")
+                  call ncdf_add_var(fid, vid(4), "ocean_fraction_mask", dimid(1:2), vals=river_grid_flno_mask)
+                  call ncdf_add_att(fid, vid(4), "long_name", "fraction of land")
+                  call ncdf_add_att(fid, vid(4), "units", "-")
+                  call ncdf_add_var(fid, vid(5), "lake_fraction_mask", dimid(1:2), vals=river_state%lake_frac_mask)
+                  call ncdf_add_att(fid, vid(5), "long_name", "fraction of land in lakes")
+                  call ncdf_add_att(fid, vid(5), "units", "-")
+
+                  ! put only the first record here
+                  call ncdf_add_var(fid, vid(6), "ROF", dimid(1:3), vals=total_runoff)
+                  call ncdf_add_att(fid, vid(6), "long_name", "total runoff per unit grid cell area")
+                  call ncdf_add_att(fid, vid(6), "units", "kg/m2.s")
+
+                  call ncdf_add_var(fid, vid(7), "ROFO", dimid(1:3), vals=overland_runoff)
+                  call ncdf_add_att(fid, vid(7), "long_name", "overland runoff per unit grid cell area")
+                  call ncdf_add_att(fid, vid(7), "units", "kg/m2.s")
+
+                  call ncdf_add_var(fid, vid(8), "FOUT", dimid(1:3), vals=output_ocean_flux)
+                  call ncdf_add_att(fid, vid(8), "long_name", "flux at the mouth of rivers")
+                  call ncdf_add_att(fid, vid(8), "units", "kg/m2.s")
+
+                  call ncdf_close(fid)
+                  nrec=1
+                endif
+
+
                 ! Regrid agcm runoff values to river routing grid
                 ! -- get arrays of runoff over land
                 nwrds = store_readRecord("ROFO_atm", atm_gid, wrk1, idx=-1)
@@ -2430,6 +2552,22 @@ module field_ops
                 work_buff(1:size_rvr_grid) = reshape(output_ocean_flux, (/size_rvr_grid/))
                 call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
                                         src_olap = 0, dst_olap = 2, missing_value = 0.0_dp)
+
+
+
+                ! -----------------------------------------
+                ! save the riv fields in the history file
+                ! 
+                if ( write_history_river.and.exist_riv_out ) then
+                    ! Put the 2nd, 3rd, 4th,... records
+                    nrec=nrec+1
+                    call ncdf_open(fid, "cpl_history_riv.nc", "write")
+                    call ncdf_write_var(fid, vid(6), vals=total_runoff, nt=nrec)
+                    call ncdf_write_var(fid, vid(7), vals=overland_runoff, nt=nrec)
+                    call ncdf_write_var(fid, vid(8), vals=output_ocean_flux, nt=nrec)
+                    call ncdf_close(fid)
+                endif
+
 
                 ! Store in wrk2 to be stored below
                 allocate(wrk2(size_ocn_grid))

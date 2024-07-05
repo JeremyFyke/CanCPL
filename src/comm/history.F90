@@ -297,10 +297,12 @@ contains
         !~~~~~~~~~~~~~~~~~~~~
         ncstat = nf90_close(history_file_id)
         call nc_error_handler(history_file_id, ncstat, error_num, "closing "//trim(history_filename)//" after writing")
-        deallocate(method, history_vars_to_write, uniq_short_grid_names, vals2d, vals)
-        if (allocated(crctn_varname)) then
-            deallocate(crctn_varname)
-        end if
+        if (allocated(crctn_varname)) deallocate(crctn_varname)
+        if (allocated(method)) deallocate(method)
+        if (allocated(history_vars_to_write)) deallocate(history_vars_to_write)
+        if (allocated(uniq_short_grid_names)) deallocate(uniq_short_grid_names)
+        if (allocated(vals2d)) deallocate(vals2d)
+        if (associated(vals)) deallocate(vals)
 
     end subroutine history_write
 
@@ -482,7 +484,7 @@ contains
         do i = 1, num_grids
             short_grid_name = grid_dim_info(i)%short_grid_name
             grid_id = find_grid_id(grid_name = short_grid_name)
-
+            if (grid_id .eq.0) cycle
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
             ! write lon/lat arrays, accounting for long overlap
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -547,6 +549,7 @@ contains
         !   source and destination fractions to the history file
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         use ccc_esmf, only: regrid_list, regrid_t, n_regrid_list
+        use ccc_esmf, only: id_river_grid
         implicit none
 
         !~~~~~~~~
@@ -576,6 +579,9 @@ contains
 
         do i = 1, n_regrid_list
 
+            if (regrid_list(i)%src_grid_id.eq. id_river_grid) cycle
+            if (regrid_list(i)%dst_grid_id.eq. id_river_grid) cycle
+
             ! Check if this method is conservative
             select case(trim(regrid_list(i)%regrid_method))
                 case ('conservative', 'conserve', 'cv', 'conserve_2nd')
@@ -592,6 +598,8 @@ contains
                 src_grid_name = trim(find_grid_name(src_grid_id))
                 dst_grid_id = regrid_list(i)%dst_grid_id
                 dst_grid_name = trim(find_grid_name(dst_grid_id))
+                if (trim(src_grid_name).eq.'riv') cycle
+                if (trim(dst_grid_name).eq.'riv') cycle
 
 
                 ! determine names
@@ -666,7 +674,7 @@ contains
         contains
             function find_grid_name(grid_id) result(grid_name)
                 use ccc_esmf, only: id_atm_grid, id_atm_yin_grid, id_atm_yang_grid
-                use ccc_esmf, only: id_ocn_grid
+                use ccc_esmf, only: id_ocn_grid, id_river_grid
                 implicit none
                 integer, intent(in) :: grid_id
                 character(12) :: grid_name
@@ -679,8 +687,10 @@ contains
                     grid_name = "atm_yang"
                 else if ( grid_id == id_ocn_grid ) then
                     grid_name = "ocn"
+                else if ( grid_id == id_river_grid ) then
+                    grid_name = "riv"
                 else
-                    write(stdout,*) "find_grid_name: unsupported grid id!"
+                    write(stdout,*) "find_grid_name: unsupported grid id! grid_id =",grid_id
                     flush(stdout)
                     call err_exit("find_grid_name",-1)
                 end if
@@ -801,6 +811,8 @@ contains
         method = "add_grid_specific_fields for "//trim(grid_name)
 
         select case (trim(grid_name))
+            case("riv")
+                return
             case("ocn")
                 ! the tmask already had the overlaps added
                 call add_static_var(vals2d = nemo_tmask, varname = "nemo_tmask", &

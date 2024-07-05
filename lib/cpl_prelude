@@ -79,7 +79,9 @@ if [[ "$cancpl_river_route" == ".true." ]]; then
     fi
 
     rm -f cpl_river_restart.nc
-    mv cplrs_river_restart.nc cpl_river_restart.nc
+    if is_file cplrs_river_restart.nc; then
+       mv cplrs_river_restart.nc cpl_river_restart.nc
+    fi
 fi
 
 if [[ "$cancpl_use_initial_conditions" == ".true." ]] && [[ "$job_start_date" != "$run_start_date" ]]; then
