@@ -1413,6 +1413,12 @@ module com_cpl
         !=====================================================
         implicit none
 
+        ! Define hard coded size of temporary arrays that will hold
+        !   the preprocessed var lists before being stored in properly
+        !   sized output arrays (currently module level)
+        integer, parameter :: temp_array_size = 100
+        integer, parameter :: temp_array_size2 = 200
+
         ! Type that will define how variable behaviour
         type variable_transfer_info
             character(32)       :: name     = ""
@@ -1448,8 +1454,19 @@ module com_cpl
         integer :: num_msgs
 
         ! storage places to build the send/receive lists
-        character(32), dimension(100) :: tmp_ocn2cpl_list, tmp_atm2cpl_list
-        character(32), dimension(100) :: tmp_cpl2ocn_list, tmp_cpl2atm_list
+        character(32), dimension(temp_array_size) :: tmp_ocn2cpl_list, tmp_atm2cpl_list
+        character(32), dimension(temp_array_size) :: tmp_cpl2ocn_list, tmp_cpl2atm_list
+
+        ! arrays used to check for duplicate variable names
+        character(32), dimension(temp_array_size2) :: tmp_varname_list
+        logical,       dimension(temp_array_size2) :: duplicates
+
+
+        ! storage place to build array of vinfo types before
+        !   storing in a properly sized module level var
+        type(cpl_vinfo_t), dimension(temp_array_size2) :: tmp_var_list
+
+        ! local vars
         integer :: mpi_tag, var_count
         logical :: namelist_found
         character(len=:), allocatable :: method
@@ -1625,6 +1642,8 @@ module com_cpl
                 ! confirm that the variable is assigned to a supported grid
                 select case ( trim(adjustl(ocn_var_list(i)%home_grid)) )
                     case ( "ocn" )
+                        ! supported grid
+                    case ( "riv" )
                         ! supported grid
                     case default
                         write(stderr,*) "   Illegal ocn grid name --> ", trim(adjustl(ocn_var_list(i)%home_grid)), " <---"
