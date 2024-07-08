@@ -1,24 +1,10 @@
+#!/bin/bash
 #=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#
 # Coupler set up prior to execution
 #=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#
 #
 # NOTE:
 #   - this script relies on CanESM_shell_functions.sh
-
-# Local Functions (these should be revaluated)
-cpl_acc_chksum() {
-  # Attempt to access a file and add a checksum for that file to a local log file
-  [ -z "$1" ] && bail "--> cpl_acc_chksum <-- requires a local file name as the first arg"
-  local_file=$1
-  [ -z "$2" ] && bail "--> cpl_acc_chksum $1 <-- requires a remote file name as the second arg"
-  remote_file=$2
-  shift 2
-  access $local_file $remote_file $* ||
-    bail "--> cpl_acc_chksum $local_file $remote_file $* <-- Unable to locate $remote_file"
-
-  [ -f "$local_file" ] &&  sha1sum $local_file >> cpl_access_log || :
-  [ -d "$local_file" ] &&  sha1sum ${local_file}/* >> cpl_access_log || :
-}
 
 echo " "
 echo "#################### Start coupler pre-processing #################"
@@ -35,16 +21,11 @@ is_defined $input_rs_date_string    || bail "cpl_prelude: input_rs_date_string m
 rm -f cpl_access_log
 touch cpl_access_log
 
-# ========================
+#~~~~~~~~~~~~~~~~~~~~~~~~~
 # Pull in Coupler Restart
-# ========================
-# require_cplrs = on  means abort when the coupler restart does not exist
-# require_cplrs = off means do not abort when the coupler restart does not exist
-require_cplrs=${require_cplrs:=on}
-ToF require_cplrs
-
+#~~~~~~~~~~~~~~~~~~~~~~~~~
 # Set coupler restart name
-cplrs_sfx="cplrs.tar"
+cplrs_sfx="cplrs"
 cplrs_file=${uxxx}_${runid}_${input_rs_date_string}_${cplrs_sfx}
 
 echo "===== cpl_prelude:  chunk_start_year = $chunk_start_year  chunk_start_month = $chunk_start_month"
@@ -53,35 +34,25 @@ echo "===== cpl_prelude:  model = $model  cplrs_file = $cplrs_file"
 rm -f cplrs_cpl_main cplrs_cpl_restart.nc
 rm -f CPL_RESTART_ARC
 
-# Try to access the restart directory. If that fails, look for the tar file.
-access CPL_RESTART_ARC $(basename $cplrs_file .tar) nocp=off || access CPL_RESTART_ARC $cplrs_file
-
-if ! tar tf CPL_RESTART_ARC &> /dev/null; then
-   # This is the directory. Checksum all files inside it.
-   sha1sum CPL_RESTART_ARC/* >> cpl_access_log
-   mv CPL_RESTART_ARC/* . || bail "Cannot get files from restart directory"
-else
-   # This is the tar file. Checksum it.
-   sha1sum CPL_RESTART_ARC >> cpl_access_log
-   # Ensure that we can overwrite existing files with files from the restart
-   tar tf CPL_RESTART_ARC | grep -v '\.nc$' | xargs -I'{}' chmod u+rw {} || :
-   tar xf CPL_RESTART_ARC || bail "Cannot extract files from $cplrs_file"
-fi
+# access the restart directory, copying it into the local dir
+#   and pull the files out
+access CPL_RESTART_ARC $cplrs_file nocp=off
+sha1sum CPL_RESTART_ARC/* >> cpl_access_log
+mv CPL_RESTART_ARC/* . || bail "Cannot get files from restart directory"
 
 release CPL_RESTART_ARC
 chmod 644 cplrs_*
 
-release cpl_restart.nc
-[ -s cplrs_cpl_restart.nc ] && mv cplrs_cpl_restart.nc cpl_restart.nc
-
-# If there was no coupler restart file found then conditionally abort
-if [ $require_cplrs -eq 1 ]; then
-  [ -s cpl_restart.nc ] || bail "cplrs_cpl_restart.nc is missing"
+rm -f cpl_restart.nc
+if is_file cplrs_cpl_restart.nc; then
+    mv cplrs_cpl_restart.nc cpl_restart.nc
 fi
 
-# ================================
-# Bring in other additional files
-# ================================
+[ -s cpl_restart.nc ] || bail "cplrs_cpl_restart.nc is missing"
+
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+# Bring in other additional files and prep if needed
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # executable
 ! is_defined $coupler_exec && bail "coupler_exec must be definied!"
 ! is_file $coupler_exec && cp ${EXEC_STORAGE_DIR}/${coupler_exec} .
@@ -99,6 +70,27 @@ else
   cpl_use_initial_conditions=".false."
 fi
 mod_nl nl_coupler_par  cpl_use_initial_conditions >> .mod_nl_$$_change.log 2>&1
+
+# new river routing parameters if desired
+if [[ "$cancpl_river_route" == ".true." ]]; then
+    rm -f cpl_river_parameters.nc
+    if is_defined $cancpl_river_param_file; then
+        # user has given a new river param file - access it
+        access cpl_river_parameters.nc $cancpl_river_param_file nocp=off
+    else
+        # assume that there should be a 'cplrs_river_parameters.nc' file present
+        if is_file cplrs_river_parameters.nc; then
+            mv cplrs_river_parameters.nc cpl_river_parameters.nc
+        else
+            bail "Coupler river routing is activated but no river params file is present!"
+        fi
+    fi
+
+    rm -f cpl_river_restart.nc
+    if is_file cplrs_river_restart.nc; then
+         mv cplrs_river_restart.nc cpl_river_restart.nc
+    fi
+fi
 
 # output main namelist for logging
 cat nl_coupler_par

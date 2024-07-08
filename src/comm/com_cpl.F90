@@ -3,22 +3,21 @@
 module com_cpl
 
   use mpi
+  use mpi_types_mod, only : group_info_t, id_coupler, id_ocean, id_atmosphere
   use, intrinsic :: iso_fortran_env, only : REAL64, INT64, REAL32, INT32, &
                                             stdin  => input_unit,         &
                                             stdout => output_unit,        &
                                             stderr => error_unit
 
-  use mpi_types_mod, only : group_info_t, id_coupler, id_ocean, id_atmosphere
-
   implicit none
-
   private
 
+  public :: stdout, stderr, stdin
   public :: impi, model_communicator
   public :: nlon_a, nlat_a, nlon_o, nlat_o, nlon_i, nlat_i
   public :: olap_a, olap_o, olap_i
   public :: nlon_a_with_olap, nlon_o_with_olap
-  public :: size_atm_grid, size_ocn_grid, size_ice_grid
+  public :: size_atm_grid, size_ocn_grid, size_ice_grid, size_rvr_grid
   public :: a_mask, a_flnd
   public :: find_cpl_vinfo
   public :: cpl_vinfo_t
@@ -41,7 +40,6 @@ module com_cpl
   public :: MPI_REAL, MPI_REAL4, MPI_REAL8, MPI_DOUBLE_PRECISION
   public :: MPI_INTEGER, MPI_INTEGER4, MPI_INTEGER8
   public :: MPI_CHARACTER, MPI_UNDEFINED, MPI_STATUS_SIZE
-  public :: stdout, stderr, stdin
   public :: define_group
   public :: com_mpi_init
   public :: cpl_initialize_events
@@ -50,6 +48,13 @@ module com_cpl
   public :: recv_data_rec, send_data_rec
   public :: bcastGroup
   public :: bcast_inter
+  public :: err_exit
+
+  ! set precision params
+  integer, parameter, public :: dp  = REAL64
+  integer, parameter, public :: sp  = REAL32
+  integer, parameter, public :: idp = INT64
+  integer, parameter, public :: isp = INT32
 
   !> Receive an array from a given rank by record name
   interface recv_data_rec
@@ -139,15 +144,8 @@ module com_cpl
     module procedure sprint_var_stats_data
   end interface
 
-
-  !--- _IMPI_ is the word size used for integer parameters
-  !--- passed in calls to mpi routines
-#ifndef _IMPI_
-#  define _IMPI_ 4
-#endif
-
   !--- Word size for integer parameters used in mpi calls
-  integer, parameter :: impi = _IMPI_
+  integer, parameter :: impi = MPI_INTEGER_KIND
 
   !--- Limit calls to MPI_COMM_RANK
   integer, public, save :: current_rank
@@ -650,6 +648,11 @@ module com_cpl
   logical, public       :: landfrac_bug = .false. !< If true, retain bug in atmospheric land mask
   character(32) , public :: windstress_remap = 'bilinear' !< Method used to remap stress from atmosphere to ocean
 
+  !> Switch to turn on river-routing calculations in CanCPL
+  !     .true.  : get overland runoff from AGCM and calculate outflow at continental edges and send to ocean
+  !     .false. : get outflow at contentinent edges from AGCM and send directly do ocean
+  logical, public :: cpl_river_route = .false.
+
   !> Namelist containing parameters that must be set for the main coupler program
   !! Values should be moved to comm_coupler_par if they need to be accessed/set across
   !! multiple programs (i.e. coupler, ocean, and agcm)
@@ -659,7 +662,7 @@ module com_cpl
         cpl_use_initial_conditions, env_model, env_start, env_runid, &
         env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, atm_forcing_from_file, &
-        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, use_routehandle_files
+        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, use_routehandle_files, cpl_river_route
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module
@@ -679,7 +682,7 @@ module com_cpl
   integer(kind=4), save :: olap_o           = 2     !< Number of points that overlap in the zonal direction for the ocean
   integer(kind=4), save :: nlon_o           = 360   !< Number of points in the zonal direction for the ocean
   integer(kind=4), save :: nlon_o_with_olap         !< Number of points in the zonal direction for the ocean including overlap points
-  integer(kind=4), save :: nlat_o           = 292   !< Number of points in the meridional direction for the ocean
+  integer(kind=4), save :: nlat_o           = 291   !< Number of points in the meridional direction for the ocean
   integer(kind=4), save :: olap_i           = 0     !< Number of points in the halo region for the ice
   integer(kind=4), save :: nlon_i           = 360   !< Number of points in the zonal direction for the ice
   integer(kind=4), save :: nlat_i           = 292   !< Number of points in the meridional direction for the ice
@@ -691,6 +694,7 @@ module com_cpl
   integer(kind=4), save :: size_atm_grid    !< total number of grid points on the atm grid
   integer(kind=4), save :: size_ocn_grid    !< total number of grid points on the ocn grid
   integer(kind=4), save :: size_ice_grid    !< total number of grid points on the ice grid
+  integer(kind=4), save :: size_rvr_grid    !< total number of grid points on the river routing grid ( only populated if in-cpl routing is used )
 
   ! These arrays define integer tags associated with certain records
   ! that are passed via MPI
@@ -804,7 +808,7 @@ module com_cpl
       end select
 
       select case (nlat_o)
-        case ( 333, 1208)
+        case ( 332, 1207)
           !--- These are expected values
         case default
           write(6,'(a,i8,a,i4)') &
@@ -1216,7 +1220,7 @@ module com_cpl
       if ( zero_count > 0 ) write(zero_str,'(a,i8)') '  zeros=',zero_count
 
       spval_str = " "
-      if ( spval_count > 0 ) write(spval_str,'(a,i8)') '  spvals=',spval_count
+      if ( spval_count > 0 ) write(spval_str,'(a,i8)') '  fillvals=',spval_count
 
       vmin_idx_str = " "
       vmax_idx_str = " "
@@ -1453,11 +1457,11 @@ module com_cpl
       integer :: verbose=0
 
       if ( verbose > 1 ) then
-        write(6,*)"define_cpl_var_list: IN"
-        flush(6)
+        write(stdout,*)"define_cpl_var_list: IN"
+        flush(stdout)
       endif
 
-      n_atm_vars = 54
+      n_atm_vars = 55
       nullify(atm_var_list)
       allocate( atm_var_list(n_atm_vars) )
       atm_var_list = &
@@ -1505,19 +1509,21 @@ module com_cpl
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('ROFO_atm',   'atm', 124, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "ROFO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SICN_atm',   'atm', 125, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SICN", &
+         cpl_vinfo_t('ROF_atm',    'atm', 125, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "ROFO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBEI_atm',   'atm', 126, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OBEI", &
+         cpl_vinfo_t('SICN_atm',   'atm', 126, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SICN", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OFSG_atm',   'atm', 127, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OFSG", &
+         cpl_vinfo_t('OBEI_atm',   'atm', 127, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OBEI", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('PMSL_atm',   'atm', 128, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "PMSL", &
+         cpl_vinfo_t('OFSG_atm',   'atm', 128, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OFSG", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SWMX_atm',   'atm', 129, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SWMX", &
+         cpl_vinfo_t('PMSL_atm',   'atm', 129, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "PMSL", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('XSRF_atm',   'atm', 130, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSRF", &
+         cpl_vinfo_t('SWMX_atm',   'atm', 130, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SWMX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('XSFX_atm',   'atm', 131, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSFX", &
+         cpl_vinfo_t('XSRF_atm',   'atm', 131, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSRF", &
+                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
+         cpl_vinfo_t('XSFX_atm',   'atm', 132, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSFX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('NAOD_atm',   'atm', 159, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XXXX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
@@ -1571,8 +1577,8 @@ module com_cpl
                      regrid_info_t('bilinear', 'fracarea', .false.) )  /)
 
       if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(atm_var_list)=",size(atm_var_list)
-        call flush(6)
+        write(stdout,*)"define_cpl_var_list: size(atm_var_list)=",size(atm_var_list)
+        flush(stdout)
       endif
 
       n_ice_vars = 1
@@ -1583,8 +1589,8 @@ module com_cpl
                      regrid_info_t('bilinear', 'fracarea', .false.) )  /)
 
       if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(ice_var_list)=",size(ice_var_list)
-        call flush(6)
+        write(stdout,*)"define_cpl_var_list: size(ice_var_list)=",size(ice_var_list)
+        flush(stdout)
       endif
 
       n_nemo_vars = 53
@@ -1699,8 +1705,8 @@ module com_cpl
                      regrid_info_t('conservative', 'fracarea', .false.) )  /)
 
       if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(nemo_var_list)=",size(nemo_var_list)
-        call flush(6)
+        write(stdout,*)"define_cpl_var_list: size(nemo_var_list)=",size(nemo_var_list)
+        flush(stdout)
       endif
 
       n_msg_vars = 5
@@ -1714,8 +1720,8 @@ module com_cpl
          cpl_vinfo_t('MSG_nemo', 'msg', 904, size_char_msg, size_char_msg, 1, 0, 1, -1, "MSGN", default_regrid )  /)
 
       if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(msg_var_list)=",size(msg_var_list)
-        call flush(6)
+        write(stdout,*)"define_cpl_var_list: size(msg_var_list)=",size(msg_var_list)
+        flush(stdout)
       endif
 
       n_misc_vars = 22
@@ -1746,8 +1752,8 @@ module com_cpl
          cpl_vinfo_t('stop_ice2cpl',  'msg', 834, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ) /)
 
       if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(misc_var_list)=",size(misc_var_list)
-        call flush(6)
+        write(stdout,*)"define_cpl_var_list: size(misc_var_list)=",size(misc_var_list)
+        flush(stdout)
       endif
 
       n_cpl_var_list = n_atm_vars + n_ice_vars + n_nemo_vars &
@@ -1778,12 +1784,12 @@ module com_cpl
       enddo
 
       if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(cpl_var_list)=",size(cpl_var_list)
-        call flush(6)
+        write(stdout,*)"define_cpl_var_list: size(cpl_var_list)=",size(cpl_var_list)
+        flush(stdout)
       endif
 
       if ( n_list /= n_cpl_var_list ) then
-        write(6,*)'define_cpl_var_list: Size mismatch.'
+        write(stderr,*)'define_cpl_var_list: Size mismatch.'
         call err_exit("define_cpl_var_list",-1)
       endif
 
@@ -2688,7 +2694,7 @@ module com_cpl
       endif
 
       !--- Define model communicator
-      call MPI_COMM_SPLIT(MPI_COMM_WORLD, 99, 1, model_communicator, ierr)
+      call MPI_COMM_SPLIT(MPI_COMM_WORLD, 99_impi, 1_impi, model_communicator, ierr)
 
       !--- Define the mpi real type according to word size on the execution machine
       if ( kind(0.0) == selected_real_kind(13) ) then
@@ -2886,17 +2892,17 @@ module com_cpl
       ! Define the masters as the lowest rank in the group and sync the group info across all ranks
       if (use_cpl) then
         call mpi_allreduce( group_info(id_coupler)%leader, &
-                            cpl_master, 1, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
+                            cpl_master, 1_impi, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
         call group_info(id_coupler)%broadcast(cpl_master, model_communicator)
       endif
       if (use_ocn) then
         call mpi_allreduce( group_info(id_ocean)%leader, &
-                            ocn_master, 1, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
+                            ocn_master, 1_impi, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
         call group_info(id_ocean)%broadcast(ocn_master, model_communicator)
       endif
       if (use_atm) then
         call mpi_allreduce( group_info(id_atmosphere)%leader, &
-                            atm_master, 1, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
+                            atm_master, 1_impi, MPI_INTEGER, MPI_MIN, model_communicator, ierr )
         call group_info(id_atmosphere)%broadcast(atm_master, model_communicator)
       endif
 
