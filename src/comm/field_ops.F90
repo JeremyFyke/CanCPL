@@ -589,8 +589,9 @@ module field_ops
 
         integer :: i, rec_size, gid
         integer(kind = idp) :: store_time_seconds
-        logical :: correct_negative_to_zero
         real(kind=8) src_dynmask_local,dst_dynmask_local
+        logical :: correct_negative_to_zero, make_default_remap
+        integer :: tmp_regrid_id
 
         ! field pointers
         real(kind = dp), pointer, dimension(:) :: yin_src_field     => null()
@@ -1094,20 +1095,23 @@ module field_ops
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
             ! NOTE: we currently copy the use of filter_group_ID from the spectral system..
             !   but work should be done to assess the need
-            call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,       &
-                                    yin_src_fld_name  = yin_src_field_name,         &
-                                    yin_src_fld       = yin_src_field,              &
-                                    yang_src_info_var = yang_src_info_varname,      &
-                                    yang_src_fld_name = yang_src_field_name,        &
-                                    yang_src_fld      = yang_src_field,             &
-                                    nemo_fld          = nemo_target_field,          &
-                                    nemo_fld_name     = nemo_output_name,           &
-                                    correct_neg2zero  = correct_negative_to_zero,   &
-                                    yyg_crctn_type    = trim(yyg_correction_type),  &
-                                    src_dynmask_value = src_dynmask_local, &
-                                    dst_dynmask_value = dst_dynmask_local)
-            gid = filter_group_ID(nemo_output_name, atm_gid)
-            call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
+            if (make_default_remap ) then
+              call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,       &
+                                      yin_src_fld_name  = yin_src_field_name,         &
+                                      yin_src_fld       = yin_src_field,              &
+                                      yang_src_info_var = yang_src_info_varname,      &
+                                      yang_src_fld_name = yang_src_field_name,        &
+                                      yang_src_fld      = yang_src_field,             &
+                                      nemo_fld          = nemo_target_field,          &
+                                      nemo_fld_size     = size_ocn_grid,              &
+                                      nemo_fld_name     = nemo_output_name,           &
+                                      correct_neg2zero  = correct_negative_to_zero,   &
+                                      yyg_crctn_type    = trim(yyg_correction_type) 
+                                      src_dynmask_value = src_dynmask_local, &
+                                      dst_dynmask_value = dst_dynmask_local)
+              gid = filter_group_ID(nemo_output_name, atm_gid)
+              call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
+            endif
 
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
             ! Clean up var specific fields
@@ -1138,9 +1142,9 @@ module field_ops
         contains
             subroutine local_yinyang2orca(yin_src_info_var, yin_src_fld_name, yin_src_fld,    &
                                           yang_src_info_var, yang_src_fld_name, yang_src_fld, &
-                                          nemo_fld, nemo_fld_name,                            &
-                                          correct_neg2zero, yyg_crctn_type,                   &
-                                          src_dynmask_value,dst_dynmask_value )
+                                          nemo_fld,nemo_fld_size, nemo_fld_name,              &
+                                          correct_neg2zero, yyg_crctn_type,
+                                          rc_dynmask_value,dst_dynmask_value )
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Regrid source yin/yang fields onto the nemo grid via:
                 !
