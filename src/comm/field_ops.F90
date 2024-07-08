@@ -583,16 +583,20 @@ module field_ops
         character(32) :: yin_src_info_varname   ! used to access src grid information
         character(80) :: yang_src_field_name    ! define name of ESMF field for logging
         character(32) :: yang_src_info_varname  ! used to access src grid information
-        character(32) :: nemo_output_name
+        character(32) :: nemo_output_name, riv_output_name
 
         integer :: i, rec_size, gid
         integer(kind = idp) :: store_time_seconds
-        logical :: correct_negative_to_zero
+        logical :: correct_negative_to_zero, make_default_remap
+        integer :: tmp_regrid_id
 
         ! field pointers
         real(kind = dp), pointer, dimension(:) :: yin_src_field     => null()
         real(kind = dp), pointer, dimension(:) :: yang_src_field    => null()
         real(kind = dp), pointer, dimension(:) :: nemo_target_field => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_target_field1 => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_target_field2 => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_target_field3 => null()
         real(kind = dp), pointer, dimension(:) :: tmp_yin_src_fld1  => null()
         real(kind = dp), pointer, dimension(:) :: tmp_yin_src_fld2  => null()
         real(kind = dp), pointer, dimension(:) :: tmp_yin_src_fld3  => null()
@@ -606,6 +610,8 @@ module field_ops
 
         curr_method = "prepare_nemo_fields_from_yy_agcm_grid"
         store_time_seconds = cpl_elapsed_time_secs
+        
+        make_default_remap=.true.
 
         ! Loop over all coupler to ocean variables, producing the desired field
         !   on the ocean grid and placing it in storage
@@ -895,16 +901,148 @@ module field_ops
                                                     time = store_time_seconds)
 
                 case("O_Runoff") ! runoff into ocean
-                    ! TEMPORARY - JUST ZERO OUT THE VALUES
-                    !   ADD PROPER CONSIDERATION ONCE THE COUPLER HAS A ROUTING ROUTINE
-                    yin_src_info_varname  = "RAIN_atm_yin"  ! for now just use rain field for info on the regrid
-                    yang_src_info_varname = "RAIN_atm_yang"
-                    yin_src_field_name    = "zero"
-                    yang_src_field_name   = "zero"
+                    if ( cpl_river_route ) then
+                      ! routing routine use two fields from GEM and remap them on the rivers' grid (not the ocean)
+                      make_default_remap=.false. 
+                      correct_negative_to_zero = .true.
 
-                    allocate(yin_src_field(nlon_a_with_olap*nlat_a), yang_src_field(nlon_a_with_olap*nlat_a)) 
-                    yin_src_field(:)  = 0
-                    yang_src_field(:) = 0
+                      ! remap the first variable ROF_atm
+                      yin_src_info_varname  = "ROF_atm_yin"
+                      yang_src_info_varname = "ROF_atm_yang"
+                      yin_src_field_name    = yin_src_info_varname
+                      yang_src_field_name   = yang_src_info_varname
+                      rec_size = store_readRecord(name = "ROF_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld1, &
+                                                      time = store_time_seconds)
+                      rec_size = store_readRecord(name = "ROF_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld1, &
+                                                      time = store_time_seconds)
+                      riv_output_name="ROF"
+                      if ( .not. cpl_var_name_exists("ROF") ) then
+                        call define_cpl_var_by_name("ROF", "riv")
+                      endif
+                      call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,       &
+                                              yin_src_fld_name  = yin_src_field_name,         &
+                                              yin_src_fld       = tmp_yin_src_fld1,           &
+                                              yang_src_info_var = yang_src_info_varname,      &
+                                              yang_src_fld_name = yang_src_field_name,        &
+                                              yang_src_fld      = tmp_yang_src_fld1,          &
+                                              nemo_fld          = tmp_target_field1,         &
+                                              nemo_fld_size     = size_rvr_grid,              &
+                                              nemo_fld_name     = riv_output_name,            &
+                                              correct_neg2zero  = correct_negative_to_zero,   &
+                                              yyg_crctn_type    = trim(yyg_correction_type) )
+                      total_runoff = reshape(tmp_target_field1(1:size_rvr_grid), shape(total_runoff))
+
+                      ! remap the second variable ROFO_atm
+                      yin_src_info_varname  = "ROFO_atm_yin"
+                      yang_src_info_varname = "ROFO_atm_yang"
+                      yin_src_field_name    = yin_src_info_varname
+                      yang_src_field_name   = yang_src_info_varname
+                      rec_size = store_readRecord(name = "ROFO_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld2, &
+                                                      time = store_time_seconds)
+                      rec_size = store_readRecord(name = "ROFO_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld2, &
+                                                      time = store_time_seconds)
+                      riv_output_name="ROFO"
+                      if ( .not. cpl_var_name_exists("ROFO") ) then
+                        call define_cpl_var_by_name("ROFO", "riv")
+                      endif
+                      call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,       &
+                                              yin_src_fld_name  = yin_src_field_name,         &
+                                              yin_src_fld       = tmp_yin_src_fld2,           &
+                                              yang_src_info_var = yang_src_info_varname,      &
+                                              yang_src_fld_name = yang_src_field_name,        &
+                                              yang_src_fld      = tmp_yang_src_fld2,          &
+                                              nemo_fld          = tmp_target_field2,         &
+                                              nemo_fld_size     = size_rvr_grid,              &
+                                              nemo_fld_name     = riv_output_name,            &
+                                              correct_neg2zero  = correct_negative_to_zero,   &
+                                              yyg_crctn_type    = trim(yyg_correction_type) )
+                      overland_runoff = reshape(tmp_target_field2(1:size_rvr_grid), shape(overland_runoff))
+
+                      ! remap the conservative test
+                      riv_output_name="test_ROFO"
+                      if ( .not. cpl_var_name_exists("test_ROFO") ) then
+                        call define_cpl_var_by_name("test_ROFO", "riv")
+                      endif
+                      allocate(tmp_yin_src_fld3(size(tmp_yin_src_fld2)), tmp_yang_src_fld3(size(tmp_yang_src_fld2)) )
+                      tmp_yin_src_fld3=1.
+                      tmp_yang_src_fld3=1.
+                      call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,       &
+                                              yin_src_fld_name  = yin_src_field_name,         &
+                                              yin_src_fld       = tmp_yin_src_fld3,           &
+                                              yang_src_info_var = yang_src_info_varname,      &
+                                              yang_src_fld_name = yang_src_field_name,        &
+                                              yang_src_fld      = tmp_yang_src_fld3,          &
+                                              nemo_fld          = tmp_target_field3,         &
+                                              nemo_fld_size     = size_rvr_grid,              &
+                                              nemo_fld_name     = riv_output_name,            &
+                                              correct_neg2zero  = correct_negative_to_zero,   &
+                                              yyg_crctn_type    = trim(yyg_correction_type) )
+                      conserv_test = reshape(tmp_target_field3(1:size_rvr_grid), shape(conserv_test))
+                      deallocate(tmp_target_field3)
+
+                      ! Calculate runoff at continental edges on the river grid
+                      call river_routing(               fout = output_ocean_flux,  &
+                                           previous_gw_store = river_state%gw_storage, &
+                                           previous_sw_store = river_state%sw_storage, &
+                                         previous_sw_outflow = river_state%sw_outflow, &
+                                          previous_sw_inflow = river_state%sw_inflow, &
+                                              previous_depth = river_state%river_depth, &
+                                         previous_gw_outflow = river_state%gw_output, &
+                                                         rof = total_runoff, &
+                                                        rofo = overland_runoff, &
+                                         ocean_fraction_mask = river_grid_flno_mask, &
+                                          lake_fraction_mask = river_state%lake_frac_mask, &
+                                                       slope = river_state%slope, &
+                                                       width = river_state%width, &
+                                           geodesic_distance = river_state%geodesic_distance, &
+                                              flow_direction = river_state%flow_direction, &
+                                                    gw_delay = river_state%gw_delay, &
+                                               neighbour_lat = river_state%neighbour_lat, &
+                                               neighbour_lon = river_state%neighbour_lon, &
+                                                   cell_area = river_grid_areas, &
+                                                basin_number = river_state%basin_num, &
+                                               coupling_freq = cpl_atm_freq, &
+                                             day_of_the_year = cpl_day_of_year)
+
+                      ! Regrid runoff at continental edges to ocean grid
+                      ! -- first define/get the regrid id
+                      call find_regrid_id(id = tmp_regrid_id, &
+                                          src_grid_name = "CPL River Route Grid", &
+                                          dst_grid_name = "ORCA1 T Grid", &
+                                          regrid_method = "conservative", &
+                                          use_src_mask  = .false., &
+                                          use_dst_mask  = .true., &
+                                          src_mask_values = (/0/), &
+                                          dst_mask_values = (/0/), &
+                                          src_grid_id = id_river_grid, &
+                                          dst_grid_id = id_ocn_grid, &
+                                          create = .true.)
+
+                      ! -- execute River Grid -> OCN
+                      allocate( tmp_target_field3(max(size_rvr_grid,size_ocn_grid)) )
+                      tmp_target_field3(:) = 0
+                      tmp_target_field3(1:size_rvr_grid) = reshape(output_ocean_flux, (/size_rvr_grid/))
+                      call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = tmp_target_field3, &
+                                              src_olap = 0, dst_olap = 2, missing_value = 0.0_dp)
+
+                      ! Store in wrk2 to be stored below
+                      allocate( nemo_target_field(size_ocn_grid) )
+                      nemo_target_field = tmp_target_field3(1:size_ocn_grid)
+                      gid = filter_group_ID(nemo_output_name, atm_gid)
+                      call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
+
+                    else
+                      ! ZERO OUT THE VALUES
+                      !   GEM does not have an internal routing routine
+                      yin_src_info_varname  = "RAIN_atm_yin"  ! for now just use rain field for info on the regrid
+                      yang_src_info_varname = "RAIN_atm_yang"
+                      yin_src_field_name    = "zero"
+                      yang_src_field_name   = "zero"
+  
+                      allocate(yin_src_field(nlon_a_with_olap*nlat_a), yang_src_field(nlon_a_with_olap*nlat_a)) 
+                      yin_src_field(:)  = 0
+                      yang_src_field(:) = 0
+                    endif
 
                 case("O_AtmCO2") ! co2 concentration (from atm)
                     yin_src_info_varname  = "CO2_atm_yin"
@@ -947,18 +1085,21 @@ module field_ops
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
             ! NOTE: we currently copy the use of filter_group_ID from the spectral system..
             !   but work should be done to assess the need
-            call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,       &
-                                    yin_src_fld_name  = yin_src_field_name,         &
-                                    yin_src_fld       = yin_src_field,              &
-                                    yang_src_info_var = yang_src_info_varname,      &
-                                    yang_src_fld_name = yang_src_field_name,        &
-                                    yang_src_fld      = yang_src_field,             &
-                                    nemo_fld          = nemo_target_field,          &
-                                    nemo_fld_name     = nemo_output_name,           &
-                                    correct_neg2zero  = correct_negative_to_zero,   &
-                                    yyg_crctn_type    = trim(yyg_correction_type) )
-            gid = filter_group_ID(nemo_output_name, atm_gid)
-            call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
+            if (make_default_remap ) then
+              call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,       &
+                                      yin_src_fld_name  = yin_src_field_name,         &
+                                      yin_src_fld       = yin_src_field,              &
+                                      yang_src_info_var = yang_src_info_varname,      &
+                                      yang_src_fld_name = yang_src_field_name,        &
+                                      yang_src_fld      = yang_src_field,             &
+                                      nemo_fld          = nemo_target_field,          &
+                                      nemo_fld_size     = size_ocn_grid,              &
+                                      nemo_fld_name     = nemo_output_name,           &
+                                      correct_neg2zero  = correct_negative_to_zero,   &
+                                      yyg_crctn_type    = trim(yyg_correction_type) )
+              gid = filter_group_ID(nemo_output_name, atm_gid)
+              call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
+            endif
 
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
             ! Clean up var specific fields
@@ -966,6 +1107,9 @@ module field_ops
             if ( associated(yin_src_field) )        deallocate(yin_src_field)
             if ( associated(yang_src_field) )       deallocate(yang_src_field)
             if ( associated(nemo_target_field) )    deallocate(nemo_target_field)
+            if ( associated(tmp_target_field1) )    deallocate(tmp_target_field1)
+            if ( associated(tmp_target_field2) )    deallocate(tmp_target_field2)
+            if ( associated(tmp_target_field3) )    deallocate(tmp_target_field3)
             if ( associated(tmp_yin_src_fld1) )     deallocate(tmp_yin_src_fld1)
             if ( associated(tmp_yin_src_fld2) )     deallocate(tmp_yin_src_fld2)
             if ( associated(tmp_yin_src_fld3) )     deallocate(tmp_yin_src_fld3)
@@ -986,7 +1130,7 @@ module field_ops
         contains
             subroutine local_yinyang2orca(yin_src_info_var, yin_src_fld_name, yin_src_fld,    &
                                           yang_src_info_var, yang_src_fld_name, yang_src_fld, &
-                                          nemo_fld, nemo_fld_name,                            &
+                                          nemo_fld,nemo_fld_size, nemo_fld_name,              &
                                           correct_neg2zero, yyg_crctn_type)
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Regrid source yin/yang fields onto the nemo grid via:
@@ -1019,6 +1163,7 @@ module field_ops
                 character(*),                  intent(in) :: nemo_fld_name
                 character(*),                  intent(in) :: yyg_crctn_type
                 logical,                       intent(in) :: correct_neg2zero
+                integer,                       intent(in) :: nemo_fld_size
                 real(kind = dp), dimension(1:(atm_nlon*atm_nlat)), intent(in) :: yin_src_fld, yang_src_fld  ! source values on yin/yang grids
 
                 ! OUTPUTS
@@ -1027,7 +1172,6 @@ module field_ops
                 ! LOCAL
                 type(cpl_vinfo_t) :: nemo_dest_var_info
                 character(:), allocatable :: crctn_varname
-                integer                                :: nemo_fld_size
                 integer                                :: atm_fld_size
                 real(kind = dp), pointer, dimension(:) :: nemo_yin_contribution
                 real(kind = dp), pointer, dimension(:) :: nemo_yang_contribution
@@ -1048,7 +1192,6 @@ module field_ops
                 ! Get the destination regrid information
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 nemo_dest_var_info = find_cpl_vinfo(name = trim(nemo_fld_name))
-                nemo_fld_size = (nemo_dest_var_info%nlon + nemo_dest_var_info%olap)*nemo_dest_var_info%nlat
                 atm_fld_size  = atm_nlon*atm_nlat ! needs to be updated if olap /= 0
 
                 !~~~~~~~~~~~~~~~~~~~
@@ -2274,9 +2417,9 @@ module field_ops
                                     src_grid_name = "CPL River Route Grid", &
                                     dst_grid_name = "ORCA1 T Grid", &
                                     regrid_method = "conservative", &
-                                    use_src_mask  = .true., &
+                                    use_src_mask  = .false., &
                                     use_dst_mask  = .true., &
-                                    src_mask_values = (/1/), &
+                                    src_mask_values = (/0/), &
                                     dst_mask_values = (/0/), &
                                     src_grid_id = id_river_grid, &
                                     dst_grid_id = id_ocn_grid, &

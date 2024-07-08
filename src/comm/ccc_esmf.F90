@@ -4294,6 +4294,14 @@ module ccc_esmf
           endif
           grid_id = id_ocn_grid
 
+        case ("riv")
+          if ( id_river_grid < 0 ) then
+            write(stderr,*)"find_grid_id: 'ocn' gird not initialized!"
+            flush(stderr)
+            call err_exit("find_grid_id", -4)
+          endif
+          grid_id = id_river_grid
+
         case default
           !--- Is this a file name
           !--- A missing grid does not result in an abort in this case
@@ -4455,14 +4463,14 @@ module ccc_esmf
         !--- Define the atm grid using coordinate info passed from the AGCM at runtime
         !TODO: Think on a better way to branch this
         if ( use_gem ) then
-            id_atm_yin_grid  = 3
+            id_atm_yin_grid  = 1
             call define_esmf_grid(grid_id = id_atm_yin_grid, grid_title = "AGCM Yin Grid", grid_type = "noperi", &
                                         center_latitudes  = atm_center_lats_yin, &
                                         center_longitudes = atm_center_lons_yin, &
                                         corner_latitudes  = atm_corner_lats_yin, &
                                         corner_longitudes = atm_corner_lons_yin, &
                                         normalized_cell_areas = atm_cell_areas_yin/(atm_earth_radius**2))
-            id_atm_yang_grid = 4
+            id_atm_yang_grid = 2
             call define_esmf_grid(grid_id = id_atm_yang_grid, grid_title = "AGCM Yang Grid", grid_type = "noperi", &
                                         center_latitudes  = atm_center_lats_yang, &
                                         center_longitudes = atm_center_lons_yang, &
@@ -4495,7 +4503,7 @@ module ccc_esmf
         endif
       else
         !--- Define the ocean grid using coordinate info passed from NEMO at runtime
-        id_ocn_grid = 2
+        id_ocn_grid = 3
         call define_grid_from_nemo_coords(id_ocn_grid)
 
         if (verbose > 0) then
@@ -4512,7 +4520,7 @@ module ccc_esmf
       !--- Read the default ice grid desciption file if present
       id_ice_grid = -1
       if ( len_trim(ice_grid_desc) > 0 ) then
-        id_ice_grid = 3
+        id_ice_grid = 5
         call define_grid_from_file(id_ice_grid, trim(ice_grid_desc))
 
         if (verbose > 0) then
@@ -4555,7 +4563,7 @@ module ccc_esmf
         allocate(wrk_array(max(size_rvr_grid, size(nemo_tmask))))
 
         ! fill input buffer with source field (nemo binary mask)
-        wrk_array(:) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
+        wrk_array(1:nemo_jpiglo*nemo_jpjglo) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
 
         ! execute the regrid
         call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
