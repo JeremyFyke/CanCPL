@@ -13,4 +13,5 @@ build/Makefile.CPL
 build/Makefile.AGCMdeps
 build/Makefile.CanDIAG
 build/cancpl.exe
+build/cancpl_gem
 build/include/*

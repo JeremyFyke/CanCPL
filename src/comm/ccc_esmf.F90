@@ -5446,7 +5446,8 @@ module ccc_esmf
         !=======
         ! LOCAL
         !=======
-        integer                            :: num_lats, num_lons, i, j
+        integer                            :: i, j
+        integer(ESMF_KIND_I)               :: num_lats, num_lons
         integer                            :: file_id_max, file_id
         integer(ESMF_KIND_I)               :: esmf_rc
         character(128)                     :: strng, sfx, method
@@ -5582,7 +5583,7 @@ module ccc_esmf
         ! Assign values to grid
         !~~~~~~~~~~~~~~~~~~~~~~~
         ! LONGITUDE AT CENTERS
-        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=1, staggerloc = ESMF_STAGGERLOC_CENTER, &
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=1_ESMF_KIND_I, staggerloc = ESMF_STAGGERLOC_CENTER, &
                                 farrayPtr = pt_lons_at_grid_centers, rc = esmf_rc)
         if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
         write(stdout,*) "Cell center longitude size (lon,lat) = ", &
@@ -5590,7 +5591,7 @@ module ccc_esmf
         pt_lons_at_grid_centers = center_longitudes(:,:)
 
         ! LATITUDE AT CENTERS
-        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=2, staggerloc = ESMF_STAGGERLOC_CENTER, &
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=2_ESMF_KIND_I, staggerloc = ESMF_STAGGERLOC_CENTER, &
                                 farrayPtr = pt_lats_at_grid_centers, rc = esmf_rc)
         if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
         write(stdout,*) "Cell center latitude size (lon,lat) = ", &
@@ -5598,7 +5599,7 @@ module ccc_esmf
         pt_lats_at_grid_centers = center_latitudes(:,:)
 
         ! LONGITUDE AT CORNERS
-        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=1, staggerloc = ESMF_STAGGERLOC_CORNER, &
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=1_ESMF_KIND_I, staggerloc = ESMF_STAGGERLOC_CORNER, &
                                 farrayPtr = pt_lons_at_grid_corners, rc = esmf_rc)
         if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
         write(stdout,*) "Cell corner longitude size (lon,lat) = ", &
@@ -5606,7 +5607,7 @@ module ccc_esmf
         pt_lons_at_grid_corners = corner_longitudes(:,:)
 
         ! LATITUDE AT CORNERS
-        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=2, staggerloc = ESMF_STAGGERLOC_CORNER, &
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=2_ESMF_KIND_I, staggerloc = ESMF_STAGGERLOC_CORNER, &
                                 farrayPtr = pt_lats_at_grid_corners, rc = esmf_rc)
         if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
         write(stdout,*) "Cell corner latitude size (lon,lat) = ", &

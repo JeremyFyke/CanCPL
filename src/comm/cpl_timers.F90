@@ -87,8 +87,8 @@ contains
         !~~~~~~~
         ! LOCAL
         !~~~~~~~
-        integer :: timer_index, ierr
-        logical :: mpi_has_been_initialized
+        integer         :: timer_index, ierr
+        logical(kind=4) :: mpi_has_been_initialized
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Make sure MPI has been initialized and initialize if not

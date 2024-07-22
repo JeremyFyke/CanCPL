@@ -441,17 +441,18 @@ module restart
         ! --- Inputs
         character(*),                                      intent(in)  :: rs_file
         character(*),                                      intent(in)  :: time_string
-        integer(kind=4),                                   intent(out) :: rs_fid
+        integer(isp),                                      intent(out) :: rs_fid
         character(16),          allocatable, dimension(:), intent(out) :: uniq_short_grid_names
         type(restart_var_info), allocatable, dimension(:), intent(out) :: restart_vars
 
         !--- Local
-        integer       :: ncstat, i, grid_id, j, grid_info_ind, vid
+        integer       :: grid_id
+        integer(isp)  :: ncstat, i, j, grid_info_ind, vid
+        integer(isp)  :: nlat, nlon, olap
         integer       :: error_num = 1
         character(16) :: shrt_grid_name
         character(32) :: dim_var_name
         integer       :: num_restart_vars, num_uniq_grids
-        integer       :: nlat, nlon, olap
         real, pointer, dimension(:,:) :: grid_lats => null() ! ugh these aren't used as pointers but we need to match
         real, pointer, dimension(:,:) :: grid_lons => null() !   the get_grid_coord interface..
         real, allocatable, dimension(:,:) :: lons_with_overlap
@@ -464,11 +465,11 @@ module restart
         !   can be achieved via its short grid name
         type grid_restart_info
             character(16) :: shrt_grid_name
-            integer       :: nlon_id
-            integer       :: nlat_id
-            integer       :: lons_id
-            integer       :: lats_id
-            integer       :: expected_lon_overlap
+            integer(isp)  :: nlon_id
+            integer(isp)  :: nlat_id
+            integer(isp)  :: lons_id
+            integer(isp)  :: lats_id
+            integer(isp)  :: expected_lon_overlap
         end type grid_restart_info
         type(grid_restart_info), allocatable, dimension(:) :: grid_dim_var_ids
 
