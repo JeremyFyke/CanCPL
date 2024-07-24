@@ -986,17 +986,17 @@ module field_ops
                 case("O_MSLP")   ! mean sea level pressure
                     yin_src_info_varname  = "PMSL_atm_yin"
                     yang_src_info_varname = "PMSL_atm_yang"
-                    yin_src_field_name    = "PMSL_atm_yin div by 1013.25"
-                    yang_src_field_name   = "PMSL_atm_yang div by 1013.25"
+                    yin_src_field_name    = "PMSL_atm_yin multiply by 100."
+                    yang_src_field_name   = "PMSL_atm_yang multiply by 100."
 
                     rec_size = store_readRecord(name = "PMSL_atm_yin", gid = atm_gid, fdata = yin_src_field, &
                                                     time = store_time_seconds)
                     rec_size = store_readRecord(name = "PMSL_atm_yang", gid = atm_gid, fdata = yang_src_field, &
                                                     time = store_time_seconds)
 
-                    ! convert from hPa to atm
-                    yin_src_field  = yin_src_field/1013.25
-                    yang_src_field = yang_src_field/1013.25
+                    ! convert from hPa to Pa
+                    yin_src_field  = yin_src_field*100.
+                    yang_src_field = yang_src_field*100.
 
                 case default
                     write(stderr,*) curr_method, ": Unknown field name --> ", trim(cpl2ocn_name(i)), " <--"

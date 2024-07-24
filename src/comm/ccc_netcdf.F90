@@ -1434,7 +1434,7 @@ call xit("read_NEMO_mesh_mask_file",-99)
           ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
-          strng = "atm"
+          strng = "Pa"
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
