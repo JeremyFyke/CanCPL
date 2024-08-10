@@ -57,9 +57,9 @@ contains
         integer,                                             intent(out) :: agcm_root
         character(32), allocatable, dimension(:),            intent(out) :: send_sequence
         character(32), allocatable, dimension(:),            intent(out) :: recv_sequence
-        real(kind = sp), dimension(num_lon,num_lat*2),       intent(in ) :: yinyang_center_lons, yinyang_center_lats
-        real(kind = sp), dimension(num_lon+1,(num_lat+1)*2), intent(in ) :: yinyang_corner_lons, yinyang_corner_lats
-        real(kind = sp), dimension(num_lon,num_lat*2),       intent(in ) :: yinyang_cell_areas
+        real(kind = dp), dimension(num_lon,num_lat*2),       intent(in ) :: yinyang_center_lons, yinyang_center_lats
+        real(kind = dp), dimension(num_lon+1,(num_lat+1)*2), intent(in ) :: yinyang_corner_lons, yinyang_corner_lats
+        real(kind = dp), dimension(num_lon,num_lat*2),       intent(in ) :: yinyang_cell_areas
 
         ! LOCAL
         integer :: myrank, ierror, i, j, indx
@@ -178,9 +178,9 @@ contains
         implicit none
 
         ! ARGS
-        real(kind = sp), dimension(:,:), intent(in) :: yinyang_center_lons, yinyang_center_lats
-        real(kind = sp), dimension(:,:), intent(in) :: yinyang_corner_lons, yinyang_corner_lats
-        real(kind = sp), dimension(:,:), intent(in) :: yinyang_cell_areas
+        real(kind = dp), dimension(:,:), intent(in) :: yinyang_center_lons, yinyang_center_lats
+        real(kind = dp), dimension(:,:), intent(in) :: yinyang_corner_lons, yinyang_corner_lats
+        real(kind = dp), dimension(:,:), intent(in) :: yinyang_cell_areas
 
         ! allocate the yin/yang grid arrays
         allocate(atm_center_lats_yin  (atm_nlon  ,atm_nlat  ), &
@@ -397,7 +397,7 @@ contains
         implicit none
 
         ! INPUTS
-        real, dimension(:,:), intent(in) :: fld
+        real(kind = dp), dimension(:,:), intent(in) :: fld
         character(*),         intent(in) :: fld_basename
 
         ! LOCAL
