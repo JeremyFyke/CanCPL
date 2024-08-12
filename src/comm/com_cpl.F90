@@ -17,8 +17,8 @@ module com_cpl
 
   public :: stdout, stderr, stdin
   public :: impi, model_communicator
-  public :: nlon_a, nlat_a, nlon_o, nlat_o, nlon_i, nlat_i
-  public :: olap_a, olap_o, olap_i
+  public :: nlon_a, nlat_a, nlon_o, nlat_o, nlon_i, nlat_i, nlon_r, nlat_r
+  public :: olap_a, olap_o, olap_i, olap_r
   public :: nlon_a_with_olap, nlon_o_with_olap
   public :: size_atm_grid, size_ocn_grid, size_ice_grid, size_rvr_grid
   public :: find_cpl_vinfo
@@ -703,9 +703,12 @@ module com_cpl
   integer(kind=4), save :: olap_i           = 0     !< Number of points in the halo region for the ice
   integer(kind=4), save :: nlon_i           = 360   !< Number of points in the zonal direction for the ice
   integer(kind=4), save :: nlat_i           = 292   !< Number of points in the meridional direction for the ice
+  integer(kind=4), save :: olap_r           = 0     !< Number of points in the halo region for the ice
+  integer(kind=4), save :: nlon_r           = 720   !< Number of points in the zonal direction for the ice
+  integer(kind=4), save :: nlat_r           = 360   !< Number of points in the meridional direction for the ice
 
   public :: comm_coupler_horz_dims
-  namelist /comm_coupler_horz_dims/ nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o, nlon_i, nlat_i, olap_i
+  namelist /comm_coupler_horz_dims/ nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o, nlon_i, nlat_i, olap_i, nlon_r, nlat_r, olap_r
 
   ! total grid sizes (get derived from horz. dims)
   integer(kind=4), save :: size_atm_grid    !< total number of grid points on the atm grid
@@ -821,6 +824,9 @@ module com_cpl
 
       ! number of elements on the ice 2D grid
       size_ice_grid = (nlon_i+olap_i) * nlat_i
+
+      ! number of elements on the river 2D grid
+      size_rvr_grid = (nlon_r+olap_r) * nlat_r
 
       !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
       ! read in variable list namelists and populate global var information
@@ -1956,6 +1962,23 @@ module com_cpl
           tmp_vinfo%nlon     = nlon_o
           tmp_vinfo%nlat     = nlat_o
           tmp_vinfo%olap     = olap_o
+          tmp_vinfo%ncopy    = 1
+          tmp_vinfo%freq     = 0
+          tmp_vinfo%ccc_name = name(1:n)
+          tmp_vinfo%regrid%method       = 'conservative'
+          tmp_vinfo%regrid%norm_opt     = 'fracarea'
+          tmp_vinfo%regrid%use_src_mask = .false.
+          tmp_vinfo%regrid%use_dst_mask = .false.
+          !--- Add this variable defintion
+          call add_cpl_var(tmp_vinfo, exists=0, verbosity=cpl_verbosity)
+        case ("riv")
+          tmp_vinfo%name     = trim(adjustl(name))
+          tmp_vinfo%grid     = trim(adjustl(grid))
+          tmp_vinfo%tag      = cpl_var_new_tag(5000)
+          tmp_vinfo%size     = size_rvr_grid
+          tmp_vinfo%nlon     = nlon_r
+          tmp_vinfo%nlat     = nlat_r
+          tmp_vinfo%olap     = olap_r
           tmp_vinfo%ncopy    = 1
           tmp_vinfo%freq     = 0
           tmp_vinfo%ccc_name = name(1:n)
