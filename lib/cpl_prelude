@@ -1,3 +1,4 @@
+#!/bin/bash
 #=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#
 # Coupler set up prior to execution
 #=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#
@@ -35,6 +36,33 @@ sha1sum $coupler_exec >> cpl_access_log
 for f in $coupler_namelists; do
   ! is_file $f && cp ${WRK_DIR}/config/namelists/${f} .
 done
+
+# new river routing parameters if desired
+if [[ "$cancpl_river_route" == ".true." ]]; then
+    rm -f cpl_river_parameters.nc
+    if is_defined $cancpl_river_param_file; then
+        # user has given a new river param file - access it
+        access cpl_river_parameters.nc $cancpl_river_param_file nocp=off
+    else
+        # assume that there should be a 'cplrs_river_parameters.nc' file present
+        if is_file cplrs_river_parameters.nc; then
+            mv cplrs_river_parameters.nc cpl_river_parameters.nc
+        else
+            bail "Coupler river routing is activated but no river params file is present!"
+        fi
+    fi
+
+    rm -f cpl_river_restart.nc
+    if is_file cplrs_river_restart.nc; then
+       mv cplrs_river_restart.nc cpl_river_restart.nc
+    fi
+fi
+
+if [[ "$cancpl_use_initial_conditions" == ".true." ]] && [[ "$job_start_date" != "$run_start_date" ]]; then
+    # toggle initial condition switch so we use restarts produced from previous chunks
+    cpl_use_initial_conditions=.false.
+    mod_nl nl_coupler_par cpl_use_initial_conditions
+fi
 
 # output main namelist for logging
 cat nl_coupler_par

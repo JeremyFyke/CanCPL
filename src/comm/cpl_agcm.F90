@@ -355,25 +355,15 @@ module cpl_agcm
       !--- Send fields from the AGCM to the ocean via the coupler
       !******************************************************************
       subroutine coupler_out ( &
-      ufspal,vfspal,ufsopal,vfsopal,ufsipal,vfsipal, &
-      rofopal,rivogrd, &
-      gtpal,sicpak,sicnpak,snopako,ofsgpal,fsgopal,fsgipal, &
-      pmslpal,swapal,co2srfpal,slimpal, &
-      SLIMPlw,SLIMPsh,SLIMPlh,GTPAX, &
-      hseapal,begopal,begipal,rainspal,snowspal,bwgopal,bwgipal, &
-      ntrac,ijpak,lon1,ilat,nlat,mynode, &
-      luia,khem,npgg,k,ngll, &
+          ufspal,vfspal,ufsopal,vfsopal,ufsipal,vfsipal, &
+          rofopal,rofpal,rivogrd, &
+          gtpal,sicpak,sicnpak,snopako,ofsgpal,fsgopal,fsgipal, &
+          pmslpal,swapal,xsrfpal,slimpal, &
+          SLIMPlw,SLIMPsh,SLIMPlh,GTPAX, &
+          hseapal,begopal,begipal,rainspal,snowspal,bwgopal,bwgipal, &
+          ntrac,ijpak,lon1,ilat,nlat,mynode, &
+          luia,khem,npgg,k,ngll,ico2 &
       )
-
-      !--- Oct 10, 2018 - M.Lazare.
-      !---   Unused old coupler fields and CLASS/CTEM fields removed.
-      !--- Feb 2017 - L.Solheim
-      !---   Moved from updates to the current location in the coupler repo
-      !--- April 22,2016 - L.Solheim
-      !---   Remove all externally defined tag arrays
-      !---   Complete rewrite to process atm_send_var
-      !--- July 06,2015 - M.Lazare.
-      !---   Created
 
       implicit none
 
@@ -384,7 +374,8 @@ module cpl_agcm
 
       real, dimension (ijpak)      :: co2srfpal
       real, dimension (ijpak)      :: ufspal,vfspal, &
-                                      rofopal,pmslpal,swapal
+                                      rofopal,pmslpal,swapal, &
+                                      rofpal
       real, dimension (ijpak)      :: gtpal,sicpak,sicnpak, &
                                       snopako,ofsgpal,fsgopal,fsgipal, &
                                       hseapal,begopal,begipal,slimpal, &
@@ -395,7 +386,7 @@ module cpl_agcm
 
       !--- Array sizes etc
       integer   :: ntrac,ijpak,lon1,ilat,nlat
-      integer   :: luia,khem,npgg,k,ngll
+      integer   :: luia,khem,npgg,k,ngll,ico2
       integer*4 :: mynode
 
       !--- Local
@@ -470,6 +461,12 @@ module cpl_agcm
               CALL MPI_PUTGGB2(ROFOPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
                               NC4TO8("ROFO"),1,GLL,WRKS,atag)
               ROFOPAL = 0.0
+
+            case ("ROF_atm")
+              !--- Total runoff (including drainage through the base of the soil model) 
+              CALL MPI_PUTGGB2(ROFPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
+                              NC4TO8("ROF"),1,GLL,WRKS,atag)
+              ROFPAL = 0.0
 
             case ("RIVO_atm")
               !--- River runoff over land

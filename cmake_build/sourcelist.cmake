@@ -5,6 +5,7 @@ set(coupler_source
     ../src/drivers/cpl_gem_main_mod.F90
     ../src/comm/com_cpl.F90
     ../src/comm/mpi_types.F90
+    ../src/comm/river_route.F90
     ../src/comm/store.F90
     ../src/comm/restart.F90
     ../src/comm/history.F90
