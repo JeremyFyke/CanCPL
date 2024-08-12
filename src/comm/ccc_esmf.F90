@@ -4538,7 +4538,6 @@ module ccc_esmf
       if ( cpl_river_route ) then
         ! TODO: consider making this its own subroutine
         !-- Define Grid
-        size_rvr_grid = size(river_grid_flno_mask)
         id_river_grid = 4
         call define_esmf_grid(grid_id = id_river_grid, grid_title = "CPL River Route Grid", grid_type = "1peri",        &
                                 center_latitudes = river_state%lats,      center_longitudes = river_state%lons,         &
