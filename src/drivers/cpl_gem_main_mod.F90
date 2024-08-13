@@ -258,6 +258,9 @@ contains
             call err_exit("cpl_shutdown", -1)
         endif
         call restart_write(trim(cpl_rs_file_name_out), time_string)
+        if ( cpl_river_route ) then
+           call write_river_route_restart(trim(cpl_river_restart_file_out), trim(time_string))
+        end if
 
         ! Print timers
         call print_timers()
