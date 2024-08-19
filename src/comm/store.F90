@@ -1113,10 +1113,10 @@ module store
       integer, intent(in) :: gid
 
       !--- User supplied space for field data array
-      real(kind=8), dimension(:), pointer, intent(out) :: fdata
+      real(kind=8), dimension(:), pointer, intent(inout) :: fdata
 
       !--- Optional user supplied space for the ibuf array
-      integer(kind=8), dimension(:), pointer, intent(out), optional :: ibuf
+      integer(kind=8), dimension(:), pointer, intent(inout), optional :: ibuf
 
       !--- Optionally request the record at a particular index in the list
       !--- If idx is negative then count backwards from the end of the list
