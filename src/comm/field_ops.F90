@@ -1607,6 +1607,7 @@ module field_ops
       real(kind=8), dimension(:,:), pointer :: rnf_out   => null()
       real(kind=8), dimension(:,:), pointer :: rnf_tmask => null()
       real(kind=8), dimension(:,:), pointer :: rnf_area  => null()
+      real(ESMF_KIND_R8) :: local_src_dynmask_value,local_dst_dynmask_value
 
       !--- ESMF error string
       character(:), allocatable :: curr_method
