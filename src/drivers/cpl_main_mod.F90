@@ -1,5 +1,4 @@
 module cpl_main_mod
-
   use mpi
 
   use ESMF
@@ -22,7 +21,11 @@ module cpl_main_mod
   use com_cpl,  only : comm_coupler_horz_dims, nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o
   use com_cpl,  only : nlon_i, nlat_i, olap_i
   use com_cpl,  only : init_common_coupler_parameters
-  use com_cpl,  only : stdout, stderr
+  use com_cpl,  only : stdout, stdin, stderr
+
+  ! TODO: assess placement of these various things and see if we can better organize things
+  use com_cpl,      only : cpl_river_route
+  use river_route,  only : river_routing_init, write_river_route_restart
 
   use ccc_io, only : dump_farray
   use store
@@ -122,6 +125,14 @@ module cpl_main_mod
   integer, external :: me32o64, inteflt
   integer :: intsize, machine
   common /machtyp/ machine, intsize
+
+  ! Options to control river-routing in CanCPL
+  !     If activated (cpl_river_route = .true.) the coupler expects to receive runoff overland from the AGCM,
+  !     and uses that to calculate river outflow at the continental edges. If deactivated, expectes to receive
+  !     the river outflow directly from the AGCM.
+  character(len=256), public :: cpl_river_param_file       = "cpl_river_parameters.nc"
+  character(len=256), public :: cpl_river_restart_file_in  = "cpl_river_restart.nc"
+  character(len=256), public :: cpl_river_restart_file_out = "cpl_river_restart_out.nc"
 
 contains
 

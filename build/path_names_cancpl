@@ -14,7 +14,8 @@
 ../src/comm/com_cpl.F90
 ../src/comm/history.F90
 ../src/comm/clip_boundary_values.F90
+../src/comm/mpi_types.F90
+../src/comm/river_route.F90
 ../src/drivers/cpl_main.F90
 ../src/drivers/cpl_main_mod.F90
-../src/comm/mpi_types.F90
 ../src/comm/cpl_timers.F90

@@ -18,6 +18,8 @@ module field_ops
   use timer
   use restart
   use spreading
+  use river_route, only: river_state, river_routing, river_grid_areas, &
+                         total_runoff, overland_runoff, output_ocean_flux, conserv_test
 
   implicit none; private
 
@@ -581,16 +583,25 @@ module field_ops
         character(32) :: yin_src_info_varname   ! used to access src grid information
         character(80) :: yang_src_field_name    ! define name of ESMF field for logging
         character(32) :: yang_src_info_varname  ! used to access src grid information
-        character(32) :: nemo_output_name
+        character(32) :: nemo_output_name, riv_output_name
 
         integer :: i, rec_size, gid
         integer(kind = idp) :: store_time_seconds
-        logical :: correct_negative_to_zero
+        logical :: correct_negative_to_zero, make_default_remap
+        integer :: tmp_regrid_id
+
+        ! netcdf write fariable
+        logical :: exist_riv_out  ! detect if cpl_history_riv file exist
+        integer(kind=4),save :: fid, vid(20), dimid(10)
+        integer, save :: nrec
 
         ! field pointers
         real(kind = dp), pointer, dimension(:) :: yin_src_field     => null()
         real(kind = dp), pointer, dimension(:) :: yang_src_field    => null()
         real(kind = dp), pointer, dimension(:) :: nemo_target_field => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_target_field1 => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_target_field2 => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_target_field3 => null()
         real(kind = dp), pointer, dimension(:) :: tmp_yin_src_fld1  => null()
         real(kind = dp), pointer, dimension(:) :: tmp_yin_src_fld2  => null()
         real(kind = dp), pointer, dimension(:) :: tmp_yin_src_fld3  => null()
@@ -604,6 +615,8 @@ module field_ops
 
         curr_method = "prepare_nemo_fields_from_yy_agcm_grid"
         store_time_seconds = cpl_elapsed_time_secs
+        
+        make_default_remap=.true.
 
         ! Loop over all coupler to ocean variables, producing the desired field
         !   on the ocean grid and placing it in storage
@@ -893,16 +906,213 @@ module field_ops
                                                     time = store_time_seconds)
 
                 case("O_Runoff") ! runoff into ocean
-                    ! TEMPORARY - JUST ZERO OUT THE VALUES
-                    !   ADD PROPER CONSIDERATION ONCE THE COUPLER HAS A ROUTING ROUTINE
-                    yin_src_info_varname  = "RAIN_atm_yin"  ! for now just use rain field for info on the regrid
-                    yang_src_info_varname = "RAIN_atm_yang"
-                    yin_src_field_name    = "zero"
-                    yang_src_field_name   = "zero"
+                    if ( cpl_river_route ) then
+                      ! -----------------------------------------
+                      ! create the riv fields in the history file and write the 1st record (zeroes)
+                      ! 
+                      inquire(file =  "cpl_history_riv.nc", exist = exist_riv_out)
+                      ! Create the grid and the first entry
+                      if (write_history_river.and..not.exist_riv_out) then
+                
+                        ! open the file and add dimension
+                        call ncdf_open(fid, "cpl_history_riv.nc", "create")
+                        call ncdf_add_dim(fid, dimid(1), "nlon_riv", size(river_state%lons,1))
+                        call ncdf_add_dim(fid, dimid(2), "nlat_riv", size(river_state%lats,2))
+                        call ncdf_add_dim(fid, dimid(3), "time", 0 )
+                        !--- Define and assign longitude/latitude
+                        call ncdf_add_var(fid, vid(1), "lon_riv", dimid(1:2), vals=river_state%lons)
+                        call ncdf_add_att(fid, vid(1), "long_name", "Riv Cell Center Longitude")
+                        call ncdf_add_att(fid, vid(1), "units", "degrees_east")
+                        call ncdf_add_var(fid, vid(2), "lat_riv", dimid(1:2), vals=river_state%lats)
+                        call ncdf_add_att(fid, vid(2), "long_name", "Riv Cell Center Latitude")
+                        call ncdf_add_att(fid, vid(2), "units", "degrees_north")
+                        call ncdf_add_var(fid, vid(3), "area_riv", dimid(1:2), vals=river_grid_areas)
+                        call ncdf_add_att(fid, vid(3), "long_name", "areas of gcm cells")
+                        call ncdf_add_att(fid, vid(3), "units", "m2")
+                        call ncdf_add_var(fid, vid(4), "ocean_fraction_mask", dimid(1:2), vals=river_grid_flno_mask)
+                        call ncdf_add_att(fid, vid(4), "long_name", "fraction of land")
+                        call ncdf_add_att(fid, vid(4), "units", "-")
+                        call ncdf_add_var(fid, vid(5), "lake_fraction_mask", dimid(1:2), vals=river_state%lake_frac_mask)
+                        call ncdf_add_att(fid, vid(5), "long_name", "fraction of land in lakes")
+                        call ncdf_add_att(fid, vid(5), "units", "-")
 
-                    allocate(yin_src_field(nlon_a_with_olap*nlat_a), yang_src_field(nlon_a_with_olap*nlat_a)) 
-                    yin_src_field(:)  = 0
-                    yang_src_field(:) = 0
+                        ! put only the first record here
+                        conserv_test=1.
+                        call ncdf_add_var(fid, vid(9), "conserv_test", dimid(1:3), vals=conserv_test)
+                        call ncdf_add_att(fid, vid(9), "long_name", "conservative test for the remaping.")
+                        call ncdf_add_att(fid, vid(9), "units", "1")
+      
+                        call ncdf_add_var(fid, vid(6), "ROF", dimid(1:3), vals=total_runoff)
+                        call ncdf_add_att(fid, vid(6), "long_name", "total runoff per unit grid cell area")
+                        call ncdf_add_att(fid, vid(6), "units", "kg/m2.s")
+      
+                        call ncdf_add_var(fid, vid(7), "ROFO", dimid(1:3), vals=overland_runoff)
+                        call ncdf_add_att(fid, vid(7), "long_name", "overland runoff per unit grid cell area")
+                        call ncdf_add_att(fid, vid(7), "units", "kg/m2.s")
+      
+                        call ncdf_add_var(fid, vid(8), "FOUT", dimid(1:3), vals=output_ocean_flux)
+                        call ncdf_add_att(fid, vid(8), "long_name", "flux at the mouth of rivers")
+                        call ncdf_add_att(fid, vid(8), "units", "kg/m2.s")
+      
+                        call ncdf_close(fid)
+                        nrec=0
+                      endif
+
+                      ! routing routine use two fields from GEM and remap them on the rivers' grid (not the ocean)
+                      make_default_remap=.false. 
+                      correct_negative_to_zero = .true.
+
+                      ! remap the first variable ROF_atm
+                      yin_src_info_varname  = "ROF_atm_yin"
+                      yang_src_info_varname = "ROF_atm_yang"
+                      yin_src_field_name    = yin_src_info_varname
+                      yang_src_field_name   = yang_src_info_varname
+                      rec_size = store_readRecord(name = "ROF_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld1, &
+                                                      time = store_time_seconds)
+                      rec_size = store_readRecord(name = "ROF_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld1, &
+                                                      time = store_time_seconds)
+                      riv_output_name="ROF"
+                      if ( .not. cpl_var_name_exists("ROF") ) then
+                        call define_cpl_var_by_name("ROF", "riv")
+                      endif
+                      call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,       &
+                                              yin_src_fld_name  = yin_src_field_name,         &
+                                              yin_src_fld       = tmp_yin_src_fld1,           &
+                                              yang_src_info_var = yang_src_info_varname,      &
+                                              yang_src_fld_name = yang_src_field_name,        &
+                                              yang_src_fld      = tmp_yang_src_fld1,          &
+                                              nemo_fld          = tmp_target_field1,         &
+                                              nemo_fld_size     = size_rvr_grid,              &
+                                              nemo_fld_name     = riv_output_name,            &
+                                              correct_neg2zero  = correct_negative_to_zero,   &
+                                              yyg_crctn_type    = trim(yyg_correction_type) )
+                      total_runoff = reshape(tmp_target_field1(1:size_rvr_grid), shape(total_runoff))
+
+                      ! remap the second variable ROFO_atm
+                      yin_src_info_varname  = "ROFO_atm_yin"
+                      yang_src_info_varname = "ROFO_atm_yang"
+                      yin_src_field_name    = yin_src_info_varname
+                      yang_src_field_name   = yang_src_info_varname
+                      rec_size = store_readRecord(name = "ROFO_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld2, &
+                                                      time = store_time_seconds)
+                      rec_size = store_readRecord(name = "ROFO_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld2, &
+                                                      time = store_time_seconds)
+                      riv_output_name="ROFO"
+                      if ( .not. cpl_var_name_exists("ROFO") ) then
+                        call define_cpl_var_by_name("ROFO", "riv")
+                      endif
+                      call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,       &
+                                              yin_src_fld_name  = yin_src_field_name,         &
+                                              yin_src_fld       = tmp_yin_src_fld2,           &
+                                              yang_src_info_var = yang_src_info_varname,      &
+                                              yang_src_fld_name = yang_src_field_name,        &
+                                              yang_src_fld      = tmp_yang_src_fld2,          &
+                                              nemo_fld          = tmp_target_field2,         &
+                                              nemo_fld_size     = size_rvr_grid,              &
+                                              nemo_fld_name     = riv_output_name,            &
+                                              correct_neg2zero  = correct_negative_to_zero,   &
+                                              yyg_crctn_type    = trim(yyg_correction_type) )
+                      overland_runoff = reshape(tmp_target_field2(1:size_rvr_grid), shape(overland_runoff))
+
+                      ! remap the conservative test
+                      riv_output_name="test_ROFO"
+                      if ( .not. cpl_var_name_exists("test_ROFO") ) then
+                        call define_cpl_var_by_name("test_ROFO", "riv")
+                      endif
+                      allocate(tmp_yin_src_fld3(size(tmp_yin_src_fld2)), tmp_yang_src_fld3(size(tmp_yang_src_fld2)) )
+                      tmp_yin_src_fld3=1.
+                      tmp_yang_src_fld3=1.
+                      call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,       &
+                                              yin_src_fld_name  = yin_src_field_name,         &
+                                              yin_src_fld       = tmp_yin_src_fld3,           &
+                                              yang_src_info_var = yang_src_info_varname,      &
+                                              yang_src_fld_name = yang_src_field_name,        &
+                                              yang_src_fld      = tmp_yang_src_fld3,          &
+                                              nemo_fld          = tmp_target_field3,         &
+                                              nemo_fld_size     = size_rvr_grid,              &
+                                              nemo_fld_name     = riv_output_name,            &
+                                              correct_neg2zero  = correct_negative_to_zero,   &
+                                              yyg_crctn_type    = trim(yyg_correction_type) )
+                      conserv_test = reshape(tmp_target_field3(1:size_rvr_grid), shape(conserv_test))
+                      deallocate(tmp_target_field3)
+
+                      ! Calculate runoff at continental edges on the river grid
+                      call river_routing(               fout = output_ocean_flux,  &
+                                           previous_gw_store = river_state%gw_storage, &
+                                           previous_sw_store = river_state%sw_storage, &
+                                         previous_sw_outflow = river_state%sw_outflow, &
+                                          previous_sw_inflow = river_state%sw_inflow, &
+                                              previous_depth = river_state%river_depth, &
+                                         previous_gw_outflow = river_state%gw_output, &
+                                                         rof = total_runoff, &
+                                                        rofo = overland_runoff, &
+                                         ocean_fraction_mask = river_grid_flno_mask, &
+                                          lake_fraction_mask = river_state%lake_frac_mask, &
+                                                       slope = river_state%slope, &
+                                                       width = river_state%width, &
+                                           geodesic_distance = river_state%geodesic_distance, &
+                                              flow_direction = river_state%flow_direction, &
+                                                    gw_delay = river_state%gw_delay, &
+                                               neighbour_lat = river_state%neighbour_lat, &
+                                               neighbour_lon = river_state%neighbour_lon, &
+                                                   cell_area = river_grid_areas, &
+                                                basin_number = river_state%basin_num, &
+                                               coupling_freq = cpl_atm_freq, &
+                                             day_of_the_year = cpl_day_of_year)
+
+                      ! Regrid runoff at continental edges to ocean grid
+                      ! -- first define/get the regrid id
+                      call find_regrid_id(id = tmp_regrid_id, &
+                                          src_grid_name = "CPL River Route Grid", &
+                                          dst_grid_name = "ORCA1 T Grid", &
+                                          regrid_method = "conservative", &
+                                          use_src_mask  = .false., &
+                                          use_dst_mask  = .true., &
+                                          src_mask_values = (/0/), &
+                                          dst_mask_values = (/0/), &
+                                          src_grid_id = id_river_grid, &
+                                          dst_grid_id = id_ocn_grid, &
+                                          create = .true.)
+
+                      ! -- execute River Grid -> OCN
+                      allocate( tmp_target_field3(max(size_rvr_grid,size_ocn_grid)) )
+                      tmp_target_field3(:) = 0
+                      tmp_target_field3(1:size_rvr_grid) = reshape(output_ocean_flux, (/size_rvr_grid/))
+                      call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = tmp_target_field3, &
+                                              src_olap = 0, dst_olap = 2, missing_value = 0.0_dp)
+
+                      ! Store in wrk2 to be stored below
+                      allocate( nemo_target_field(size_ocn_grid) )
+                      nemo_target_field = tmp_target_field3(1:size_ocn_grid)
+                      gid = filter_group_ID(nemo_output_name, atm_gid)
+                      call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
+
+                      ! -----------------------------------------
+                      ! save the riv fields in the history file
+                      ! 
+                      if ( write_history_river.and.exist_riv_out ) then
+                          ! Put the 2nd, 3rd, 4th,... records
+                          nrec=nrec+1
+                          call ncdf_open(fid, "cpl_history_riv.nc", "write")
+                          call ncdf_write_var(fid, vid(6), vals=total_runoff, nt=nrec)
+                          call ncdf_write_var(fid, vid(7), vals=overland_runoff, nt=nrec)
+                          call ncdf_write_var(fid, vid(8), vals=output_ocean_flux, nt=nrec)
+                          call ncdf_write_var(fid, vid(9), vals=conserv_test, nt=nrec)
+                          call ncdf_close(fid)
+                      endif
+
+                    else
+                      ! ZERO OUT THE VALUES
+                      !   GEM does not have an internal routing routine
+                      yin_src_info_varname  = "RAIN_atm_yin"  ! for now just use rain field for info on the regrid
+                      yang_src_info_varname = "RAIN_atm_yang"
+                      yin_src_field_name    = "zero"
+                      yang_src_field_name   = "zero"
+  
+                      allocate(yin_src_field(nlon_a_with_olap*nlat_a), yang_src_field(nlon_a_with_olap*nlat_a)) 
+                      yin_src_field(:)  = 0
+                      yang_src_field(:) = 0
+                    endif
 
                 case("O_AtmCO2") ! co2 concentration (from atm)
                     yin_src_info_varname  = "CO2_atm_yin"
@@ -945,18 +1155,21 @@ module field_ops
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
             ! NOTE: we currently copy the use of filter_group_ID from the spectral system..
             !   but work should be done to assess the need
-            call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,       &
-                                    yin_src_fld_name  = yin_src_field_name,         &
-                                    yin_src_fld       = yin_src_field,              &
-                                    yang_src_info_var = yang_src_info_varname,      &
-                                    yang_src_fld_name = yang_src_field_name,        &
-                                    yang_src_fld      = yang_src_field,             &
-                                    nemo_fld          = nemo_target_field,          &
-                                    nemo_fld_name     = nemo_output_name,           &
-                                    correct_neg2zero  = correct_negative_to_zero,   &
-                                    yyg_crctn_type    = trim(yyg_correction_type) )
-            gid = filter_group_ID(nemo_output_name, atm_gid)
-            call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
+            if (make_default_remap ) then
+              call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,       &
+                                      yin_src_fld_name  = yin_src_field_name,         &
+                                      yin_src_fld       = yin_src_field,              &
+                                      yang_src_info_var = yang_src_info_varname,      &
+                                      yang_src_fld_name = yang_src_field_name,        &
+                                      yang_src_fld      = yang_src_field,             &
+                                      nemo_fld          = nemo_target_field,          &
+                                      nemo_fld_size     = size_ocn_grid,              &
+                                      nemo_fld_name     = nemo_output_name,           &
+                                      correct_neg2zero  = correct_negative_to_zero,   &
+                                      yyg_crctn_type    = trim(yyg_correction_type) )
+              gid = filter_group_ID(nemo_output_name, atm_gid)
+              call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
+            endif
 
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
             ! Clean up var specific fields
@@ -964,6 +1177,9 @@ module field_ops
             if ( associated(yin_src_field) )        deallocate(yin_src_field)
             if ( associated(yang_src_field) )       deallocate(yang_src_field)
             if ( associated(nemo_target_field) )    deallocate(nemo_target_field)
+            if ( associated(tmp_target_field1) )    deallocate(tmp_target_field1)
+            if ( associated(tmp_target_field2) )    deallocate(tmp_target_field2)
+            if ( associated(tmp_target_field3) )    deallocate(tmp_target_field3)
             if ( associated(tmp_yin_src_fld1) )     deallocate(tmp_yin_src_fld1)
             if ( associated(tmp_yin_src_fld2) )     deallocate(tmp_yin_src_fld2)
             if ( associated(tmp_yin_src_fld3) )     deallocate(tmp_yin_src_fld3)
@@ -984,7 +1200,7 @@ module field_ops
         contains
             subroutine local_yinyang2orca(yin_src_info_var, yin_src_fld_name, yin_src_fld,    &
                                           yang_src_info_var, yang_src_fld_name, yang_src_fld, &
-                                          nemo_fld, nemo_fld_name,                            &
+                                          nemo_fld,nemo_fld_size, nemo_fld_name,              &
                                           correct_neg2zero, yyg_crctn_type)
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Regrid source yin/yang fields onto the nemo grid via:
@@ -1017,6 +1233,7 @@ module field_ops
                 character(*),                  intent(in) :: nemo_fld_name
                 character(*),                  intent(in) :: yyg_crctn_type
                 logical,                       intent(in) :: correct_neg2zero
+                integer,                       intent(in) :: nemo_fld_size
                 real(kind = dp), dimension(1:(atm_nlon*atm_nlat)), intent(in) :: yin_src_fld, yang_src_fld  ! source values on yin/yang grids
 
                 ! OUTPUTS
@@ -1025,7 +1242,6 @@ module field_ops
                 ! LOCAL
                 type(cpl_vinfo_t) :: nemo_dest_var_info
                 character(:), allocatable :: crctn_varname
-                integer                                :: nemo_fld_size
                 integer                                :: atm_fld_size
                 real(kind = dp), pointer, dimension(:) :: nemo_yin_contribution
                 real(kind = dp), pointer, dimension(:) :: nemo_yang_contribution
@@ -1046,7 +1262,6 @@ module field_ops
                 ! Get the destination regrid information
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 nemo_dest_var_info = find_cpl_vinfo(name = trim(nemo_fld_name))
-                nemo_fld_size = (nemo_dest_var_info%nlon + nemo_dest_var_info%olap)*nemo_dest_var_info%nlat
                 atm_fld_size  = atm_nlon*atm_nlat ! needs to be updated if olap /= 0
 
                 !~~~~~~~~~~~~~~~~~~~
@@ -1600,8 +1815,11 @@ module field_ops
       real(kind=8), pointer :: wrk3(:) => null()
       real(kind=8), pointer :: wrk4(:) => null()
       real(kind=8), pointer :: wrk5(:) => null()
+      real(kind=dp), dimension(:), allocatable :: work_buff
       character(64) :: src_fld_name
       integer(kind=8) :: store_time
+      integer :: tmp_regrid_id
+      integer :: max_buff_size
 
       real(kind=8), dimension(:,:), pointer :: rnf_in    => null()
       real(kind=8), dimension(:,:), pointer :: rnf_out   => null()
@@ -1618,6 +1836,11 @@ module field_ops
       !--- Should the CICE related flux fields (OTopMlt, OBotMlt, OIceEvap, OISubMSn)
       !--- passed to NEMO be grid box mean or per unit area
       logical :: cice_flux_per_unit_area
+
+      ! netcdf write fariable
+      logical :: exist_riv_out  ! detect if cpl_history_riv file exist
+      integer(kind=4),save :: fid, vid(20), dimid(10)
+      integer, save :: nrec
 
       curr_method = "prepare_nemo_fields_from_mono_agcm_grid"
 
@@ -2192,12 +2415,173 @@ module field_ops
           case ("O_Runoff")
             !--- Runoff (jpr_rnf=28)
 
-            !--- Get field data from internal storage
-            nwrds = store_readRecord("RIVO_atm", atm_gid, wrk1, idx=-1)
-            call  ReadRecord_nemo_err("RIVO_atm", -1)
+            if ( cpl_river_route ) then
+                ! Create buffer space (used to hold input/output from regrid ops)
+                max_buff_size = max(size_atm_grid, size_ocn_grid, size_rvr_grid)
+                if ( allocated(work_buff) ) then
+                    if ( size(work_buff) < max_buff_size ) then
+                        deallocate(work_buff)
+                        allocate(work_buff(max_buff_size))
+                    endif
+                else
+                    allocate(work_buff(max_buff_size))
+                endif
 
-            !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("RIVO_atm", wrk1, "O_Runoff", wrk2, src_fld_name)
+                ! -----------------------------------------
+                ! create the riv fields in the history file and write the 1st record (from restart)
+                ! 
+                inquire(file =  "cpl_history_riv.nc", exist = exist_riv_out)
+                ! Create the grid and the first entry
+                if (write_history_river.and..not.exist_riv_out) then
+                
+                  ! open the file and add dimension
+                  call ncdf_open(fid, "cpl_history_riv.nc", "create")
+                  call ncdf_add_dim(fid, dimid(1), "nlon_riv", size(river_state%lons,1))
+                  call ncdf_add_dim(fid, dimid(2), "nlat_riv", size(river_state%lats,2))
+                  call ncdf_add_dim(fid, dimid(3), "time", 0 )
+                  !--- Define and assign longitude/latitude
+                  call ncdf_add_var(fid, vid(1), "lon_riv", dimid(1:2), vals=river_state%lons)
+                  call ncdf_add_att(fid, vid(1), "long_name", "Riv Cell Center Longitude")
+                  call ncdf_add_att(fid, vid(1), "units", "degrees_east")
+                  call ncdf_add_var(fid, vid(2), "lat_riv", dimid(1:2), vals=river_state%lats)
+                  call ncdf_add_att(fid, vid(2), "long_name", "Riv Cell Center Latitude")
+                  call ncdf_add_att(fid, vid(2), "units", "degrees_north")
+                  call ncdf_add_var(fid, vid(3), "area_riv", dimid(1:2), vals=river_grid_areas)
+                  call ncdf_add_att(fid, vid(3), "long_name", "areas of gcm cells")
+                  call ncdf_add_att(fid, vid(3), "units", "m2")
+                  call ncdf_add_var(fid, vid(4), "ocean_fraction_mask", dimid(1:2), vals=river_grid_flno_mask)
+                  call ncdf_add_att(fid, vid(4), "long_name", "fraction of land")
+                  call ncdf_add_att(fid, vid(4), "units", "-")
+                  call ncdf_add_var(fid, vid(5), "lake_fraction_mask", dimid(1:2), vals=river_state%lake_frac_mask)
+                  call ncdf_add_att(fid, vid(5), "long_name", "fraction of land in lakes")
+                  call ncdf_add_att(fid, vid(5), "units", "-")
+
+                  ! put only the first record here
+                  call ncdf_add_var(fid, vid(6), "ROF", dimid(1:3), vals=total_runoff)
+                  call ncdf_add_att(fid, vid(6), "long_name", "total runoff per unit grid cell area")
+                  call ncdf_add_att(fid, vid(6), "units", "kg/m2.s")
+
+                  call ncdf_add_var(fid, vid(7), "ROFO", dimid(1:3), vals=overland_runoff)
+                  call ncdf_add_att(fid, vid(7), "long_name", "overland runoff per unit grid cell area")
+                  call ncdf_add_att(fid, vid(7), "units", "kg/m2.s")
+
+                  call ncdf_add_var(fid, vid(8), "FOUT", dimid(1:3), vals=output_ocean_flux)
+                  call ncdf_add_att(fid, vid(8), "long_name", "flux at the mouth of rivers")
+                  call ncdf_add_att(fid, vid(8), "units", "kg/m2.s")
+
+                  call ncdf_close(fid)
+                  nrec=1
+                endif
+
+
+                ! Regrid agcm runoff values to river routing grid
+                ! -- get arrays of runoff over land
+                nwrds = store_readRecord("ROFO_atm", atm_gid, wrk1, idx=-1)
+                call ReadRecord_nemo_err("ROFO_atm", -1)
+                nwrds = store_readRecord("ROF_atm", atm_gid, wrk3, idx=-1)
+                call ReadRecord_nemo_err("ROF_atm", -1)
+
+                ! -- first define/get the regrid id
+                call find_regrid_id(id = tmp_regrid_id, &
+                                    src_grid_name = "AGCM Grid", &
+                                    dst_grid_name = "CPL River Route Grid", &
+                                    regrid_method = "conservative", &
+                                    use_src_mask = .false., &
+                                    use_dst_mask = .true., &
+                                    src_mask_values = (/0/), &
+                                    dst_mask_values = (/1/), &
+                                    src_grid_id = id_atm_grid, &
+                                    dst_grid_id = id_river_grid, &
+                                    create = .true.)
+
+                ! -- execute AGCM -> River Grid
+                ! -- -- total runoff
+                work_buff(:) = 0.
+                work_buff(1:size_atm_grid) = wrk3(1:size_atm_grid)
+                call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
+                                       src_olap = 1, dst_olap = 0, missing_value = 0.0_dp)
+                total_runoff = reshape(work_buff(1:size_rvr_grid), shape(total_runoff))
+
+                ! -- -- overland runoff
+                work_buff(:) = 0.
+                work_buff(1:size_atm_grid) = wrk1(1:size_atm_grid)
+                call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff,&
+                                        src_olap = 1, dst_olap = 0, missing_value = 0.0_dp)
+                overland_runoff = reshape(work_buff(1:size_rvr_grid), shape(overland_runoff))
+
+                ! Calculate runoff at continental edges on the river grid
+                call river_routing(               fout = output_ocean_flux,  &
+                                     previous_gw_store = river_state%gw_storage, &
+                                     previous_sw_store = river_state%sw_storage, &
+                                   previous_sw_outflow = river_state%sw_outflow, &
+                                    previous_sw_inflow = river_state%sw_inflow, &
+                                        previous_depth = river_state%river_depth, &
+                                   previous_gw_outflow = river_state%gw_output, &
+                                                   rof = total_runoff, &
+                                                  rofo = overland_runoff, &
+                                   ocean_fraction_mask = river_grid_flno_mask, &
+                                    lake_fraction_mask = river_state%lake_frac_mask, &
+                                                 slope = river_state%slope, &
+                                                 width = river_state%width, &
+                                     geodesic_distance = river_state%geodesic_distance, &
+                                        flow_direction = river_state%flow_direction, &
+                                              gw_delay = river_state%gw_delay, &
+                                         neighbour_lat = river_state%neighbour_lat, &
+                                         neighbour_lon = river_state%neighbour_lon, &
+                                             cell_area = river_grid_areas, &
+                                          basin_number = river_state%basin_num, &
+                                         coupling_freq = cpl_atm_freq, &
+                                       day_of_the_year = cpl_day_of_year)
+
+                ! Regrid runoff at continental edges to ocean grid
+                ! -- first define/get the regrid id
+                call find_regrid_id(id = tmp_regrid_id, &
+                                    src_grid_name = "CPL River Route Grid", &
+                                    dst_grid_name = "ORCA1 T Grid", &
+                                    regrid_method = "conservative", &
+                                    use_src_mask  = .false., &
+                                    use_dst_mask  = .true., &
+                                    src_mask_values = (/0/), &
+                                    dst_mask_values = (/0/), &
+                                    src_grid_id = id_river_grid, &
+                                    dst_grid_id = id_ocn_grid, &
+                                    create = .true.)
+
+                ! -- execute River Grid -> OCN
+                work_buff(:) = 0
+                work_buff(1:size_rvr_grid) = reshape(output_ocean_flux, (/size_rvr_grid/))
+                call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
+                                        src_olap = 0, dst_olap = 2, missing_value = 0.0_dp)
+
+
+
+                ! -----------------------------------------
+                ! save the riv fields in the history file
+                ! 
+                if ( write_history_river.and.exist_riv_out ) then
+                    ! Put the 2nd, 3rd, 4th,... records
+                    nrec=nrec+1
+                    call ncdf_open(fid, "cpl_history_riv.nc", "write")
+                    call ncdf_write_var(fid, vid(6), vals=total_runoff, nt=nrec)
+                    call ncdf_write_var(fid, vid(7), vals=overland_runoff, nt=nrec)
+                    call ncdf_write_var(fid, vid(8), vals=output_ocean_flux, nt=nrec)
+                    call ncdf_close(fid)
+                endif
+
+
+                ! Store in wrk2 to be stored below
+                allocate(wrk2(size_ocn_grid))
+                wrk2(1:size_ocn_grid) = work_buff(1:size_ocn_grid)
+            else
+                ! Sending runoff directly from atmosphere
+                !--- Get field data from internal storage
+                nwrds = store_readRecord("RIVO_atm", atm_gid, wrk1, idx=-1)
+                call ReadRecord_nemo_err("RIVO_atm", -1)
+
+                !--- Interpolate this onto the OCN grid
+                call local_regrid_Field("RIVO_atm", wrk1, "O_Runoff", wrk2, src_fld_name)
+
+            end if
 
             if ( size(wrk2) /= nemo_jpiglo*nemo_jpjglo ) then
               write(stderr,*) curr_method, ": runoff_spreading grid size mismatch"
@@ -2279,7 +2663,6 @@ module field_ops
               src_fld_name = "sqrt(OUFS_atm^2+OVFS_atm^2)"
 
             else
-              write(stderr,*) curr_method, ": Unable to process O_TauMod."
               write(stderr,*) curr_method, ": Neither UFSO_atm nor OUFS_atm exist in storage."
               call xit(curr_method,-2)
             endif
@@ -2394,11 +2777,12 @@ module field_ops
         call store_AppendRecord(cpl2ocn_name(idx1), gid, wrk2, create=.true.)
 
         !--- Clean up
-        if ( associated(wrk1) ) deallocate(wrk1)
-        if ( associated(wrk2) ) deallocate(wrk2)
-        if ( associated(wrk3) ) deallocate(wrk3)
-        if ( associated(wrk4) ) deallocate(wrk4)
-        if ( associated(wrk5) ) deallocate(wrk5)
+        if ( associated(wrk1) )     deallocate(wrk1)
+        if ( associated(wrk2) )     deallocate(wrk2)
+        if ( associated(wrk3) )     deallocate(wrk3)
+        if ( associated(wrk4) )     deallocate(wrk4)
+        if ( associated(wrk5) )     deallocate(wrk5)
+        if ( allocated(work_buff) ) deallocate(work_buff)
       enddo
       deallocate(curr_method)
 
@@ -2727,7 +3111,7 @@ module field_ops
           integer :: err
           if ( nwrds < 0 ) then
             !--- The field was not found in storage
-            write(6,*)"prepare_agcm_fields: ",trim(cpl2atm_name(idx1)), &
+            write(stderr,*)"prepare_agcm_fields: ",trim(cpl2atm_name(idx1)), &
                 " ...",trim(name)," is missing from storage."
             call xit("prepare_agcm_fields",err)
           endif
