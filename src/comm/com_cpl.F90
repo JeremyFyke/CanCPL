@@ -689,7 +689,7 @@ module com_cpl
         sim_stop_year, sim_stop_month, sim_stop_day,  sim_stop_hour, sim_stop_min, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, &
         cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, write_history, &
-        yyg_correction_type, cpl_river_route, write_history_river, use_routehandle_files
+        yyg_correction_type, cpl_river_route, write_history_river, use_routehandle_files, cpl_river_route
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module
@@ -796,7 +796,7 @@ module com_cpl
       end select
 
       select case (nlat_o)
-        case ( 333, 1208)
+        case ( 332, 1207)
           !--- These are expected values
         case default
           write(6,'(a,i8,a,i4)') &
@@ -1209,7 +1209,7 @@ module com_cpl
       if ( zero_count > 0 ) write(zero_str,'(a,i8)') '  zeros=',zero_count
 
       spval_str = " "
-      if ( spval_count > 0 ) write(spval_str,'(a,i8)') '  fillvals=',spval_count
+      if ( spval_count > 0 ) write(spval_str,'(a,i8)') '  spvals=',spval_count
 
       vmin_idx_str = " "
       vmax_idx_str = " "

@@ -2672,7 +2672,7 @@ module field_ops
             call local_regrid_Field("UFSO_atm", wrk1, "O_TauMod", wrk2, src_fld_name)
 
           case ("O_AtmCO2")
-            !--- CO2 concentration sent from the atm to NEMO (jpr_co2=31)
+            !--- CO2 concentration sent from the atm to NEMO (jpr_co2=31) in [ppm]
 
             !--- Get field data from internal storage
             nwrds = store_readRecord("CO2_atm", atm_gid, wrk1, idx=-1)

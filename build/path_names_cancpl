@@ -2,6 +2,7 @@
 ../src/comm/timer.F90
 ../src/comm/ncdf.F90
 ../src/comm/field_ops.F90
+../src/comm/river_route.F90
 ../src/comm/river_spreading.F90
 ../src/comm/grid_comm.F90
 ../src/comm/bulk.F90
@@ -15,7 +16,6 @@
 ../src/comm/history.F90
 ../src/comm/clip_boundary_values.F90
 ../src/comm/mpi_types.F90
-../src/comm/river_route.F90
 ../src/drivers/cpl_main.F90
 ../src/drivers/cpl_main_mod.F90
 ../src/comm/cpl_timers.F90
