@@ -1250,9 +1250,9 @@ module field_ops
                                     src_grid_name = "CPL River Route Grid", &
                                     dst_grid_name = "ORCA1 T Grid", &
                                     regrid_method = "conservative", &
-                                    use_src_mask  = .true., &
+                                    use_src_mask  = .false., &
                                     use_dst_mask  = .true., &
-                                    src_mask_values = (/1/), &
+                                    src_mask_values = (/0/), &
                                     dst_mask_values = (/0/), &
                                     src_grid_id = id_river_grid, &
                                     dst_grid_id = id_ocn_grid, &
