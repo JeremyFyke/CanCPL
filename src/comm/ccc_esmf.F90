@@ -4110,15 +4110,11 @@ module ccc_esmf
 
     subroutine simpleDynMaskProc(dynMaskList, dynamicSrcMaskValue, &
                                  dynamicDstMaskValue, rc)
-      ! This subroutine is executed over the entire source field cells (dynMaskList) when performing 
-      ! the operation ESMF_FieldRegrid if the dynamics mask feature is enabled.
+      ! This subroutine is executed over the entire source field cells (dynMaskList). 
       ! Every cells of the source field that has the value "dynamicSrcMaskValue" will be effectivelly 
       ! removed from the remapping operation. The cells on the destination field that does not have 
       ! any source cell left for the remapping get the value "dynamicDstMaskValue". Both 
       ! "dynamicSrcMaskValue" and "dynamicDstMaskValue" often are 0. but doesn't have to be. 
-      ! see ESMF Fortran doc, section 36.2.5
-      !   https://earthsystemmodeling.org/docs/release/ESMF_8_1_1/ESMF_refdoc.pdf#36.2.5
-
       type(ESMF_DynamicMaskElementR8R8R8), pointer :: dynMaskList(:)
       real(ESMF_KIND_R8), intent(in), optional :: dynamicSrcMaskValue
       real(ESMF_KIND_R8), intent(in), optional :: dynamicDstMaskValue
@@ -4128,7 +4124,7 @@ module ccc_esmf
       real(ESMF_KIND_R8) :: renorm
       if ( verbose > 1 ) then
          write(6,*)"In simpleDynMaskProc:", dynamicSrcMaskValue,dynamicDstMaskValue
-         flush(6)
+         call flush(6)
       endif
       if (associated(dynMaskList)) then
           max_val_all = 0.

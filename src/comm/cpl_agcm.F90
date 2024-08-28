@@ -272,7 +272,7 @@ module cpl_agcm
       !--- Receive fields from the coupler
       !******************************************************************
       subroutine coupler_in ( &
-      gtpal,sicpak,sicnpak,snopat_iosic,fcoopak, gtpat_iosic, &
+      gtpal,sicpak,sicnpak,snopat_iosic,fcoopak,gtpat_iosic, &
       ijpak,lon1,ilat,nlat)
 
       !--- Oct 10, 2018 - M.Lazare.
@@ -346,6 +346,10 @@ module cpl_agcm
             case ("CO2flx_atm")
               !--- CO2 flux from the ocean
               call mpi_getcpl2(fcoopak, lon1, nlat,ilat, 1, atag)
+
+            case ("GTIO_atm")
+              !--- Ground temperature OVER ICE, from the ocean
+              call mpi_getcpl2(gtpat_iosic, lon1, nlat, ilat, 1, atag)
 
             case ("GTIO_atm")
               !--- Ground temperature OVER ICE, from the ocean
