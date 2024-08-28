@@ -201,6 +201,7 @@ module com_cpl
     !! Possible values are:
     !!     cv, conservative
     !!     bl, bilinear
+    !!     bv, bilinear_vec
     !!     bc, bicubic
     !!     nn, distwgt
     character(64) :: method = 'conservative'

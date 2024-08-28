@@ -280,7 +280,7 @@ program cpl_main
        sim_start_year == start_year .and. sim_start_month == start_month ) then
     !--- If a coupler restart file does not exist then attempt to create one in certain cases
     !--- Do this only at the start of a run
-    if ( cpl_use_initial_conditions .or. atm_forcing_from_file ) then
+    if ( cpl_use_initial_conditions ) then
       !--- If there is no restart file then create one filled with initial conditions
       write(6,'(3a)')"=== cpl_main: Restart file ",trim(cpl_rs_file_name_in), &
           " does not exist. Creating a new coupler restart file."
