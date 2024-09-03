@@ -1917,13 +1917,13 @@ module ccc_esmf
           allocate( new_regrid )
 
           if ( present(src_grid_id) ) then
-            new_regrid%src_grid_name = trim(cpl_grid(src_grid_id)%file_name)
+            new_regrid%src_grid_name = trim(cpl_grid(src_grid_id)%title)
           else
             new_regrid%src_grid_name = trim(src_grid_name)
           endif
 
           if ( present(dst_grid_id) ) then
-            new_regrid%dst_grid_name = trim(cpl_grid(dst_grid_id)%file_name)
+            new_regrid%dst_grid_name = trim(cpl_grid(dst_grid_id)%title)
           else
             new_regrid%dst_grid_name = trim(dst_grid_name)
           endif
@@ -4504,14 +4504,14 @@ module ccc_esmf
         !TODO: Think on a better way to branch this
         if ( use_gem ) then
             id_atm_yin_grid  = 1
-            call define_esmf_grid(grid_id = id_atm_yin_grid, grid_title = "AGCM Yin Grid", grid_type = "noperi", &
+            call define_esmf_grid(grid_id = id_atm_yin_grid, grid_title = "AGCM_Yin_Grid", grid_type = "noperi", &
                                         center_latitudes  = atm_center_lats_yin, &
                                         center_longitudes = atm_center_lons_yin, &
                                         corner_latitudes  = atm_corner_lats_yin, &
                                         corner_longitudes = atm_corner_lons_yin, &
                                         normalized_cell_areas = atm_cell_areas_yin/(atm_earth_radius**2))
             id_atm_yang_grid = 2
-            call define_esmf_grid(grid_id = id_atm_yang_grid, grid_title = "AGCM Yang Grid", grid_type = "noperi", &
+            call define_esmf_grid(grid_id = id_atm_yang_grid, grid_title = "AGCM_Yang_Grid", grid_type = "noperi", &
                                         center_latitudes  = atm_center_lats_yang, &
                                         center_longitudes = atm_center_lons_yang, &
                                         corner_latitudes  = atm_corner_lats_yang, &
@@ -4579,7 +4579,7 @@ module ccc_esmf
         ! TODO: consider making this its own subroutine
         !-- Define Grid
         id_river_grid = 4
-        call define_esmf_grid(grid_id = id_river_grid, grid_title = "CPL River Route Grid", grid_type = "1peri",        &
+        call define_esmf_grid(grid_id = id_river_grid, grid_title = "CPL_River_Route_Grid", grid_type = "1peri",        &
                                 center_latitudes = river_state%lats,      center_longitudes = river_state%lons,         &
                                 corner_latitudes = river_state%corn_lats, corner_longitudes = river_state%corn_lons)
 
