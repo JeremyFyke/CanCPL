@@ -1817,6 +1817,29 @@ module field_ops
                             call err_exit(curr_method,-1)
                     end select
 
+                case ("GTIO_atm_yin") ! ground temp
+                    yin_output_name  = "GTIO_atm_yin"
+                    yang_output_name = "GTIO_atm_yang"
+
+                    ! Ground temp used depends on nemo's sn_snd_temp%cldes values
+                    select case (trim(nemo_namsbc_cpl_cldes(1)))
+                        case ( "oce and ice" )
+                            ! NEMO sends O_TepIce to define temp over sea-ice cell
+                            src_field_name   = "O_TepIce"
+                            src_info_varname = "O_TepIce"
+                            rec_size = store_readRecord(name = "O_TepIce", gid = ocn_gid, fdata = nemo_src_fld, &
+                                                            time = store_time_seconds)
+                            ! Set the dynamic mask for O_dQnsdT
+                            src_dynmask_local= 0.0_8
+                            dst_dynmask_local= 0.0_8
+
+                        case default
+                            write(stderr,*) curr_method, ": unsupported ground temperature over sea-ice description! --> ", &
+                                                trim(nemo_namsbc_cpl_cldes(1))," <--"
+                            flush(stderr)
+                            call err_exit(curr_method,-1)
+                    end select
+
                 case ("SIC_atm_yin") ! sea ice thickness (by mass)
                     yin_output_name  = "SIC_atm_yin"
                     yang_output_name = "SIC_atm_yang"
