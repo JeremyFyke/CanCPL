@@ -1428,6 +1428,7 @@ module com_cpl
         !   the preprocessed var lists before being stored in properly
         !   sized output arrays (currently module level)
         integer, parameter :: temp_array_size = 100
+        integer, parameter :: temp_array_size2 = 200
 
         ! Type that will define how variable behaviour
         type variable_transfer_info
@@ -1468,13 +1469,13 @@ module com_cpl
         character(32), dimension(temp_array_size) :: tmp_cpl2ocn_list, tmp_cpl2atm_list
 
         ! arrays used to check for duplicate variable names
-        character(32), dimension(temp_array_size) :: tmp_varname_list
-        logical,       dimension(temp_array_size) :: duplicates
+        character(32), dimension(temp_array_size2) :: tmp_varname_list
+        logical,       dimension(temp_array_size2) :: duplicates
 
 
         ! storage place to build array of vinfo types before
         !   storing in a properly sized module level var
-        type(cpl_vinfo_t), dimension(temp_array_size) :: tmp_var_list
+        type(cpl_vinfo_t), dimension(temp_array_size2) :: tmp_var_list
 
         ! local vars
         integer :: mpi_tag, var_count
