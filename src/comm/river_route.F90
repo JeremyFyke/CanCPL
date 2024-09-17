@@ -906,14 +906,14 @@ contains
           ! This guarantees that fout wil be dumped only on ocean cells.
           ! If the cell is not an ocean cell then it searches for the closest ocean cell and adds fout there.
           if (fout(i,j) > 0.0) then
-            if (ocean_fraction_mask(i,j) < 0.5) then
+            if (ocean_fraction_mask(i,j) < 0.95) then
               step_search = 0
               do while (step_search >= 0)
                 step_search = step_search +1
                 if (ANY(ocean_fraction_mask(i-step_search:i+step_search,j-step_search:j+step_search) >= 0.5)) then
                   do a = -step_search,step_search
                     do b = -step_search,step_search
-                      if ((step_search > 0) .and. (ocean_fraction_mask(i+a,j+b) >= 0.5)) then
+                      if ((step_search > 0) .and. (ocean_fraction_mask(i+a,j+b) >= 0.95)) then
                         fout(i+a,j+b) = fout(i+a,j+b) + ((fout(i,j)*cell_area(i,j))/cell_area(i+a,j+b))
                         fout(i,j) = 0.0
                         step_search = -1
