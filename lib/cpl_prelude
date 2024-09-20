@@ -1,3 +1,4 @@
+#!/bin/bash
 #=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#
 # Coupler set up prior to execution
 #=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#=#
@@ -36,21 +37,12 @@ for f in $coupler_namelists; do
   ! is_file $f && cp ${WRK_DIR}/config/namelists/${f} .
 done
 
-# only apply the restart option if this is the first run
-if [[ $chunk_start_date == $run_start_date ]] && [[ $cancpl_cpl_use_initial_conditions == ".true." ]]; then
-  cpl_use_initial_conditions=$cancpl_cpl_use_initial_conditions
-else
-  cpl_use_initial_conditions=".false."
-fi
-mod_nl nl_coupler_par  cpl_use_initial_conditions >> .mod_nl_$$_change.log 2>&1
-
-# output main namelist for logging
-cat nl_coupler_par
-
 #-- Restart (if necessary)
 echo "===== cpl_prelude:  chunk_start_year = $chunk_start_year  chunk_start_month = $chunk_start_month"
 if [[ "$cancpl_cpl_use_initial_conditions" == ".true." ]] && [[ "$chunk_start_date" == "$run_start_date" ]]; then
     echo "==== cpl_prelude: initializing new restart for the coupler.."
+    cpl_use_initial_conditions=".true."
+    mod_nl nl_coupler_par cpl_use_initial_conditions
 else
     if [[ "$cancpl_cpl_use_initial_conditions" == ".true." ]]; then
         # toggle the namelist switch to .false. so the coupler expects a restart as we
@@ -89,6 +81,30 @@ else
     release cpl_restart.nc
     [ -s cplrs_cpl_restart.nc ] && mv cplrs_cpl_restart.nc cpl_restart.nc
 fi
+
+# new river routing parameters if desired
+if [[ "$cancpl_river_route" == ".true." ]]; then
+    rm -f cpl_river_parameters.nc
+    if is_defined $cancpl_river_param_file; then
+        # user has given a new river param file - access it
+        access cpl_river_parameters.nc $cancpl_river_param_file nocp=off
+    else
+        # assume that there should be a 'cplrs_river_parameters.nc' file present
+        if is_file cplrs_river_parameters.nc; then
+            mv cplrs_river_parameters.nc cpl_river_parameters.nc
+        else
+            bail "Coupler river routing is activated but no river params file is present!"
+        fi
+    fi
+
+    rm -f cpl_river_restart.nc
+    if is_file cplrs_river_restart.nc; then
+       mv cplrs_river_restart.nc cpl_river_restart.nc
+    fi
+fi
+
+# output main namelist for logging
+cat nl_coupler_par
 
 # Create a file containing a snapshot of the shell environment
 # This will be saved in the restart archive after the current run completes
