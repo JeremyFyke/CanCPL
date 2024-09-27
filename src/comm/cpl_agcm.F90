@@ -42,7 +42,7 @@ module cpl_agcm
         real(kind=8), intent(inout) :: lon_coord(nlon)
         real(kind=8), intent(inout) :: lat_coord(nlat)
         real(kind=8), intent(inout) :: gauss_wgt(nlat)
-        real(kind=8), intent(inout) :: cell_area(nlon,nlat)
+        real(kind=8), intent(out)   :: cell_area(nlon,nlat)
 
         !--- Local
         integer :: idx, kdx
@@ -147,12 +147,12 @@ module cpl_agcm
       !--- of variables that are transfered (sent or received) between
       !--- the atm and the coupler
       !******************************************************************
-      subroutine coupler_atm_init(nlon,nlat,ilat,ijpak,kstart,ksteps, &
+      subroutine coupler_atm_init(nlon,nlat,ilat,nlatx,ijpak,kstart,ksteps, &
                   kount,kfinal,delt,flndpak,earth_radius, &
                   lon_coord,lat_coord,gauss_wgt,cell_area, &
                   cpl_river_runoff_in)
 
-        integer(kind=8), intent(in) :: nlon,nlat,ilat,ijpak
+        integer(kind=8), intent(in) :: nlon,nlat,ilat,nlatx,ijpak
         integer(kind=8), intent(in) :: kstart,ksteps,kount,kfinal
         real(kind=8),    intent(in) :: delt
         real(kind=8)             :: flndpak(ijpak)
@@ -164,13 +164,6 @@ module cpl_agcm
         logical,      intent(in) :: cpl_river_runoff_in
 
         !--- Local
-        !--- wrks is required in the calls to MPI_PUTGGB2 but is not used
-        !--- by MPI_PUTGGB2. MPI_PUTGGB2 should be modified for this and
-        !--- other reasons (e.g. other input parameters are also not used)
-        !--- and transfer via send_fld done in MPI_PUTGGB2 is depreciated.
-        real :: wrks(1)
-        real, pointer :: gll(:)
-        integer :: nc4to8
         type(cpl_vinfo_t)       :: flnd_info
         integer, dimension(3)   :: flnd_tag_array
 
@@ -239,22 +232,15 @@ module cpl_agcm
         !--- Initialize coupler variables, broadcast atm variables
         call cpl_initialize_events()
 
-        !--- Temporary space for the following transfer
-        allocate( gll((atm_nlon+1)*ilat) )
-
         !--- Send the AGCM fractional land mask to the coupler
         ! First define the tag array for legacy communication routine
         flnd_info = find_cpl_vinfo( name = "FLND_atm" )
         flnd_tag_array(1) = flnd_info%tag
         flnd_tag_array(2) = flnd_info%tag
-        flnd_tag_array(2) = flnd_info%size
+        flnd_tag_array(3) = flnd_info%size
 
-        ! send
-        CALL MPI_PUTGGB2(FLNDPAK,atm_nlon+1,ILAT,0,0,1,0, &
-                         NC4TO8("FLND"),1,GLL,WRKS, &
-                         flnd_tag_array)
-
-        deallocate( gll )
+       !--- Send the AGCM fractional land mask to the coupler
+        CALL MPI_PUTGGB2(FLNDPAK,atm_nlon+1,ilat,nlatx,0,1,1,flnd_tag_array)
 
         !--- Broadcast the initial date and time from the coupler to all tasks
         call bcastGroup(cpl_time_string, cpl_master, model_communicator)
@@ -297,7 +283,7 @@ module cpl_agcm
       integer, intent(in) :: ijpak,lon1,ilat,nlat
 
       !--- Local
-      integer k,l,m,n,nam,idx,nc4to8
+      integer k,l,m,n,idx
       type(cpl_vinfo_t) :: curr_vinfo
       integer :: atag(3), mpitag
       !==================================================================
@@ -322,23 +308,23 @@ module cpl_agcm
           select case ( trim(adjustl(atm_recv_var(idx))) )
             case ("GT_atm")
               !--- Ground temperature
-              call mpi_getcpl2(gtpal, lon1, nlat, ilat, 1, atag)
+              call mpi_getcpl2(gtpal, lon1, nlat, 1, atag)
 
             case ("SIC_atm")
               !--- Sea ice thickness (IWE)
-              call mpi_getcpl2(sicpak, lon1, nlat, ilat, 1, atag)
+              call mpi_getcpl2(sicpak, lon1, nlat, 1, atag)
 
             case ("SICN_atm")
               !--- Sea ice fraction
-              call mpi_getcpl2(sicnpak, lon1, nlat, ilat, 1, atag)
+              call mpi_getcpl2(sicnpak, lon1, nlat, 1, atag)
 
             case ("SNO_atm")
               !--- Snow mass per unit area over the sea ice fraction of the grid cell
-              call mpi_getcpl2(snopat_iosic, lon1, nlat, ilat, 1, atag)
+              call mpi_getcpl2(snopat_iosic, lon1, nlat, 1, atag)
 
             case ("CO2flx_atm")
               !--- CO2 flux from the ocean
-              call mpi_getcpl2(fcoopak, lon1, nlat, ilat, 1, atag)
+              call mpi_getcpl2(fcoopak, lon1, nlat, 1, atag)
 
             case ("GTIO_atm")
               !--- Ground temperature OVER ICE, from the ocean
@@ -363,25 +349,15 @@ module cpl_agcm
       !--- Send fields from the AGCM to the ocean via the coupler
       !******************************************************************
       subroutine coupler_out ( &
-      ufspal,vfspal,ufsopal,vfsopal,ufsipal,vfsipal, &
-      rofopal,rivogrd, &
-      gtpal,sicpak,sicnpak,snopako,ofsgpal,fsgopal,fsgipal, &
-      pmslpal,swapal,co2srfpal,slimpal, &
-      SLIMPlw,SLIMPsh,SLIMPlh,GTPAX, &
-      hseapal,begopal,begipal,rainspal,snowspal,bwgopal,bwgipal, &
-      ntrac,ijpak,lon1,ilat,nlat,mynode, &
-      luia,khem,npgg,k,ngll, &
+          ufspal,vfspal,ufsopal,vfsopal,ufsipal,vfsipal, &
+          rofopal, rofpal, rivogrd, &
+          gtpal,sicpak,sicnpak,snopako,ofsgpal,fsgopal,fsgipal, &
+          pmslpal,swapal,co2srfpal,slimpal, &
+          SLIMPlw,SLIMPsh,SLIMPlh,GTPAX, &
+          hseapal,begopal,begipal,rainspal,snowspal,bwgopal,bwgipal, &
+          ntrac,ijpak,lon1,ilat,nlat,nlatx, &
+          mynode,khem,k, ico2 &
       )
-
-      !--- Oct 10, 2018 - M.Lazare.
-      !---   Unused old coupler fields and CLASS/CTEM fields removed.
-      !--- Feb 2017 - L.Solheim
-      !---   Moved from updates to the current location in the coupler repo
-      !--- April 22,2016 - L.Solheim
-      !---   Remove all externally defined tag arrays
-      !---   Complete rewrite to process atm_send_var
-      !--- July 06,2015 - M.Lazare.
-      !---   Created
 
       implicit none
 
@@ -392,7 +368,8 @@ module cpl_agcm
 
       real, dimension (ijpak)      :: co2srfpal
       real, dimension (ijpak)      :: ufspal,vfspal, &
-                                      rofopal,pmslpal,swapal
+                                      rofopal,pmslpal,swapal, &
+                                      rofpal
       real, dimension (ijpak)      :: gtpal,sicpak,sicnpak, &
                                       snopako,ofsgpal,fsgopal,fsgipal, &
                                       hseapal,begopal,begipal,slimpal, &
@@ -402,25 +379,17 @@ module cpl_agcm
       real, dimension(lon1,nlat)   :: RIVOGRD
 
       !--- Array sizes etc
-      integer   :: ntrac,ijpak,lon1,ilat,nlat
-      integer   :: luia,khem,npgg,k,ngll
+      integer   :: ntrac,ijpak,lon1,ilat,nlat,nlatx
+      integer   :: khem,k, ico2
       integer*4 :: mynode
 
       !--- Local
 
-      !--- wrks is required in the calls to MPI_PUTGGB2 but is not used
-      !--- by MPI_PUTGGB2
-      real :: wrks(1)
-      real, pointer :: gll(:)
-
-      integer :: l, m, n, nam, idx, nc4to8
+      integer :: l, m, n, idx
 
       type(cpl_vinfo_t) :: curr_vinfo
       integer :: atag(3), mpitag
       !==================================================================
-
-      !--- Temporary space for the following transfers
-      allocate( gll(lon1*nlat) )
 
       if ( atm_n_send_var > 0 ) then
 
@@ -435,49 +404,47 @@ module cpl_agcm
           select case ( trim(adjustl(atm_send_var(idx))) )
             case ("OUFS_atm")
               !--- Mixed atmosphere-Ocean wind stress (X component)
-              CALL MPI_PUTGGB2(UFSPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("OUFS"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(UFSPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               UFSPAL = 0.0
 
             case ("OVFS_atm")
               !--- Mixed atmosphere-Ocean wind stress (Y component)
-              CALL MPI_PUTGGB2(VFSPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("OVFS"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(VFSPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               VFSPAL = 0.0
 
             case ("UFSO_atm")
               !--- Atmosphere-Ocean wind stress over ocean (X component)
               !--- Tiled ocean value
-              CALL MPI_PUTGGB2(ufsopal,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("UFSO"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(ufsopal,LON1,ILAT,NLATX,KHEM,K,1,atag)
               ufsopal = 0.0
 
             case ("VFSO_atm")
               !--- Atmosphere-Ocean wind stress over ocean (Y component)
               !--- Tiled ocean value
-              CALL MPI_PUTGGB2(vfsopal,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("VFSO"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(vfsopal,LON1,ILAT,NLATX,KHEM,K,1,atag)
               vfsopal = 0.0
 
             case ("UFSI_atm")
               !--- Atmosphere-Ice wind stress over ice (X component)
               !--- Tiled ice value
-              CALL MPI_PUTGGB2(ufsipal,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("UFSI"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(ufsipal,LON1,ILAT,NLATX,KHEM,K,1,atag)
               ufsipal = 0.0
 
             case ("VFSI_atm")
               !--- Atmosphere-Ice wind stress over ice (Y component)
               !--- Tiled ice value
-              CALL MPI_PUTGGB2(vfsipal,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("VFSI"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(vfsipal,LON1,ILAT,NLATX,KHEM,K,1,atag)
               vfsipal = 0.0
 
             case ("ROFO_atm")
               !--- Runoff over land
-              CALL MPI_PUTGGB2(ROFOPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("ROFO"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(ROFOPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               ROFOPAL = 0.0
+
+            case ("ROF_atm")
+              !--- Total runoff (including drainage through the base of the soil model) 
+              CALL MPI_PUTGGB2(ROFPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
+              ROFPAL = 0.0
 
             case ("RIVO_atm")
               !--- River runoff over land
@@ -493,129 +460,107 @@ module cpl_agcm
 
             case ("GT_atm")
               !--- Ground temperature
-              CALL MPI_PUTGGB2(GTPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("  GT"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(GTPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
 
             case ("GTICE_atm")
               !--- Sea ice temperature
-              CALL MPI_PUTGGB2(GTPAX,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8(" GTI"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(GTPAX,LON1,ILAT,NLATX,KHEM,K,1,atag)
 
             case ("SIC_atm")
               !--- Sea ice thickness (IWE)
-              CALL MPI_PUTGGB2(SICPAK,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8(" SIC"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(SICPAK,LON1,ILAT,NLATX,KHEM,K,1,atag)
 
             case ("SICN_atm")
               !--- Sea ice fraction
-              CALL MPI_PUTGGB2(SICNPAK,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("SICN"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(SICNPAK,LON1,ILAT,NLATX,KHEM,K,1,atag)
 
             case ("SNO_atm")
               !--- Snow thickness (SWE)
-              CALL MPI_PUTGGB2(SNOPAKO,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8(" SNO"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(SNOPAKO,LON1,ILAT,NLATX,KHEM,K,1,atag)
 
             case ("OFSG_atm")
               !--- Mixed solar heat flux over ocean and ice
-              CALL MPI_PUTGGB2(OFSGPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("OFSG"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(OFSGPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               OFSGPAL = 0.0
 
             case ("FSGO_atm")
               !--- Solar heat flux over ocean
-              CALL MPI_PUTGGB2(fsgopal,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("FSGO"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(fsgopal,LON1,ILAT,NLATX,KHEM,K,1,atag)
               fsgopal = 0.0
 
             case ("FSGI_atm")
               !--- Solar heat flux over ice
-              CALL MPI_PUTGGB2(fsgipal,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("FSGI"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(fsgipal,LON1,ILAT,NLATX,KHEM,K,1,atag)
               fsgipal = 0.0
 
             case ("SWMX_atm")
               !--- 10 meter wind
-              CALL MPI_PUTGGB2(SWAPAL ,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("SWMX"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(SWAPAL ,LON1,ILAT,NLATX,KHEM,K,1,atag)
               SWAPAL = 0.0
 
             case ("BEGO_atm")
               !--- Total heat flux over ocean
-              CALL MPI_PUTGGB2(BEGOPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("BEGO"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(BEGOPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               BEGOPAL = 0.0
 
             case ("BWGO_atm")
               !--- P-E over ocean
-              CALL MPI_PUTGGB2(BWGOPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("BWGO"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(BWGOPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               BWGOPAL = 0.0
 
             case ("RAIN_atm")
               !--- Total liquid precipitation
-              CALL MPI_PUTGGB2(RAINSPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("RAIN"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(RAINSPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               RAINSPAL = 0.0
 
             case ("SNOW_atm")
               !--- Total solid precipitation
-              CALL MPI_PUTGGB2(SNOWSPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("SNOW"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(SNOWSPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               SNOWSPAL = 0.0
 
             case ("BWGI_atm")
               !--- P-E over sea ice
-              CALL MPI_PUTGGB2(BWGIPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("BWGI"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(BWGIPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               BWGIPAL = 0.0
 
             case ("BEGI_atm")
               !--- Total heat flux over sea ice
-              CALL MPI_PUTGGB2(BEGIPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("BEGI"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(BEGIPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               BEGIPAL = 0.0
 
             case ("HSEA_atm")
               !--- Conductive heat flux over sea ice
-              CALL MPI_PUTGGB2(HSEAPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("HSEA"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(HSEAPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               HSEAPAL = 0.0
 
             case ("SLIM_atm")
               !--- Non-solar sensitivity to temperature (dQns/dT)
-              CALL MPI_PUTGGB2(SLIMPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("SLIM"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(SLIMPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               SLIMPAL = 0.0
 
             case ("SLIMlw_atm")
               !--- Term of Non-solar sensitivity to temperature (dQns/dT)
-              CALL MPI_PUTGGB2(SLIMPlw,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("SLIM"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(SLIMPlw,LON1,ILAT,NLATX,KHEM,K,1,atag)
               SLIMPlw = 0.0
 
             case ("SLIMsh_atm")
               !--- Term of Non-solar sensitivity to temperature (dQns/dT)
-              CALL MPI_PUTGGB2(SLIMPsh,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("SLIM"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(SLIMPsh,LON1,ILAT,NLATX,KHEM,K,1,atag)
               SLIMPsh = 0.0
 
             case ("SLIMlh_atm")
               !--- Term of Non-solar sensitivity to temperature (dQns/dT)
-              CALL MPI_PUTGGB2(SLIMPlh,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("SLIM"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(SLIMPlh,LON1,ILAT,NLATX,KHEM,K,L,1,atag)
               SLIMPlh = 0.0
 
             case ("PMSL_atm")
               !--- Mean sea level pressure
-              CALL MPI_PUTGGB2(PMSLPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("PMSL"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(PMSLPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               PMSLPAL = 0.0
 
             case ("CO2_atm")
               !--- Lowest atmospheric level CO2
-              CALL MPI_PUTGGB2(CO2SRFPAL,LON1,ILAT,KHEM,NPGG,K,LUIA, &
-                              NC4TO8("CO2K"),1,GLL,WRKS,atag)
+              CALL MPI_PUTGGB2(CO2SRFPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               CO2SRFPAL = 0.0
 
             case default
@@ -658,8 +603,6 @@ module cpl_agcm
       bwgopal  = 0.0
       bwgipal  = 0.0
 
-        !--- Clean up
-        deallocate( gll )
 
       end subroutine coupler_out
 

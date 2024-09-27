@@ -38,6 +38,12 @@ program cpl_main
   !---      nemo_nn_date0, nemo_n_send_var, nemo_n_recv_var
   call cpl_initialize_events()
 
+  if ( cpl_river_route ) then
+     call river_routing_init( static_param_file = cpl_river_param_file,         &
+                              dynamic_restart_file = cpl_river_restart_file_in, &
+                              init_dyn_fields = cpl_use_initial_conditions)
+  endif
+
   !--- Determine rank and processor count in cpl_comm
   call mpi_comm_rank( cpl_comm, rank, ierr )
   call mpi_comm_size( cpl_comm, nproc, ierr )
@@ -125,48 +131,51 @@ program cpl_main
   !--- NOTE: nemo_nn_itend is the last time step in the NEMO run whereas
   !---       atm_kfinal is the last time step plus 1 in the AGCM run
   if ( atm_kfinal <= atm_kount ) then
-    write(6,'(a)')'=== cpl_main: kfinal is less that or equal to kount.'
-    write(6,'(a,i12)')'   kount = ',atm_kount
-    write(6,'(a,i12)')'  kfinal = ',atm_kfinal
+    write(stderr,'(a)')'=== cpl_main: kfinal is less that or equal to kount.'
+    write(stderr,'(a,i12)')'   kount = ',atm_kount
+    write(stderr,'(a,i12)')'  kfinal = ',atm_kfinal
+    flush(stderr)
     call xit("cpl_main",-1)
   endif
   atm_run_time_secs = (atm_kfinal-atm_kount)*atm_delt
 
   if ( nemo_nn_itend < nemo_nn_it000 ) then
-    write(6,'(a)')'=== cpl_main: nn_itend is less that nn_it000.'
-    write(6,'(a,i12)')' nn_it000 = ',nemo_nn_it000
-    write(6,'(a,i12)')' nn_itend = ',nemo_nn_itend
+    write(stderr,'(a)')'=== cpl_main: nn_itend is less that nn_it000.'
+    write(stderr,'(a,i12)')' nn_it000 = ',nemo_nn_it000
+    write(stderr,'(a,i12)')' nn_itend = ',nemo_nn_itend
     call xit("cpl_main",-1)
   endif
   ocn_run_time_secs = (nemo_nn_itend - nemo_nn_it000 + 1) * nemo_rn_rdt
   if ( verbose > -5 ) then
-    write(6,'(a,i10)')"=== cpl_main:    atm_kstart=",atm_kstart
-    write(6,'(a,i10)')"=== cpl_main:    atm_ksteps=",atm_ksteps
-    write(6,'(a,i10)')"=== cpl_main:     atm_kount=",atm_kount
-    write(6,'(a,i10)')"=== cpl_main:    atm_kfinal=",atm_kfinal
-    write(6,'(a,i10)')"=== cpl_main:      atm_delt=",atm_delt
-    write(6,'(a,i12)')'=== cpl_main: nemo_nn_date0=',nemo_nn_date0
-    write(6,'(a,i12)')'=== cpl_main: nemo_nn_it000=',nemo_nn_it000
-    write(6,'(a,i12)')'=== cpl_main: nemo_nn_itend=',nemo_nn_itend
-    write(6,'(a,i12)')'=== cpl_main:   nemo_rn_rdt=',nemo_rn_rdt
-    write(6,'(a,i8,a)')"=== cpl_main: ATM run time is ",atm_run_time_secs," seconds."
-    write(6,'(a,i8,a)')"=== cpl_main: OCN run time is ",ocn_run_time_secs," seconds."
-    write(6,'(a,l1)')  '=== cpl_main:    atm_forcing_from_file=',atm_forcing_from_file
-    write(6,'(a,i8)')  '=== cpl_main: specified_bc_year_offset=',specified_bc_year_offset
-    flush(6)
+    write(stdout,'(a,i10)')"=== cpl_main:    atm_kstart=",atm_kstart
+    write(stdout,'(a,i10)')"=== cpl_main:    atm_ksteps=",atm_ksteps
+    write(stdout,'(a,i10)')"=== cpl_main:     atm_kount=",atm_kount
+    write(stdout,'(a,i10)')"=== cpl_main:    atm_kfinal=",atm_kfinal
+    write(stdout,'(a,i10)')"=== cpl_main:      atm_delt=",atm_delt
+    write(stdout,'(a,i12)')'=== cpl_main: nemo_nn_date0=',nemo_nn_date0
+    write(stdout,'(a,i12)')'=== cpl_main: nemo_nn_it000=',nemo_nn_it000
+    write(stdout,'(a,i12)')'=== cpl_main: nemo_nn_itend=',nemo_nn_itend
+    write(stdout,'(a,i12)')'=== cpl_main:   nemo_rn_rdt=',nemo_rn_rdt
+    write(stdout,'(a,i8,a)')"=== cpl_main: ATM run time is ",atm_run_time_secs," seconds."
+    write(stdout,'(a,i8,a)')"=== cpl_main: OCN run time is ",ocn_run_time_secs," seconds."
+    write(stdout,'(a,l1)')  '=== cpl_main:    atm_forcing_from_file=',atm_forcing_from_file
+    write(stdout,'(a,i8)')  '=== cpl_main: specified_bc_year_offset=',specified_bc_year_offset
+    flush(stdout)
   endif
 
   if ( use_nemo ) then
     if ( atm_run_time_secs /= ocn_run_time_secs ) then
-      write(6,'(a)')'=== cpl_main: The ocean and the atmosphere have different run times.'
-      write(6,'(a,i12,a)')'  ATM is set to run for ',atm_run_time_secs,' seconds'
-      write(6,'(a,i12,a)')'  OCN is set to run for ',ocn_run_time_secs,' seconds'
+      write(stderr,'(a)')'=== cpl_main: The ocean and the atmosphere have different run times.'
+      write(stderr,'(a,i12,a)')'  ATM is set to run for ',atm_run_time_secs,' seconds'
+      write(stderr,'(a,i12,a)')'  OCN is set to run for ',ocn_run_time_secs,' seconds'
+      flush(stderr)
       call xit("cpl_main",-1)
     endif
   endif
 
   if ( atm_run_time_secs < 1 ) then
-    write(6,'(a,i12)')'=== cpl_main: Invalid total run time ',atm_run_time_secs
+    write(stdout,'(a,i12)')'=== cpl_main: Invalid total run time ',atm_run_time_secs
+    flush(stdout)
     call xit("cpl_main",-1)
   endif
 
@@ -212,11 +221,12 @@ program cpl_main
   !--- since the coupling frequency of every event is required
   cpl_step = get_cpl_step(idx)
   if ( idx /= 0 ) then
-    write(6,*)'=== cpl_main: Problem determining the coupler time step.'
+    write(stderr,*)'=== cpl_main: Problem determining the coupler time step.'
+    flush(stderr)
     call xit("cpl_main",-1)
   endif
-  write(6,'(a,i8,a)')"=== cpl_main: Coupler time step is ",cpl_step," seconds"
-  flush(6)
+  write(stdout,'(a,i8,a)')"=== cpl_main: Coupler time step is ",cpl_step," seconds"
+  call flush(stdout)
 
   !--- Assign this to a variable that is available to any routine that uses com_cpl
   cpl_time_step_secs = cpl_step
@@ -241,10 +251,10 @@ program cpl_main
   call handle_ESMF_err(rc_esmf, "Problem creating coupler clock")
 
   call ESMF_TimeGet(cpl_start_time, timeStringISOFrac=time_string)
-  write(6,'(2a)')"=== cpl_main: cpl_start_time: ",trim(time_string)
+  write(stdout,'(2a)')"=== cpl_main: cpl_start_time: ",trim(time_string)
   call ESMF_TimeGet(cpl_stop_time, timeStringISOFrac=time_string)
-  write(6,'(2a)')"=== cpl_main:  cpl_stop_time: ",trim(time_string)
-  flush(6)
+  write(stdout,'(2a)')"=== cpl_main:  cpl_stop_time: ",trim(time_string)
+  call flush(stdout)
 
   !--- Allocate and assign the global alarm array and assign alarms to events
   call set_alarms(cpl_clock, cpl_start_time)
@@ -256,7 +266,7 @@ program cpl_main
   time_string = get_time_string(cpl_clock)
 
   if ( len_trim(cpl_rs_file_name_in) < 1 ) then
-    write(6,*)'cpl_main: Input restart file name is blank.'
+    write(stderr,*)'cpl_main: Input restart file name is blank.'
     call xit("cpl_main",-2)
   endif
 
@@ -270,11 +280,11 @@ program cpl_main
   !--- Ensure that the coupler restart file exists then read it
   inquire( file=trim(cpl_rs_file_name_in), exist=exists )
   if ( exists ) then
-    write(6,*)'cpl_main: : ',trim(cpl_rs_file_name_in)," exists"
-    flush(6)
+    write(stdout,*)'cpl_main: : ',trim(cpl_rs_file_name_in)," exists"
+    call flush(stdout)
   else
-    write(6,*)'cpl_main: : ',trim(cpl_rs_file_name_in)," does not exist"
-    flush(6)
+    write(stderr,*)'cpl_main: : ',trim(cpl_rs_file_name_in)," does not exist"
+    call flush(stderr)
   endif
   if ( .not. exists .and. &
        sim_start_year == start_year .and. sim_start_month == start_month ) then
@@ -282,17 +292,19 @@ program cpl_main
     !--- Do this only at the start of a run
     if ( cpl_use_initial_conditions ) then
       !--- If there is no restart file then create one filled with initial conditions
-      write(6,'(3a)')"=== cpl_main: Restart file ",trim(cpl_rs_file_name_in), &
+      write(stderr,'(3a)')"=== cpl_main: Restart file ",trim(cpl_rs_file_name_in), &
           " does not exist. Creating a new coupler restart file."
+      flush(stderr)
       call restart_write(trim(cpl_rs_file_name_in), time_string, initial=.true.)
     else
-      write(6,'(3a)')"=== cpl_main: Coupler restart file ",trim(cpl_rs_file_name_in)," is missing."
+      write(stderr,'(3a)')"=== cpl_main: Coupler restart file ",trim(cpl_rs_file_name_in)," is missing."
+      flush(stderr)
       call xit("cpl_main",-3)
     endif
   endif
   call restart_read(cpl_rs_file_name_in, time_string)
-  write(6,*)'cpl_main: Time stamp found in restart file: ',trim(time_string)
-  flush(6)
+  write(stdout,*)'cpl_main: Time stamp found in restart file: ',trim(time_string)
+  call flush(stdout)
 
   !--- Get the current time on the clock
   call ESMF_ClockGet(cpl_clock, currTime=curr_time, rc=rc_esmf)
@@ -340,17 +352,17 @@ program cpl_main
 
     !--- Assign year and day of the year at the current coupler time
     call ESMF_TimeGet(curr_time, yy=cpl_year, dayOfYear=cpl_day_of_year)
-    write(6,'(a,i3,4(a,i12))')"=== cpl_main: iter=",cpl_time_step_iter, &
+    write(stdout,'(a,i3,4(a,i12))')"=== cpl_main: iter=",cpl_time_step_iter, &
                               " cpl_start_time_secs=",cpl_start_time_secs, &
                               " cpl_elapsed_time_secs=",cpl_elapsed_time_secs, &
                               " cpl_year=", cpl_year, &
                               " cpl_day_of_year=",cpl_day_of_year
 
     !--- Write current time info to stdout
-    write(6,'(a,i4,3a,i10)')"=== cpl_main: iter=",cpl_time_step_iter, &
+    write(stdout,'(a,i4,3a,i10)')"=== cpl_main: iter=",cpl_time_step_iter, &
                             " current time: ",trim(cpl_time_string), &
                             " elasped time (seconds): ",cpl_elapsed_time_secs
-    flush(6)
+    flush(stdout)
 
     if ( ESMF_ClockIsStopTime(cpl_clock) ) then
       !--- This is the last time step
@@ -364,8 +376,8 @@ program cpl_main
       ibuf(6) = 1
       ibuf(7) = 0
       ibuf(8) = 1
-      write(6,*)"=== cpl_main: Stop Time: xbuf = ",xbuf(1:8)
-      flush(6)
+      write(stdout,*)"=== cpl_main: Stop Time: xbuf = ",xbuf(1:8)
+      flush(stdout)
       call send_data_rec(xbuf, ibuf, atm_master, "MSG", dbg=1)
 
       !--- Exit the time loop
@@ -389,7 +401,8 @@ program cpl_main
             if ( evrc == 1 ) exit TIME_LOOP
 
             !--- Any other non-zero value is an error
-            write(6,*)"=== cpl_main: Error in event handler ",evrc
+            write(stderr,*)"=== cpl_main: Error in event handler ",evrc
+            flush(stderr)
             call xit("cpl_main",-90)
           endif
         endif
@@ -418,7 +431,7 @@ program cpl_main
     call ESMF_TimeGet(atm_time, timeStringISOFrac=time_string)
     call FilterTS(time_string)
 
-    write(6,'(a,i4,4a,a,i10)') &
+    write(stdout,'(a,i4,4a,a,i10)') &
         "=== cpl_main: iter=",cpl_time_step_iter, &
         " coupler time: ",trim(cpl_time_string), &
         "     atm time: ",trim(time_string), &
@@ -438,6 +451,9 @@ program cpl_main
 
   !--- Write the coupler restart file
   call restart_write(cpl_rs_file_name_out, time_string)
+  if ( cpl_river_route ) then
+     call write_river_route_restart(trim(cpl_river_restart_file_out), trim(time_string))
+  end if
 
   !--- Get the elapsed wall time
   call wall_time("total", verbose=0)
@@ -446,8 +462,8 @@ program cpl_main
   call wall_time_stats(save_to_datapath=.false., verbose=1)
 
   if (verbose > 0) then
-    write(6,'(a,i3,a)')'=== cpl_main: Coupler on node ',mynode,' is DONE.'
-    flush(6)
+    write(stdout,'(a,i3,a)')'=== cpl_main: Coupler on node ',mynode,' is DONE.'
+    flush(stdout)
   endif
 
   !--- Stop MPI

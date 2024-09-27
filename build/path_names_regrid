@@ -7,6 +7,7 @@
 ../src/comm/timer.F90
 ../src/comm/ncdf.F90
 ../src/comm/field_ops.F90
+../src/comm/river_route.F90
 ../src/comm/river_spreading.F90
 ../src/comm/grid_comm.F90
 ../src/comm/bulk.F90

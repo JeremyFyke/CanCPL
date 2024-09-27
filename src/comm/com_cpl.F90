@@ -3,21 +3,21 @@
 module com_cpl
 
   use mpi
+  use mpi_types_mod, only : group_info_t, id_coupler, id_ocean, id_atmosphere
   use, intrinsic :: iso_fortran_env, only : REAL64, INT64, REAL32, INT32, &
-                                            stdin => input_unit,          &
+                                            stdin  => input_unit,         &
                                             stdout => output_unit,        &
                                             stderr => error_unit
-  use mpi_types_mod, only : group_info_t, id_coupler, id_ocean, id_atmosphere
 
   implicit none
-
   private
 
+  public :: stdout, stderr, stdin
   public :: impi, model_communicator
-  public :: nlon_a, nlat_a, nlon_o, nlat_o, nlon_i, nlat_i
-  public :: olap_a, olap_o, olap_i
+  public :: nlon_a, nlat_a, nlon_o, nlat_o, nlon_i, nlat_i, nlon_r, nlat_r
+  public :: olap_a, olap_o, olap_i, olap_r
   public :: nlon_a_with_olap, nlon_o_with_olap
-  public :: size_atm_grid, size_ocn_grid, size_ice_grid
+  public :: size_atm_grid, size_ocn_grid, size_ice_grid, size_rvr_grid
   public :: find_cpl_vinfo
   public :: cpl_vinfo_t
   public :: copy_cpl_vinfo_t
@@ -39,7 +39,6 @@ module com_cpl
   public :: MPI_REAL, MPI_REAL4, MPI_REAL8, MPI_DOUBLE_PRECISION
   public :: MPI_INTEGER, MPI_INTEGER4, MPI_INTEGER8
   public :: MPI_CHARACTER, MPI_UNDEFINED, MPI_STATUS_SIZE
-  public :: stdout, stderr, stdin
   public :: define_group
   public :: com_mpi_init
   public :: cpl_initialize_events
@@ -669,10 +668,16 @@ module com_cpl
   integer(kind=8), public :: specified_bc_years_in_loop = 0
 
   logical, public :: write_history = .false.
+  logical, public :: write_history_river = .false.
 
   ! Options used to reproduce the CMIP6 p2 or p1 variants of CanESM5
   logical, public       :: landfrac_bug = .false. !< If true, retain bug in atmospheric land mask
   character(32) , public :: windstress_remap = 'bilinear' !< Method used to remap stress from atmosphere to ocean
+
+  !> Switch to turn on river-routing calculations in CanCPL
+  !     .true.  : get overland runoff from AGCM and calculate outflow at continental edges and send to ocean
+  !     .false. : get outflow at contentinent edges from AGCM and send directly do ocean
+  logical, public :: cpl_river_route = .false.
 
   !> Namelist containing parameters that must be set for the main coupler program
   !! Values should be moved to comm_coupler_par if they need to be accessed/set across
@@ -685,7 +690,7 @@ module com_cpl
         sim_stop_year, sim_stop_month, sim_stop_day,  sim_stop_hour, sim_stop_min, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, &
         cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, write_history, &
-        yyg_correction_type, use_routehandle_files
+        yyg_correction_type, cpl_river_route, write_history_river, use_routehandle_files, cpl_river_route
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module
@@ -705,18 +710,22 @@ module com_cpl
   integer(kind=4), save :: olap_o           = 2     !< Number of points that overlap in the zonal direction for the ocean
   integer(kind=4), save :: nlon_o           = 360   !< Number of points in the zonal direction for the ocean
   integer(kind=4), save :: nlon_o_with_olap         !< Number of points in the zonal direction for the ocean including overlap points
-  integer(kind=4), save :: nlat_o           = 292   !< Number of points in the meridional direction for the ocean
+  integer(kind=4), save :: nlat_o           = 291   !< Number of points in the meridional direction for the ocean
   integer(kind=4), save :: olap_i           = 0     !< Number of points in the halo region for the ice
   integer(kind=4), save :: nlon_i           = 360   !< Number of points in the zonal direction for the ice
   integer(kind=4), save :: nlat_i           = 292   !< Number of points in the meridional direction for the ice
+  integer(kind=4), save :: olap_r           = 0     !< Number of points in the halo region for the ice
+  integer(kind=4), save :: nlon_r           = 720   !< Number of points in the zonal direction for the ice
+  integer(kind=4), save :: nlat_r           = 360   !< Number of points in the meridional direction for the ice
 
   public :: comm_coupler_horz_dims
-  namelist /comm_coupler_horz_dims/ nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o, nlon_i, nlat_i, olap_i
+  namelist /comm_coupler_horz_dims/ nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o, nlon_i, nlat_i, olap_i, nlon_r, nlat_r, olap_r
 
   ! total grid sizes (get derived from horz. dims)
   integer(kind=4), save :: size_atm_grid    !< total number of grid points on the atm grid
   integer(kind=4), save :: size_ocn_grid    !< total number of grid points on the ocn grid
   integer(kind=4), save :: size_ice_grid    !< total number of grid points on the ice grid
+  integer(kind=4), save :: size_rvr_grid    !< total number of grid points on the river routing grid ( only populated if in-cpl routing is used )
 
   !--- member is defined here for compatability with the old recv_fld and send_fld
   !--- which should be avoided in preference for the new recv_data_rec and send_data_rec
@@ -788,7 +797,7 @@ module com_cpl
       end select
 
       select case (nlat_o)
-        case ( 333, 1208)
+        case ( 332, 1207)
           !--- These are expected values
         case default
           write(6,'(a,i8,a,i4)') &
@@ -814,6 +823,9 @@ module com_cpl
 
       ! number of elements on the ice 2D grid
       size_ice_grid = (nlon_i+olap_i) * nlat_i
+
+      ! number of elements on the river 2D grid
+      size_rvr_grid = (nlon_r+olap_r) * nlat_r
 
       !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
       ! read in variable list namelists and populate global var information
@@ -1672,6 +1684,8 @@ module com_cpl
                 select case ( trim(adjustl(ocn_var_list(i)%home_grid)) )
                     case ( "ocn" )
                         ! supported grid
+                    case ( "riv" )
+                        ! supported grid
                     case default
                         write(stderr,*) "   Illegal ocn grid name --> ", trim(adjustl(ocn_var_list(i)%home_grid)), " <---"
                         write(stderr,*) "       for variable ", trim(adjustl(ocn_var_list(i)%name))
@@ -2013,6 +2027,23 @@ module com_cpl
           tmp_vinfo%nlon     = nlon_o
           tmp_vinfo%nlat     = nlat_o
           tmp_vinfo%olap     = olap_o
+          tmp_vinfo%ncopy    = 1
+          tmp_vinfo%freq     = 0
+          tmp_vinfo%ccc_name = name(1:n)
+          tmp_vinfo%regrid%method       = 'conservative'
+          tmp_vinfo%regrid%norm_opt     = 'fracarea'
+          tmp_vinfo%regrid%use_src_mask = .false.
+          tmp_vinfo%regrid%use_dst_mask = .false.
+          !--- Add this variable defintion
+          call add_cpl_var(tmp_vinfo, exists=0)
+        case ("riv")
+          tmp_vinfo%name     = trim(adjustl(name))
+          tmp_vinfo%grid     = trim(adjustl(grid))
+          tmp_vinfo%tag      = cpl_var_new_tag(5000)
+          tmp_vinfo%size     = size_rvr_grid
+          tmp_vinfo%nlon     = nlon_r
+          tmp_vinfo%nlat     = nlat_r
+          tmp_vinfo%olap     = olap_r
           tmp_vinfo%ncopy    = 1
           tmp_vinfo%freq     = 0
           tmp_vinfo%ccc_name = name(1:n)
