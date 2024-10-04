@@ -652,8 +652,8 @@ module restart
           vals(:,:) = 1000.0
 
         case ("O_MSLP")
-          !--- mean sea level pressure (atm)
-          vals(:,:) = 1.0
+          !--- mean sea level pressure (Pa)
+          vals(:,:) = 100000.
 
         case ("CO2_atm")
           !--- CO2 concentration

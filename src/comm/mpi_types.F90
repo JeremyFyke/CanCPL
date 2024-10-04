@@ -11,6 +11,7 @@ integer(kind=MPI_INTEGER_KIND) :: dummy
 integer(kind=MPI_INTEGER_KIND), parameter :: id_coupler = 1
 integer(kind=MPI_INTEGER_KIND), parameter :: id_ocean   = 2
 integer(kind=MPI_INTEGER_KIND), parameter :: id_atmosphere = 3
+integer, parameter :: impi = MPI_INTEGER_KIND
 
 !> Define the task group properties for a given component
 type group_info_t
@@ -46,13 +47,13 @@ subroutine initialize_group( self, group_comm, group_id, parent_comm )
   self%communicator = group_comm
 
   call MPI_COMM_RANK( parent_comm, rank, ierr )
-  call MPI_ALLREDUCE( rank, self%leader, 1, MPI_INTEGER, MPI_MIN, self%communicator, ierr )
+  call MPI_ALLREDUCE( rank, self%leader, 1_impi, MPI_INTEGER, MPI_MIN, self%communicator, ierr )
 
   call MPI_COMM_SIZE( self%communicator, comm_size, ierr )
   call MPI_COMM_RANK( parent_comm, rank, ierr )
 
   ALLOCATE(self%global_ranks(comm_size))
-  call MPI_ALLGATHER( rank, 1, MPI_INTEGER, self%global_ranks, 1, MPI_INTEGER, self%communicator, ierr )
+  call MPI_ALLGATHER( rank, 1_impi, MPI_INTEGER, self%global_ranks, 1_impi, MPI_INTEGER, self%communicator, ierr )
 
 end subroutine initialize_group
 
@@ -71,15 +72,15 @@ subroutine broadcast_group(self, broadcaster, parent_comm)
   if (rank == broadcaster) is_broadcaster = .TRUE.
 
   ! Broadcast fixed size fields
-  call MPI_BCAST( self%id,     1, MPI_INTEGER, broadcaster, parent_comm, ierr )
-  call MPI_BCAST( self%leader, 1, MPI_INTEGER, broadcaster, parent_comm, ierr )
+  call MPI_BCAST( self%id,     1_impi, MPI_INTEGER, broadcaster, parent_comm, ierr )
+  call MPI_BCAST( self%leader, 1_impi, MPI_INTEGER, broadcaster, parent_comm, ierr )
   ! DO NOT BROADCAST THE COMMUNICATOR. For some reason, the communicator does not have the same value on all processes
   ! within the group
-  ! call MPI_BCAST( self%communicator, 1, MPI_INTEGER, broadcaster, parent_comm, ierr )
+  ! call MPI_BCAST( self%communicator, 1_impi, MPI_INTEGER, broadcaster, parent_comm, ierr )
 
   ! Broadcast variable size fields, allocating memory as needed
   nranks = SIZE(self%global_ranks)
-  call MPI_BCAST( nranks, 1, MPI_INTEGER, broadcaster, parent_comm, ierr )
+  call MPI_BCAST( nranks, 1_impi, MPI_INTEGER, broadcaster, parent_comm, ierr )
 
   IF (.NOT. is_broadcaster) then
     IF (ALLOCATED(self%global_ranks)) DEALLOCATE(self%global_ranks)
