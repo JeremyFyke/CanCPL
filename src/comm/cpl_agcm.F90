@@ -505,23 +505,23 @@ module cpl_agcm
           select case ( trim(adjustl(atm_recv_var(idx))) )
             case ("GT_atm")
               !--- Ground temperature
-              call mpi_getcpl2(gtpal, lon1, nlat, 1, atag)
+              call mpi_getcpl2(gtpal, lon1, nlat,ilat, 1, atag)
 
             case ("SIC_atm")
               !--- Sea ice thickness (IWE)
-              call mpi_getcpl2(sicpak, lon1, nlat, 1, atag)
+              call mpi_getcpl2(sicpak, lon1, nlat,ilat, 1, atag)
 
             case ("SICN_atm")
               !--- Sea ice fraction
-              call mpi_getcpl2(sicnpak, lon1, nlat, 1, atag)
+              call mpi_getcpl2(sicnpak, lon1, nlat,ilat, 1, atag)
 
             case ("SNO_atm")
               !--- Snow mass per unit area over the sea ice fraction of the grid cell
-              call mpi_getcpl2(snopat_iosic, lon1, nlat, 1, atag)
+              call mpi_getcpl2(snopat_iosic, lon1, nlat,ilat, 1, atag)
 
             case ("CO2flx_atm")
               !--- CO2 flux from the ocean
-              call mpi_getcpl2(fcoopak, lon1, nlat, 1, atag)
+              call mpi_getcpl2(fcoopak, lon1, nlat,ilat, 1, atag)
 
             case default
               write(6,'(2a)')'coupler_in: Unknown variable name ', &
