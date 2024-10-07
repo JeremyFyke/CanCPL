@@ -426,7 +426,7 @@ module field_ops
             !--- Start timing the transfer from coupler to OCN
             call wall_time("transfer CPL to OCN", reset=.true.)
 
-            if ( .not. atm_forcing_from_file ) then
+            if (use_nemo) then
               !--- Send a time and date string from the coupler to the ocean
               !--- cpl_time_string is found in the com_cpl module
               call bcast_inter(cpl_time_string, cpl_master, "ocn")
@@ -587,6 +587,7 @@ module field_ops
 
         integer :: i, rec_size, gid
         integer(kind = idp) :: store_time_seconds
+        real(kind=8) src_dynmask_local,dst_dynmask_local
         logical :: correct_negative_to_zero, make_default_remap
         integer :: tmp_regrid_id
 
@@ -612,6 +613,10 @@ module field_ops
         real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld3 => null()
         real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld4 => null()
         real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld5 => null()
+
+        ! this will effectively disable the dynamicMask
+        src_dynmask_local=HUGE(src_dynmask_local) 
+        dst_dynmask_local=HUGE(dst_dynmask_local) 
 
         curr_method = "prepare_nemo_fields_from_yy_agcm_grid"
         store_time_seconds = cpl_elapsed_time_secs
@@ -904,6 +909,9 @@ module field_ops
                                                     time = store_time_seconds)
                     rec_size = store_readRecord(name = "SLIM_atm_yang", gid = atm_gid, fdata = yang_src_field, &
                                                     time = store_time_seconds)
+                    ! Set the dynamic mask for O_dQnsdT
+                    src_dynmask_local= 0.0_8
+                    dst_dynmask_local= 0.0_8
 
                 case("O_Runoff") ! runoff into ocean
                     if ( cpl_river_route ) then
@@ -1168,7 +1176,9 @@ module field_ops
                                       nemo_fld_size     = size_ocn_grid,              &
                                       nemo_fld_name     = nemo_output_name,           &
                                       correct_neg2zero  = correct_negative_to_zero,   &
-                                      yyg_crctn_type    = trim(yyg_correction_type) )
+                                      yyg_crctn_type    = trim(yyg_correction_type),  &
+                                      src_dynmask_value = src_dynmask_local, &
+                                      dst_dynmask_value = dst_dynmask_local)
               gid = filter_group_ID(nemo_output_name, atm_gid)
               call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
             endif
@@ -1203,7 +1213,8 @@ module field_ops
             subroutine local_yinyang2orca(yin_src_info_var, yin_src_fld_name, yin_src_fld,    &
                                           yang_src_info_var, yang_src_fld_name, yang_src_fld, &
                                           nemo_fld,nemo_fld_size, nemo_fld_name,              &
-                                          correct_neg2zero, yyg_crctn_type)
+                                          correct_neg2zero, yyg_crctn_type,                   &
+                                          src_dynmask_value,dst_dynmask_value )
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Regrid source yin/yang fields onto the nemo grid via:
                 !
@@ -1237,6 +1248,7 @@ module field_ops
                 logical,                       intent(in) :: correct_neg2zero
                 integer(kind=4),               intent(in) :: nemo_fld_size
                 real(kind = dp), dimension(1:(atm_nlon*atm_nlat)), intent(in) :: yin_src_fld, yang_src_fld  ! source values on yin/yang grids
+                real(kind=8), intent(in) , optional :: src_dynmask_value,dst_dynmask_value 
 
                 ! OUTPUTS
                 real(kind = dp), pointer, dimension(:), intent(out) :: nemo_fld
@@ -1250,6 +1262,25 @@ module field_ops
                 real(kind = dp), pointer, dimension(:) :: seam_correction
                 real(kind = dp), dimension(1:(atm_nlon*atm_nlat)) :: preprocd_yin_fld
                 real(kind = dp), dimension(1:(atm_nlon*atm_nlat)) :: preprocd_yang_fld
+                real(kind=8) src_dynmask_local,dst_dynmask_local
+
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Get the optional dynamic mask 
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+                if (present(src_dynmask_value)) then
+                    src_dynmask_local=src_dynmask_value
+                else
+                    ! dynamic mask feature is disable if src_dynmask_value is not present in src_data
+                    src_dynmask_local=HUGE(src_dynmask_local) 
+                endif
+
+                if (present(dst_dynmask_value)) then
+                    dst_dynmask_local=dst_dynmask_value
+                else
+                    ! dynamic mask feature is disable if dst_dynmask_value is not present in dst_data
+                    dst_dynmask_local=HUGE(dst_dynmask_local) 
+                endif
 
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Make sure we have a valid configuration
@@ -1285,7 +1316,9 @@ module field_ops
                                   norm_type     = nemo_dest_var_info%regrid%norm_opt, &
                                   use_src_mask  = nemo_dest_var_info%regrid%use_src_mask, &
                                   use_dst_mask  = nemo_dest_var_info%regrid%use_dst_mask, &
-                                  missing_value = 0.0_8)
+                                  missing_value = 0.0_8, & 
+                                  src_dynmask_value=src_dynmask_local, &
+                                  dst_dynmask_value=dst_dynmask_local)
 
                 !~~~~~~~~~~~~~~~~~~~~~
                 ! Regrid Yang -> Orca
@@ -1299,7 +1332,9 @@ module field_ops
                                   norm_type     = nemo_dest_var_info%regrid%norm_opt, &
                                   use_src_mask  = nemo_dest_var_info%regrid%use_src_mask, &
                                   use_dst_mask  = nemo_dest_var_info%regrid%use_dst_mask, &
-                                  missing_value = 0.0_8)
+                                  missing_value = 0.0_8, & 
+                                  src_dynmask_value=src_dynmask_local, &
+                                  dst_dynmask_value=dst_dynmask_local)
 
                 !~~~~~~~~~~~~~~~~~~~~~~~
                 ! Get/derive correction
@@ -1565,6 +1600,7 @@ module field_ops
         integer(kind = idp) :: store_time_seconds
 
         logical :: correct_negative_to_zero
+        real(kind=8) src_dynmask_local,dst_dynmask_local
 
         ! field pointers
         real(kind = dp), pointer, dimension(:) :: yin_target_fld        => null()
@@ -1572,6 +1608,10 @@ module field_ops
         real(kind = dp), pointer, dimension(:) :: nemo_src_fld          => null()
         real(kind = dp), pointer, dimension(:) :: tmp_src_fld1 => null()
         real(kind = dp), pointer, dimension(:) :: tmp_src_fld2 => null()
+
+        ! this will effectively disable the dynamicMask
+        src_dynmask_local=HUGE(src_dynmask_local) 
+        dst_dynmask_local=HUGE(dst_dynmask_local) 
 
         curr_method = "prepare_yy_grid_agcm_fields_from_nemo"
         store_time_seconds  = cpl_elapsed_time_secs
@@ -1604,6 +1644,29 @@ module field_ops
                                                             time = store_time_seconds)
                         case default
                             write(stderr,*) curr_method, ": unsupported sea surface temp description! --> ", &
+                                                trim(nemo_namsbc_cpl_cldes(1))," <--"
+                            flush(stderr)
+                            call err_exit(curr_method,-1)
+                    end select
+
+                case ("GTIO_atm_yin") ! ground temp
+                    yin_output_name  = "GTIO_atm_yin"
+                    yang_output_name = "GTIO_atm_yang"
+
+                    ! Ground temp used depends on nemo's sn_snd_temp%cldes values
+                    select case (trim(nemo_namsbc_cpl_cldes(1)))
+                        case ( "oce and ice" )
+                            ! NEMO sends O_TepIce to define temp over sea-ice cell
+                            src_field_name   = "O_TepIce"
+                            src_info_varname = "O_TepIce"
+                            rec_size = store_readRecord(name = "O_TepIce", gid = ocn_gid, fdata = nemo_src_fld, &
+                                                            time = store_time_seconds)
+                            ! Set the dynamic mask for O_dQnsdT
+                            src_dynmask_local= 0.0_8
+                            dst_dynmask_local= 0.0_8
+
+                        case default
+                            write(stderr,*) curr_method, ": unsupported ground temperature over sea-ice description! --> ", &
                                                 trim(nemo_namsbc_cpl_cldes(1))," <--"
                             flush(stderr)
                             call err_exit(curr_method,-1)
@@ -1699,7 +1762,9 @@ module field_ops
                                     yin_fld_name     = yin_output_name,   &
                                     yang_fld         = yang_target_fld,   &
                                     yang_fld_name    = yang_output_name,  &
-                                    correct_neg2zero = correct_negative_to_zero)
+                                    correct_neg2zero = correct_negative_to_zero, & 
+                                    src_dynmask_value = src_dynmask_local, &
+                                    dst_dynmask_value = dst_dynmask_local)
             gid = filter_group_ID(yin_output_name, ocn_gid)
             call store_AppendRecord(yin_output_name, gid, yin_target_fld, create = .true.)
             gid = filter_group_ID(yang_output_name, ocn_gid)
@@ -1747,7 +1812,8 @@ module field_ops
 
             subroutine local_orca2yinyang(src_info_var, src_fld_name, src_fld,            &
                                           yin_fld, yin_fld_name, yang_fld, yang_fld_name, &
-                                          correct_neg2zero)
+                                          correct_neg2zero,                               &
+                                          src_dynmask_value,dst_dynmask_value )
                 implicit none
 
                 ! INPUTS
@@ -1757,6 +1823,7 @@ module field_ops
                 character(*),                  intent(in) :: yin_fld_name
                 character(*),                  intent(in) :: yang_fld_name
                 logical,                       intent(in) :: correct_neg2zero ! if true, after regrid, change negative values to 0
+                real(kind=8),       intent(in) , optional :: src_dynmask_value,dst_dynmask_value 
 
                 ! OUTPUTS
                 ! TODO: make these allocatable arrays when we can
@@ -1766,6 +1833,25 @@ module field_ops
                 ! LOCAL
                 type(cpl_vinfo_t) :: yin_dest_var_info
                 type(cpl_vinfo_t) :: yang_dest_var_info
+                real(kind=8) src_dynmask_local,dst_dynmask_local
+
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Get the optional dynamic mask 
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+                if (present(src_dynmask_value)) then
+                    src_dynmask_local=src_dynmask_value
+                else
+                    ! dynamic mask feature is disable if src_dynmask_value is not present in src_data
+                    src_dynmask_local=HUGE(src_dynmask_local) 
+                endif
+
+                if (present(dst_dynmask_value)) then
+                    dst_dynmask_local=dst_dynmask_value
+                else
+                    ! dynamic mask feature is disable if dst_dynmask_value is not present in dst_data
+                    dst_dynmask_local=HUGE(dst_dynmask_local) 
+                endif
 
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Get destination variable information to set the regrid options
@@ -1782,7 +1868,9 @@ module field_ops
                                   norm_type     = yin_dest_var_info%regrid%norm_opt, &
                                   use_src_mask  = yin_dest_var_info%regrid%use_src_mask, &
                                   use_dst_mask  = yin_dest_var_info%regrid%use_dst_mask, &
-                                  missing_value = 0.0_8)
+                                  missing_value = 0.0_8, & 
+                                  src_dynmask_value=src_dynmask_local, &
+                                  dst_dynmask_value=dst_dynmask_local)
 
                 !~~~~~~~~~~~~~~~~~~~~
                 ! Regrid to Yang grid
@@ -1793,7 +1881,10 @@ module field_ops
                                   norm_type     = yang_dest_var_info%regrid%norm_opt, &
                                   use_src_mask  = yang_dest_var_info%regrid%use_src_mask, &
                                   use_dst_mask  = yang_dest_var_info%regrid%use_dst_mask, &
-                                  missing_value = 0.0_8)
+                                  missing_value = 0.0_8, & 
+                                  src_dynmask_value=src_dynmask_local, &
+                                  dst_dynmask_value=dst_dynmask_local)
+
 
                 ! If desired, correct negative values to 0
                 if ( correct_neg2zero ) then
@@ -2326,13 +2417,15 @@ module field_ops
             call  ReadRecord_nemo_err("SLIM_atm", -1)
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("SLIM_atm", wrk1, "O_dQnsdT", wrk2, src_fld_name)
+            call local_regrid_Field("SLIM_atm", wrk1, "O_dQnsdT", wrk2, src_fld_name, & 
+                src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
 
             if ( store_GetIndex("SLIMlw_atm", anygid) > 0 ) then
               !--- Also interpolate component terms of O_dQnsdT that are passed from the atm
               nwrds = store_readRecord("SLIMlw_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
-                call local_regrid_Field("SLIMlw_atm", wrk1, "O_dQlwdT", wrk3, src_fld_name)
+                call local_regrid_Field("SLIMlw_atm", wrk1, "O_dQlwdT", wrk3, src_fld_name, & 
+                src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
                 gid = filter_group_ID("O_dQlwdT", atm_gid)
                 call store_AppendRecord("O_dQlwdT", gid, wrk3, create=.true.)
               endif
@@ -2341,7 +2434,8 @@ module field_ops
             if ( store_GetIndex("SLIMsh_atm", anygid) > 0 ) then
               nwrds = store_readRecord("SLIMsh_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
-                call local_regrid_Field("SLIMsh_atm", wrk1, "O_dQshdT", wrk3, src_fld_name)
+                call local_regrid_Field("SLIMsh_atm", wrk1, "O_dQshdT", wrk3, src_fld_name, &
+                src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
                 gid = filter_group_ID("O_dQshdT", atm_gid)
                 call store_AppendRecord("O_dQshdT", gid, wrk3, create=.true.)
               endif
@@ -2350,7 +2444,8 @@ module field_ops
             if ( store_GetIndex("SLIMlh_atm", anygid) > 0 ) then
               nwrds = store_readRecord("SLIMlh_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
-                call local_regrid_Field("SLIMlh_atm", wrk1, "O_dQlhdT", wrk3, src_fld_name)
+                call local_regrid_Field("SLIMlh_atm", wrk1, "O_dQlhdT", wrk3, src_fld_name, & 
+                src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
                 gid = filter_group_ID("O_dQlhdT", atm_gid)
                 call store_AppendRecord("O_dQlhdT", gid, wrk3, create=.true.)
               endif
@@ -2839,6 +2934,37 @@ module field_ops
         src_fld_name = " "
 
         select case (trim(adjustl(cpl2atm_name(idx1))))
+          case ("GTIO_atm")
+            ! Ground temperature over ice from the ocean
+            !   NOTE: mimiking old method
+            !       https://gitlab.science.gc.ca/scrd105/CanCPL/blob/fed78aa1a3e4a3efd989858ae40d95013d2e01f8/src/comm/field_ops.F90#L1915-1922
+            select case ( trim(adjustl(nemo_namsbc_cpl_cldes(1))) )
+                case ("oce and ice")
+                    ! get temperature over ice
+                    nwrds = store_readRecord("O_TepIce", ocn_gid, wrk1, idx=-1)
+                    call ReadRecord_agcm_err("O_TepIce", -1)
+
+                    ! get ice fraction
+                    nwrds = store_readRecord("OIceFrc", ocn_gid, wrk3, idx=-1)
+                    call ReadRecord_agcm_err("OIceFrc", -1)
+
+                    ! Effectively mask with ice fraction to avoid open water
+                    where(wrk3 <= 0.0_8) wrk1 = 0.0_8
+
+                    ! Now interpolate BOTH onto the AGCM grid
+                    call local_regrid_Field("O_TepIce", wrk1, "GTIO_atm", wrk2,src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8) ! masked ice temp
+                    call local_regrid_Field("OIceFrc",  wrk3, "GTIO_atm", wrk4) ! ice frac
+
+                    ! Make sure 0.0_8 is put over the open ocean cells of the destination field
+                    where (wrk4 <= 0.0_8) wrk2 = 0.0_8
+
+                case default
+                    write(6,*)"prepare_agcm_fields: Unsupported value of sn_snd_temp%cldes --> ", &
+                              trim(nemo_namsbc_cpl_cldes(1)),' <--'
+                    flush(6)
+                    call xit("prepare_agcm_fields",-99)
+            end select
+
           case ("GT_atm")
             !--- Ground temperature
             !--- Interpolated from NEMO variable O_SSTSST or O_TepMix
@@ -2920,6 +3046,7 @@ module field_ops
 
             !--- Interpolation can lead to small negative values
             where ( wrk2 < 0.0 ) wrk2 = 0.0
+            where ( wrk2 > 1.0 ) wrk2 = 1.0
 
           case ("SIC_atm")
             !--- Interpolated from NEMO variable OIceTck
@@ -3121,7 +3248,7 @@ module field_ops
 
     end subroutine prepare_mono_grid_agcm_fields_from_nemo
 
-    subroutine local_regrid_field(src_name, src_data, dst_name, dst_data, src_fld_name)
+    subroutine local_regrid_field(src_name, src_data, dst_name, dst_data, src_fld_name,src_dynmask_value,dst_dynmask_value)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Local interface for call to regrid_Field(byname)
         !
@@ -3138,17 +3265,33 @@ module field_ops
         ! inputs/outputs
         character(*), intent(in   )           :: src_name, dst_name
         character(*), intent(in   ), optional :: src_fld_name ! field that can be used to alter the name ESMF uses for the source
+        real(kind=8), intent(in) , optional :: src_dynmask_value,dst_dynmask_value 
         real(kind=8), intent(inout), pointer  :: src_data(:), dst_data(:)
 
         ! local
         type(cpl_vinfo_t) :: var_info
         character(64) :: local_src_fld_name
+        real(kind=8) src_dynmask_local,dst_dynmask_local
 
         ! check for explicit src field name to use when creating the ESMF field
         if ( present(src_fld_name) .and. ( len_trim(src_fld_name) >= 1 )) then
             local_src_fld_name = trim(src_fld_name)
         else
             local_src_fld_name = trim(src_name)
+        endif
+
+        if (present(src_dynmask_value)) then
+            src_dynmask_local=src_dynmask_value
+        else
+            ! dynamic mask feature is disable if src_dynmask_value is not present in src_data
+            src_dynmask_local=HUGE(src_dynmask_local) 
+        endif
+
+        if (present(dst_dynmask_value)) then
+            dst_dynmask_local=dst_dynmask_value
+        else
+            ! dynamic mask feature is disable if dst_dynmask_value is not present in dst_data
+            dst_dynmask_local=HUGE(dst_dynmask_local) 
         endif
 
         ! get regrid info for the destination variable (defined in nl_coupler_par)
@@ -3161,7 +3304,9 @@ module field_ops
                               use_src_mask    = var_info%regrid%use_src_mask, &
                               use_dst_mask    = var_info%regrid%use_dst_mask, &
                               src_fld_name    = trim(local_src_fld_name),     &
-                              missing_value   = 0.0_8)
+                              missing_value   = 0.0_8,                        &
+                              src_dynmask_value=src_dynmask_local,            &
+                              dst_dynmask_value=dst_dynmask_local)
     end subroutine local_regrid_field
 
     subroutine replace_field(name, nt, wrk)

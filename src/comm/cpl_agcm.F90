@@ -251,7 +251,7 @@ module cpl_agcm
       !--- Receive fields from the coupler
       !******************************************************************
       subroutine coupler_in ( &
-      gtpal,sicpak,sicnpak,snopat_iosic,fcoopak, &
+      gtpal,sicpak,sicnpak,snopat_iosic,fcoopak,gtpat_iosic, &
       ijpak,lon1,ilat,nlat)
 
       !--- Oct 10, 2018 - M.Lazare.
@@ -272,11 +272,15 @@ module cpl_agcm
 
       !--- Fields sent from the ocean to the AGCM
 
-      real, dimension (ijpak)      :: gtpal,sicpak,sicnpak, &
-                                      snopat_iosic,fcoopak
+      real, dimension (ijpak), intent(out) :: gtpal, &          ! ground temp
+                                              sicpak, &         ! sea ice thickness
+                                              sicnpak, &        ! sea ice fraction
+                                              snopat_iosic, &   ! snow mass per unit area over the sea ice frac
+                                              fcoopak, &        ! CO2 flux from the ocean
+                                              gtpat_iosic       ! ground temp over ice from the ocean
 
       !--- Array sizes etc
-      integer :: ijpak,lon1,ilat,nlat
+      integer, intent(in) :: ijpak,lon1,ilat,nlat
 
       !--- Local
       integer k,l,m,n,idx
@@ -321,6 +325,10 @@ module cpl_agcm
             case ("CO2flx_atm")
               !--- CO2 flux from the ocean
               call mpi_getcpl2(fcoopak, lon1, nlat, 1, atag)
+
+            case ("GTIO_atm")
+              !--- Ground temperature OVER ICE, from the ocean
+              call mpi_getcpl2(gtpat_iosic, lon1, nlat, ilat, 1, atag)
 
             case default
               write(6,'(2a)')'coupler_in: Unknown variable name ', &
