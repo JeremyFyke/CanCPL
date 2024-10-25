@@ -594,6 +594,9 @@ module com_cpl
   !> If true, O_Runoff be zeroed out before it is sent to NEMO
   logical, public :: zero_runoff_sent_to_ocean = .false.
 
+  !> ! If true, the heat fluxes associated with the water mass transfert get canceled by adjusting O_QnsMix
+  logical, public :: balance_hc_watermass = .false.
+
   !> couple_serial = T means run in serial mode, otherwise run in parallel mode
   !! When coupled to an ocean and an atmosphere we run in serial mode where the
   !! order of communication is
@@ -651,7 +654,8 @@ module com_cpl
         nemo_mesh_mask_file, agcm_grid_area_file, &
         cpl_use_initial_conditions, env_model, env_start, env_runid, &
         env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month, &
-        cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, atm_forcing_from_file, &
+        cpl_rs_abort_if_missing_field, bulk_in_cpl, balance_hc_watermass, &
+        zero_runoff_sent_to_ocean, atm_forcing_from_file, &
         cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, use_routehandle_files
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
