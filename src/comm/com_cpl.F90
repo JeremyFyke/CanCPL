@@ -622,6 +622,9 @@ module com_cpl
   !> If true, O_Runoff be zeroed out before it is sent to NEMO
   logical, public :: zero_runoff_sent_to_ocean = .false.
 
+  !> ! If true, the heat fluxes associated with the water mass transfert get canceled by adjusting O_QnsMix
+  logical, public :: balance_hc_watermass = .false.
+
   !> couple_serial = T means run in serial mode, otherwise run in parallel mode
   !! When coupled to an ocean and an atmosphere we run in serial mode where the
   !! order of communication is
@@ -688,7 +691,7 @@ module com_cpl
         cpl_use_initial_conditions, env_model, env_start, env_runid, &
         sim_start_year, sim_start_month, sim_start_day, sim_start_hour, sim_start_min, &
         sim_stop_year, sim_stop_month, sim_stop_day,  sim_stop_hour, sim_stop_min, &
-        cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, &
+        cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, balance_hc_watermass, &
         cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, write_history, &
         yyg_correction_type, cpl_river_route, write_history_river, use_routehandle_files, cpl_river_route
 

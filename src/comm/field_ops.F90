@@ -585,7 +585,7 @@ module field_ops
         character(32) :: yang_src_info_varname  ! used to access src grid information
         character(32) :: nemo_output_name, riv_output_name
 
-        integer :: i, rec_size, gid
+        integer :: i, rec_size, gid, verbose=1
         integer(kind = idp) :: store_time_seconds
         real(kind=8) src_dynmask_local,dst_dynmask_local
         logical :: correct_negative_to_zero, make_default_remap
@@ -595,6 +595,8 @@ module field_ops
         logical :: exist_riv_out  ! detect if cpl_history_riv file exist
         integer(kind=4),save :: fid, vid(20), dimid(10)
         integer, save :: nrec
+        real hc_global_sum,qns_global_sum
+        real(kind=8) ::  rcp = 3991.86795711963_8           !: ocean specific heat           [J/Kelvin/kg]
 
         ! field pointers
         real(kind = dp), pointer, dimension(:) :: yin_src_field     => null()
@@ -613,6 +615,7 @@ module field_ops
         real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld3 => null()
         real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld4 => null()
         real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld5 => null()
+        real(kind=8), dimension(:)  , pointer :: area_data => null()
 
         ! this will effectively disable the dynamicMask
         src_dynmask_local=HUGE(src_dynmask_local) 
@@ -875,6 +878,8 @@ module field_ops
                                                     time = store_time_seconds)
                     rec_size = store_readRecord(name = "BWGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld3, &
                                                     time = store_time_seconds)
+                    rec_size = store_readRecord(name = "SICN_atm_yin", gid = ocn_gid, fdata = tmp_yin_src_fld4, &
+                                                    time = store_time_seconds)
 
                     ! YANG INPUTS
                     rec_size = store_readRecord(name = "RAIN_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld1, &
@@ -883,10 +888,20 @@ module field_ops
                                                     time = store_time_seconds)
                     rec_size = store_readRecord(name = "BWGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld3, &
                                                     time = store_time_seconds)
+                    rec_size = store_readRecord(name = "SICN_atm_yang", gid = ocn_gid, fdata = tmp_yang_src_fld4, &
+                                                    time = store_time_seconds)
 
                     allocate(yin_src_field(size(tmp_yin_src_fld1)), yang_src_field(size(tmp_yang_src_fld1)))
                     yin_src_field = tmp_yin_src_fld1 + tmp_yin_src_fld2 - tmp_yin_src_fld3
                     yang_src_field = tmp_yang_src_fld1 + tmp_yang_src_fld2 - tmp_yang_src_fld3
+
+                    ! set to 0 where there is no ice
+                    where ( tmp_yin_src_fld4 < 1.0E-10 )
+                        yin_src_field = 0.0_8
+                    end where
+                    where ( tmp_yang_src_fld4 < 1.0E-10 )
+                        yang_src_field = 0.0_8
+                    end where
 
                 case("O_Wind10") ! 10 meter wind speed over ocean
                     yin_src_info_varname  = "SWMX_atm_yin"
@@ -1183,6 +1198,7 @@ module field_ops
               call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
             endif
 
+
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
             ! Clean up var specific fields
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1203,6 +1219,58 @@ module field_ops
             if ( associated(tmp_yang_src_fld4) )    deallocate(tmp_yang_src_fld4)
             if ( associated(tmp_yang_src_fld5) )    deallocate(tmp_yang_src_fld5)
         end do
+
+        ! Calculate the the budget of the heat content of [E-P-R] to add it to O_Qnsmix 
+        ! to compensate the heat fluxes of (-)[E-P-R] added in NEMO.
+        ! This is done after the loop over cpl2ocn_name(idx1) because few different fields are needed. 
+        if (balance_hc_watermass) then
+
+            ! heat content of snow 
+            rec_size = store_readRecord("OTotSnow", atm_gid, tmp_target_field1, idx=-1)
+            rec_size = store_readRecord("O_TepIce", ocn_gid, tmp_target_field3, idx=-1)
+            if ( associated(nemo_target_field) ) deallocate(nemo_target_field)
+            allocate( nemo_target_field(nemo_jpiglo*nemo_jpjglo) )
+            nemo_target_field = rcp*min(0.,tmp_target_field3 - 273.15_8) * (-tmp_target_field1)
+
+
+            ! heat content of water
+            rec_size = store_readRecord("OTotRain", atm_gid, tmp_target_field1, idx=-1)
+            rec_size = store_readRecord("OTotEvap", atm_gid, tmp_target_field2, idx=-1)
+            rec_size = store_readRecord("O_SSTSST", ocn_gid, tmp_target_field3, idx=-1)
+            nemo_target_field = nemo_target_field + rcp*max(0.,tmp_target_field3 - 273.15_8) * (tmp_target_field2-tmp_target_field1)
+
+
+            ! Global heat - Runoff
+            rec_size = store_readRecord("O_Runoff", atm_gid, tmp_target_field1, idx=-1)
+            nemo_target_field = nemo_target_field + rcp*max(0.,tmp_target_field3 - 273.15_8) * (-tmp_target_field1)
+        
+            ! calculate the global integral 
+            if ( associated(area_data) ) deallocate(area_data)
+            allocate( area_data(nemo_jpiglo*nemo_jpjglo) )
+            area_data  = reshape (nemo_e1t * nemo_e2t * nemo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
+            hc_global_sum = sum(area_data*nemo_target_field)
+
+            ! Calculate the integral of O_QnsMix
+            rec_size = store_readRecord("O_QnsMix", atm_gid, tmp_target_field3, idx=-1)
+            qns_global_sum = sum(area_data*tmp_target_field3)
+            nemo_target_field = tmp_target_field3 * (hc_global_sum + qns_global_sum) / qns_global_sum
+
+            if ( verbose > 0 ) then
+                write(6,'(a,2(a,g18.8),g18.8)') curr_method,': hc_global_sum =', hc_global_sum/sum(area_data),' ,qns_global_sum[org/corr] =',& 
+                                              & qns_global_sum/sum(area_data),sum(area_data*nemo_target_field)/sum(area_data)
+                call flush(6)
+            endif
+      
+            !Store O_QnsMix again (Pop last record to not have double the data )
+            call store_PopRecord('O_QnsMix', atm_gid)
+            call store_AppendRecord('O_QnsMix', atm_gid, nemo_target_field)
+            !--- Clean up
+            if ( associated(tmp_target_field1) ) deallocate(tmp_target_field1)
+            if ( associated(tmp_target_field2) ) deallocate(tmp_target_field2)
+            if ( associated(tmp_target_field3) ) deallocate(tmp_target_field3)
+            if ( associated(nemo_target_field) ) deallocate(nemo_target_field)
+            if ( associated(area_data) ) deallocate(area_data)
+        endif
 
         !~~~~~~~~~
         ! CLEAN UP
@@ -1918,13 +1986,12 @@ module field_ops
       real(kind=8), dimension(:,:), pointer :: rnf_out   => null()
       real(kind=8), dimension(:,:), pointer :: rnf_tmask => null()
       real(kind=8), dimension(:,:), pointer :: rnf_area  => null()
+      real(kind=8), dimension(:)  , pointer :: area_data => null()
+      real hc_global_sum,qns_global_sum
+      real(kind=8) ::  rcp = 3991.86795711963_8           !: ocean specific heat           [J/Kelvin/kg]
 
       !--- ESMF error string
       character(:), allocatable :: curr_method
-
-      !--- Grid area related
-      type(ESMF_Field) :: area_field
-      real(ESMF_KIND_R8), pointer :: area_data(:,:)
 
       !--- Should the CICE related flux fields (OTopMlt, OBotMlt, OIceEvap, OISubMSn)
       !--- passed to NEMO be grid box mean or per unit area
@@ -2319,9 +2386,16 @@ module field_ops
             call  ReadRecord_nemo_err("RAIN_atm", -1)
             nwrds = store_readRecord("SNOW_atm", atm_gid, wrk3, idx=-1)
             call  ReadRecord_nemo_err("SNOW_atm", -1)
+            nwrds = store_readRecord("SICN_atm", ocn_gid, wrk4, idx=-1)
+            call  ReadRecord_nemo_err("SICN_atm", -1)
 
             !--- RAIN + SNOW - BWGI
             wrk1 = wrk2 + wrk3 - wrk1
+            ! set to 0 where there is no ice
+            where ( wrk4 < 1.0E-10 )
+                wrk1 = 0.0_8
+            end where
+
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("BWGI_atm", wrk1, "OIceEvap", wrk2, src_fld_name)
 
@@ -2882,6 +2956,61 @@ module field_ops
         if ( allocated(work_buff) ) deallocate(work_buff)
       enddo
       deallocate(curr_method)
+
+      ! Calculate the the budget of the heat content of [E-P-R] to add it to O_Qnsmix 
+      ! to compensate the heat fluxes of (-)[E-P-R] added in NEMO.
+      ! This is done after the loop over cpl2ocn_name(idx1) because few different fields are needed. 
+      if (balance_hc_watermass) then
+
+         ! heat content of snow 
+         nwrds = store_readRecord("O_TepIce", ocn_gid, wrk3, idx=-1)
+         nwrds = store_readRecord("OTotSnow", atm_gid, wrk1, idx=-1)
+         if ( associated(wrk4) ) deallocate(wrk4)
+         allocate( wrk4(nemo_jpiglo*nemo_jpjglo) )
+         wrk4 = rcp*min(0.,wrk3 - 273.15_8) * (-wrk1)
+
+
+         ! heat content of water
+         nwrds = store_readRecord("O_SSTSST", ocn_gid, wrk3, idx=-1)
+         nwrds = store_readRecord("OTotEvap", atm_gid, wrk2, idx=-1)
+         nwrds = store_readRecord("OTotRain", atm_gid, wrk1, idx=-1)
+         if ( associated(wrk5) ) deallocate(wrk5)
+         allocate( wrk5(nemo_jpiglo*nemo_jpjglo) )
+         wrk5 = rcp*max(0.,wrk3 - 273.15_8) * (wrk2-wrk1)
+
+
+         ! Global heat - Runoff
+         nwrds = store_readRecord("O_Runoff", atm_gid, wrk2, idx=-1)
+         wrk1= wrk4+wrk5-rcp*max(0.,wrk3 - 273.15_8)*wrk2
+        
+         ! calculate the global integral 
+         if ( associated(area_data) ) deallocate(area_data)
+         allocate( area_data(nemo_jpiglo*nemo_jpjglo) )
+         area_data  = reshape (nemo_e1t * nemo_e2t * nemo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
+         hc_global_sum = sum(area_data*wrk1)
+
+         ! Calculate the integral of O_QnsMix
+         nwrds = store_readRecord("O_QnsMix", atm_gid, wrk3, idx=-1)
+         qns_global_sum = sum(area_data*wrk3)
+         wrk2 = wrk3 * (hc_global_sum + qns_global_sum) / qns_global_sum
+
+         if ( verbose > 0 ) then
+           write(6,'(2(a,g18.8),g18.8)')'prepare_nemo_fields: hc_global_sum =', hc_global_sum/sum(area_data), & 
+                                    &   ' ,qns_global_sum[org/corr] = ',qns_global_sum/sum(area_data),sum(area_data*wrk2)/sum(area_data)
+           call flush(6)
+         endif
+
+         !Store O_QnsMix again (Pop last record to not have double the data )
+         call store_PopRecord('O_QnsMix', atm_gid)
+         call store_AppendRecord('O_QnsMix', atm_gid, wrk2)
+         !--- Clean up
+         if ( associated(wrk1) ) deallocate(wrk1)
+         if ( associated(wrk2) ) deallocate(wrk2)
+         if ( associated(wrk3) ) deallocate(wrk3)
+         if ( associated(wrk4) ) deallocate(wrk4)
+         if ( associated(wrk5) ) deallocate(wrk5)
+         if ( associated(area_data) ) deallocate(area_data)
+      endif
 
       contains
 
