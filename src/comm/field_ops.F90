@@ -633,8 +633,6 @@ module field_ops
         curr_method = "prepare_nemo_fields_from_yy_agcm_grid"
         store_time_seconds = cpl_elapsed_time_secs
         
-        make_default_remap=.true.
-
         ! Loop over all coupler to ocean variables, producing the desired field
         !   on the ocean grid and placing it in storage
         do i = 1, n_cpl2ocn
@@ -647,6 +645,8 @@ module field_ops
             dst_dynmask_local=HUGE(dst_dynmask_local) 
 
             correct_negative_to_zero = .false.
+            make_default_remap=.true.
+
             nemo_output_name = trim(cpl2ocn_name(i))
             !~~~~~~~~~~~~~~~~~~
             ! Get input fields
