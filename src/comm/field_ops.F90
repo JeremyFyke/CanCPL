@@ -617,16 +617,19 @@ module field_ops
         real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld5 => null()
         real(kind=8), dimension(:)  , pointer :: area_data => null()
 
-        ! this will effectively disable the dynamicMask
-        src_dynmask_local=HUGE(src_dynmask_local) 
-        dst_dynmask_local=HUGE(dst_dynmask_local) 
-
         curr_method = "prepare_nemo_fields_from_yy_agcm_grid"
         store_time_seconds = cpl_elapsed_time_secs
         
         ! Loop over all coupler to ocean variables, producing the desired field
         !   on the ocean grid and placing it in storage
         do i = 1, n_cpl2ocn
+
+            !~~~~~~~~~~~~~~~~~~
+            ! Set the default paramenters 
+            !~~~~~~~~~~~~~~~~~~
+            ! this will effectively disable the dynamicMask
+            src_dynmask_local=HUGE(src_dynmask_local) 
+            dst_dynmask_local=HUGE(dst_dynmask_local) 
 
             correct_negative_to_zero = .false.
             make_default_remap=.true.
