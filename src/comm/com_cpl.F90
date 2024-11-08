@@ -3,6 +3,10 @@
 module com_cpl
 
   use mpi
+  use, intrinsic :: iso_fortran_env, only : REAL64, INT64, REAL32, INT32, &
+                                            stdin  => input_unit,         &
+                                            stdout => output_unit,        &
+                                            stderr => error_unit
 
   use mpi_types_mod, only : group_info_t, id_coupler, id_ocean, id_atmosphere
 
@@ -37,6 +41,7 @@ module com_cpl
   public :: MPI_REAL, MPI_REAL4, MPI_REAL8, MPI_DOUBLE_PRECISION
   public :: MPI_INTEGER, MPI_INTEGER4, MPI_INTEGER8
   public :: MPI_CHARACTER, MPI_UNDEFINED, MPI_STATUS_SIZE
+  public :: stdout, stderr, stdin
   public :: define_group
   public :: com_mpi_init
   public :: cpl_initialize_events
@@ -410,7 +415,8 @@ module com_cpl
   !!  14) sn_rcv_cal % cldes
   !!  15) sn_rcv_iceflx % cldes
   !!  16) sn_rcv_co2 % cldes
-  character(32), public ::  nemo_namsbc_cpl_cldes(16)
+  !!  17) sn_rcv_mslp % cldes
+  character(32), public ::  nemo_namsbc_cpl_cldes(17)
 
   !--- nemo_glamt, nemo_glamu, nemo_glamv, nemo_glamf are cell center longitudes, or lamda in spherical coords,
   !--- (in degrees) on the global NEMO T,U,V,F grids respectively
@@ -608,6 +614,14 @@ module com_cpl
   !--- specified_bc_type = 3 ...multi-year monthly data
   !--- specified_bc_type = 4 ...multi-year daily data
 
+  !> Switch to produce/use binary route handle files instead of generating them.
+  !     If true:
+  !         If the appropriate route handles aren't present, define_regrid generates and saves
+  !         them for later use. If they are present, define_regrid loads them and uses them
+  !     If false:
+  !         define_regrid always generates the routehandles (computationally expensive)
+  logical, public :: use_routehandle_files = .false.
+
   !> A value to add to the year when reading AGCM specified boundary conditions
   !! (GT, SIC, SICN) from a file using the subroutine read_spec_bc.
   !! This is only used when reading multi-year boundary conditions and is required to
@@ -634,7 +648,7 @@ module com_cpl
         cpl_use_initial_conditions, env_model, env_start, env_runid, &
         env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, atm_forcing_from_file, &
-        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap
+        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, use_routehandle_files
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module
@@ -677,6 +691,8 @@ module com_cpl
   !--- member is defined here for compatability with the old recv_fld and send_fld
   !--- which should be avoided in preference for the new recv_data_rec and send_data_rec
   character(len=8) :: member(0:1000)
+
+  integer(kind=MPI_INTEGER_KIND), parameter :: mpi_int_one = 1
 
   contains
 
@@ -768,7 +784,7 @@ module com_cpl
       end select
 
       select case (nlon_o)
-        case (192, 256, 360)
+        case ( 360,1440)
           !--- These are expected values
         case default
           write(6,'(a,i8,a,i4)') &
@@ -779,7 +795,7 @@ module com_cpl
       end select
 
       select case (nlat_o)
-        case (96, 192, 292)
+        case ( 333, 1208)
           !--- These are expected values
         case default
           write(6,'(a,i8,a,i4)') &
@@ -1693,7 +1709,7 @@ module com_cpl
         call flush(6)
       endif
 
-      n_misc_vars = 34
+      n_misc_vars = 22
       nullify(misc_var_list)
       allocate( misc_var_list(n_misc_vars) )
       misc_var_list = &
@@ -3183,6 +3199,7 @@ module com_cpl
                                "OOEvaMPr                        ", &
                                "O_Wind10                        ", &
                                "O_dQnsdT                        ", &
+                               "O_MSLP                          ", &
                                "O_Runoff                        " /)
           endif
           if ( verbose > 2 ) then

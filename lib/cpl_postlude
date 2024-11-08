@@ -87,6 +87,11 @@ if [ $save_cplrs -eq 1 ]; then
   # It is an error to have found no files to put into the archive
   [ -z "$tarlist" ] && cpl_bail "Unable to find any restart related files"
 
+  route_handle_files=$(ls *.RH || :)
+  if [[ ! -z $route_handle_files ]]; then
+      tarlist="$tarlist $route_handle_files"
+  fi
+
   # Ensure sane permissions on files that go into the archive
   chmod 644 $tarlist
 

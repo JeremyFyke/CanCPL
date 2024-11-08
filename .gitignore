@@ -10,7 +10,9 @@ evaluate/
 coupler_data/
 build/mkmf.template
 build/Makefile.CPL
+build/Makefile.RGD
 build/Makefile.AGCMdeps
 build/Makefile.CanDIAG
 build/cancpl.exe
+build/cancpl_regrid.exe
 build/include/*
