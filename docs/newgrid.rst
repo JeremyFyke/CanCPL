@@ -10,7 +10,7 @@ general knowledge of running CanESM5.
    configuration, and CanESM5 runmode
 3. Create a new CanESM5 run in the typical way
 4. Modify canesm.cfg with the following
-   - Update ``nemo_config`` to the new configuration
+   - Update ``CanNEMO_CONFIG`` to the new configuration
    - Update the runmode to ``CanESM-init``
    - ``debug=on`` to make sure the run directory is retained when the model crashes
 5. Run the model in the normal way. The model will likely crash at the end of the first timestep. This is expected
