@@ -1196,8 +1196,8 @@ module field_ops
 write(6,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
 
             rnf_in = reshape(wrk2, (/nemo_jpiglo,nemo_jpjglo/) )
-            !call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
-            rnf_out = rnf_in 
+            call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
+            # rnf_out = rnf_in 
             wrk2 = reshape(rnf_out, (/nemo_jpiglo*nemo_jpjglo/) )
 
 write(6,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
