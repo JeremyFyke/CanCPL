@@ -114,10 +114,10 @@ CONTAINS
         spr_frac = 0.5_dp
         ! spread source and target grids
         imins=2; imaxs=361; jmins=1; jmaxs=96
-        imint=2; jmaxt=361; jmint=1; jmaxt=96
+        imint=2; imaxt=361; jmint=1; jmaxt=96
         ! global valid grid (i.e., excluding the padded grid points)
         iming=2; imaxg=361; jming=1; jmaxg=331
-        call weighted_spread(runoff_modified, ocean_areas*tmask, (/imins,imaxs,jmins,jmaxs/), (/imint,jmaxt,jmint,jmaxt/), spr_frac, runoff_modified)
+        call weighted_spread(runoff_modified, ocean_areas*tmask, (/imins,imaxs,jmins,jmaxs/), (/imint,imaxt,jmint,jmaxt/), spr_frac, runoff_modified)
       ELSE
         write(6,*)"runoff_spreading: O_Runoff NOT ORCA or eORCA1 shaped. Exiting"
         STOP 1
