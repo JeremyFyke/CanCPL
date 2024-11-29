@@ -585,7 +585,7 @@ module field_ops
       real(kind=8), dimension(:,:), pointer :: rnf_tmask => null()
       real(kind=8), dimension(:,:), pointer :: rnf_area  => null()
       real(kind=8), dimension(:)  , pointer :: area_data => null()
-      real hc_global_sum,qsr_global_sum
+      real hc_global_sum,qns_global_sum,hc_global_deltat
       real(kind=8) ::  rcp = 3991.86795711963_8           !: ocean specific heat           [J/Kelvin]
 
       !--- ESMF error string
@@ -1412,19 +1412,25 @@ call flush(6)
          area_data  = reshape (nemo_e1t * nemo_e2t * nemo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
          hc_global_sum = sum(area_data*wrk1)/sum(area_data)
 
-         ! Calculate the integral of O_QnsMix
+         ! Calculate the integral delta_t over the mass E + P 
+         nwrds = store_readRecord("OTotEvap", atm_gid, wrk2, idx=-1)
+         nwrds = store_readRecord("OTotRain", atm_gid, wrk1, idx=-1)
+         hc_global_deltat = hc_global_sum / (rcp*sum(area_data*(wrk1+wrk2))/sum(area_data))
+
+         ! add the delta_t to O_QnsMix in proportion of E - P 
          nwrds = store_readRecord("O_QnsMix", atm_gid, wrk3, idx=-1)
-         qsr_global_sum = sum(area_data*wrk3)/sum(area_data)
-         wrk2 = wrk3 * (hc_global_sum + qsr_global_sum) / qsr_global_sum
+         qns_global_sum = sum(area_data*wrk3)/sum(area_data)
+         wrk4 = wrk3 + ( hc_global_deltat * rcp * (wrk2 + wrk1) )
 
          if ( verbose > 0 ) then
-           write(6,'(2(a,g18.8))')'prepare_nemo_fields: hc_global_sum =', hc_global_sum,' ,qsr_global_sum[org/corr] = ',sum(area_data*wrk2)/sum(area_data)
+           write(6,'(3(a,g18.8),g18.8)')'prepare_nemo_fields: hc_global_sum =', hc_global_sum, & 
+            & 'hc_global_deltat=',hc_global_deltat,'qns_global_sum[org/corr] = ',qns_global_sum, sum(area_data*wrk4)/sum(area_data)
            call flush(6)
          endif
 
          !Store O_QnsMix again (Pop last record to not have double the data )
          call store_PopRecord('O_QnsMix', atm_gid)
-         call store_AppendRecord('O_QnsMix', atm_gid, wrk2)
+         call store_AppendRecord('O_QnsMix', atm_gid, wrk4)
          !--- Clean up
          if ( associated(wrk1) ) deallocate(wrk1)
          if ( associated(wrk2) ) deallocate(wrk2)
