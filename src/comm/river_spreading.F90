@@ -60,7 +60,9 @@ CONTAINS
       REAL(dp), intent (out), DIMENSION(:,:) :: runoff_modified
       REAL(dp) glob_runoff_in, glob_runoff_out                                ! Globally integrated input and output runoff
       REAL(dp) :: spr_frac = 1.0_dp                                           ! Spreading fraction
-      integer :: imins, imaxs, jmins, jmaxs, imint, imaxt, jmint, jmaxt, iming, imaxg, jming, jmaxg
+      integer :: imins, imaxs, jmins, jmaxs                                   ! start and end spread source grids
+      integer :: imint, imaxt, jmint, jmaxt                                   ! start and end spread target grids
+      integer :: iming, imaxg, jming, jmaxg                                   ! start and end global grids
 
       runoff_modified = runoff_in
 
