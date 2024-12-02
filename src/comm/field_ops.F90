@@ -7,6 +7,9 @@ module field_ops
   !--- component models and current versions of these fields are in storage.
   !---
   !--- Larry Solheim ...Sep,2015
+  !
+  ! Add interface to call runoff_spreading in prepare_nemo_fields_from_yy_agcm_grid
+  ! Duo Yang, 2024-11-29
   !***************************************************************************
 
   use com_cpl
@@ -574,6 +577,8 @@ module field_ops
         !
         !> Prepare nemo fields from Yin-Yang agcm grid
         !
+        ! Add interface to call runoff_spreading
+        ! Duo Yang, 2024-11-29
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
 
@@ -616,6 +621,11 @@ module field_ops
         real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld4 => null()
         real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld5 => null()
         real(kind=8), dimension(:)  , pointer :: area_data => null()
+        ! field pointers for river spreading
+        real(kind=8), dimension(:,:), pointer :: rnf_in    => null()
+        real(kind=8), dimension(:,:), pointer :: rnf_out   => null()
+        real(kind=8), dimension(:,:), pointer :: rnf_tmask => null()
+        real(kind=8), dimension(:,:), pointer :: rnf_area  => null()
 
         curr_method = "prepare_nemo_fields_from_yy_agcm_grid"
         store_time_seconds = cpl_elapsed_time_secs
@@ -1060,6 +1070,35 @@ module field_ops
                       ! Store in wrk2 to be stored below
                       allocate( nemo_target_field(size_ocn_grid) )
                       nemo_target_field = tmp_target_field3(1:size_ocn_grid)
+
+                      ! runoff spreading
+                      if ( size(nemo_target_field) /= nemo_jpiglo*nemo_jpjglo ) then
+                        write(6,*)"prepare_nemo_fields_from_yy_agcm_grid: runoff_spreading grid size mismatch"
+                        write(6,*)"    expected size_ocn_gri = ",nemo_jpiglo*nemo_jpjglo
+                        write(6,*)"    found size_ocn_gri = ",size(nemo_target_field)
+                        call xit("prepare_nemo_fields_from_yy_agcm_grid",-2)
+                      endif
+                      if ( associated(rnf_in) ) deallocate(rnf_in)
+                      allocate( rnf_in(nemo_jpiglo,nemo_jpjglo) )
+                      if ( associated(rnf_out) ) deallocate(rnf_out)
+                      allocate( rnf_out(nemo_jpiglo,nemo_jpjglo) )
+                      if ( associated(rnf_tmask) ) deallocate(rnf_tmask)
+                      allocate( rnf_tmask(nemo_jpiglo,nemo_jpjglo) )
+                      if ( associated(rnf_area) ) deallocate(rnf_area)
+                      allocate( rnf_area(nemo_jpiglo,nemo_jpjglo) )
+                      rnf_tmask = nemo_tmask
+                      rnf_area  = nemo_e1t * nemo_e2t
+                      write(6,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=", &
+                        & minval(nemo_target_field),"  max=",maxval(nemo_target_field)
+                      write(6,*) "nemo_jpiglo=", nemo_jpiglo, "nemo_jpjglo=", nemo_jpjglo
+                      rnf_in = reshape(nemo_target_field, (/nemo_jpiglo,nemo_jpjglo/) )
+                      call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
+                      nemo_target_field = reshape(rnf_out, (/nemo_jpiglo*nemo_jpjglo/) )
+                      write(6,'(2(a,g18.8))')"O_Runoff: After runoff_spreading min=", &
+                        & minval(nemo_target_field),"  max=",maxval(nemo_target_field)
+                      call flush(6)
+                      deallocate (rnf_in, rnf_out, rnf_tmask, rnf_area)
+
                       gid = filter_group_ID(nemo_output_name, atm_gid)
                       call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
 
@@ -2779,8 +2818,8 @@ module field_ops
             write(stdout,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
 
             rnf_in = reshape(wrk2, (/nemo_jpiglo,nemo_jpjglo/) )
-            !call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
-            rnf_out = rnf_in 
+            call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
+            !rnf_out = rnf_in 
             wrk2 = reshape(rnf_out, (/nemo_jpiglo*nemo_jpjglo/) )
 
             write(stdout,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
