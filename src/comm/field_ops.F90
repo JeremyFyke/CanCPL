@@ -1392,38 +1392,34 @@ call flush(6)
          allocate( wrk4(nemo_jpiglo*nemo_jpjglo) )
          wrk4 = rcp*min(0.,wrk3 - 273.15_8) * (-wrk1)
 
-
+         ! Global heat - Runoff
+         nwrds = store_readRecord("O_Runoff", atm_gid, wrk2, idx=-1)
+         wrk4 = wrk4 - rcp*max(0., wrk3 - 273.15_8)*wrk2
+        
          ! heat content of water
          nwrds = store_readRecord("O_SSTSST", ocn_gid, wrk3, idx=-1)
          nwrds = store_readRecord("OTotEvap", atm_gid, wrk2, idx=-1)
          nwrds = store_readRecord("OTotRain", atm_gid, wrk1, idx=-1)
-         if ( associated(wrk5) ) deallocate(wrk5)
-         allocate( wrk5(nemo_jpiglo*nemo_jpjglo) )
-         wrk5 = rcp*max(0.,wrk3 - 273.15_8) * (wrk2-wrk1)
+         wrk4 = wrk4 + rcp*max(0.,wrk3 - 273.15_8) * (wrk2-wrk1)
 
-
-         ! Global heat - Runoff
-         nwrds = store_readRecord("O_Runoff", atm_gid, wrk2, idx=-1)
-         wrk1= wrk4+wrk5-rcp*max(0.,wrk3 - 273.15_8)*wrk2
-        
          ! calculate the global integral 
          if ( associated(area_data) ) deallocate(area_data)
          allocate( area_data(nemo_jpiglo*nemo_jpjglo) )
          area_data  = reshape (nemo_e1t * nemo_e2t * nemo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
-         hc_global_sum = sum(area_data*wrk1)/sum(area_data)
+         hc_global_sum = sum(area_data*wrk4)
 
-         ! Calculate the integral delta_t over the mass E + P 
-         nwrds = store_readRecord("OTotEvap", atm_gid, wrk2, idx=-1)
-         nwrds = store_readRecord("OTotRain", atm_gid, wrk1, idx=-1)
-         hc_global_deltat = hc_global_sum / (rcp*sum(area_data*(wrk1+wrk2))/sum(area_data))
+         ! Calculate temperature change, Delta t, such that increasing Rain by Delta t
+         ! and decreasing Evap by Delta t would cause zero heat fluxes due to E-P-R.
+         hc_global_deltat = (hc_global_sum / rcp) / sum(area_data*(wrk1+wrk2))
 
-         ! add the delta_t to O_QnsMix in proportion of E - P 
+         ! Change O_QnsMix by the heat of Rain at +Delta t and Evap at -Delta t,
+         ! so Rain enters SST + Delta t and Evap removes at SST - Delta t.
          nwrds = store_readRecord("O_QnsMix", atm_gid, wrk3, idx=-1)
          qns_global_sum = sum(area_data*wrk3)/sum(area_data)
          wrk4 = wrk3 + ( hc_global_deltat * rcp * (wrk2 + wrk1) )
 
          if ( verbose > 0 ) then
-           write(6,'(3(a,g18.8),g18.8)')'prepare_nemo_fields: hc_global_sum =', hc_global_sum, & 
+           write(6,'(3(a,g18.8),g18.8)')'prepare_nemo_fields: hc_global_sum =', hc_global_sum/sum(area_data), & 
             & 'hc_global_deltat=',hc_global_deltat,'qns_global_sum[org/corr] = ',qns_global_sum, sum(area_data*wrk4)/sum(area_data)
            call flush(6)
          endif
