@@ -1393,11 +1393,11 @@ call flush(6)
          wrk4 = rcp*min(0.,wrk3 - 273.15_8) * (-wrk1)
 
          ! Global heat - Runoff
+         nwrds = store_readRecord("O_SSTSST", ocn_gid, wrk3, idx=-1)
          nwrds = store_readRecord("O_Runoff", atm_gid, wrk2, idx=-1)
          wrk4 = wrk4 - rcp*max(0., wrk3 - 273.15_8)*wrk2
         
          ! heat content of water
-         nwrds = store_readRecord("O_SSTSST", ocn_gid, wrk3, idx=-1)
          nwrds = store_readRecord("OTotEvap", atm_gid, wrk2, idx=-1)
          nwrds = store_readRecord("OTotRain", atm_gid, wrk1, idx=-1)
          wrk4 = wrk4 + rcp*max(0.,wrk3 - 273.15_8) * (wrk2-wrk1)
