@@ -595,7 +595,7 @@ module field_ops
         logical :: exist_riv_out  ! detect if cpl_history_riv file exist
         integer(kind=4),save :: fid, vid(20), dimid(10)
         integer, save :: nrec
-        real hc_global_sum,qns_global_sum,hc_global_deltat
+        real hc_global_sum,hc_global_deltat
         real(kind=8) ::  rcp = 3991.86795711963_8           !: ocean specific heat           [J/Kelvin/kg]
 
         ! field pointers
@@ -1235,37 +1235,36 @@ module field_ops
             allocate( nemo_target_field(nemo_jpiglo*nemo_jpjglo) )
             nemo_target_field = rcp*min(0.,tmp_target_field3 - 273.15_8) * (-tmp_target_field1)
 
-
-            ! heat content of water
-            rec_size = store_readRecord("OTotRain", atm_gid, tmp_target_field1, idx=-1)
-            rec_size = store_readRecord("OTotEvap", atm_gid, tmp_target_field2, idx=-1)
-            rec_size = store_readRecord("O_SSTSST", ocn_gid, tmp_target_field3, idx=-1)
-            nemo_target_field = nemo_target_field + rcp*max(0.,tmp_target_field3 - 273.15_8) * (tmp_target_field2-tmp_target_field1)
-
-
             ! Global heat - Runoff
+            rec_size = store_readRecord("O_SSTSST", ocn_gid, tmp_target_field3, idx=-1)
             rec_size = store_readRecord("O_Runoff", atm_gid, tmp_target_field1, idx=-1)
             nemo_target_field = nemo_target_field + rcp*max(0.,tmp_target_field3 - 273.15_8) * (-tmp_target_field1)
         
+            ! heat content of water
+            rec_size = store_readRecord("OTotRain", atm_gid, tmp_target_field1, idx=-1)
+            rec_size = store_readRecord("OTotEvap", atm_gid, tmp_target_field2, idx=-1)
+            nemo_target_field = nemo_target_field + rcp*max(0.,tmp_target_field3 - 273.15_8) * (tmp_target_field2-tmp_target_field1)
+
             ! calculate the global integral 
             if ( associated(area_data) ) deallocate(area_data)
             allocate( area_data(nemo_jpiglo*nemo_jpjglo) )
             area_data  = reshape (nemo_e1t * nemo_e2t * nemo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
-            hc_global_sum = sum(area_data*nemo_target_field)/sum(area_data)
+            hc_global_sum = sum(area_data*nemo_target_field)
 
-            ! Calculate the integral delta_t over the mass E + P 
-            rec_size = store_readRecord("OTotRain", atm_gid, tmp_target_field1, idx=-1)
-            rec_size = store_readRecord("OTotEvap", atm_gid, tmp_target_field2, idx=-1)
-            hc_global_deltat = hc_global_sum / (rcp*sum(area_data*(tmp_target_field1+tmp_target_field2))/sum(area_data))
+            ! Calculate temperature change, Delta t, such that increasing Rain by Delta t
+            ! and decreasing Evap by Delta t would cause zero heat fluxes due to E-P-R.
+            hc_global_deltat = (hc_global_sum / rcp) / sum(area_data*(tmp_target_field1+tmp_target_field2))
 
-            ! add the delta_t to O_QnsMix in proportion of E - P 
+            ! Change O_QnsMix by the heat of Rain at +Delta t and Evap at -Delta t,
+            ! so Rain enters SST + Delta t and Evap removes at SST - Delta t.
             rec_size = store_readRecord("O_QnsMix", atm_gid, tmp_target_field3, idx=-1)
-            qns_global_sum = sum(area_data*tmp_target_field3)/sum(area_data)
             nemo_target_field = tmp_target_field3 + ( hc_global_deltat * rcp * (tmp_target_field2 + tmp_target_field1) )
 
             if ( verbose > 0 ) then
-                write(6,'(a,3(a,g18.8),g18.8)') curr_method,': hc_global_sum =', hc_global_sum,'hc_global_deltat=',hc_global_deltat, &
-                                              & ' ,qns_global_sum[org/corr] =',qns_global_sum,sum(area_data*nemo_target_field)/sum(area_data)
+                write(6,'(a,3(a,g18.8),g18.8)') curr_method,': hc_global_sum =', hc_global_sum/sum(area_data),   &
+                                              & 'hc_global_deltat=',hc_global_deltat,                            &
+                                              & ' ,qns_global_sum[org/corr] =',sum(area_data*tmp_target_field3)/sum(area_data),      &
+                                              & sum(area_data*nemo_target_field)/sum(area_data)
                 call flush(6)
             endif
       
@@ -1995,7 +1994,7 @@ module field_ops
       real(kind=8), dimension(:,:), pointer :: rnf_tmask => null()
       real(kind=8), dimension(:,:), pointer :: rnf_area  => null()
       real(kind=8), dimension(:)  , pointer :: area_data => null()
-      real hc_global_sum,qns_global_sum, hc_global_deltat
+      real hc_global_sum, hc_global_deltat
       real(kind=8) ::  rcp = 3991.86795711963_8           !: ocean specific heat           [J/Kelvin/kg]
 
       !--- ESMF error string
@@ -2977,39 +2976,34 @@ module field_ops
          allocate( wrk4(nemo_jpiglo*nemo_jpjglo) )
          wrk4 = rcp*min(0.,wrk3 - 273.15_8) * (-wrk1)
 
-
-         ! heat content of water
+         ! Global heat - Runoff
          nwrds = store_readRecord("O_SSTSST", ocn_gid, wrk3, idx=-1)
+         nwrds = store_readRecord("O_Runoff", atm_gid, wrk2, idx=-1)
+         wrk4 = wrk4 - rcp*max(0., wrk3 - 273.15_8)*wrk2
+        
+         ! heat content of water
          nwrds = store_readRecord("OTotEvap", atm_gid, wrk2, idx=-1)
          nwrds = store_readRecord("OTotRain", atm_gid, wrk1, idx=-1)
-         if ( associated(wrk5) ) deallocate(wrk5)
-         allocate( wrk5(nemo_jpiglo*nemo_jpjglo) )
-         wrk5 = rcp*max(0.,wrk3 - 273.15_8) * (wrk2-wrk1)
+         wrk4 = wrk4 + rcp*max(0.,wrk3 - 273.15_8) * (wrk2-wrk1)
 
-
-         ! Global heat - Runoff
-         nwrds = store_readRecord("O_Runoff", atm_gid, wrk2, idx=-1)
-         wrk1= wrk4+wrk5-rcp*max(0.,wrk3 - 273.15_8)*wrk2
-        
          ! calculate the global integral 
          if ( associated(area_data) ) deallocate(area_data)
          allocate( area_data(nemo_jpiglo*nemo_jpjglo) )
          area_data  = reshape (nemo_e1t * nemo_e2t * nemo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
-         hc_global_sum = sum(area_data*wrk1)/sum(area_data)
+         hc_global_sum = sum(area_data*wrk4)
 
-         ! Calculate the integral delta_t over the mass E + P 
-         nwrds = store_readRecord("OTotEvap", atm_gid, wrk2, idx=-1)
-         nwrds = store_readRecord("OTotRain", atm_gid, wrk1, idx=-1)
-         hc_global_deltat = hc_global_sum / (rcp*sum(area_data*(wrk1+wrk2))/sum(area_data))
+         ! Calculate temperature change, Delta t, such that increasing Rain by Delta t
+         ! and decreasing Evap by Delta t would cause zero heat fluxes due to E-P-R.
+         hc_global_deltat = (hc_global_sum / rcp) / sum(area_data*(wrk1+wrk2))
 
-         ! add the delta_t to O_QnsMix in proportion of E - P 
+         ! Change O_QnsMix by the heat of Rain at +Delta t and Evap at -Delta t,
+         ! so Rain enters SST + Delta t and Evap removes at SST - Delta t.
          nwrds = store_readRecord("O_QnsMix", atm_gid, wrk3, idx=-1)
-         qns_global_sum = sum(area_data*wrk3)/sum(area_data)
          wrk4 = wrk3 + ( hc_global_deltat * rcp * (wrk2 + wrk1) )
 
          if ( verbose > 0 ) then
-           write(6,'(2(a,g18.8),g18.8)')'prepare_nemo_fields: hc_global_sum =', hc_global_sum, & 
-                                    &   ' ,qns_global_sum[org/corr] = ',qns_global_sum,sum(area_data*wrk2)
+           write(6,'(3(a,g18.8),g18.8)')'prepare_nemo_fields: hc_global_sum =', hc_global_sum/sum(area_data), & 
+            & 'hc_global_deltat=',hc_global_deltat,'qns_global_sum[org/corr] = ',sum(area_data*wrk3)/sum(area_data), sum(area_data*wrk4)/sum(area_data)
            call flush(6)
          endif
 
