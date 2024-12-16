@@ -8,5 +8,5 @@ program cpl_gem_main
     do while ( cpl_continue )
         call cpl_step(cpl_continue)
     end do
-    call cpl_shutdown()
+    call cpl_shutdown(
 end program cpl_gem_main
