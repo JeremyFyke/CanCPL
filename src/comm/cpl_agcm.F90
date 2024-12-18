@@ -1,7 +1,8 @@
 module cpl_agcm
 
   use mpi
-  use com_cpl, only : model_communicator
+  use com_cpl, only : model_communicator, stdout, stderr
+  use com_cpl, only : dp, sp, idp, isp
   use com_cpl, only : atm_forcing_from_file, atm_n_recv_var, atm_recv_var
   use com_cpl, only : atm_n_send_var, atm_send_var
   use com_cpl, only : a_flnd, atm_delt, atm_earth_radius, atm_grid_cell_area, atm_gwt, atm_kfinal
@@ -123,8 +124,19 @@ module cpl_agcm
         tmp_var(atm_n_send_var) = "VFSI_atm"
 
         !--- Runoff
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "RIVO_atm"
+        if ( cpl_river_runoff ) then
+            ! send runoff at continental edges
+            atm_n_send_var = atm_n_send_var + 1
+            tmp_var(atm_n_send_var) = "RIVO_atm"
+        else
+            ! send over land runoff so the coupler calcs
+            !   runoff at continent edges
+            atm_n_send_var = atm_n_send_var + 1
+            tmp_var(atm_n_send_var) = "ROFO_atm"
+
+            atm_n_send_var = atm_n_send_var + 1
+            tmp_var(atm_n_send_var) = "ROF_atm"
+        end if
 
         !--- Solar heat flux over open ocean
         atm_n_send_var = atm_n_send_var + 1
@@ -478,23 +490,23 @@ module cpl_agcm
           select case ( trim(adjustl(atm_recv_var(idx))) )
             case ("GT_atm")
               !--- Ground temperature
-              call mpi_getcpl2(gtpal, lon1, nlat, ilat, 1, atag)
+              call mpi_getcpl2(gtpal, lon1, nlat,ilat, 1, atag)
 
             case ("SIC_atm")
               !--- Sea ice thickness (IWE)
-              call mpi_getcpl2(sicpak, lon1, nlat, ilat, 1, atag)
+              call mpi_getcpl2(sicpak, lon1, nlat,ilat, 1, atag)
 
             case ("SICN_atm")
               !--- Sea ice fraction
-              call mpi_getcpl2(sicnpak, lon1, nlat, ilat, 1, atag)
+              call mpi_getcpl2(sicnpak, lon1, nlat,ilat, 1, atag)
 
             case ("SNO_atm")
               !--- Snow mass per unit area over the sea ice fraction of the grid cell
-              call mpi_getcpl2(snopat_iosic, lon1, nlat, ilat, 1, atag)
+              call mpi_getcpl2(snopat_iosic, lon1, nlat,ilat, 1, atag)
 
             case ("CO2flx_atm")
               !--- CO2 flux from the ocean
-              call mpi_getcpl2(fcoopak, lon1, nlat, ilat, 1, atag)
+              call mpi_getcpl2(fcoopak, lon1, nlat,ilat, 1, atag)
 
             case default
               write(6,'(2a)')'coupler_in: Unknown variable name ', &
@@ -516,7 +528,7 @@ module cpl_agcm
       !******************************************************************
       subroutine coupler_out ( &
       ufspal,vfspal,ufsopal,vfsopal,ufsipal,vfsipal, &
-      rofopal,rivogrd, &
+      rofopal,rofpal,rivogrd, &
       gtpal,sicpak,sicnpak,snopako,ofsgpal,fsgopal,fsgipal, &
       pmslpal,swapal,xsrfpal,slimpal, &
       SLIMPlw,SLIMPsh,SLIMPlh,GTPAX, &
@@ -524,16 +536,6 @@ module cpl_agcm
       ntrac,ijpak,lon1,ilat,nlat,nlatx, &
       mynode,khem,k,ico2 &
       )
-
-      !--- Oct 10, 2018 - M.Lazare.
-      !---   Unused old coupler fields and CLASS/CTEM fields removed.
-      !--- Feb 2017 - L.Solheim
-      !---   Moved from updates to the current location in the coupler repo
-      !--- April 22,2016 - L.Solheim
-      !---   Remove all externally defined tag arrays
-      !---   Complete rewrite to process atm_send_var
-      !--- July 06,2015 - M.Lazare.
-      !---   Created
 
       implicit none
 
@@ -544,7 +546,8 @@ module cpl_agcm
 
       real, dimension (ijpak)      :: xsrfpal
       real, dimension (ijpak)      :: ufspal,vfspal, &
-                                      rofopal,pmslpal,swapal
+                                      rofopal,pmslpal,swapal, &
+                                      rofpal
       real, dimension (ijpak)      :: gtpal,sicpak,sicnpak, &
                                       snopako,ofsgpal,fsgopal,fsgipal, &
                                       hseapal,begopal,begipal,slimpal, &
@@ -615,6 +618,11 @@ module cpl_agcm
               !--- Runoff over land
               CALL MPI_PUTGGB2(ROFOPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               ROFOPAL = 0.0
+
+            case ("ROF_atm")
+              !--- Total Runoff (over&under land)
+              CALL MPI_PUTGGB2(ROFPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
+              ROFPAL = 0.0
 
             case ("RIVO_atm")
               !--- River runoff over land

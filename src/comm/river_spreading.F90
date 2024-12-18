@@ -59,7 +59,7 @@ CONTAINS
       REAL(dp) :: spr_frac = 1.0_dp                                           ! Spreading fraction
 
       ! Verify this is ORCA1 sized grid.
-      IF ((SIZE(runoff_in,1) /= 362) .OR. (SIZE(runoff_in,2) /=292)) THEN
+      IF ((SIZE(runoff_in,1) /= 362) .OR. (SIZE(runoff_in,2) /=291)) THEN
           write(6,*)"runoff_spreading: O_Runoff NOT ORCA1 shaped. Exiting."
           STOP 1
       ENDIF
