@@ -1777,10 +1777,6 @@ module field_ops
         real(kind = dp), pointer, dimension(:) :: intermediate_src_field1 => null()
         real(kind = dp), pointer, dimension(:) :: intermediate_src_field2 => null()
 
-        ! this will effectively disable the dynamicMask
-        src_dynmask_local=HUGE(src_dynmask_local) 
-        dst_dynmask_local=HUGE(dst_dynmask_local) 
-
         curr_method = "prepare_yy_grid_agcm_fields_from_nemo"
         store_time_seconds  = cpl_elapsed_time_secs
 
@@ -1793,6 +1789,10 @@ module field_ops
             end if
 
             correct_negative_to_zero = .false.
+
+            ! this will effectively disable the dynamicMask
+            src_dynmask_local=HUGE(src_dynmask_local) 
+            dst_dynmask_local=HUGE(dst_dynmask_local) 
 
             !~~~~~~~~~~~~~~~~~~
             ! Get input fields
