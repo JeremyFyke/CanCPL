@@ -594,6 +594,9 @@ module com_cpl
   !> If true, O_Runoff be zeroed out before it is sent to NEMO
   logical, public :: zero_runoff_sent_to_ocean = .false.
 
+  !> If true, activate runoff_spreading
+  logical, public :: use_runoff_spreading = .false. 
+
   !> couple_serial = T means run in serial mode, otherwise run in parallel mode
   !! When coupled to an ocean and an atmosphere we run in serial mode where the
   !! order of communication is
@@ -652,7 +655,8 @@ module com_cpl
         cpl_use_initial_conditions, env_model, env_start, env_runid, &
         env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, atm_forcing_from_file, &
-        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, use_routehandle_files
+        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, use_routehandle_files, &
+        use_runoff_spreading
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module
