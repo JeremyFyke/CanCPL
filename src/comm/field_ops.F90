@@ -577,8 +577,6 @@ module field_ops
         !
         !> Prepare nemo fields from Yin-Yang agcm grid
         !
-        ! Add interface to call runoff_spreading
-        ! Duo Yang, 2024-11-29
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         implicit none
 
@@ -1078,6 +1076,7 @@ module field_ops
                         write(6,*)"    found size_ocn_gri = ",size(nemo_target_field)
                         call xit("prepare_nemo_fields_from_yy_agcm_grid",-2)
                       endif
+
                       if ( associated(rnf_in) ) deallocate(rnf_in)
                       allocate( rnf_in(nemo_jpiglo,nemo_jpjglo) )
                       if ( associated(rnf_out) ) deallocate(rnf_out)
@@ -1086,13 +1085,21 @@ module field_ops
                       allocate( rnf_tmask(nemo_jpiglo,nemo_jpjglo) )
                       if ( associated(rnf_area) ) deallocate(rnf_area)
                       allocate( rnf_area(nemo_jpiglo,nemo_jpjglo) )
+
                       rnf_tmask = nemo_tmask
                       rnf_area  = nemo_e1t * nemo_e2t
+
                       write(6,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=", &
                         & minval(nemo_target_field),"  max=",maxval(nemo_target_field)
                       write(6,*) "nemo_jpiglo=", nemo_jpiglo, "nemo_jpjglo=", nemo_jpjglo
+
                       rnf_in = reshape(nemo_target_field, (/nemo_jpiglo,nemo_jpjglo/) )
-                      call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
+                      if ( use_runoff_spreading ) then
+                        call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
+                      else
+                        rnf_out = rnf_in
+                      endif
+
                       nemo_target_field = reshape(rnf_out, (/nemo_jpiglo*nemo_jpjglo/) )
                       write(6,'(2(a,g18.8))')"O_Runoff: After runoff_spreading min=", &
                         & minval(nemo_target_field),"  max=",maxval(nemo_target_field)
@@ -2818,8 +2825,11 @@ module field_ops
             write(stdout,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
 
             rnf_in = reshape(wrk2, (/nemo_jpiglo,nemo_jpjglo/) )
-            call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
-            !rnf_out = rnf_in 
+            if ( use_runoff_spreading ) then
+              call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
+            else
+              rnf_out = rnf_in 
+            endif
             wrk2 = reshape(rnf_out, (/nemo_jpiglo*nemo_jpjglo/) )
 
             write(stdout,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
