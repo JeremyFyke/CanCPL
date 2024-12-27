@@ -3,7 +3,7 @@ module cpl_agcm
   use mpi
   use com_cpl, only : model_communicator, stdout, stderr
   use com_cpl, only : dp, sp, idp, isp
-  use com_cpl, only : atm_forcing_from_file, atm_n_recv_var, atm_recv_var
+  use com_cpl, only : atm_n_recv_var, atm_recv_var
   use com_cpl, only : atm_n_send_var, atm_send_var
   use com_cpl, only : a_flnd, atm_delt, atm_earth_radius, atm_grid_cell_area, atm_gwt, atm_kfinal
   use com_cpl, only : atm_kount, atm_kstart, atm_ksteps, atm_lat, atm_lon, atm_nlat, atm_nlon
@@ -23,6 +23,9 @@ module cpl_agcm
   logical, save, private :: cpl_carbon = .false.
   logical, save, private :: cpl_river_runoff = .false.
 
+  ! add as a namelist param if we want this to be a permanent option
+  logical, save, private :: use_ocn_tep_ice = .true.
+
   contains
 
       !******************************************************************
@@ -39,45 +42,34 @@ module cpl_agcm
         tmp_var(:) = " "
         atm_n_recv_var = 0
 
-        if ( atm_forcing_from_file ) then
-          !--- AGCM forcing data is being read from a file in the coupler
 
-          !--- Ground temperature
+        !--- Ground temperature
+        atm_n_recv_var = atm_n_recv_var + 1
+        tmp_var(atm_n_recv_var) = "GT_atm"
+
+        !--- Sea ice thickness
+        atm_n_recv_var = atm_n_recv_var + 1
+        tmp_var(atm_n_recv_var) = "SIC_atm"
+
+        !--- Sea ice fraction
+        atm_n_recv_var = atm_n_recv_var + 1
+        tmp_var(atm_n_recv_var) = "SICN_atm"
+
+        !--- Snow thickness
+        atm_n_recv_var = atm_n_recv_var + 1
+        tmp_var(atm_n_recv_var) = "SNO_atm"
+
+        if ( cpl_carbon ) then
           atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "GT_atm"
-
-          !--- Sea ice thickness
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SIC_atm"
-
-          !--- Sea ice fraction
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SICN_atm"
-
-        else
-
-          !--- Ground temperature
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "GT_atm"
-
-          !--- Sea ice thickness
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SIC_atm"
-
-          !--- Sea ice fraction
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SICN_atm"
-
-          !--- Snow thickness
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SNO_atm"
-
-          if ( cpl_carbon ) then
-            atm_n_recv_var = atm_n_recv_var + 1
-            tmp_var(atm_n_recv_var) = "CO2flx_atm"
-          endif
-
+          tmp_var(atm_n_recv_var) = "CO2flx_atm"
         endif
+
+        if ( use_ocn_tep_ice ) then
+          ! temp over the ice from the ocean
+          atm_n_recv_var = atm_n_recv_var + 1
+          tmp_var(atm_n_recv_var) = "GTIO_atm"
+        endif
+
 
         if ( associated(atm_recv_var) ) deallocate(atm_recv_var)
         allocate( atm_recv_var(atm_n_recv_var) )
@@ -437,7 +429,7 @@ module cpl_agcm
       !--- Receive fields from the coupler
       !******************************************************************
       subroutine coupler_in ( &
-      gtpal,sicpak,sicnpak,snopat_iosic,fcoopak, &
+      gtpal,sicpak,sicnpak,snopat_iosic,fcoopak, gtpat_iosic, &
       ijpak,lon1,ilat,nlat)
 
       !--- Oct 10, 2018 - M.Lazare.
@@ -458,11 +450,15 @@ module cpl_agcm
 
       !--- Fields sent from the ocean to the AGCM
 
-      real, dimension (ijpak)      :: gtpal,sicpak,sicnpak, &
-                                      snopat_iosic,fcoopak
+      real, dimension (ijpak), intent(out) :: gtpal, &          ! ground temp
+                                              sicpak, &         ! sea ice thickness
+                                              sicnpak, &        ! sea ice fraction
+                                              snopat_iosic, &   ! snow mass per unit area over the sea ice frac
+                                              fcoopak, &        ! CO2 flux from the ocean
+                                              gtpat_iosic       ! ground temp over ice from the ocean
 
       !--- Array sizes etc
-      integer :: ijpak,lon1,ilat,nlat
+      integer, intent(in) :: ijpak,lon1,ilat,nlat
 
       !--- Local
       integer k,l,m,n,idx
@@ -507,6 +503,10 @@ module cpl_agcm
             case ("CO2flx_atm")
               !--- CO2 flux from the ocean
               call mpi_getcpl2(fcoopak, lon1, nlat,ilat, 1, atag)
+
+            case ("GTIO_atm")
+              !--- Ground temperature OVER ICE, from the ocean
+              call mpi_getcpl2(gtpat_iosic, lon1, nlat, ilat, 1, atag)
 
             case default
               write(6,'(2a)')'coupler_in: Unknown variable name ', &

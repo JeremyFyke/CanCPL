@@ -657,13 +657,13 @@ module com_cpl
         nemo_mesh_mask_file, agcm_grid_area_file, &
         cpl_use_initial_conditions, env_model, env_start, env_runid, &
         env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month, &
-        cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, atm_forcing_from_file, &
+        cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, &
         cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, use_routehandle_files, cpl_river_route
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module
   public :: comm_coupler_par
-  namelist /comm_coupler_par/ atm_forcing_from_file, specified_bc_type, specified_bc_file, couple_serial, coupler_parallel_type, &
+  namelist /comm_coupler_par/ specified_bc_type, specified_bc_file, couple_serial, coupler_parallel_type, &
                     specified_bc_year_offset, specified_bc_years_in_loop, atm_forcing_from_file, use_nemo
 
   !> size_char_msg is the size of message that will be passed in a
@@ -1459,7 +1459,7 @@ module com_cpl
         flush(stdout)
       endif
 
-      n_atm_vars = 55
+      n_atm_vars = 56
       nullify(atm_var_list)
       allocate( atm_var_list(n_atm_vars) )
       atm_var_list = &
@@ -1572,7 +1572,9 @@ module com_cpl
          cpl_vinfo_t('RIVO_atm',   'atm', 180, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "RIVO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('BWGI_atm',   'atm', 181, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "BWGI", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) )  /)
+                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
+         cpl_vinfo_t('GTIO_atm',   'atm', 182, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -2, "GTIO", &
+                     regrid_info_t('bilinear', 'fracarea', .false.) ) /)
 
       if ( verbose > 0 ) then
         write(stdout,*)"define_cpl_var_list: size(atm_var_list)=",size(atm_var_list)
@@ -3192,8 +3194,8 @@ module com_cpl
       else
         if ( atm_forcing_from_file ) then
           !--- Hard code nemo_recv_var when reading AGCM boundary conditions from a file
-          !--- so that these variables will be created in the coupler and are saved to
-          !--- the coupler history file
+          !--- and not using nemo so that these variables will be created in 
+          !--- the coupler and are saved to the coupler history file
           if ( my_group%id == id_coupler ) then
             nemo_n_recv_var = 15
             if ( associated(nemo_recv_var) ) deallocate(nemo_recv_var)

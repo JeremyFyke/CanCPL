@@ -433,7 +433,7 @@ module field_ops
             !--- Start timing the transfer from coupler to OCN
             call wall_time("transfer CPL to OCN", reset=.true.)
 
-            if ( .not. atm_forcing_from_file ) then
+            if (use_nemo) then
               !--- Send a time and date string from the coupler to the ocean
               !--- cpl_time_string is found in the com_cpl module
               call bcast_inter(cpl_time_string, cpl_master, "ocn")
@@ -1600,6 +1600,37 @@ module field_ops
         src_fld_name = " "
 
         select case (trim(adjustl(cpl2atm_name(idx1))))
+          case ("GTIO_atm")
+            ! Ground temperature over ice from the ocean
+            !   NOTE: mimiking old method
+            !       https://gitlab.science.gc.ca/scrd105/CanCPL/blob/fed78aa1a3e4a3efd989858ae40d95013d2e01f8/src/comm/field_ops.F90#L1915-1922
+            select case ( trim(adjustl(nemo_namsbc_cpl_cldes(1))) )
+                case ("oce and ice")
+                    ! get temperature over ice
+                    nwrds = store_readRecord("O_TepIce", ocn_gid, wrk1, idx=-1)
+                    call ReadRecord_agcm_err("O_TepIce", -1)
+
+                    ! get ice fraction
+                    nwrds = store_readRecord("OIceFrc", ocn_gid, wrk3, idx=-1)
+                    call ReadRecord_agcm_err("OIceFrc", -1)
+
+                    ! Effectively mask with ice fraction to avoid open water
+                    where(wrk3 <= 0.0_8) wrk1 = 0.0_8
+
+                    ! Now interpolate BOTH onto the AGCM grid
+                    call local_regrid_Field("O_TepIce", wrk1, "GTIO_atm", wrk2,src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8) ! masked ice temp
+                    call local_regrid_Field("OIceFrc",  wrk3, "GTIO_atm", wrk4) ! ice frac
+
+                    ! Make sure 0.0_8 is put over the open ocean cells of the destination field
+                    where (wrk4 <= 0.0_8) wrk2 = 0.0_8
+
+                case default
+                    write(6,*)"prepare_agcm_fields: Unsupported value of sn_snd_temp%cldes --> ", &
+                              trim(nemo_namsbc_cpl_cldes(1)),' <--'
+                    flush(6)
+                    call xit("prepare_agcm_fields",-99)
+            end select
+
           case ("GT_atm")
             !--- Ground temperature
             !--- Interpolated from NEMO variable O_SSTSST or O_TepMix
@@ -1681,6 +1712,7 @@ module field_ops
 
             !--- Interpolation can lead to small negative values
             where ( wrk2 < 0.0 ) wrk2 = 0.0
+            where ( wrk2 > 1.0 ) wrk2 = 1.0
 
           case ("SIC_atm")
             !--- Interpolated from NEMO variable OIceTck

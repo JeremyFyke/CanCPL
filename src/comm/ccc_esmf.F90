@@ -4018,6 +4018,8 @@ module ccc_esmf
               dynamicMaskRoutine=simpleDynMaskProc, &
               handleAllElements=AllElements, &
               rc=rc)
+          write(6,*)"dynamicMask_Field enabled"
+          flush(6)
       else ! this will effectively disable the dynamicMask_Field even if the argument is passed in ESMF_FieldRegrid
           AllElements=.false.
           call ESMF_DynamicMaskSetR8R8R8(dynamicMask_Field, &
@@ -4026,6 +4028,8 @@ module ccc_esmf
               dynamicMaskRoutine=simpleDynMaskProc, &
               handleAllElements=AllElements, &
               rc=rc)
+          write(6,*)"dynamicMask_Field disabled"
+          flush(6)
       endif
 
       !--- zeroregion ---
