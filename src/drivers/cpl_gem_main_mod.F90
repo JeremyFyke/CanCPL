@@ -450,7 +450,7 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Write out restart fields to history file
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        if ( write_history ) then
+        !if ( write_history ) then
             ! note that the variable corrections and src/dst fracs
             !   won't exist at this point, so never try to write
             !   them
@@ -459,6 +459,6 @@ contains
                                 date_of_sim_start = start_date, &
                                 write_variable_correction = .false., &
                                 write_srcdst_frac = .false. )
-        end if
+        !end if
     end subroutine init_cpl_fields
 end module cpl_gem_main_mod
