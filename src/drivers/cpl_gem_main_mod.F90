@@ -53,6 +53,7 @@ module cpl_gem_main_mod
     character(20) :: start_date, stop_date
     logical :: write_corrections_to_history_file  = .true.
     logical :: write_srcdst_fracs_to_history_file = .true.
+    logical :: first_write = .true.
 
     ! Options to control river-routing in CanCPL
     !     If activated (cpl_river_route = .true.) the coupler expects to receive runoff overland from the AGCM,
@@ -156,6 +157,7 @@ contains
         real(kind=dp)             :: fractional_days
         character(:), allocatable :: curr_method
 
+
         write(stdout,*) 'Stepping the coupler!'
         write(stdout,*) 'CANCPL rank: ', current_rank, ' within world'
         write(stdout,*) 'CANCPL step: ', step_count
@@ -209,7 +211,7 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~
         ! Write to history file
         !~~~~~~~~~~~~~~~~~~~~~~~
-        if ( write_history ) then
+        if ( write_history .or. first_write ) then
             write(stdout,*) curr_method, ": Writing history file at ", cpl_elapsed_time_secs
             fractional_days = real(cpl_elapsed_time_secs,dp)/real(seconds_per_day,dp)
             call history_write(cpl_hist_file_name, &
@@ -221,6 +223,7 @@ contains
             !   avoid trying to write them again
             write_corrections_to_history_file  = .false.
             write_srcdst_fracs_to_history_file = .false.
+            first_write = .false.
         end if
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
