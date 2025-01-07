@@ -4681,6 +4681,55 @@ module ccc_esmf
         endif
       endif
 
+      
+      !--- Remap nemo_tmask onto Yin and Yang for verification purposes
+      if ( use_gem ) then ! to do: throw in an else to catch the spectral model?
+        ! Begin the regrid process on ocn -> Yin
+        call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ocn", dst_grid_name = "atm_yin", &
+                            regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
+                            src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
+                            src_grid_id = id_ocn_grid, dst_grid_id = id_atm_yin_grid,                                   &
+                            create = .true.)
+
+        ! allocate space for the input/output buffer of the regrid
+        allocate(wrk_array(max(size_atm_grid), size(nemo_tmask))))
+
+        ! fill input buffer with source field (nemo binary mask)
+        wrk_array(1:nemo_jpiglo*nemo_jpjglo) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
+
+        ! execute the regrid
+        call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
+                               src_olap = olap_o, dst_olap = olap_a, missing_value = 0.0_8)
+        
+        ! reshape and send it to global namespace
+        nemo_tmask_yin(:,:) = reshape(work_array(1:atm_nlon*atm_nlat), (/atm_nlon, atm_nlat/))
+
+        ! not sure if this is necessary as yin and yang are the same size, but dealloc to be careful
+        deallocate(wrk_array)
+
+        ! Begin the regrid process on ocn -> Yang
+        call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ocn", dst_grid_name = "atm_yang", &
+                            regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
+                            src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
+                            src_grid_id = id_ocn_grid, dst_grid_id = id_atm_yang_grid,                                  &
+                            create = .true.)
+
+        ! allocate space for the input/output buffer of the regrid
+        allocate(wrk_array(max(size_atm_grid), size(nemo_tmask))))
+
+        ! fill input buffer with source field (nemo binary mask)
+        wrk_array(1:nemo_jpiglo*nemo_jpjglo) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
+
+        ! execute the regrid
+        call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
+                               src_olap = olap_o, dst_olap = olap_a, missing_value = 0.0_8)
+        
+        ! reshape and send it to global namespace
+        nemo_tmask_yang(:,:) = reshape(work_array(1:atm_nlon*atm_nlat), (/atm_nlon, atm_nlat/))
+
+        deallocate(wrk_array)
+      endif
+
       !--- Initiate river routing grid if necessary
       id_river_grid = -1
       if ( cpl_river_route ) then
@@ -4714,7 +4763,7 @@ module ccc_esmf
 
         ! execute the regrid
         call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
-                               src_olap = 2, dst_olap = 0, missing_value = 0.0_8)
+                               src_olap = olap_o, dst_olap = olap_r, missing_value = 0.0_8)
 
         ! populate the river grid mask array, populate a binary mask and clean up
         river_grid_nx = size(river_grid_flno_mask,1)

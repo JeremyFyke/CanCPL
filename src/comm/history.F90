@@ -792,7 +792,7 @@ contains
         !   done to do that, this routine should be removed.
         !
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        use com_cpl, only : nemo_tmask, ocn_grid_cell_area
+        use com_cpl, only : nemo_tmask, ocn_grid_cell_area, nemo_tmask_yin, nemo_tmask_yang
         use com_cpl, only : atm_cell_areas_yin, atm_panel_weights_yin, atm_fland_yin
         use com_cpl, only : atm_cell_areas_yang, atm_panel_weights_yang, atm_fland_yang
         implicit none
@@ -860,6 +860,16 @@ contains
                 call add_static_var(vals2d = work_array, varname = "flno_atm_yin", &
                                     file_id = file_id, dimids = (/lons_id, lats_id/), &
                                     long_name = "Land Fraction (non ocean)", units = "1" )
+
+                !--- add nemo_tmask on yin 
+                call add_overlaps(work_array, nemo_tmask_yin, olap, rc)
+                if ( rc /= 0 ) then
+                    call err_exit(method//": add overlaps for yin land fraction", -1)
+                end if
+                call add_static_var(vals2d = work_array, varname = "nemo_tmask_yin", &
+                                    file_id = file_id, dimids = (/lons_id, lats_id/), &
+                                    long_name = "NEMO tmask remapped onto yin grid", units = "1" )
+
             case("atm_yang")
                 ! cell areas
                 call add_overlaps(work_array, atm_cell_areas_yang, olap, rc)
@@ -887,6 +897,16 @@ contains
                 call add_static_var(vals2d = work_array, varname = "flno_atm_yang", &
                                     file_id = file_id, dimids = (/lons_id, lats_id/), &
                                     long_name = "Land Fraction (non ocean)", units = "1" )
+
+                 !--- add nemo_tmask on yang 
+                call add_overlaps(work_array, nemo_tmask_yang, olap, rc)
+                if ( rc /= 0 ) then
+                    call err_exit(method//": add overlaps for yin land fraction", -1)
+                end if
+                call add_static_var(vals2d = work_array, varname = "nemo_tmask_yang", &
+                                    file_id = file_id, dimids = (/lons_id, lats_id/), &
+                                    long_name = "NEMO tmask remapped onto yang grid", units = "1" )
+
             case default
                 ! no special consideration needed
                 return
