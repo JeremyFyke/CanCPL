@@ -1192,8 +1192,9 @@ module field_ops
 
             rnf_tmask = nemo_tmask
             rnf_area  = nemo_e1t * nemo_e2t
-
-write(6,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
+            
+            if ( use_runoff_spreading ) write(6,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=", &
+                    minval(wrk2),"  max=",maxval(wrk2)
 
             rnf_in = reshape(wrk2, (/nemo_jpiglo,nemo_jpjglo/) )
             if ( use_runoff_spreading ) then
@@ -1203,8 +1204,9 @@ write(6,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=",minval(wrk2),"  
             endif
             wrk2 = reshape(rnf_out, (/nemo_jpiglo*nemo_jpjglo/) )
 
-write(6,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
-call flush(6)
+            if ( use_runoff_spreading ) write(6,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=", &
+                    minval(wrk2),"  max=",maxval(wrk2)
+            call flush(6)
 
             !--- Clean up
             deallocate( rnf_in, rnf_out, rnf_tmask, rnf_area )
