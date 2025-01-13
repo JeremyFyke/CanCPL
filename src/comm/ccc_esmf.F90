@@ -4692,7 +4692,7 @@ module ccc_esmf
                             create = .true.)
 
         ! allocate space for the input/output buffer of the regrid
-        allocate(wrk_array(max(size_atm_grid), size(nemo_tmask))))
+        allocate(wrk_array(max(size_atm_grid, size(nemo_tmask))))
 
         ! fill input buffer with source field (nemo binary mask)
         wrk_array(1:nemo_jpiglo*nemo_jpjglo) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
@@ -4702,7 +4702,7 @@ module ccc_esmf
                                src_olap = olap_o, dst_olap = olap_a, missing_value = 0.0_8)
         
         ! reshape and send it to global namespace
-        nemo_tmask_yin(:,:) = reshape(work_array(1:atm_nlon*atm_nlat), (/atm_nlon, atm_nlat/))
+        nemo_tmask_yin(:,:) = reshape(wrk_array(1:atm_nlon*atm_nlat), (/atm_nlon, atm_nlat/))
 
         ! not sure if this is necessary as yin and yang are the same size, but dealloc to be careful
         deallocate(wrk_array)
@@ -4715,7 +4715,7 @@ module ccc_esmf
                             create = .true.)
 
         ! allocate space for the input/output buffer of the regrid
-        allocate(wrk_array(max(size_atm_grid), size(nemo_tmask))))
+        allocate(wrk_array(max(size_atm_grid, size(nemo_tmask))))
 
         ! fill input buffer with source field (nemo binary mask)
         wrk_array(1:nemo_jpiglo*nemo_jpjglo) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
@@ -4725,7 +4725,7 @@ module ccc_esmf
                                src_olap = olap_o, dst_olap = olap_a, missing_value = 0.0_8)
         
         ! reshape and send it to global namespace
-        nemo_tmask_yang(:,:) = reshape(work_array(1:atm_nlon*atm_nlat), (/atm_nlon, atm_nlat/))
+        nemo_tmask_yang(:,:) = reshape(wrk_array(1:atm_nlon*atm_nlat), (/atm_nlon, atm_nlat/))
 
         deallocate(wrk_array)
       endif
