@@ -628,6 +628,7 @@ module field_ops
         real(kind=8), dimension(:,:), pointer :: rnf_out   => null()
         real(kind=8), dimension(:,:), pointer :: rnf_tmask => null()
         real(kind=8), dimension(:,:), pointer :: rnf_area  => null()
+        real(kind=8), allocatable, dimension(:,:) :: glo_tmask 
 
         curr_method = "prepare_nemo_fields_from_yy_agcm_grid"
         store_time_seconds = cpl_elapsed_time_secs
@@ -1290,7 +1291,13 @@ module field_ops
             ! calculate the global integral 
             if ( associated(area_data) ) deallocate(area_data)
             allocate( area_data(nemo_jpiglo*nemo_jpjglo) )
-            area_data  = reshape (nemo_e1t * nemo_e2t * nemo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
+            allocate( glo_tmask(nemo_jpiglo,nemo_jpjglo) )
+            glo_tmask=nemo_tmask
+            if (olap_o.ne.0.) then !overlap column present, remove them from the global integral
+               glo_tmask(int(olap_o/2),:)=0.
+               glo_tmask(nlon_o+olap_o,:)=0.
+            endif
+            area_data  = reshape (nemo_e1t * nemo_e2t * glo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
             hc_global_sum = sum(area_data*nemo_target_field)
 
             ! Calculate the integral of O_QnsMix
@@ -1313,6 +1320,7 @@ module field_ops
             if ( associated(tmp_target_field3) ) deallocate(tmp_target_field3)
             if ( associated(nemo_target_field) ) deallocate(nemo_target_field)
             if ( associated(area_data) ) deallocate(area_data)
+            if ( allocated(glo_tmask) ) deallocate(glo_tmask)
         endif
 
         !~~~~~~~~~
@@ -2002,7 +2010,8 @@ module field_ops
       real(kind=8), dimension(:,:), pointer :: rnf_tmask => null()
       real(kind=8), dimension(:,:), pointer :: rnf_area  => null()
       real(kind=8), dimension(:)  , pointer :: area_data => null()
-      real hc_global_sum,qns_global_sum
+      real(kind=8), allocatable, dimension(:,:) :: glo_tmask 
+      real hc_global_sum, hc_global_deltat
       real(kind=8) ::  rcp = 3991.86795711963_8           !: ocean specific heat           [J/Kelvin/kg]
 
       !--- ESMF error string
@@ -3037,9 +3046,20 @@ module field_ops
         
          ! calculate the global integral 
          if ( associated(area_data) ) deallocate(area_data)
+         if ( allocated(glo_tmask) )  deallocate(glo_tmask)
          allocate( area_data(nemo_jpiglo*nemo_jpjglo) )
-         area_data  = reshape (nemo_e1t * nemo_e2t * nemo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
-         hc_global_sum = sum(area_data*wrk1)
+         allocate( glo_tmask(nemo_jpiglo,nemo_jpjglo) )
+         glo_tmask=nemo_tmask
+         if (olap_o.ne.0.) then !overlap column present, remove them from the global integral
+           glo_tmask(int(olap_o/2),:)=0.
+           glo_tmask(nlon_o+olap_o,:)=0.
+         endif
+         area_data  = reshape (nemo_e1t * nemo_e2t * glo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
+         hc_global_sum = sum(area_data*wrk4)
+
+         ! Calculate temperature change, Delta t, such that increasing Rain by Delta t
+         ! and decreasing Evap by Delta t would cause zero heat fluxes due to E-P-R.
+         hc_global_deltat = (hc_global_sum / rcp) / sum(area_data*(wrk1+wrk2))
 
          ! Calculate the integral of O_QnsMix
          nwrds = store_readRecord("O_QnsMix", atm_gid, wrk3, idx=-1)
@@ -3062,6 +3082,7 @@ module field_ops
          if ( associated(wrk4) ) deallocate(wrk4)
          if ( associated(wrk5) ) deallocate(wrk5)
          if ( associated(area_data) ) deallocate(area_data)
+         if ( allocated(glo_tmask) )  deallocate(glo_tmask)
       endif
 
       contains
