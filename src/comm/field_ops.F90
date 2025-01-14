@@ -585,6 +585,7 @@ module field_ops
       real(kind=8), dimension(:,:), pointer :: rnf_tmask => null()
       real(kind=8), dimension(:,:), pointer :: rnf_area  => null()
       real(kind=8), dimension(:)  , pointer :: area_data => null()
+      real(kind=8), allocatable, dimension(:,:) :: glo_tmask 
       real hc_global_sum,qns_global_sum,hc_global_deltat
       real(kind=8) ::  rcp = 3991.86795711963_8           !: ocean specific heat           [J/Kelvin]
 
@@ -1410,7 +1411,13 @@ module field_ops
          ! calculate the global integral 
          if ( associated(area_data) ) deallocate(area_data)
          allocate( area_data(nemo_jpiglo*nemo_jpjglo) )
-         area_data  = reshape (nemo_e1t * nemo_e2t * nemo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
+         allocate( glo_tmask(nemo_jpiglo,nemo_jpjglo) )
+         glo_tmask=nemo_tmask
+         if (olap_o.ne.0.) then !overlap column present, remove them from the global integral
+           glo_tmask(int(olap_o/2),:)=0.
+           glo_tmask(nlon_o+olap_o,:)=0.
+         endif
+         area_data  = reshape (nemo_e1t * nemo_e2t * glo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
          hc_global_sum = sum(area_data*wrk4)
 
          ! Calculate temperature change, Delta t, such that increasing Rain by Delta t
@@ -1439,6 +1446,7 @@ module field_ops
          if ( associated(wrk4) ) deallocate(wrk4)
          if ( associated(wrk5) ) deallocate(wrk5)
          if ( associated(area_data) ) deallocate(area_data)
+         if ( allocated(glo_tmask) ) deallocate(glo_tmask)
       endif
 
       contains
