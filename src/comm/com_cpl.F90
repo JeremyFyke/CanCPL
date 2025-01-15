@@ -2965,13 +2965,6 @@ module com_cpl
             allocate( nemo_vmask(nemo_jpiglo,nemo_jpjglo) )
             if ( associated(nemo_fmask) ) deallocate(nemo_fmask)
             allocate( nemo_fmask(nemo_jpiglo,nemo_jpjglo) )
-
-            if ( use_gem ) then
-              if ( associated(nemo_tmask_yin) ) deallocate(nemo_tmask_yin)
-              allocate( nemo_tmask_yin( atm_nlon,  atm_nlat ) )
-              if ( associated(nemo_tmask_yang) ) deallocate(nemo_tmask_yang)
-              allocate( nemo_tmask_yang( atm_nlon,  atm_nlat ) )
-            endif
           endif
           if ( rank == ocn_master .or. my_group%id == id_coupler ) then
 
@@ -3053,6 +3046,12 @@ module com_cpl
                      atm_fland_yang        (atm_nlon,  atm_nlat  ))
             allocate(atm_panel_weights_yin_1d (atm_nlon*atm_nlat), &
                      atm_panel_weights_yang_1d(atm_nlon*atm_nlat))
+            if ( use_nemo ) then
+              if ( associated(nemo_tmask_yin) ) deallocate(nemo_tmask_yin)
+              allocate( nemo_tmask_yin( atm_nlon,  atm_nlat ) )
+              if ( associated(nemo_tmask_yang) ) deallocate(nemo_tmask_yang)
+              allocate( nemo_tmask_yang( atm_nlon,  atm_nlat ) )
+            endif
           else
               if ( associated(atm_grid_cell_area) ) deallocate(atm_grid_cell_area)
               allocate( atm_grid_cell_area(atm_nlon,atm_nlat) )
