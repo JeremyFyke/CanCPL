@@ -1131,32 +1131,6 @@ module field_ops
               endif
             endif
 
-            !--- Also interpolate Sea Ice Temperature as known by the agcm, if present
-            if ( store_GetIndex("GTICE_atm", anygid) > 0 ) then
-              nwrds = store_readRecord("GTICE_atm", atm_gid, wrk1, idx=-1)
-              if ( nwrds > 0 ) then
-                if ( atm_forcing_from_file ) then
-                  nwrds = store_readRecord("SICN_atm", anygid, wrk3, idx=-1)
-                else
-                  nwrds = store_readRecord("SICN_atm", ocn_gid, wrk3, idx=-1)
-                endif
-                if ( nwrds > 0 ) then
-                  if ( .not. cpl_var_name_exists("GTICE_ocn") ) then
-                    call define_cpl_var_by_name("GTICE_ocn", "ocn")
-                  endif
-                  !--- wrk1 = GTICE_atm * SICN_atm
-                  wrk1 = wrk1*wrk3
-                  call local_regrid_Field("GTICE_atm", wrk1, "GTICE_ocn", wrk4, ocean_regrid_methods%heat_flux)
-                  !--- wrk3 = SICN_atm
-                  call local_regrid_Field("GTICE_atm", wrk3, "GTICE_ocn", wrk5, ocean_regrid_methods%heat_flux)
-                  where (wrk5 >  0.0) wrk4 = wrk4/wrk5
-                  where (wrk5 <= 0.0) wrk4 = 0.0_8
-                  gid = filter_group_ID("GTICE_ocn", atm_gid)
-                  call store_AppendRecord("GTICE_ocn", gid, wrk4, create=.true.)
-                endif
-              endif
-            endif
-
             if ( bulk_in_cpl ) then
               !--- Evaluate O_dQnsdT using a bulk formulation
               !--- Overwrite wrk2 with the value from bulk_dqnsdt

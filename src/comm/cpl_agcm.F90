@@ -146,11 +146,9 @@ module cpl_agcm
         atm_n_send_var = atm_n_send_var + 1
         tmp_var(atm_n_send_var) = "SWMX_atm"
 
-        !if ( cpl_carbon ) then
-          !--- Atmospheric CO2
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "CO2_atm"
-        !endif
+        !--- Atmospheric CO2
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "CO2_atm"
 
         !--- The folowing fields are required for NEMO
         !--- but are not used by the old ocean model (CanOM4)
@@ -179,17 +177,9 @@ module cpl_agcm
         atm_n_send_var = atm_n_send_var + 1
         tmp_var(atm_n_send_var) = "BEGI_atm"
 
-!CICE      !--- Conductive heat flux over sea ice
-!CICE      atm_n_send_var = atm_n_send_var + 1
-!CICE      tmp_var(atm_n_send_var) = "HSEA_atm"
-
         !--- Non-solar sensitivity to temperature (dQns/dT)
         atm_n_send_var = atm_n_send_var + 1
         tmp_var(atm_n_send_var) = "SLIM_atm"
-
-        !--- Surface temperature over sea ice
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "GTICE_atm"
 
         if ( associated(atm_send_var) ) deallocate(atm_send_var)
         allocate( atm_send_var(atm_n_send_var) )
@@ -639,10 +629,6 @@ module cpl_agcm
             case ("GT_atm")
               !--- Ground temperature
               CALL MPI_PUTGGB2(GTPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
-
-            case ("GTICE_atm")
-              !--- Sea ice temperature
-              CALL MPI_PUTGGB2(GTPAX,LON1,ILAT,NLATX,KHEM,K,1,atag)
 
             case ("SIC_atm")
               !--- Sea ice thickness (IWE)

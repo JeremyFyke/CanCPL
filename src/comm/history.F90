@@ -447,32 +447,6 @@ module history
 
       enddo
 
-      !--- Add variables that are used only in the coupler
-      if ( found_in_event_list("GTICE_atm") ) then
-        !--- GTICE_atm will be interpolated onto GTICE_ocn then written to the history file
-        call register_hist_var("GTICE_ocn", atm_gid, grid='ocn')
-      else
-        write(6,'(2a)') &
-          "history_init: GTICE_atm is not in the event list.", &
-          " GTICE_ocn will not be written to the history file."
-        call flush(6)
-      endif
-      if ( found_in_event_list("O_TepIce") ) then
-        !--- O_TepIce will be interpolated onto O_TepIce_atm then written to the history file
-        call register_hist_var("O_TepIce_atm", ocn_gid, grid='atm')
-      else
-        write(6,'(2a)') &
-          "history_init: O_TepIce is not in the event list.", &
-          " O_TepIce_atm will not be written to the history file."
-        call flush(6)
-      endif
-
-      if ( verbose > 2 ) then
-        write(6,*)"Printing coupler history variable list"
-        call flush(6)
-        call hist_var_list_print()
-      endif
-
       history_initialized = .true.
 
     end subroutine history_init
@@ -1032,80 +1006,17 @@ call flush(6)
       real(kind=8), pointer :: wrk1(:) => null()
       real(kind=8), pointer :: wrk2(:) => null()
 
-      select case(trim(adjustl(hist_var%name)))
-      case("GTICE_ocn")
-        !--- Interpolate GTICE_ocn from GTICE_atm, if GTICE_atm is available
-        if ( store_GetIndex("GTICE_atm", anygid) > 0 ) then
-          !--- Read GTICE_atm from storage and interpolate onto GTICE_ocn
-          local_nwrds = store_readRecord("GTICE_atm", anygid, wrk1, idx=-1, time_out=time_out)
-          if ( .not. cpl_var_name_exists("GTICE_ocn") ) then
-             call define_cpl_var_by_name("GTICE_ocn", "ocn")
-          endif
-          call regrid_atm_to_nemo("GTICE_atm", wrk1, "GTICE_ocn", wrk2)
-          nwrds = size(wrk2)
-          if (size(wrk2) == hist_var%nx * hist_var%ny) then
-            !--- The interpolated field has the expected size
-            !--- Allocate and assign the vals array
-            if ( associated(vals) ) nullify(vals)
-            allocate(vals(hist_var%nx * hist_var%ny))
-            vals = wrk2
-          else
-            write(6,*)"history_get_field_data: Array size mismatch"
-            write(6,*)"    Expecting size: ",hist_var%nx * hist_var%ny
-            write(6,*)"        Found size: ",size(wrk2)
-            call flush(6)
-            call xit("history_get_field_data",-1)
-          endif
-          call store_AppendRecord("GTICE_ocn", atm_gid, vals, create=.true.)
-        else
-          write(6,*)"history_get_field_data: Requesting GTICE_ocn but GTICE_atm is missing."
-          call flush(6)
-          call store_ListStorage()
-          call xit("history_get_field_data",-2)
-        endif
-      case("O_TepIce_atm")
-        !--- Interpolate O_TepIce_atm from O_TepIce, if O_TepIce is available
-        if ( store_GetIndex("O_TepIce", anygid) > 0 ) then
-          !--- Read O_TepIce from storage and interpolate onto O_TepIce_atm
-          local_nwrds = store_readRecord("O_TepIce", anygid, wrk1, idx=-1, time_out=time_out)
-          if ( .not. cpl_var_name_exists("O_TepIce_atm") ) then
-             call define_cpl_var_by_name("O_TepIce_atm", "atm")
-          endif
-          call regrid_nemo_to_atm("O_TepIce", wrk1, "O_TepIce_atm", wrk2)
-          nwrds = size(wrk2)
-          if (size(wrk2) == hist_var%nx * hist_var%ny) then
-            !--- The interpolated field has the expected size
-            !--- Allocate and assign the vals array
-            if ( associated(vals) ) nullify(vals)
-            allocate(vals(hist_var%nx * hist_var%ny))
-            vals = wrk2
-          else
-            write(6,*)"history_get_field_data: Array size mismatch"
-            write(6,*)"    Expecting size: ",hist_var%nx * hist_var%ny
-            write(6,*)"        Found size: ",size(wrk2)
-            call flush(6)
-            call xit("history_get_field_data",-3)
-          endif
-          call store_AppendRecord("O_TepIce_atm", ocn_gid, vals, create=.true.)
-        else
-          write(6,*)"history_get_field_data: Requesting O_TepIce_atm but O_TepIce is missing."
-          call flush(6)
-          call store_ListStorage()
-          call xit("history_get_field_data",-4)
-        endif
-      case default
-        !--- Get field data from internal storage
-        if ( store_GetIndex(hist_var%name, hist_var%gid) > 0 ) then
-          !--- Get the record with time = time_in (ie cpl_elapsed_time_secs) for the given name
-          nwrds = store_readRecord(hist_var%name, hist_var%gid, vals, time=time_in, time_out=time_out)
-        else
-          write(6,*)"history_get_field_data: Requested variable ",trim(hist_var%name), &
-                    " gid=",hist_var%gid," is missing."
-          call flush(6)
-          call store_ListStorage()
-          call xit("history_get_field_data",-5)
-        endif
-      end select
+      !--- Get field data from internal storage
+      if ( store_GetIndex(hist_var%name, hist_var%gid) > 0 ) then
+        !--- Get the record with time = time_in (ie cpl_elapsed_time_secs) for the given name
+        nwrds = store_readRecord(hist_var%name, hist_var%gid, vals, time=time_in, time_out=time_out)
+      else
+        write(6,*)"history_get_field_data: Requested variable ",trim(hist_var%name), &
+                  " gid=",hist_var%gid," is missing."
+        call flush(6)
+        call store_ListStorage()
+        call xit("history_get_field_data",-5)
+      endif
 
       !--- Clean up
       if ( associated(wrk1) ) deallocate(wrk1)

@@ -1459,7 +1459,7 @@ module com_cpl
         flush(stdout)
       endif
 
-      n_atm_vars = 56
+      n_atm_vars = 55
       nullify(atm_var_list)
       allocate( atm_var_list(n_atm_vars) )
       atm_var_list = &
@@ -1546,8 +1546,6 @@ module com_cpl
          cpl_vinfo_t('SLIMsh_atm',   'atm', 6102, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SLIM", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('SLIMlh_atm',   'atm', 6103, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SLIM", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('GTICE_atm',  'atm', 6104, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, " GTI", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('MASK_atm',   'atm', 170, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "MASK", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
