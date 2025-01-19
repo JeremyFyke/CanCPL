@@ -591,13 +591,13 @@ module field_ops
       real(kind=8), dimension(:,:), pointer :: rnf_tmask => null()
       real(kind=8), dimension(:,:), pointer :: rnf_area  => null()
       real(ESMF_KIND_R8) :: local_src_dynmask_value,local_dst_dynmask_value
+      real(kind=8), dimension(:)  , pointer :: area_data => null()
+      real(kind=8), allocatable, dimension(:,:) :: glo_tmask 
+      real hc_global_sum,qns_global_sum,hc_global_deltat
+      real(kind=8) ::  rcp = 3991.86795711963_8           !: ocean specific heat           [J/Kelvin]
 
       !--- ESMF error string
       character(64) :: curr_method = "prepare_nemo_fields"
-
-      !--- Grid area related
-      type(ESMF_Field) :: area_field
-      real(ESMF_KIND_R8), pointer :: area_data(:,:)
 
       !--- Should the CICE related flux fields (OTopMlt, OBotMlt, OIceEvap, OISubMSn)
       !--- passed to NEMO be grid box mean or per unit area
@@ -985,9 +985,16 @@ module field_ops
             call  ReadRecord_nemo_err("RAIN_atm", -1)
             nwrds = store_readRecord("SNOW_atm", atm_gid, wrk3, idx=-1)
             call  ReadRecord_nemo_err("SNOW_atm", -1)
+            nwrds = store_readRecord("SICN_atm", ocn_gid, wrk4, idx=-1)
+            call  ReadRecord_nemo_err("SICN_atm", -1)
 
             !--- RAIN + SNOW - BWGI
             wrk1 = wrk2 + wrk3 - wrk1
+            ! set to 0 where there is no ice
+            where ( wrk4 <= 0.0_8 )
+                wrk1 = 0.0_8
+            end where
+
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("BWGI_atm", wrk1, "OIceEvap", wrk2, ocean_regrid_methods%water_flux)
 
@@ -1290,16 +1297,21 @@ module field_ops
 
             rnf_tmask = nemo_tmask
             rnf_area  = nemo_e1t * nemo_e2t
-
-            write(stdout,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
+            
+            if ( use_runoff_spreading ) write(6,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=", &
+                    minval(wrk2),"  max=",maxval(wrk2)
 
             rnf_in = reshape(wrk2, (/nemo_jpiglo,nemo_jpjglo/) )
-            !call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
-            rnf_out = rnf_in 
+            if ( use_runoff_spreading ) then
+              call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
+            else
+              rnf_out = rnf_in 
+            endif
             wrk2 = reshape(rnf_out, (/nemo_jpiglo*nemo_jpjglo/) )
 
-            write(stdout,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
-            flush(stdout)
+            if ( use_runoff_spreading ) write(6,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=", &
+                    minval(wrk2),"  max=",maxval(wrk2)
+            call flush(6)
 
             !--- Clean up
             deallocate( rnf_in, rnf_out, rnf_tmask, rnf_area )
@@ -1474,6 +1486,69 @@ module field_ops
         if ( associated(wrk5) )     deallocate(wrk5)
         if ( allocated(work_buff) ) deallocate(work_buff)
       enddo
+
+      ! Calculate the the budget of the heat content of [E-P-R] to add it to O_Qnsmix 
+      ! to compensate the heat fluxes of (-)[E-P-R] added in NEMO.
+      ! This is done after the loop over cpl2ocn_name(idx1) because few different fields are needed. 
+      if (balance_hc_watermass) then
+
+         ! heat content of snow 
+         nwrds = store_readRecord("O_TepIce", ocn_gid, wrk3, idx=-1)
+         nwrds = store_readRecord("OTotSnow", atm_gid, wrk1, idx=-1)
+         if ( associated(wrk4) ) deallocate(wrk4)
+         allocate( wrk4(nemo_jpiglo*nemo_jpjglo) )
+         wrk4 = rcp*min(0.,wrk3 - 273.15_8) * (-wrk1)
+
+         ! Global heat - Runoff
+         nwrds = store_readRecord("O_SSTSST", ocn_gid, wrk3, idx=-1)
+         nwrds = store_readRecord("O_Runoff", atm_gid, wrk2, idx=-1)
+         wrk4 = wrk4 - rcp*max(0., wrk3 - 273.15_8)*wrk2
+        
+         ! heat content of water
+         nwrds = store_readRecord("OTotEvap", atm_gid, wrk2, idx=-1)
+         nwrds = store_readRecord("OTotRain", atm_gid, wrk1, idx=-1)
+         wrk4 = wrk4 + rcp*max(0.,wrk3 - 273.15_8) * (wrk2-wrk1)
+
+         ! calculate the global integral 
+         if ( associated(area_data) ) deallocate(area_data)
+         allocate( area_data(nemo_jpiglo*nemo_jpjglo) )
+         allocate( glo_tmask(nemo_jpiglo,nemo_jpjglo) )
+         glo_tmask=nemo_tmask
+         if (olap_o.ne.0.) then !overlap column present, remove them from the global integral
+           glo_tmask(int(olap_o/2),:)=0.
+           glo_tmask(nlon_o+olap_o,:)=0.
+         endif
+         area_data  = reshape (nemo_e1t * nemo_e2t * glo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
+         hc_global_sum = sum(area_data*wrk4)
+
+         ! Calculate temperature change, Delta t, such that increasing Rain by Delta t
+         ! and decreasing Evap by Delta t would cause zero heat fluxes due to E-P-R.
+         hc_global_deltat = (hc_global_sum / rcp) / sum(area_data*(wrk1+wrk2))
+
+         ! Change O_QnsMix by the heat of Rain at +Delta t and Evap at -Delta t,
+         ! so Rain enters SST + Delta t and Evap removes at SST - Delta t.
+         nwrds = store_readRecord("O_QnsMix", atm_gid, wrk3, idx=-1)
+         qns_global_sum = sum(area_data*wrk3)/sum(area_data)
+         wrk4 = wrk3 + ( hc_global_deltat * rcp * (wrk2 + wrk1) )
+
+         if ( verbose > 0 ) then
+           write(6,'(3(a,g18.8),g18.8)')'prepare_nemo_fields: hc_global_sum =', hc_global_sum/sum(area_data), & 
+            & 'hc_global_deltat=',hc_global_deltat,'qns_global_sum[org/corr] = ',qns_global_sum, sum(area_data*wrk4)/sum(area_data)
+           call flush(6)
+         endif
+
+         !Store O_QnsMix again (Pop last record to not have double the data )
+         call store_PopRecord('O_QnsMix', atm_gid)
+         call store_AppendRecord('O_QnsMix', atm_gid, wrk4)
+         !--- Clean up
+         if ( associated(wrk1) ) deallocate(wrk1)
+         if ( associated(wrk2) ) deallocate(wrk2)
+         if ( associated(wrk3) ) deallocate(wrk3)
+         if ( associated(wrk4) ) deallocate(wrk4)
+         if ( associated(wrk5) ) deallocate(wrk5)
+         if ( associated(area_data) ) deallocate(area_data)
+         if ( allocated(glo_tmask) ) deallocate(glo_tmask)
+      endif
 
       contains
 
