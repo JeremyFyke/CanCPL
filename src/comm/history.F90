@@ -809,8 +809,10 @@ contains
         !~~~~~~~
         ! Local
         !~~~~~~~
-        integer(isp) :: ncstat, rc
+        integer(isp) :: ncstat, rc, idx1, idx2, ndiff
         real(kind=dp), allocatable, dimension(:,:) :: work_array
+        real(kind=dp), allocatable, dimension(:,:) :: diff_fland
+        real(kind=dp) :: tol_fland=1e-6
         character(:), allocatable :: method
         method = "add_grid_specific_fields for "//trim(grid_name)
 
@@ -864,11 +866,63 @@ contains
                 !--- add nemo_tmask on yin 
                 call add_overlaps(work_array, nemo_tmask_yin, olap, rc)
                 if ( rc /= 0 ) then
-                    call err_exit(method//": add overlaps for yin land fraction", -1)
+                    call err_exit(method//": add overlaps for yin nemo tmask", -1)
                 end if
                 call add_static_var(vals2d = work_array, varname = "nemo_tmask_yin", &
                                     file_id = file_id, dimids = (/lons_id, lats_id/), &
                                     long_name = "NEMO tmask remapped onto yin grid", units = "1" )
+
+                if ( size(nemo_tmask_yin) == size(atm_fland_yin) ) then
+                    !--- find difference in atm land and ocn land remapped
+                    if ( associated(diff_fland) ) deallocate(diff_fland)
+                    allocate( diff_fland(size(atm_fland_yin)) )
+                    diff_fland = atm_fland_yin - (1.0_8 - nemo_tmask_yin)
+                    where (diff_fland < 0.0_8) diff_fland = -diff_fland
+
+                    !--- Count the number of grid cells the have different fland values between
+                    !--- those passed from the AGCM and those calculated in the coupler
+                    ndiff = count(diff_fland > tol_fland)
+                    write(6,*)"find_regrid_id: Max of abs(atm_fland_yin-(1-nemo_tmask_yin)) is ",maxval(diff_fland)
+
+                    if ( ndiff > 0 ) then
+                        !--- If any AGCM cells have a different fland value between that which
+                        !--- is passed from the AGCM and that which is calculated in the coupler
+                        !--- then flag as a fatal error
+                        write(6,*) method, ": **EE** ",ndiff," FLAND values are inconsistent with NEMO tmask"
+                        write(6,*)"    FLAND maximum difference  ",maxval(diff_fland)
+                
+                        do idx1=1,size(diff_land,dim=1)
+                        do idx2=1,size(diff_land,dim=2)
+                            if ( abs(diff_land(idx1,idx2)) > tol_fland ) then
+                            !   if ( idx1 == nx_atm ) then
+                            !     write(6,'(2i6,a,2f12.6,a,g16.8)')idx1,idx2, &
+                            !         "  lon,lat=",atm_lon(1),atm_lat(idx2), &
+                            !         "  abs(diff)=",cell_frac(idx1,idx2)
+                            !   else
+                            write(6,'(2i6,a,2f12.6,a,g16.8)')idx1,idx2, &
+                                    "  lon,lat=",atm_lon(idx1),atm_lat(idx2), &
+                                    "  abs(diff)=",diff_fland(idx1,idx2)
+                            !   endif
+                            endif
+                        enddo
+                        enddo
+                        flush(6)
+                        
+                        !--- add nemo_tmask on yin 
+                        call add_overlaps(work_array, diff_fland, olap, rc)
+                        if ( rc /= 0 ) then
+                            call err_exit(method//": add overlaps for yin land fraction difference", -1)
+                        end if
+                        call add_static_var(vals2d = work_array, varname = "flno_tmask_diff_yin", &
+                                            file_id = file_id, dimids = (/lons_id, lats_id/), &
+                                            long_name = "Diff between atm fland and NEMO tmask remapped onto yin grid", units = "1" )
+                else
+                    write(6,*) method, ": Size mismatch between nemo_tmask_yin an atm_fland_yin"
+                    write(6,*)"    expected ",size(atm_fland_yin)
+                    write(6,*)"       found ",size(nemo_tmask_yin)
+                    write(6,*) method, ": ** WW ** Cannot validate AGCM fractional land mask"
+                    flush(6)
+                endif
 
             case("atm_yang")
                 ! cell areas
