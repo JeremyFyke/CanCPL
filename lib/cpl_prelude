@@ -21,34 +21,42 @@ is_defined $input_rs_date_string    || bail "cpl_prelude: input_rs_date_string m
 rm -f cpl_access_log
 touch cpl_access_log
 
-#~~~~~~~~~~~~~~~~~~~~~~~~~
-# Pull in Coupler Restart
-#~~~~~~~~~~~~~~~~~~~~~~~~~
-# Set coupler restart name
-cplrs_sfx="cplrs"
-cplrs_file=${uxxx}_${runid}_${input_rs_date_string}_${cplrs_sfx}
+# only apply the restart option if this is the first run
+if [[ $chunk_start_date == $run_start_date ]] && [[ $cancpl_cpl_use_initial_conditions == ".true." ]]; then
+  echo "===== cpl_prelude:  Starting from initial conditions"
+  cpl_use_initial_conditions=$cancpl_cpl_use_initial_conditions
+else
+  cpl_use_initial_conditions=".false."
+  #~~~~~~~~~~~~~~~~~~~~~~~~~
+  # Pull in Coupler Restart
+  #~~~~~~~~~~~~~~~~~~~~~~~~~
+  # Set coupler restart name
+  cplrs_sfx="cplrs"
+  cplrs_file=${uxxx}_${runid}_${input_rs_date_string}_${cplrs_sfx}
 
-echo "===== cpl_prelude:  chunk_start_year = $chunk_start_year  chunk_start_month = $chunk_start_month"
-echo "===== cpl_prelude:  model = $model  cplrs_file = $cplrs_file"
+  echo "===== cpl_prelude:  chunk_start_year = $chunk_start_year  chunk_start_month = $chunk_start_month"
+  echo "===== cpl_prelude:  model = $model  cplrs_file = $cplrs_file"
 
-rm -f cplrs_cpl_main cplrs_cpl_restart.nc
-rm -f CPL_RESTART_ARC
+  rm -f cplrs_cpl_main cplrs_cpl_restart.nc
+  rm -f CPL_RESTART_ARC
 
-# access the restart directory, copying it into the local dir
-#   and pull the files out
-access CPL_RESTART_ARC $cplrs_file nocp=off
-sha1sum CPL_RESTART_ARC/* >> cpl_access_log
-mv CPL_RESTART_ARC/* . || bail "Cannot get files from restart directory"
+  # access the restart directory, copying it into the local dir
+  #   and pull the files out
+  access CPL_RESTART_ARC $cplrs_file nocp=off
+  sha1sum CPL_RESTART_ARC/* >> cpl_access_log
+  mv CPL_RESTART_ARC/* . || bail "Cannot get files from restart directory"
 
-release CPL_RESTART_ARC
-chmod 644 cplrs_*
+  release CPL_RESTART_ARC
+  chmod 644 cplrs_*
 
-rm -f cpl_restart.nc
-if is_file cplrs_cpl_restart.nc; then
-    mv cplrs_cpl_restart.nc cpl_restart.nc
+  rm -f cpl_restart.nc
+  if is_file cplrs_cpl_restart.nc; then
+      mv cplrs_cpl_restart.nc cpl_restart.nc
+  fi
+
+  # If there was no coupler restart file found then abort
+  [ -s cpl_restart.nc ] || bail "cplrs_cpl_restart.nc is missing"
 fi
-
-[ -s cpl_restart.nc ] || bail "cplrs_cpl_restart.nc is missing"
 
 #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 # Bring in other additional files and prep if needed
@@ -63,12 +71,6 @@ for f in $coupler_namelists; do
   ! is_file $f && cp ${WRK_DIR}/config/namelists/${f} .
 done
 
-# only apply the restart option if this is the first run
-if [[ $chunk_start_date == $run_start_date ]] && [[ $cancpl_cpl_use_initial_conditions == ".true." ]]; then
-  cpl_use_initial_conditions=$cancpl_cpl_use_initial_conditions
-else
-  cpl_use_initial_conditions=".false."
-fi
 mod_nl nl_coupler_par  cpl_use_initial_conditions >> .mod_nl_$$_change.log 2>&1
 
 # new river routing parameters if desired
