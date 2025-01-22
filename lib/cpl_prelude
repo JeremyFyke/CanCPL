@@ -35,47 +35,47 @@ is_defined $input_rs_date_string    || bail "cpl_prelude: input_rs_date_string m
 rm -f cpl_access_log
 touch cpl_access_log
 
-# ========================
-# Pull in Coupler Restart
-# ========================
-# require_cplrs = on  means abort when the coupler restart does not exist
-# require_cplrs = off means do not abort when the coupler restart does not exist
-require_cplrs=${require_cplrs:=on}
-ToF require_cplrs
-
-# Set coupler restart name
-cplrs_sfx="cplrs.tar"
-cplrs_file=${uxxx}_${runid}_${input_rs_date_string}_${cplrs_sfx}
-
-echo "===== cpl_prelude:  chunk_start_year = $chunk_start_year  chunk_start_month = $chunk_start_month"
-echo "===== cpl_prelude:  model = $model  cplrs_file = $cplrs_file"
-
-rm -f cplrs_cpl_main cplrs_cpl_restart.nc
-rm -f CPL_RESTART_ARC
-
-# Try to access the restart directory. If that fails, look for the tar file.
-access CPL_RESTART_ARC $(basename $cplrs_file .tar) nocp=off || access CPL_RESTART_ARC $cplrs_file
-
-if ! tar tf CPL_RESTART_ARC &> /dev/null; then
-   # This is the directory. Checksum all files inside it.
-   sha1sum CPL_RESTART_ARC/* >> cpl_access_log
-   mv CPL_RESTART_ARC/* . || bail "Cannot get files from restart directory"
+# only apply the restart option if this is the first run
+if [[ $chunk_start_date == $run_start_date ]] && [[ $cancpl_cpl_use_initial_conditions == ".true." ]]; then
+  echo "===== cpl_prelude:  Starting from initial conditions"
+  cpl_use_initial_conditions=$cancpl_cpl_use_initial_conditions
 else
-   # This is the tar file. Checksum it.
-   sha1sum CPL_RESTART_ARC >> cpl_access_log
-   # Ensure that we can overwrite existing files with files from the restart
-   tar tf CPL_RESTART_ARC | grep -v '\.nc$' | xargs -I'{}' chmod u+rw {} || :
-   tar xf CPL_RESTART_ARC || bail "Cannot extract files from $cplrs_file"
-fi
+  cpl_use_initial_conditions=".false."
+  # ========================
+  # Pull in Coupler Restart
+  # ========================
+  # Set coupler restart name
+  cplrs_sfx="cplrs.tar"
+  cplrs_file=${uxxx}_${runid}_${input_rs_date_string}_${cplrs_sfx}
 
-release CPL_RESTART_ARC
-chmod 644 cplrs_*
+  echo "===== cpl_prelude:  chunk_start_year = $chunk_start_year  chunk_start_month = $chunk_start_month"
+  echo "===== cpl_prelude:  model = $model  cplrs_file = $cplrs_file"
 
-release cpl_restart.nc
-[ -s cplrs_cpl_restart.nc ] && mv cplrs_cpl_restart.nc cpl_restart.nc
+  rm -f cplrs_cpl_main cplrs_cpl_restart.nc
+  rm -f CPL_RESTART_ARC
 
-# If there was no coupler restart file found then conditionally abort
-if [ $require_cplrs -eq 1 ]; then
+  # Try to access the restart directory. If that fails, look for the tar file.
+  access CPL_RESTART_ARC $(basename $cplrs_file .tar) nocp=off || access CPL_RESTART_ARC $cplrs_file
+
+  if ! tar tf CPL_RESTART_ARC &> /dev/null; then
+     # This is the directory. Checksum all files inside it.
+     sha1sum CPL_RESTART_ARC/* >> cpl_access_log
+     mv CPL_RESTART_ARC/* . || bail "Cannot get files from restart directory"
+  else
+     # This is the tar file. Checksum it.
+     sha1sum CPL_RESTART_ARC >> cpl_access_log
+     # Ensure that we can overwrite existing files with files from the restart
+     tar tf CPL_RESTART_ARC | grep -v '\.nc$' | xargs -I'{}' chmod u+rw {} || :
+     tar xf CPL_RESTART_ARC || bail "Cannot extract files from $cplrs_file"
+  fi
+
+  release CPL_RESTART_ARC
+  chmod 644 cplrs_*
+
+  release cpl_restart.nc
+  [ -s cplrs_cpl_restart.nc ] && mv cplrs_cpl_restart.nc cpl_restart.nc
+
+  # If there was no coupler restart file found then abort
   [ -s cpl_restart.nc ] || bail "cplrs_cpl_restart.nc is missing"
 fi
 
@@ -92,12 +92,6 @@ for f in $coupler_namelists; do
   ! is_file $f && cp ${WRK_DIR}/config/namelists/${f} .
 done
 
-# only apply the restart option if this is the first run
-if [[ $chunk_start_date == $run_start_date ]] && [[ $cancpl_cpl_use_initial_conditions == ".true." ]]; then
-  cpl_use_initial_conditions=$cancpl_cpl_use_initial_conditions
-else
-  cpl_use_initial_conditions=".false."
-fi
 mod_nl nl_coupler_par  cpl_use_initial_conditions >> .mod_nl_$$_change.log 2>&1
 
 # output main namelist for logging
