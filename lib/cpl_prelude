@@ -49,10 +49,8 @@ else
   release CPL_RESTART_ARC
   chmod 644 cplrs_*
 
-  rm -f cpl_restart.nc
-  if is_file cplrs_cpl_restart.nc; then
-      mv cplrs_cpl_restart.nc cpl_restart.nc
-  fi
+  release cpl_restart.nc
+  [ -s cplrs_cpl_restart.nc ] && mv cplrs_cpl_restart.nc cpl_restart.nc
 
   # If there was no coupler restart file found then abort
   [ -s cpl_restart.nc ] || bail "cplrs_cpl_restart.nc is missing"
