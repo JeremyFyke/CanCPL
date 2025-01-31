@@ -1777,7 +1777,7 @@ module ccc_esmf
       !~~~~~~~
       ! Local
       !~~~~~~~
-      integer :: idx1, idx2, verbose=3
+      integer :: idx1, idx2, verbose=0
       logical :: found, local_ignore_unmapped
       type(regrid_t), pointer :: new_regrid => null()
       real(kind=8), pointer :: cell_frac(:,:) => null()
@@ -4207,7 +4207,7 @@ module ccc_esmf
       real(ESMF_KIND_R8), intent(in), optional :: dynamicDstMaskValue
       integer(ESMF_KIND_I), intent(out) :: rc
       real max_val_all
-      integer :: i, j, verbose=2
+      integer :: i, j, verbose=0
       real(ESMF_KIND_R8) :: renorm
       if ( verbose > 1 ) then
          write(6,*)"In simpleDynMaskProc:", dynamicSrcMaskValue,dynamicDstMaskValue
@@ -4669,7 +4669,7 @@ module ccc_esmf
 
         ! execute the regrid
         call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
-                               src_olap = 2, dst_olap = 0, missing_value = 0.)
+                               src_olap = olap_o, dst_olap = 0, missing_value = 0.0_8)
 
         ! populate the river grid mask array, populate a binary mask and clean up
         river_grid_nx = size(river_grid_flno_mask,1)
@@ -6254,14 +6254,14 @@ module ccc_esmf
           allocate( mid_lon(nx,ny) )
           !--- Grid cell center longitude
           mid_lon = nemo_glamt
-          !--- Remove overlap longitudes
+          !--- Remove overlap longitudes (do nothing if (olap_o.eq.0) ) 
           call resize_nemo_field(mid_lon)
 
           !--- Grid cell center latitude
           if ( associated(mid_lat) ) deallocate(mid_lat)
           allocate( mid_lat(nx,ny) )
           mid_lat = nemo_gphit
-          !--- Remove overlap longitudes
+          !--- Remove overlap longitudes (do nothing if (olap_o.eq.0) )
           call resize_nemo_field(mid_lat)
 
           !--- Longitude of north west corner of grid cell centered at (mid_lon,mid_lat)
@@ -6303,11 +6303,11 @@ module ccc_esmf
           if ( associated(area) ) deallocate(area)
           allocate( area(nx,ny) )
           area = nemo_e1t * nemo_e2t
-          !--- Remove overlap longitudes
+          !--- Remove overlap longitudes  (do nothing if (olap_o.eq.0) )
           call resize_nemo_field(area)
 
-          !--- Since overlap longitudes were removed we must reset nx for use below
-          nx=nx-2
+          !--- Since overlap longitudes were removed we must reset nx for use below (works when olap_o=0)
+          nx=nx-olap_o
 
           if ( verbose > 10 ) then
             write(6,*)"define_grid_from_nemo_coords: Boundary grid cells"
