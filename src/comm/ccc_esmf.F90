@@ -5804,14 +5804,14 @@ module ccc_esmf
           allocate( mid_lon(nx,ny) )
           !--- Grid cell center longitude
           mid_lon = nemo_glamt
-          !--- Remove overlap longitudes
+          !--- Remove overlap longitudes (do nothing if (olap_o.eq.0) ) 
           call resize_nemo_field(mid_lon)
 
           !--- Grid cell center latitude
           if ( associated(mid_lat) ) deallocate(mid_lat)
           allocate( mid_lat(nx,ny) )
           mid_lat = nemo_gphit
-          !--- Remove overlap longitudes
+          !--- Remove overlap longitudes (do nothing if (olap_o.eq.0) )
           call resize_nemo_field(mid_lat)
 
           !--- Longitude of north west corner of grid cell centered at (mid_lon,mid_lat)
@@ -5853,11 +5853,11 @@ module ccc_esmf
           if ( associated(area) ) deallocate(area)
           allocate( area(nx,ny) )
           area = nemo_e1t * nemo_e2t
-          !--- Remove overlap longitudes
+          !--- Remove overlap longitudes  (do nothing if (olap_o.eq.0) )
           call resize_nemo_field(area)
 
-          !--- Since overlap longitudes were removed we must reset nx for use below
-          nx=nx-2
+          !--- Since overlap longitudes were removed we must reset nx for use below (works when olap_o=0)
+          nx=nx-olap_o
 
           if ( verbose > 10 ) then
             write(6,*)"define_grid_from_nemo_coords: Boundary grid cells"
