@@ -109,7 +109,7 @@ CONTAINS
         ! Case 12. Global spreading of one-half of the runoff north of ~40N
         !pr_frac = 0.25_dp
         !call weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,207,291/), (/1,362,1,292/), spr_frac, runoff_modified)
-      ELSE IF ((SIZE(runoff_in,1) == 362) .AND. (SIZE(runoff_in,2) == 333)) THEN
+      ELSE IF ((SIZE(runoff_in,1) == 362) .AND. (SIZE(runoff_in,2) == 331)) THEN
         ! ### eORCA1 (362X333): 362X333 is from cpl_define_global_parameters ###
         ! Case 1. Antarctica  spreading of one-half of the runoff south of 60S
         WRITE(6,*) "runoff_spreading on the eORCA1 grid."
