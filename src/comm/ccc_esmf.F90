@@ -317,7 +317,7 @@ module ccc_esmf
       call get_grid_coord(mid_lon, id_ocn_grid, "center", 1)
 
       if ( associated(ocn_lon) ) deallocate(ocn_lon)
-      if (add_overlap) then
+      if (add_overlap.and.olap_o.eq.2) then
         if ( nlon_o == size(mid_lon,dim=1) ) then
           !--- Add the overlap longitude
           allocate( ocn_lon(nlon_o+2,size(mid_lon,dim=2)) )
@@ -364,7 +364,7 @@ module ccc_esmf
       call get_grid_coord(mid_lat, id_ocn_grid, "center", 2)
 
       if ( associated(ocn_lat) ) deallocate(ocn_lat)
-      if (add_overlap) then
+      if (add_overlap.and.olap_o.eq.2) then
         if ( nlon_o == size(mid_lat,dim=1) ) then
           !--- Add the overlap longitude
           allocate( ocn_lat(nlon_o+2,size(mid_lat,dim=2)) )
@@ -411,7 +411,7 @@ module ccc_esmf
       call get_grid_item(tmp_mask, id_ocn_grid, "center", "mask")
 
       if ( associated(ocn_mask) ) deallocate(ocn_mask)
-      if (add_overlap) then
+      if (add_overlap.and.olap_o.eq.2) then
         if ( nlon_o == size(tmp_mask,dim=1) ) then
           !--- Add the overlap longitude
           allocate( ocn_mask(nlon_o+2,size(tmp_mask,dim=2)) )
@@ -458,7 +458,7 @@ module ccc_esmf
       call get_grid_item(tmp_area, id_ocn_grid, "center", "area")
 
       if ( associated(ocn_area) ) deallocate(ocn_area)
-      if (add_overlap) then
+      if (add_overlap.and.olap_o.eq.2) then
         if ( nlon_o == size(tmp_area,dim=1) ) then
           !--- Add the overlap longitude
           allocate( ocn_area(nlon_o+2,size(tmp_area,dim=2)) )
