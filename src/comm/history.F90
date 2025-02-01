@@ -793,8 +793,8 @@ contains
         !
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         use com_cpl, only : nemo_tmask, ocn_grid_cell_area, nemo_tmask_yin, nemo_tmask_yang
-        use com_cpl, only : atm_cell_areas_yin, atm_panel_weights_yin, atm_fland_yin
-        use com_cpl, only : atm_cell_areas_yang, atm_panel_weights_yang, atm_fland_yang
+        use com_cpl, only : atm_cell_areas_yin, atm_panel_weights_yin, atm_fland_yin, diff_flno_yin
+        use com_cpl, only : atm_cell_areas_yang, atm_panel_weights_yang, atm_fland_yang, diff_flno_yang
         implicit none
 
         !~~~~~~~~
@@ -809,7 +809,7 @@ contains
         !~~~~~~~
         ! Local
         !~~~~~~~
-        integer(isp) :: ncstat, rc, rc2 
+        integer(isp) :: ncstat, rc
         real(kind=dp), allocatable, dimension(:,:) :: work_array
         real(kind=dp), allocatable, dimension(:,:) :: diff_fland
         character(:), allocatable :: method
@@ -872,21 +872,18 @@ contains
                                     long_name = "NEMO tmask remapped onto yin grid", units = "1" )
 
                 !--- compute difference in each model's land mask and dump it into history
-                call compare_land_fraction(atm_fland_yin, nemo_tmask_yin, diff_fland, rc2)
+                call diff_land_fraction(atm_fland_yin, nemo_tmask_yin, diff_flno_yin, rc)
+                if ( rc /= 0 ) then
+                    call err_exit(method//": diff land fraction failed on yin grid", -1)
+                end if
                 
-                !--- diff_fland on yin 
-                call add_overlaps(work_array, diff_fland, olap, rc)
+                call add_overlaps(work_array, diff_flno_yin, olap, rc)
                 if ( rc /= 0 ) then
                     call err_exit(method//": add overlaps for yin land fraction difference", -1)
                 end if
                 call add_static_var(vals2d = work_array, varname = "flno_tmask_diff_yin", &
                                     file_id = file_id, dimids = (/lons_id, lats_id/), &
                                     long_name = "Diff between atm fland and NEMO tmask remapped onto yin grid", units = "1" )
-
-                !--- we don't check the error code on compare_land_fraction until after we've dumped the diff_fland       
-                if ( rc2 /= 0 ) then
-                    call err_exit(method//": mismatch between atmos land mask and ocean tmask on yin grid", -1)
-                end if
 
             case("atm_yang")
                 ! cell areas
@@ -926,21 +923,18 @@ contains
                                     long_name = "NEMO tmask remapped onto yang grid", units = "1" )
 
                 !--- compute difference in each model's land mask and dump it into history
-                call compare_land_fraction(atm_fland_yang, nemo_tmask_yang, diff_fland, rc2)
-                
-                !--- diff_fland on yin 
-                call add_overlaps(work_array, diff_fland, olap, rc)
+                call diff_land_fraction(atm_fland_yang, nemo_tmask_yang, diff_flno_yang, rc)
+                if ( rc /= 0 ) then
+                    call err_exit(method//": diff land fraction failed on yang grid", -1)
+                end if
+
+                call add_overlaps(work_array, diff_flno_yang, olap, rc)
                 if ( rc /= 0 ) then
                     call err_exit(method//": add overlaps for yang land fraction difference", -1)
                 end if
                 call add_static_var(vals2d = work_array, varname = "flno_tmask_diff_yang", &
                                     file_id = file_id, dimids = (/lons_id, lats_id/), &
                                     long_name = "Diff between atm fland and NEMO tmask remapped onto yang grid", units = "1" )
-
-                !--- we don't check the error code on compare_land_fraction until after we've dumped the diff_fland       
-                if ( rc2 /= 0 ) then
-                    call err_exit(method//": mismatch between atmos land mask and ocean tmask on yang grid", -1)
-                end if
 
             case default
                 ! no special consideration needed
@@ -951,13 +945,9 @@ contains
         if ( allocated(work_array) ) then
             deallocate(work_array)
         end if
-
-        if ( allocated(diff_fland) ) then
-            deallocate(diff_fland)
-        end if
     end subroutine add_grid_specific_fields
 
-    subroutine compare_land_fraction(atm_land_frac, ocean_tmask, diff_fland, return_code) 
+    subroutine diff_land_fraction(atm_land_frac, ocean_tmask, diff_fland, return_code) 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Compute the difference in the atmosphere's assumed land fraction
         ! and the tmask remapped to the atmosphere grid
@@ -967,8 +957,8 @@ contains
         !~~~~~~~~~
         ! Outputs
         !~~~~~~~~~
-        real(kind=dp), allocatable, dimension(:,:), intent(out) :: diff_fland
-        integer(isp),                               intent(out) :: return_code
+        real(kind=dp), dimension(:,:), intent(inout) :: diff_fland
+        integer(isp),                  intent(out)   :: return_code
 
         !~~~~~~~
         ! INPUTS
@@ -979,62 +969,23 @@ contains
         !~~~~~~~
         ! LOCAL
         !~~~~~~~
-        integer(isp) :: nlon, nlat, ndiff, idx1, idx2
-        real(kind=dp) :: tol_fland=1e-6
-        logical :: enforce_land_mask_match = .false.
+        integer(isp) :: nlon, nlat
 
-        return_code = 0
-        if ( enforce_land_mask_match ) return_code = -1
+        return_code = -1
 
         if ( size(ocean_tmask) == size(atm_land_frac) ) then
             !--- find difference in atm land and ocn land remapped
-            if ( allocated(diff_fland) ) deallocate(diff_fland)
-            nlon = size(atm_land_frac,dim=1)
-            nlat = size(atm_land_frac,dim=2)
-            allocate( diff_fland(nlon,nlat) )
             diff_fland = atm_land_frac - (1.0_8 - ocean_tmask)
-            where (diff_fland < 0.0_8) diff_fland = -diff_fland
-
-            !--- Count the number of grid cells the have different fland values between
-            !--- those passed from the AGCM and those calculated in the coupler
-            ndiff = count(diff_fland > tol_fland)
-            write(6,*)"compare_land_fraction: Max of abs(atm_land_frac-(1-ocean_tmask)) is ",maxval(diff_fland)
-
-            if ( ndiff > 0 ) then
-                !--- If any AGCM cells have a different fland value between that which
-                !--- is passed from the AGCM and that which is calculated in the coupler
-                !--- then flag as a fatal error
-                write(6,*) "compare_land_fraction: **EE** ",ndiff," FLAND values are inconsistent with NEMO tmask"
-                write(6,*)"    FLAND maximum difference  ",maxval(diff_fland)
-        
-                do idx1=1,size(diff_fland,dim=1)
-                    do idx2=1,size(diff_fland,dim=2)
-                        if ( abs(diff_fland(idx1,idx2)) > tol_fland ) then
-                        !   if ( idx1 == nx_atm ) then
-                        !     write(6,'(2i6,a,2f12.6,a,g16.8)')idx1,idx2, &
-                        !         "  lon,lat=",atm_lon(1),atm_lat(idx2), &
-                        !         "  abs(diff)=",cell_frac(idx1,idx2)
-                        !   else
-                        write(6,'(2i6,a,2f12.6,a,g16.8)')idx1,idx2, &
-                        !       "  lon,lat=",atm_lon(idx1),atm_lat(idx2), &
-                                "  abs(diff)=",diff_fland(idx1,idx2)
-                        !   endif
-                        endif
-                    enddo
-                enddo
-                flush(6)
-            else 
-                return_code = 0
-            endif
+            return_code = 0
         else
-            write(6,*) "compare_land_fraction: Size mismatch between ocean_tmask and atm_land_frac"
+            write(6,*) "diff_land_fraction: Size mismatch between ocean_tmask and atm_land_frac"
             write(6,*)"    expected ",size(atm_land_frac)
             write(6,*)"       found ",size(ocean_tmask)
-            write(6,*) "compare_land_fraction: ** WW ** Cannot validate AGCM fractional land mask"
+            write(6,*) "diff_land_fraction: ** WW ** Cannot validate AGCM fractional land mask"
             flush(6)
         endif
     
-    end subroutine compare_land_fraction
+    end subroutine diff_land_fraction
 
     subroutine determine_history_vars(history_vars, uniq_short_grid_names)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

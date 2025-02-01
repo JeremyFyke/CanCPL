@@ -7228,4 +7228,95 @@ module ccc_esmf
         flush(stdout)
 
     end subroutine test_regrid
+
+    subroutine validate_fland(diff_fland, return_code)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Given a difference in land fraction (atm - ocn) on the atmosphere grid,
+        ! check for inconsistencies
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        implicit none
+
+        !~~~~~~~~~
+        ! Outputs
+        !~~~~~~~~~
+        integer(isp), intent(out) :: return_code
+
+        !~~~~~~~
+        ! INPUTS
+        !~~~~~~~
+        real(kind = dp), dimension(:,:), intent(in) :: diff_fland
+
+        !~~~~~~~
+        ! LOCAL
+        !~~~~~~~
+        real(kind = dp), allocatable, dimension(:,:) :: diff_fland_abs
+        integer(isp) :: ndiff, idx1, idx2, nlon, nlat
+        real(kind=dp) :: tol_fland=1e-6
+
+        return_code = -1
+
+        nlon = size(diff_fland,dim=1)
+        nlat = size(diff_fland,dim=2)
+        allocate(diff_fland_abs(nlon,nlat))
+        diff_fland_abs(:,:) = diff_fland
+        where (diff_fland_abs < 0.0_8) diff_fland_abs = -diff_fland_abs
+
+        !--- Count the number of grid cells the have different fland values between
+        !--- those passed from the AGCM and those calculated in the coupler
+        ndiff = count(diff_fland_abs > tol_fland)
+        write(6,*)"validate_fland: Max of abs(atm_land_frac-(1-ocean_tmask)) is ",maxval(diff_fland_abs)
+        
+        if ( ndiff > 0 ) then
+            !--- If any AGCM cells have a different fland value between that which
+            !--- is passed from the AGCM and that which is calculated in the coupler
+            !--- then flag as a fatal error
+            write(6,*) "compare_land_fraction: **EE** ",ndiff," FLAND values are inconsistent with NEMO tmask"
+            write(6,*)"    FLAND maximum difference  ",maxval(diff_fland_abs)
+    
+            do idx1=1,nlon
+                do idx2=1,nlat
+                    if ( abs(diff_fland(idx1,idx2)) > tol_fland ) then
+                        ! print out the values that don't agree
+                        write(6,'(2i6,a,2f12.6,a,g16.8)')idx1,idx2, &
+                            "  diff = ",diff_fland(idx1,idx2)
+                    endif
+                enddo
+            enddo
+            flush(6)
+        else 
+            return_code = 0
+        endif
+    end subroutine validate_fland
+
+    subroutine validate_land_fractions_yin_yang()
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Given a difference in land fraction (atm - ocn) on the yin-yang grid,
+        ! check for inconsistencies. Overlays validate_fland for yin and yang.
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        use com_cpl, only : diff_flno_yin, diff_flno_yang
+        implicit none
+
+        !~~~~~~~~~
+        ! Locals
+        !~~~~~~~~~
+        integer(isp) :: rc
+        logical :: enforce_land_mask_match = .false.
+
+        call validate_fland(diff_flno_yin, rc)
+        !--- check the error code      
+        if ( enforce_land_mask_match ) then
+            if ( rc /= 0 ) then
+                call err_exit("validate_land_fractions_yin_yang: mismatch between atmos land mask and ocean tmask on yin grid", -1)
+            endif
+        endif
+
+        call validate_fland(diff_flno_yin, rc)
+        !--- check the error code      
+        if ( enforce_land_mask_match ) then
+            if ( rc /= 0 ) then
+                call err_exit("validate_land_fractions_yin_yang: mismatch between atmos land mask and ocean tmask on yin grid", -1)
+            endif
+        endif
+    end subroutine validate_land_fractions_yin_yang
+
 end module ccc_esmf

@@ -468,8 +468,10 @@ module com_cpl
   real(kind=8), pointer, public :: nemo_fmask(:,:) !< Ocean/land mask on the F grid
 
   !--- nemo_tmask remapped to yin and yang for verification
-  real(kind=8), pointer, public :: nemo_tmask_yin(:,:) !< Ocean/land mask on the yin grid
+  real(kind=8), pointer, public :: nemo_tmask_yin(:,:)  !< Ocean/land mask on the yin grid
   real(kind=8), pointer, public :: nemo_tmask_yang(:,:) !< Ocean/land mask on the yang grid
+  real(kind=8), pointer, public :: diff_flno_yin(:,:)   !< land mask diff (atm - ocn) on the yin grid
+  real(kind=8), pointer, public :: diff_flno_yang(:,:)  !< land mask diff (atm - ocn) the yang grid
 
   integer(kind=4), save, public :: nemo_n_send_var=0
   character(32),   pointer, public :: nemo_send_var(:) !< A list of variable names sent from NEMO to the coupler
@@ -3051,6 +3053,10 @@ module com_cpl
               allocate( nemo_tmask_yin( atm_nlon,  atm_nlat ) )
               if ( associated(nemo_tmask_yang) ) deallocate(nemo_tmask_yang)
               allocate( nemo_tmask_yang( atm_nlon,  atm_nlat ) )
+              if ( associated(diff_flno_yin) ) deallocate(diff_flno_yin)
+              allocate( diff_flno_yin( atm_nlon,  atm_nlat ) )
+              if ( associated(diff_flno_yang) ) deallocate(diff_flno_yang)
+              allocate( diff_flno_yang( atm_nlon,  atm_nlat ) )
             endif
           else
               if ( associated(atm_grid_cell_area) ) deallocate(atm_grid_cell_area)

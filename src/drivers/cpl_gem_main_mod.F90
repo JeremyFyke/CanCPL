@@ -24,7 +24,7 @@ module cpl_gem_main_mod
     use com_cpl,        only : dp, sp, idp, isp
     use com_cpl,        only : cpl_river_route
     use river_route,    only : river_routing_init, write_river_route_restart
-    use ccc_esmf,       only : init_esmf, init_grids, create_atm_grid_file, create_ocn_grid_file
+    use ccc_esmf,       only : init_esmf, init_grids, create_atm_grid_file, create_ocn_grid_file, validate_land_fractions_yin_yang
     use ccc_esmf,       only : define_events, handle_ESMF_err, set_alarms, get_time_string
     use ccc_esmf,       only : alarm
     use cpl_main_mod,   only : read_namelists_and_define_var_list, get_cpl_step, execute_event
@@ -460,6 +460,9 @@ contains
                                 date_of_sim_start = start_date, &
                                 write_variable_correction = .false., &
                                 write_srcdst_frac = .false. )
+
+            call validate_land_fractions_yin_yang()
+
         !end if
     end subroutine init_cpl_fields
 end module cpl_gem_main_mod
