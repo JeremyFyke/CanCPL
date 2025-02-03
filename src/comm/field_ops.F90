@@ -7,6 +7,9 @@ module field_ops
   !--- component models and current versions of these fields are in storage.
   !---
   !--- Larry Solheim ...Sep,2015
+  !
+  ! Add interface to call runoff_spreading in prepare_nemo_fields_from_yy_agcm_grid
+  ! Duo Yang, 2024-11-29
   !***************************************************************************
 
   use com_cpl
@@ -595,7 +598,7 @@ module field_ops
         logical :: exist_riv_out  ! detect if cpl_history_riv file exist
         integer(kind=4),save :: fid, vid(20), dimid(10)
         integer, save :: nrec
-        real hc_global_sum,qns_global_sum
+        real hc_global_sum,hc_global_deltat
         real(kind=8) ::  rcp = 3991.86795711963_8           !: ocean specific heat           [J/Kelvin/kg]
 
         ! field pointers
@@ -616,6 +619,12 @@ module field_ops
         real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld4 => null()
         real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld5 => null()
         real(kind=8), dimension(:)  , pointer :: area_data => null()
+        ! field pointers for river spreading
+        real(kind=8), dimension(:,:), pointer :: rnf_in    => null()
+        real(kind=8), dimension(:,:), pointer :: rnf_out   => null()
+        real(kind=8), dimension(:,:), pointer :: rnf_tmask => null()
+        real(kind=8), dimension(:,:), pointer :: rnf_area  => null()
+        real(kind=8), allocatable, dimension(:,:) :: glo_tmask 
 
         curr_method = "prepare_nemo_fields_from_yy_agcm_grid"
         store_time_seconds = cpl_elapsed_time_secs
@@ -1060,6 +1069,44 @@ module field_ops
                       ! Store in wrk2 to be stored below
                       allocate( nemo_target_field(size_ocn_grid) )
                       nemo_target_field = tmp_target_field3(1:size_ocn_grid)
+
+                      ! runoff spreading
+                      if ( size(nemo_target_field) /= nemo_jpiglo*nemo_jpjglo ) then
+                        write(6,*)"prepare_nemo_fields_from_yy_agcm_grid: runoff_spreading grid size mismatch"
+                        write(6,*)"    expected size_ocn_gri = ",nemo_jpiglo*nemo_jpjglo
+                        write(6,*)"    found size_ocn_gri = ",size(nemo_target_field)
+                        call xit("prepare_nemo_fields_from_yy_agcm_grid",-2)
+                      endif
+
+                      if ( associated(rnf_in) ) deallocate(rnf_in)
+                      allocate( rnf_in(nemo_jpiglo,nemo_jpjglo) )
+                      if ( associated(rnf_out) ) deallocate(rnf_out)
+                      allocate( rnf_out(nemo_jpiglo,nemo_jpjglo) )
+                      if ( associated(rnf_tmask) ) deallocate(rnf_tmask)
+                      allocate( rnf_tmask(nemo_jpiglo,nemo_jpjglo) )
+                      if ( associated(rnf_area) ) deallocate(rnf_area)
+                      allocate( rnf_area(nemo_jpiglo,nemo_jpjglo) )
+
+                      rnf_tmask = nemo_tmask
+                      rnf_area  = nemo_e1t * nemo_e2t
+
+                      write(6,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=", &
+                        & minval(nemo_target_field),"  max=",maxval(nemo_target_field)
+                      write(6,*) "nemo_jpiglo=", nemo_jpiglo, "nemo_jpjglo=", nemo_jpjglo
+
+                      rnf_in = reshape(nemo_target_field, (/nemo_jpiglo,nemo_jpjglo/) )
+                      if ( use_runoff_spreading ) then
+                        call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
+                      else
+                        rnf_out = rnf_in
+                      endif
+
+                      nemo_target_field = reshape(rnf_out, (/nemo_jpiglo*nemo_jpjglo/) )
+                      write(6,'(2(a,g18.8))')"O_Runoff: After runoff_spreading min=", &
+                        & minval(nemo_target_field),"  max=",maxval(nemo_target_field)
+                      call flush(6)
+                      deallocate (rnf_in, rnf_out, rnf_tmask, rnf_area)
+
                       gid = filter_group_ID(nemo_output_name, atm_gid)
                       call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
 
@@ -1235,32 +1282,42 @@ module field_ops
             allocate( nemo_target_field(nemo_jpiglo*nemo_jpjglo) )
             nemo_target_field = rcp*min(0.,tmp_target_field3 - 273.15_8) * (-tmp_target_field1)
 
-
-            ! heat content of water
-            rec_size = store_readRecord("OTotRain", atm_gid, tmp_target_field1, idx=-1)
-            rec_size = store_readRecord("OTotEvap", atm_gid, tmp_target_field2, idx=-1)
-            rec_size = store_readRecord("O_SSTSST", ocn_gid, tmp_target_field3, idx=-1)
-            nemo_target_field = nemo_target_field + rcp*max(0.,tmp_target_field3 - 273.15_8) * (tmp_target_field2-tmp_target_field1)
-
-
             ! Global heat - Runoff
+            rec_size = store_readRecord("O_SSTSST", ocn_gid, tmp_target_field3, idx=-1)
             rec_size = store_readRecord("O_Runoff", atm_gid, tmp_target_field1, idx=-1)
             nemo_target_field = nemo_target_field + rcp*max(0.,tmp_target_field3 - 273.15_8) * (-tmp_target_field1)
         
+            ! heat content of water
+            rec_size = store_readRecord("OTotRain", atm_gid, tmp_target_field1, idx=-1)
+            rec_size = store_readRecord("OTotEvap", atm_gid, tmp_target_field2, idx=-1)
+            nemo_target_field = nemo_target_field + rcp*max(0.,tmp_target_field3 - 273.15_8) * (tmp_target_field2-tmp_target_field1)
+
             ! calculate the global integral 
             if ( associated(area_data) ) deallocate(area_data)
             allocate( area_data(nemo_jpiglo*nemo_jpjglo) )
-            area_data  = reshape (nemo_e1t * nemo_e2t * nemo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
+            allocate( glo_tmask(nemo_jpiglo,nemo_jpjglo) )
+            glo_tmask=nemo_tmask
+            if (olap_o.ne.0.) then !overlap column present, remove them from the global integral
+               glo_tmask(int(olap_o/2),:)=0.
+               glo_tmask(nlon_o+olap_o,:)=0.
+            endif
+            area_data  = reshape (nemo_e1t * nemo_e2t * glo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
             hc_global_sum = sum(area_data*nemo_target_field)
 
-            ! Calculate the integral of O_QnsMix
+            ! Calculate temperature change, Delta t, such that increasing Rain by Delta t
+            ! and decreasing Evap by Delta t would cause zero heat fluxes due to E-P-R.
+            hc_global_deltat = (hc_global_sum / rcp) / sum(area_data*(tmp_target_field1+tmp_target_field2))
+
+            ! Change O_QnsMix by the heat of Rain at +Delta t and Evap at -Delta t,
+            ! so Rain enters SST + Delta t and Evap removes at SST - Delta t.
             rec_size = store_readRecord("O_QnsMix", atm_gid, tmp_target_field3, idx=-1)
-            qns_global_sum = sum(area_data*tmp_target_field3)
-            nemo_target_field = tmp_target_field3 * (hc_global_sum + qns_global_sum) / qns_global_sum
+            nemo_target_field = tmp_target_field3 + ( hc_global_deltat * rcp * (tmp_target_field2 + tmp_target_field1) )
 
             if ( verbose > 0 ) then
-                write(6,'(a,2(a,g18.8),g18.8)') curr_method,': hc_global_sum =', hc_global_sum/sum(area_data),' ,qns_global_sum[org/corr] =',& 
-                                              & qns_global_sum/sum(area_data),sum(area_data*nemo_target_field)/sum(area_data)
+                write(6,'(a,3(a,g18.8),g18.8)') curr_method,': hc_global_sum =', hc_global_sum/sum(area_data),   &
+                                              & 'hc_global_deltat=',hc_global_deltat,                            &
+                                              & ' ,qns_global_sum[org/corr] =',sum(area_data*tmp_target_field3)/sum(area_data),      &
+                                              & sum(area_data*nemo_target_field)/sum(area_data)
                 call flush(6)
             endif
       
@@ -1273,6 +1330,7 @@ module field_ops
             if ( associated(tmp_target_field3) ) deallocate(tmp_target_field3)
             if ( associated(nemo_target_field) ) deallocate(nemo_target_field)
             if ( associated(area_data) ) deallocate(area_data)
+            if ( allocated(glo_tmask) ) deallocate(glo_tmask)
         endif
 
         !~~~~~~~~~
@@ -1680,10 +1738,6 @@ module field_ops
         real(kind = dp), pointer, dimension(:) :: tmp_src_fld1 => null()
         real(kind = dp), pointer, dimension(:) :: tmp_src_fld2 => null()
 
-        ! this will effectively disable the dynamicMask
-        src_dynmask_local=HUGE(src_dynmask_local) 
-        dst_dynmask_local=HUGE(dst_dynmask_local) 
-
         curr_method = "prepare_yy_grid_agcm_fields_from_nemo"
         store_time_seconds  = cpl_elapsed_time_secs
 
@@ -1696,6 +1750,10 @@ module field_ops
             end if
 
             correct_negative_to_zero = .false.
+
+            ! this will effectively disable the dynamicMask
+            src_dynmask_local=HUGE(src_dynmask_local) 
+            dst_dynmask_local=HUGE(dst_dynmask_local) 
 
             !~~~~~~~~~~~~~~~~~~
             ! Get input fields
@@ -1990,7 +2048,8 @@ module field_ops
       real(kind=8), dimension(:,:), pointer :: rnf_tmask => null()
       real(kind=8), dimension(:,:), pointer :: rnf_area  => null()
       real(kind=8), dimension(:)  , pointer :: area_data => null()
-      real hc_global_sum,qns_global_sum
+      real(kind=8), allocatable, dimension(:,:) :: glo_tmask 
+      real hc_global_sum, hc_global_deltat
       real(kind=8) ::  rcp = 3991.86795711963_8           !: ocean specific heat           [J/Kelvin/kg]
 
       !--- ESMF error string
@@ -2779,8 +2838,11 @@ module field_ops
             write(stdout,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
 
             rnf_in = reshape(wrk2, (/nemo_jpiglo,nemo_jpjglo/) )
-            !call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
-            rnf_out = rnf_in 
+            if ( use_runoff_spreading ) then
+              call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
+            else
+              rnf_out = rnf_in 
+            endif
             wrk2 = reshape(rnf_out, (/nemo_jpiglo*nemo_jpjglo/) )
 
             write(stdout,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
@@ -2972,40 +3034,47 @@ module field_ops
          allocate( wrk4(nemo_jpiglo*nemo_jpjglo) )
          wrk4 = rcp*min(0.,wrk3 - 273.15_8) * (-wrk1)
 
-
-         ! heat content of water
+         ! Global heat - Runoff
          nwrds = store_readRecord("O_SSTSST", ocn_gid, wrk3, idx=-1)
+         nwrds = store_readRecord("O_Runoff", atm_gid, wrk2, idx=-1)
+         wrk4 = wrk4 - rcp*max(0., wrk3 - 273.15_8)*wrk2
+        
+         ! heat content of water
          nwrds = store_readRecord("OTotEvap", atm_gid, wrk2, idx=-1)
          nwrds = store_readRecord("OTotRain", atm_gid, wrk1, idx=-1)
-         if ( associated(wrk5) ) deallocate(wrk5)
-         allocate( wrk5(nemo_jpiglo*nemo_jpjglo) )
-         wrk5 = rcp*max(0.,wrk3 - 273.15_8) * (wrk2-wrk1)
+         wrk4 = wrk4 + rcp*max(0.,wrk3 - 273.15_8) * (wrk2-wrk1)
 
-
-         ! Global heat - Runoff
-         nwrds = store_readRecord("O_Runoff", atm_gid, wrk2, idx=-1)
-         wrk1= wrk4+wrk5-rcp*max(0.,wrk3 - 273.15_8)*wrk2
-        
          ! calculate the global integral 
          if ( associated(area_data) ) deallocate(area_data)
+         if ( allocated(glo_tmask) )  deallocate(glo_tmask)
          allocate( area_data(nemo_jpiglo*nemo_jpjglo) )
-         area_data  = reshape (nemo_e1t * nemo_e2t * nemo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
-         hc_global_sum = sum(area_data*wrk1)
+         allocate( glo_tmask(nemo_jpiglo,nemo_jpjglo) )
+         glo_tmask=nemo_tmask
+         if (olap_o.ne.0.) then !overlap column present, remove them from the global integral
+           glo_tmask(int(olap_o/2),:)=0.
+           glo_tmask(nlon_o+olap_o,:)=0.
+         endif
+         area_data  = reshape (nemo_e1t * nemo_e2t * glo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
+         hc_global_sum = sum(area_data*wrk4)
 
-         ! Calculate the integral of O_QnsMix
+         ! Calculate temperature change, Delta t, such that increasing Rain by Delta t
+         ! and decreasing Evap by Delta t would cause zero heat fluxes due to E-P-R.
+         hc_global_deltat = (hc_global_sum / rcp) / sum(area_data*(wrk1+wrk2))
+
+         ! Change O_QnsMix by the heat of Rain at +Delta t and Evap at -Delta t,
+         ! so Rain enters SST + Delta t and Evap removes at SST - Delta t.
          nwrds = store_readRecord("O_QnsMix", atm_gid, wrk3, idx=-1)
-         qns_global_sum = sum(area_data*wrk3)
-         wrk2 = wrk3 * (hc_global_sum + qns_global_sum) / qns_global_sum
+         wrk4 = wrk3 + ( hc_global_deltat * rcp * (wrk2 + wrk1) )
 
          if ( verbose > 0 ) then
-           write(6,'(2(a,g18.8),g18.8)')'prepare_nemo_fields: hc_global_sum =', hc_global_sum/sum(area_data), & 
-                                    &   ' ,qns_global_sum[org/corr] = ',qns_global_sum/sum(area_data),sum(area_data*wrk2)/sum(area_data)
+           write(6,'(3(a,g18.8),g18.8)')'prepare_nemo_fields: hc_global_sum =', hc_global_sum/sum(area_data), & 
+            & 'hc_global_deltat=',hc_global_deltat,'qns_global_sum[org/corr] = ',sum(area_data*wrk3)/sum(area_data), sum(area_data*wrk4)/sum(area_data)
            call flush(6)
          endif
 
          !Store O_QnsMix again (Pop last record to not have double the data )
          call store_PopRecord('O_QnsMix', atm_gid)
-         call store_AppendRecord('O_QnsMix', atm_gid, wrk2)
+         call store_AppendRecord('O_QnsMix', atm_gid, wrk4)
          !--- Clean up
          if ( associated(wrk1) ) deallocate(wrk1)
          if ( associated(wrk2) ) deallocate(wrk2)
@@ -3013,6 +3082,7 @@ module field_ops
          if ( associated(wrk4) ) deallocate(wrk4)
          if ( associated(wrk5) ) deallocate(wrk5)
          if ( associated(area_data) ) deallocate(area_data)
+         if ( allocated(glo_tmask) )  deallocate(glo_tmask)
       endif
 
       contains

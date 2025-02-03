@@ -28,6 +28,9 @@
 !
 ! Added spread_fraction and Case 12. Global spreading of one-half of the runoff north of ~40N
 ! D. Yang, 15/Dec/2017
+!
+! Adapt runoff_spreading to eORCA1
+! D. Yang, 28/Nov/2024
 
 
 MODULE spreading
@@ -47,7 +50,7 @@ CONTAINS
       ! Brute force manual spreading with hard coded cell indices. Global
       ! integral runoff is preserved.
       !
-      ! ** NOTE ** Only valid for ORCA1.
+      ! ** NOTE ** Only valid for ORCA1 or eORCA1.
       !
       ! Neil Swart, 04/2017
       !
@@ -57,56 +60,73 @@ CONTAINS
       REAL(dp), intent (out), DIMENSION(:,:) :: runoff_modified
       REAL(dp) glob_runoff_in, glob_runoff_out                                ! Globally integrated input and output runoff
       REAL(dp) :: spr_frac = 1.0_dp                                           ! Spreading fraction
-
-      ! Verify this is ORCA1 sized grid.
-      IF ((SIZE(runoff_in,1) /= 362) .OR. (SIZE(runoff_in,2) /=291)) THEN
-          write(6,*)"runoff_spreading: O_Runoff NOT ORCA1 shaped. Exiting."
-          STOP 1
-      ENDIF
+      integer :: imins, imaxs, jmins, jmaxs                                   ! start and end spread source grids
+      integer :: imint, imaxt, jmint, jmaxt                                   ! start and end spread target grids
+      integer :: iming, imaxg, jming, jmaxg                                   ! start and end global grids
 
       runoff_modified = runoff_in
 
-      ! Trouble grid-points for runoff
-      ! Case 1. ORCA1 Arctic: i=305:313, j=291 - > i=300:304, j=286:291
-      !call weighted_spread(runoff_modified, ocean_areas*tmask, (/305,313,291,291/), (/300,304,287,291/), spr_frac, runoff_modified)
+      ! Verify this is ORCA1 or eORCA1 grid.
+      WRITE (6,*) "runoff_in shape = ", SHAPE(runoff_in)
 
-      ! Case 2. ORCA1 Arctic (north fold mirror): i=50:58,, j=291 -> i=59:63, j=287:291
-      !call weighted_spread(runoff_modified, ocean_areas*tmask, (/50,58,291,291/), (/59,63,287,291/), spr_frac, runoff_modified)
-
-      ! Case 3. Global spreading
-      !call weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,1,292/), (/1,362,1,292/), runoff_modified)
-
-      ! Case 4. Global spreading of runoff in subpolar North Atlantic (north of 39.9278N and 100.5W~20.5E)
-      !call weighted_spread(runoff_modified, ocean_areas*tmask, (/188,309,207,291/), (/1,362,1,292/), runoff_modified)
-
-      ! Case 5. Global spreading of runoff in western subpolar North Atlantic (north of 39.9278N and 100.5W~14.5W)
-      !call weighted_spread(runoff_modified, ocean_areas*tmask, (/188,274,207,291/), (/1,362,1,292/), runoff_modified)
-
-      ! Case 6. Global spreading of runoff in Hudson Bay and adjacent area
-      !call weighted_spread(runoff_modified, ocean_areas*tmask, (/190,235,213,266/), (/1,362,1,292/), runoff_modified)
-
-      ! Case 7. Global spreading of runoff north of ~40N
-      !call weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,207,291/), (/1,362,1,292/), runoff_modified)
-
-      ! Case 8. Global spreading of runoff south of ~40N
-      !all weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,1,206/), (/1,362,1,292/), runoff_modified)
-
-      ! Case 9. Global spreading of runoff in subpolar North Pacific
-      !call weighted_spread(runoff_modified, ocean_areas*tmask, (/33,172,207,245/), (/1,362,1,292/), runoff_modified)
-
-      ! Case 10. Global spreading of runoff in most of Arctic Ocean
-      !call weighted_spread(runoff_modified, ocean_areas*tmask, (/33,172,246,291/), (/1,362,1,292/), runoff_modified)
-
-      ! Case 11. Global spreading of runoff in part of Arctic Ocean, Black and part of Caspian Seas
-      !call weighted_spread(runoff_modified, ocean_areas*tmask, (/310,362,207,291/), (/1,362,1,292/), runoff_modified)
-
-      ! Case 12. Global spreading of one-half of the runoff north of ~40N
-      !pr_frac = 0.25_dp
-      !all weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,207,291/), (/1,362,1,292/), spr_frac, runoff_modified)
-
+      IF ((SIZE(runoff_in,1) == 362) .AND. (SIZE(runoff_in,2) == 292)) THEN
+        ! ### ORCA1 (362X292) ###
+        ! Trouble grid-points for runoff
+        ! Case 1. ORCA1 Arctic: i=305:313, j=291 - > i=300:304, j=286:291
+        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/305,313,291,291/), (/300,304,287,291/), spr_frac, runoff_modified)
+  
+        ! Case 2. ORCA1 Arctic (north fold mirror): i=50:58,, j=291 -> i=59:63, j=287:291
+        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/50,58,291,291/), (/59,63,287,291/), spr_frac, runoff_modified)
+  
+        ! Case 3. Global spreading
+        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,1,292/), (/1,362,1,292/), runoff_modified)
+  
+        ! Case 4. Global spreading of runoff in subpolar North Atlantic (north of 39.9278N and 100.5W~20.5E)
+        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/188,309,207,291/), (/1,362,1,292/), runoff_modified)
+  
+        ! Case 5. Global spreading of runoff in western subpolar North Atlantic (north of 39.9278N and 100.5W~14.5W)
+        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/188,274,207,291/), (/1,362,1,292/), runoff_modified)
+  
+        ! Case 6. Global spreading of runoff in Hudson Bay and adjacent area
+        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/190,235,213,266/), (/1,362,1,292/), runoff_modified)
+  
+        ! Case 7. Global spreading of runoff north of ~40N
+        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,207,291/), (/1,362,1,292/), runoff_modified)
+  
+        ! Case 8. Global spreading of runoff south of ~40N
+        !all weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,1,206/), (/1,362,1,292/), runoff_modified)
+  
+        ! Case 9. Global spreading of runoff in subpolar North Pacific
+        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/33,172,207,245/), (/1,362,1,292/), runoff_modified)
+  
+        ! Case 10. Global spreading of runoff in most of Arctic Ocean
+        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/33,172,246,291/), (/1,362,1,292/), runoff_modified)
+  
+        ! Case 11. Global spreading of runoff in part of Arctic Ocean, Black and part of Caspian Seas
+        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/310,362,207,291/), (/1,362,1,292/), runoff_modified)
+  
+        ! Case 12. Global spreading of one-half of the runoff north of ~40N
+        !pr_frac = 0.25_dp
+        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,207,291/), (/1,362,1,292/), spr_frac, runoff_modified)
+      ELSE IF ((SIZE(runoff_in,1) == 362) .AND. (SIZE(runoff_in,2) == 332)) THEN
+        ! ### eORCA1 (362X333): 362X333 is from cpl_define_global_parameters ###
+        ! Case 1. Antarctica  spreading of one-half of the runoff south of 60S
+        WRITE(6,*) "runoff_spreading on the eORCA1 grid."
+        spr_frac = 0.5_dp
+        ! spread source and target grids
+        imins=2; imaxs=361; jmins=1; jmaxs=96
+        imint=2; imaxt=361; jmint=1; jmaxt=96
+        ! global valid grid (i.e., excluding the padded grid points)
+        iming=2; imaxg=361; jming=1; jmaxg=331
+        call weighted_spread(runoff_modified, ocean_areas*tmask, (/imins,imaxs,jmins,jmaxs/), &
+          & (/imint,imaxt,jmint,jmaxt/), spr_frac, runoff_modified)
+      ELSE
+        write(6,*) "runoff_spreading: O_Runoff NOT ORCA or eORCA1 shaped. Exiting"
+        STOP 1
+      ENDIF        
       ! Compute and print the global runoff integrals before and after spreading.
-      glob_runoff_in = SUM(runoff_in * ocean_areas * tmask)
-      glob_runoff_out = SUM(runoff_modified * ocean_areas * tmask)
+      glob_runoff_in = SUM(runoff_in(iming:imaxg,jming:jmaxg) * ocean_areas(iming:imaxg,jming:jmaxg) * tmask(iming:imaxg,jming:jmaxg))
+      glob_runoff_out = SUM(runoff_modified(iming:imaxg,jming:jmaxg) * ocean_areas(iming:imaxg,jming:jmaxg) * tmask(iming:imaxg,jming:jmaxg))
       write(6,*)'runoff_spreading: Input runoff (1e9 kg/s):', glob_runoff_in/1e9_dp
       write(6,*)'runoff_spreading: Out runoff (1e9 kg/s)  :', glob_runoff_out/1e9_dp
   end subroutine runoff_spreading
