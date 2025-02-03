@@ -6407,7 +6407,7 @@ module ccc_esmf
           call resize_nemo_field(area)
 
           !--- Since overlap longitudes were removed we must reset nx for use below
-          nx=nx-2
+          nx=nx-olap_o
 
           if ( verbose > 10 ) then
             write(6,*)"define_grid_from_nemo_coords: Boundary grid cells"

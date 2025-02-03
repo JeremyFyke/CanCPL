@@ -1055,17 +1055,17 @@ call xit("read_NEMO_mesh_mask_file",-99)
       do j=2,ny
         jc = j + offset(2) - 1
         !--- First (west/left) column
-        corn_lon(1,j) = clon(nx-2,jc)
+        corn_lon(1,j) = clon(nx-olap_o,jc)
 
         !--- Last (east/right) column
-        corn_lon(nx+1,j) = clon(2,jc)
+        corn_lon(nx+1,j) = clon(nx,jc)
       enddo
 
       !--- Then the corner points
-      ic = nx-2
+      ic = nx-olap_o
       corn_lon(1,1) = clon(ic,1)
 
-      ic = 2
+      ic = nx
       corn_lon(nx+1,1) = clon(ic,1)
 
       imid = (nx-1)/2 + 1
@@ -1148,17 +1148,17 @@ call xit("read_NEMO_mesh_mask_file",-99)
       do j=2,ny
         jc = j + offset(2) - 1
         !--- First (west/left) column
-        corn_lat(1,j) = clat(nx-2,jc)
+        corn_lat(1,j) = clat(nx-olap_o,jc)
 
         !--- Last (east/right) column
-        corn_lat(nx+1,j) = clat(2,jc)
+        corn_lat(nx+1,j) = clat(nx,jc)
       enddo
 
       !--- Then the corner points
-      ic = nx-2
+      ic = nx-olap_o
       corn_lat(1,1) = clat(ic,1) - (clat(ic,2)-clat(ic,1))
 
-      ic = 2
+      ic = nx
       corn_lat(nx+1,1) = clat(ic,1) - (clat(ic,2)-clat(ic,1))
 
       imid = (nx-1)/2 + 1
