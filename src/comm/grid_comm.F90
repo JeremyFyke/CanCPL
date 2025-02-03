@@ -38,7 +38,7 @@ module grid_comm
       integer :: nx, ny
       logical :: corn
 
-      ! return if no overlap 
+       ! return if no overlap 
       if (olap_o.eq.0) return
 
       if ( present(corner) ) then
@@ -232,6 +232,9 @@ module grid_comm
       integer(kind=8), pointer, dimension(:,:) :: wrk2d=>null()
       integer :: nx, ny
       logical :: corn
+   
+      ! return if no overlap 
+      if (olap_o.eq.0) return
 
       ! return if no overlap 
       if (olap_o.eq.0) return

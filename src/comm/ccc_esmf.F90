@@ -6426,7 +6426,7 @@ module ccc_esmf
           !--- Remove overlap longitudes  (do nothing if (olap_o.eq.0) )
           call resize_nemo_field(area)
 
-          !--- Since overlap longitudes were removed we must reset nx for use below (works when olap_o=0)
+          !--- Since overlap longitudes were removed we must reset nx for use below
           nx=nx-olap_o
 
           if ( verbose > 10 ) then

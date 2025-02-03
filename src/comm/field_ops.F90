@@ -1033,7 +1033,7 @@ module field_ops
                       tmp_target_field3(:) = 0
                       tmp_target_field3(1:size_rvr_grid) = reshape(output_ocean_flux, (/size_rvr_grid/))
                       call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = tmp_target_field3, &
-                                              src_olap = 0, dst_olap = 2, missing_value = 0.0_dp)
+                                              src_olap = 0, dst_olap = olap_o, missing_value = 0.0_dp)
 
                       ! Store in wrk2 to be stored below
                       allocate( nemo_target_field(size_ocn_grid) )
