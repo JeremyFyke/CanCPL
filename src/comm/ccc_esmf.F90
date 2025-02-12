@@ -4704,6 +4704,15 @@ module ccc_esmf
         ! reshape and send it to global namespace
         nemo_tmask_yin(:,:) = reshape(wrk_array(1:atm_nlon*atm_nlat), (/atm_nlon, atm_nlat/))
 
+        ! ensure the bounds don't go beyond [0, 1]
+        where(nemo_tmask_yin < 0)
+          nemo_tmask_yin = 0
+        endwhere
+        
+        where(nemo_tmask_yin > 1)
+          nemo_tmask_yin = 1
+        endwhere
+
         ! not sure if this is necessary as yin and yang are the same size, but dealloc to be careful
         deallocate(wrk_array)
 
@@ -4726,6 +4735,15 @@ module ccc_esmf
         
         ! reshape and send it to global namespace
         nemo_tmask_yang(:,:) = reshape(wrk_array(1:atm_nlon*atm_nlat), (/atm_nlon, atm_nlat/))
+
+        ! ensure the bounds don't go beyond [0, 1]
+        where(nemo_tmask_yang < 0)
+          nemo_tmask_yang = 0
+        endwhere
+        
+        where(nemo_tmask_yang > 1)
+          nemo_tmask_yang = 1
+        endwhere
 
         deallocate(wrk_array)
       endif
