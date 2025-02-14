@@ -4642,7 +4642,7 @@ module ccc_esmf
         !-- Define Grid
         size_rvr_grid = size(river_grid_flno_mask)
         id_river_grid = 4
-        call define_esmf_grid(grid_id = id_river_grid, grid_title = "CPL River Route Grid", grid_type = "1peri",        &
+        call define_esmf_grid(grid_id = id_river_grid, grid_title = "CPL_River_Route_Grid", grid_type = "1peri",        &
                                 center_latitudes = river_state%lats,      center_longitudes = river_state%lons,         &
                                 corner_latitudes = river_state%corn_lats, corner_longitudes = river_state%corn_lons)
 
@@ -4655,7 +4655,7 @@ module ccc_esmf
 
         !-- Regrid nemo land mask to high res grid
         ! first define the regrid operation
-        call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ORCA1 T Grid", dst_grid_name = "CPL River Route Grid", &
+        call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ORCA1 T Grid", dst_grid_name = "CPL_River_Route_Grid", &
                             regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
                             src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
                             src_grid_id = id_ocn_grid, dst_grid_id = id_river_grid,                                     &

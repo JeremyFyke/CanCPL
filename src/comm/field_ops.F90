@@ -1196,7 +1196,7 @@ module field_ops
                 ! -- first define/get the regrid id
                 call find_regrid_id(id = tmp_regrid_id, &
                                     src_grid_name = "AGCM Grid", &
-                                    dst_grid_name = "CPL River Route Grid", &
+                                    dst_grid_name = "CPL_River_Route_Grid", &
                                     regrid_method = "conservative", &
                                     use_src_mask = .false., &
                                     use_dst_mask = .true., &
@@ -1248,7 +1248,7 @@ module field_ops
                 ! Regrid runoff at continental edges to ocean grid
                 ! -- first define/get the regrid id
                 call find_regrid_id(id = tmp_regrid_id, &
-                                    src_grid_name = "CPL River Route Grid", &
+                                    src_grid_name = "CPL_River_Route_Grid", &
                                     dst_grid_name = "ORCA1 T Grid", &
                                     regrid_method = "conservative", &
                                     use_src_mask  = .false., &
