@@ -7282,25 +7282,25 @@ module ccc_esmf
         !--- Count the number of grid cells the have different fland values between
         !--- those passed from the AGCM and those calculated in the coupler
         ndiff = count(diff_fland_abs > tol_fland)
-        write(6,*)"validate_fland: Max of abs(atm_land_frac-(1-ocean_tmask)) is ",maxval(diff_fland_abs)
+        write(stdout,*)"validate_fland: Max of abs(atm_land_frac-(1-ocean_tmask)) is ",maxval(diff_fland_abs)
         
         if ( ndiff > 0 ) then
             !--- If any AGCM cells have a different fland value between that which
             !--- is passed from the AGCM and that which is calculated in the coupler
             !--- then flag as a fatal error
-            write(6,*) "compare_land_fraction: **EE** ",ndiff," FLAND values are inconsistent with NEMO tmask"
-            write(6,*)"    FLAND maximum difference  ",maxval(diff_fland_abs)
+            write(stdout,*) "compare_land_fraction: **EE** ",ndiff," FLAND values are inconsistent with NEMO tmask"
+            write(stdout,*)"    FLAND maximum difference  ",maxval(diff_fland_abs)
     
             do idx1=1,nlon
                 do idx2=1,nlat
                     if ( abs(diff_fland(idx1,idx2)) > tol_fland ) then
                         ! print out the values that don't agree
-                        write(6,'(2i6,a,2f12.6,a,g16.8)')idx1,idx2, &
+                        write(stdout,'(2i6,a,2f12.6,a,g16.8)')idx1,idx2, &
                             "  diff = ",diff_fland(idx1,idx2)
                     endif
                 enddo
             enddo
-            flush(6)
+            flush(stdout)
         else 
             return_code = 0
         endif

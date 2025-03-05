@@ -978,11 +978,11 @@ contains
             diff_fland = atm_land_frac - (1.0_8 - ocean_tmask)
             return_code = 0
         else
-            write(6,*) "diff_land_fraction: Size mismatch between ocean_tmask and atm_land_frac"
-            write(6,*)"    expected ",size(atm_land_frac)
-            write(6,*)"       found ",size(ocean_tmask)
-            write(6,*) "diff_land_fraction: ** WW ** Cannot validate AGCM fractional land mask"
-            flush(6)
+            write(stdout,*) "diff_land_fraction: Size mismatch between ocean_tmask and atm_land_frac"
+            write(stdout,*)"    expected ",size(atm_land_frac)
+            write(stdout,*)"       found ",size(ocean_tmask)
+            write(stdout,*) "diff_land_fraction: ** WW ** Cannot validate AGCM fractional land mask"
+            flush(stdout)
         endif
     
     end subroutine diff_land_fraction

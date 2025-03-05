@@ -451,18 +451,16 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Write out restart fields to history file
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        !if ( write_history ) then
-            ! note that the variable corrections and src/dst fracs
-            !   won't exist at this point, so never try to write
-            !   them
-            call history_write(cpl_hist_file_name, &
-                                days_since_sim_start = 0.0_dp, &
-                                date_of_sim_start = start_date, &
-                                write_variable_correction = .false., &
-                                write_srcdst_frac = .false. )
+        ! note that the variable corrections and src/dst fracs
+        !   won't exist at this point, so never try to write
+        !   them
+        call history_write(cpl_hist_file_name, &
+                            days_since_sim_start = 0.0_dp, &
+                            date_of_sim_start = start_date, &
+                            write_variable_correction = .false., &
+                            write_srcdst_frac = .false. )
 
-            call validate_land_fractions_yin_yang()
+        call validate_land_fractions_yin_yang()
 
-        !end if
     end subroutine init_cpl_fields
 end module cpl_gem_main_mod
