@@ -811,7 +811,6 @@ contains
         !~~~~~~~
         integer(isp) :: ncstat, rc
         real(kind=dp), allocatable, dimension(:,:) :: work_array
-        real(kind=dp), allocatable, dimension(:,:) :: diff_fland
         character(:), allocatable :: method
         method = "add_grid_specific_fields for "//trim(grid_name)
 
@@ -871,12 +870,7 @@ contains
                                     file_id = file_id, dimids = (/lons_id, lats_id/), &
                                     long_name = "NEMO tmask remapped onto yin grid", units = "1" )
 
-                !--- compute difference in each model's land mask and dump it into history
-                call diff_land_fraction(atm_fland_yin, nemo_tmask_yin, diff_flno_yin, rc)
-                if ( rc /= 0 ) then
-                    call err_exit(method//": diff land fraction failed on yin grid", -1)
-                end if
-                
+                !--- add difference in canam/nemo masks on yin
                 call add_overlaps(work_array, diff_flno_yin, olap, rc)
                 if ( rc /= 0 ) then
                     call err_exit(method//": add overlaps for yin land fraction difference", -1)
@@ -922,12 +916,7 @@ contains
                                     file_id = file_id, dimids = (/lons_id, lats_id/), &
                                     long_name = "NEMO tmask remapped onto yang grid", units = "1" )
 
-                !--- compute difference in each model's land mask and dump it into history
-                call diff_land_fraction(atm_fland_yang, nemo_tmask_yang, diff_flno_yang, rc)
-                if ( rc /= 0 ) then
-                    call err_exit(method//": diff land fraction failed on yang grid", -1)
-                end if
-
+                !--- add difference in canam/nemo masks on yang
                 call add_overlaps(work_array, diff_flno_yang, olap, rc)
                 if ( rc /= 0 ) then
                     call err_exit(method//": add overlaps for yang land fraction difference", -1)
@@ -946,46 +935,6 @@ contains
             deallocate(work_array)
         end if
     end subroutine add_grid_specific_fields
-
-    subroutine diff_land_fraction(atm_land_frac, ocean_tmask, diff_fland, return_code) 
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ! Compute the difference in the atmosphere's assumed land fraction
-        ! and the tmask remapped to the atmosphere grid
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        implicit none
-
-        !~~~~~~~~~
-        ! Outputs
-        !~~~~~~~~~
-        real(kind=dp), dimension(:,:), intent(inout) :: diff_fland
-        integer(isp),                  intent(out)   :: return_code
-
-        !~~~~~~~
-        ! INPUTS
-        !~~~~~~~
-        real(kind = dp), dimension(:,:), intent(in) :: atm_land_frac
-        real(kind = dp), dimension(:,:), intent(in) :: ocean_tmask
-        
-        !~~~~~~~
-        ! LOCAL
-        !~~~~~~~
-        integer(isp) :: nlon, nlat
-
-        return_code = -1
-
-        if ( size(ocean_tmask) == size(atm_land_frac) ) then
-            !--- find difference in atm land and ocn land remapped
-            diff_fland = atm_land_frac - (1.0_8 - ocean_tmask)
-            return_code = 0
-        else
-            write(stdout,*) "diff_land_fraction: Size mismatch between ocean_tmask and atm_land_frac"
-            write(stdout,*)"    expected ",size(atm_land_frac)
-            write(stdout,*)"       found ",size(ocean_tmask)
-            write(stdout,*) "diff_land_fraction: ** WW ** Cannot validate AGCM fractional land mask"
-            flush(stdout)
-        endif
-    
-    end subroutine diff_land_fraction
 
     subroutine determine_history_vars(history_vars, uniq_short_grid_names)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

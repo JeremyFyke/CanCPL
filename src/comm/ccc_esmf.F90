@@ -4716,6 +4716,12 @@ module ccc_esmf
         ! not sure if this is necessary as yin and yang are the same size, but dealloc to be careful
         deallocate(wrk_array)
 
+        !--- compute difference in each model's land mask
+        call diff_land_fraction(atm_fland_yin, nemo_tmask_yin, diff_flno_yin, rc)
+        if ( rc /= 0 ) then
+            call err_exit("init_grids: diff land fraction failed on yin grid", -1)
+        end if
+                
         ! Begin the regrid process on ocn -> Yang
         call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ocn", dst_grid_name = "atm_yang", &
                             regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
@@ -4746,6 +4752,13 @@ module ccc_esmf
         endwhere
 
         deallocate(wrk_array)
+
+        !--- compute difference in each model's land mask
+        call diff_land_fraction(atm_fland_yang, nemo_tmask_yang, diff_flno_yang, rc)
+        if ( rc /= 0 ) then
+            call err_exit("init_grids:  diff land fraction failed on yang grid", -1)
+        end if
+
       endif
 
       !--- Initiate river routing grid if necessary
@@ -4801,6 +4814,46 @@ module ccc_esmf
         river_lfno_mask_ptr = river_grid_land_mask(:,:)
       end if
     end subroutine init_grids
+
+    subroutine diff_land_fraction(atm_land_frac, ocean_tmask, diff_fland, return_code) 
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Compute the difference in the atmosphere's assumed land fraction
+        ! and the tmask remapped to the atmosphere grid
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        implicit none
+
+        !~~~~~~~~~
+        ! Outputs
+        !~~~~~~~~~
+        real(kind=dp), dimension(:,:), intent(inout) :: diff_fland
+        integer(isp),                  intent(out)   :: return_code
+
+        !~~~~~~~
+        ! INPUTS
+        !~~~~~~~
+        real(kind = dp), dimension(:,:), intent(in) :: atm_land_frac
+        real(kind = dp), dimension(:,:), intent(in) :: ocean_tmask
+        
+        !~~~~~~~
+        ! LOCAL
+        !~~~~~~~
+        integer(isp) :: nlon, nlat
+
+        return_code = -1
+
+        if ( size(ocean_tmask) == size(atm_land_frac) ) then
+            !--- find difference in atm land and ocn land remapped
+            diff_fland = atm_land_frac - (1.0_8 - ocean_tmask)
+            return_code = 0
+        else
+            write(stdout,*) "diff_land_fraction: Size mismatch between ocean_tmask and atm_land_frac"
+            write(stdout,*)"    expected ",size(atm_land_frac)
+            write(stdout,*)"       found ",size(ocean_tmask)
+            write(stdout,*) "diff_land_fraction: ** WW ** Cannot validate AGCM fractional land mask"
+            flush(stdout)
+        endif
+    
+    end subroutine diff_land_fraction
 
     !> Add a grid object using info from a grid description file
     subroutine add_grid(grid_id, grid_desc_file, imask, overlap, cartesian, &
