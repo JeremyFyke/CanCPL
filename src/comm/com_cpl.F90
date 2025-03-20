@@ -467,6 +467,12 @@ module com_cpl
   real(kind=8), pointer, public :: nemo_vmask(:,:) !< Ocean/land mask on the V grid
   real(kind=8), pointer, public :: nemo_fmask(:,:) !< Ocean/land mask on the F grid
 
+  !--- nemo_tmask remapped to yin and yang for verification
+  real(kind=8), pointer, public :: nemo_tmask_yin(:,:)  !< Ocean/land mask on the yin grid
+  real(kind=8), pointer, public :: nemo_tmask_yang(:,:) !< Ocean/land mask on the yang grid
+  real(kind=8), pointer, public :: diff_flno_yin(:,:)   !< land mask diff (atm - ocn) on the yin grid
+  real(kind=8), pointer, public :: diff_flno_yang(:,:)  !< land mask diff (atm - ocn) the yang grid
+
   integer(kind=4), save, public :: nemo_n_send_var=0
   character(32),   pointer, public :: nemo_send_var(:) !< A list of variable names sent from NEMO to the coupler
                                                        !! This list is defined at run time in nemo subroutine
@@ -710,11 +716,11 @@ module com_cpl
   integer(kind=4), parameter :: size_char_msg = 8
 
   ! horizontal dimension sizes
-  integer(kind=4), save :: olap_a           = 1     !< Number of points that overlap in the zonal direction for the atmosphere
+  integer(kind=4), save :: olap_a           = 0     !< Number of points that overlap in the zonal direction for the atmosphere
   integer(kind=4), save :: nlon_a           = 128   !< Number of points in the zonal direction for the atmosphere
   integer(kind=4), save :: nlon_a_with_olap         !< Number of points in the zonal direction for the atm. including overlap points
   integer(kind=4), save :: nlat_a           = 64    !< Number of points in the meridional direction for the atmosphere
-  integer(kind=4), save :: olap_o           = 2     !< Number of points that overlap in the zonal direction for the ocean
+  integer(kind=4), save :: olap_o           = 0     !< Number of points that overlap in the zonal direction for the ocean
   integer(kind=4), save :: nlon_o           = 360   !< Number of points in the zonal direction for the ocean
   integer(kind=4), save :: nlon_o_with_olap         !< Number of points in the zonal direction for the ocean including overlap points
   integer(kind=4), save :: nlat_o           = 291   !< Number of points in the meridional direction for the ocean
@@ -806,7 +812,7 @@ module com_cpl
       end select
 
       select case (nlat_o)
-        case ( 332, 1207)
+        case ( 331, 1206)
           !--- These are expected values
         case default
           write(6,'(a,i8,a,i4)') &
@@ -3048,6 +3054,16 @@ module com_cpl
                      atm_fland_yang        (atm_nlon,  atm_nlat  ))
             allocate(atm_panel_weights_yin_1d (atm_nlon*atm_nlat), &
                      atm_panel_weights_yang_1d(atm_nlon*atm_nlat))
+            if ( use_nemo ) then
+              if ( associated(nemo_tmask_yin) ) deallocate(nemo_tmask_yin)
+              allocate( nemo_tmask_yin( atm_nlon,  atm_nlat ) )
+              if ( associated(nemo_tmask_yang) ) deallocate(nemo_tmask_yang)
+              allocate( nemo_tmask_yang( atm_nlon,  atm_nlat ) )
+              if ( associated(diff_flno_yin) ) deallocate(diff_flno_yin)
+              allocate( diff_flno_yin( atm_nlon,  atm_nlat ) )
+              if ( associated(diff_flno_yang) ) deallocate(diff_flno_yang)
+              allocate( diff_flno_yang( atm_nlon,  atm_nlat ) )
+            endif
           else
               if ( associated(atm_grid_cell_area) ) deallocate(atm_grid_cell_area)
               allocate( atm_grid_cell_area(atm_nlon,atm_nlat) )
