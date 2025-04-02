@@ -7322,7 +7322,7 @@ module ccc_esmf
         !~~~~~~~
         real(kind = dp), allocatable, dimension(:,:) :: diff_fland_abs
         integer(isp) :: ndiff, idx1, idx2, nlon, nlat
-        real(kind=dp) :: tol_fland=1e-6
+        real(kind=dp) :: tol_fland=1e-2
 
         return_code = -1
 
@@ -7371,7 +7371,7 @@ module ccc_esmf
         ! Locals
         !~~~~~~~~~
         integer(isp) :: rc
-        logical :: enforce_land_mask_match = .false.
+        logical :: enforce_land_mask_match = .true.
 
         call validate_fland(diff_flno_yin, rc)
         !--- check the error code      
