@@ -153,11 +153,6 @@ module com_cpl
   integer, parameter, public :: msg_gid = 5    !> Group id for the msg???
   integer, parameter, public :: other_gid = 7    !> Group id for another, unknown component
 
-  !--- CTEM dimension sizes
-  integer, parameter :: ictem=9 !> number of CTEM plant functional types
-  integer, parameter ::  ignd=3 !> number of SOIL layers
-  integer, parameter ::  ican=4 !> number of CLASS plant functional types
-
   !> A derived type used to hold details of a data transfer between
   !! two component modules, sent through the coupler
   type event_t
@@ -197,6 +192,7 @@ module com_cpl
     !! Possible values are:
     !!     cv, conservative
     !!     bl, bilinear
+    !!     bv, bilinear_vec
     !!     bc, bicubic
     !!     nn, distwgt
     character(64) :: method = 'conservative'
