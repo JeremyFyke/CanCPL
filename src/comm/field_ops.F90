@@ -18,6 +18,8 @@ module field_ops
   use timer
   use restart
   use spreading
+  use river_route, only: river_state, river_routing, river_grid_areas, &
+                         total_runoff, overland_runoff, output_ocean_flux
 
   implicit none; private
 
@@ -431,7 +433,7 @@ module field_ops
             !--- Start timing the transfer from coupler to OCN
             call wall_time("transfer CPL to OCN", reset=.true.)
 
-            if ( .not. atm_forcing_from_file ) then
+            if (use_nemo) then
               !--- Send a time and date string from the coupler to the ocean
               !--- cpl_time_string is found in the com_cpl module
               call bcast_inter(cpl_time_string, cpl_master, "ocn")
@@ -578,25 +580,34 @@ module field_ops
       real(kind=8), pointer :: wrk3(:) => null()
       real(kind=8), pointer :: wrk4(:) => null()
       real(kind=8), pointer :: wrk5(:) => null()
+      real(kind=dp), dimension(:), allocatable :: work_buff
       character(64) :: src_fld_name
       integer(kind=8) :: store_time
+      integer :: tmp_regrid_id
+      integer :: max_buff_size
 
       real(kind=8), dimension(:,:), pointer :: rnf_in    => null()
       real(kind=8), dimension(:,:), pointer :: rnf_out   => null()
       real(kind=8), dimension(:,:), pointer :: rnf_tmask => null()
       real(kind=8), dimension(:,:), pointer :: rnf_area  => null()
       real(ESMF_KIND_R8) :: local_src_dynmask_value,local_dst_dynmask_value
+      real(kind=8), dimension(:)  , pointer :: area_data => null()
+      real(kind=8), allocatable, dimension(:,:) :: glo_tmask 
+      real hc_global_sum,qns_global_sum,hc_global_deltat
+      real(kind=8) ::  rcp = 3991.86795711963_8           !: ocean specific heat           [J/Kelvin]
 
       !--- ESMF error string
       character(64) :: curr_method = "prepare_nemo_fields"
 
-      !--- Grid area related
-      type(ESMF_Field) :: area_field
-      real(ESMF_KIND_R8), pointer :: area_data(:,:)
-
       !--- Should the CICE related flux fields (OTopMlt, OBotMlt, OIceEvap, OISubMSn)
       !--- passed to NEMO be grid box mean or per unit area
       logical :: cice_flux_per_unit_area
+
+      ! netcdf write fariable
+      logical :: write_history_river = .false.
+      logical :: exist_riv_out  ! detect if cpl_history_riv file exist
+      integer(kind=4),save :: fid, vid(20), dimid(10)
+      integer, save :: nrec
 
       nullify(wrk1, wrk2, wrk3, wrk4, wrk5)
       nullify(rnf_in, rnf_out, rnf_tmask, rnf_area, area_data)
@@ -654,8 +665,8 @@ module field_ops
             !--- Atmosphere-Ocean wind stress (jpr_otx2)
             !--- Interpolated from AGCM variable OUFS_atm
 
-            write(6,*)"prepare_nemo_fields: Invalid wind stress field request for O_OTaux2"
-            write(6,*)"    If this is really what you want then edit field_ops.F90"
+            write(stderr,*)"prepare_nemo_fields: Invalid wind stress field request for O_OTaux2"
+            write(stderr,*)"    If this is really what you want then edit field_ops.F90"
             call xit("prepare_nemo_fields",-1)
 
             !--- Get field data from internal storage
@@ -672,8 +683,8 @@ module field_ops
             !--- Atmosphere-Ocean wind stress (jpr_oty2)
             !--- Interpolated from AGCM variable OVFS_atm
 
-            write(6,*)"prepare_nemo_fields: Invalid wind stress field request for O_OTauy2"
-            write(6,*)"    If this is really what you want then edit field_ops.F90"
+            write(stderr,*)"prepare_nemo_fields: Invalid wind stress field request for O_OTauy2"
+            write(stderr,*)"    If this is really what you want then edit field_ops.F90"
             call xit("prepare_nemo_fields",-1)
 
             !--- Get field data from internal storage
@@ -736,8 +747,8 @@ module field_ops
             !--- Atmosphere-Ice wind stress (jpr_itx2)
             !--- Interpolated from AGCM variable OUFS_atm
 
-            write(6,*)"prepare_nemo_fields: Invalid wind stress field request for O_ITaux2"
-            write(6,*)"    If this is really what you want then edit field_ops.F90"
+            write(stdout,*)"prepare_nemo_fields: Invalid wind stress field request for O_ITaux2"
+            write(stdout,*)"    If this is really what you want then edit field_ops.F90"
             call xit("prepare_nemo_fields",-1)
 
             !--- Get field data from internal storage
@@ -763,8 +774,8 @@ module field_ops
             !--- Atmosphere-Ice wind stress (jpr_ity2)
             !--- Interpolated from AGCM variable OVFS_atm
 
-            write(6,*)"prepare_nemo_fields: Invalid wind stress field request for O_ITauy2"
-            write(6,*)"    If this is really what you want then edit field_ops.F90"
+            write(stdout,*)"prepare_nemo_fields: Invalid wind stress field request for O_ITauy2"
+            write(stdout,*)"    If this is really what you want then edit field_ops.F90"
             call xit("prepare_nemo_fields",-1)
 
             !--- Get field data from internal storage
@@ -918,7 +929,7 @@ module field_ops
             !--- Rain rate must be zero or positive
             !--- Interpolation can result in small negative values
             if ( any(wrk2 .lt. 0.0) ) then
-              write(6,'(a)') &
+              write(stdout,'(a)') &
                 "prepare_nemo_fields: Adjusting negative interpolated rain values."
               where ( wrk2 < 0.0 ) wrk2 = 0.0
             endif
@@ -937,7 +948,7 @@ module field_ops
             !--- Snow rate must be zero or positive
             !--- Interpolation can result in small negative values
             if ( any(wrk2 .lt. 0.0) ) then
-              write(6,'(a)') &
+              write(stdout,'(a)') &
                 "prepare_nemo_fields: Adjusting negative interpolated snow values."
               where ( wrk2 < 0.0 ) wrk2 = 0.0
             endif
@@ -980,9 +991,16 @@ module field_ops
             call  ReadRecord_nemo_err("RAIN_atm", -1)
             nwrds = store_readRecord("SNOW_atm", atm_gid, wrk3, idx=-1)
             call  ReadRecord_nemo_err("SNOW_atm", -1)
+            nwrds = store_readRecord("SICN_atm", ocn_gid, wrk4, idx=-1)
+            call  ReadRecord_nemo_err("SICN_atm", -1)
 
             !--- RAIN + SNOW - BWGI
             wrk1 = wrk2 + wrk3 - wrk1
+            ! set to 0 where there is no ice
+            where ( wrk4 <= 0.0_8 )
+                wrk1 = 0.0_8
+            end where
+
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("BWGI_atm", wrk1, "OIceEvap", wrk2, ocean_regrid_methods%water_flux)
 
@@ -1126,37 +1144,11 @@ module field_ops
               endif
             endif
 
-            !--- Also interpolate Sea Ice Temperature as known by the agcm, if present
-            if ( store_GetIndex("GTICE_atm", anygid) > 0 ) then
-              nwrds = store_readRecord("GTICE_atm", atm_gid, wrk1, idx=-1)
-              if ( nwrds > 0 ) then
-                if ( atm_forcing_from_file ) then
-                  nwrds = store_readRecord("SICN_atm", anygid, wrk3, idx=-1)
-                else
-                  nwrds = store_readRecord("SICN_atm", ocn_gid, wrk3, idx=-1)
-                endif
-                if ( nwrds > 0 ) then
-                  if ( .not. cpl_var_name_exists("GTICE_ocn") ) then
-                    call define_cpl_var_by_name("GTICE_ocn", "ocn")
-                  endif
-                  !--- wrk1 = GTICE_atm * SICN_atm
-                  wrk1 = wrk1*wrk3
-                  call local_regrid_Field("GTICE_atm", wrk1, "GTICE_ocn", wrk4, ocean_regrid_methods%heat_flux)
-                  !--- wrk3 = SICN_atm
-                  call local_regrid_Field("GTICE_atm", wrk3, "GTICE_ocn", wrk5, ocean_regrid_methods%heat_flux)
-                  where (wrk5 >  0.0) wrk4 = wrk4/wrk5
-                  where (wrk5 <= 0.0) wrk4 = 0.0_8
-                  gid = filter_group_ID("GTICE_ocn", atm_gid)
-                  call store_AppendRecord("GTICE_ocn", gid, wrk4, create=.true.)
-                endif
-              endif
-            endif
-
             if ( bulk_in_cpl ) then
               !--- Evaluate O_dQnsdT using a bulk formulation
               !--- Overwrite wrk2 with the value from bulk_dqnsdt
-              write(6,*)"prepare_nemo_fields: Using bulk formulation for O_dQnsdT"
-              call flush(6)
+              write(stdout,*)"prepare_nemo_fields: Using bulk formulation for O_dQnsdT"
+              flush(stdout)
               call bulk_dqnsdt(wrk2, wrk3, wrk4, wrk5)
 
               if ( .not. cpl_var_name_exists("bulk_dQnsdT") ) then
@@ -1187,18 +1179,175 @@ module field_ops
           case ("O_Runoff")
             !--- Runoff (jpr_rnf=28)
 
-            !--- Get field data from internal storage
-            nwrds = store_readRecord("RIVO_atm", atm_gid, wrk1, idx=-1)
-            call  ReadRecord_nemo_err("RIVO_atm", -1)
+            if ( cpl_river_route ) then
 
-            !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("RIVO_atm", wrk1, "O_Runoff", wrk2, ocean_regrid_methods%water_flux)
+                ! Create buffer space (used to hold input/output from regrid ops)
+                max_buff_size = max(size_atm_grid, size_ocn_grid, size_rvr_grid)
+                if ( allocated(work_buff) ) then
+                    if ( size(work_buff) < max_buff_size ) then
+                        deallocate(work_buff)
+                        allocate(work_buff(max_buff_size))
+                    endif
+                else
+                    allocate(work_buff(max_buff_size))
+                endif
+
+                ! -----------------------------------------
+                ! create the riv fields in the history file and write the 1st record (from restart)
+                ! 
+                inquire(file =  "cpl_history_riv.nc", exist = exist_riv_out)
+                ! Create the grid and the first entry
+                if (.not.exist_riv_out) then
+                
+                  ! open the file and add dimension
+                  call ncdf_open(fid, "cpl_history_riv.nc", "create")
+                  call ncdf_add_dim(fid, dimid(1), "nlon_riv", size(river_state%lons,1))
+                  call ncdf_add_dim(fid, dimid(2), "nlat_riv", size(river_state%lats,2))
+                  call ncdf_add_dim(fid, dimid(3), "time", 0 )
+                  !--- Define and assign longitude/latitude
+                  call ncdf_add_var(fid, vid(1), "lon_riv", dimid(1:2), vals=river_state%lons)
+                  call ncdf_add_att(fid, vid(1), "long_name", "Riv Cell Center Longitude")
+                  call ncdf_add_att(fid, vid(1), "units", "degrees_east")
+                  call ncdf_add_var(fid, vid(2), "lat_riv", dimid(1:2), vals=river_state%lats)
+                  call ncdf_add_att(fid, vid(2), "long_name", "Riv Cell Center Latitude")
+                  call ncdf_add_att(fid, vid(2), "units", "degrees_north")
+                  call ncdf_add_var(fid, vid(3), "area_riv", dimid(1:2), vals=river_grid_areas)
+                  call ncdf_add_att(fid, vid(3), "long_name", "areas of gcm cells")
+                  call ncdf_add_att(fid, vid(3), "units", "m2")
+                  call ncdf_add_var(fid, vid(4), "ocean_fraction_mask", dimid(1:2), vals=river_grid_flno_mask)
+                  call ncdf_add_att(fid, vid(4), "long_name", "fraction of land")
+                  call ncdf_add_att(fid, vid(4), "units", "-")
+                  call ncdf_add_var(fid, vid(5), "lake_fraction_mask", dimid(1:2), vals=river_state%lake_frac_mask)
+                  call ncdf_add_att(fid, vid(5), "long_name", "fraction of land in lakes")
+                  call ncdf_add_att(fid, vid(5), "units", "-")
+
+                  ! put only the first record here
+                  call ncdf_add_var(fid, vid(6), "ROF", dimid(1:3), vals=total_runoff)
+                  call ncdf_add_att(fid, vid(6), "long_name", "total runoff per unit grid cell area")
+                  call ncdf_add_att(fid, vid(6), "units", "kg/m2.s")
+
+                  call ncdf_add_var(fid, vid(7), "ROFO", dimid(1:3), vals=overland_runoff)
+                  call ncdf_add_att(fid, vid(7), "long_name", "overland runoff per unit grid cell area")
+                  call ncdf_add_att(fid, vid(7), "units", "kg/m2.s")
+
+                  call ncdf_add_var(fid, vid(8), "FOUT", dimid(1:3), vals=output_ocean_flux)
+                  call ncdf_add_att(fid, vid(8), "long_name", "flux at the mouth of rivers")
+                  call ncdf_add_att(fid, vid(8), "units", "kg/m2.s")
+
+                  call ncdf_close(fid)
+                  nrec=1
+                endif
+                ! Regrid agcm runoff values to river routing grid
+                ! -- get arrays of runoff over land
+                nwrds = store_readRecord("ROFO_atm", atm_gid, wrk1, idx=-1)
+                call ReadRecord_nemo_err("ROFO_atm", -1)
+                nwrds = store_readRecord("ROF_atm", atm_gid, wrk3, idx=-1)
+                call ReadRecord_nemo_err("ROF_atm", -1)
+
+                ! -- first define/get the regrid id
+                call find_regrid_id(id = tmp_regrid_id, &
+                                    src_grid_name = "AGCM Grid", &
+                                    dst_grid_name = "CPL_River_Route_Grid", &
+                                    regrid_method = "conservative", &
+                                    use_src_mask = .false., &
+                                    use_dst_mask = .true., &
+                                    src_mask_values = (/0/), &
+                                    dst_mask_values = (/1/), &
+                                    src_grid_id = id_atm_grid, &
+                                    dst_grid_id = id_river_grid, &
+                                    create = .true.)
+
+                ! -- execute AGCM -> River Grid
+                ! -- -- total runoff
+                work_buff(:) = 0.
+                work_buff(1:size_atm_grid) = wrk3(1:size_atm_grid)
+                call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
+                                       src_olap = 1, dst_olap = 0, missing_value = 0.0_dp)
+                total_runoff = reshape(work_buff(1:size_rvr_grid), shape(total_runoff))
+
+                ! -- -- overland runoff
+                work_buff(:) = 0.
+                work_buff(1:size_atm_grid) = wrk1(1:size_atm_grid)
+                call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff,&
+                                        src_olap = 1, dst_olap = 0, missing_value = 0.0_dp)
+                overland_runoff = reshape(work_buff(1:size_rvr_grid), shape(overland_runoff))
+
+                ! Calculate runoff at continental edges on the river grid
+                call river_routing(               fout = output_ocean_flux,  &
+                                     previous_gw_store = river_state%gw_storage, &
+                                     previous_sw_store = river_state%sw_storage, &
+                                   previous_sw_outflow = river_state%sw_outflow, &
+                                    previous_sw_inflow = river_state%sw_inflow, &
+                                        previous_depth = river_state%river_depth, &
+                                   previous_gw_outflow = river_state%gw_output, &
+                                                   rof = total_runoff, &
+                                                  rofo = overland_runoff, &
+                                   ocean_fraction_mask = river_grid_flno_mask, &
+                                    lake_fraction_mask = river_state%lake_frac_mask, &
+                                                 slope = river_state%slope, &
+                                                 width = river_state%width, &
+                                     geodesic_distance = river_state%geodesic_distance, &
+                                        flow_direction = river_state%flow_direction, &
+                                              gw_delay = river_state%gw_delay, &
+                                         neighbour_lat = river_state%neighbour_lat, &
+                                         neighbour_lon = river_state%neighbour_lon, &
+                                             cell_area = river_grid_areas, &
+                                          basin_number = river_state%basin_num, &
+                                         coupling_freq = cpl_atm_freq, &
+                                       day_of_the_year = cpl_day_of_year)
+
+                ! Regrid runoff at continental edges to ocean grid
+                ! -- first define/get the regrid id
+                call find_regrid_id(id = tmp_regrid_id, &
+                                    src_grid_name = "CPL_River_Route_Grid", &
+                                    dst_grid_name = "ORCA1 T Grid", &
+                                    regrid_method = "conservative", &
+                                    use_src_mask  = .false., &
+                                    use_dst_mask  = .true., &
+                                    src_mask_values = (/0/), &
+                                    dst_mask_values = (/0/), &
+                                    src_grid_id = id_river_grid, &
+                                    dst_grid_id = id_ocn_grid, &
+                                    create = .true.)
+
+                ! -----------------------------------------
+                ! save the riv fields in the history file
+                ! 
+                if ( write_history_river.and.exist_riv_out ) then
+                    ! Put the 2nd, 3rd, 4th,... records
+                    nrec=nrec+1
+                    call ncdf_open(fid, "cpl_history_riv.nc", "write")
+                    call ncdf_write_var(fid, vid(6), vals=total_runoff, nt=nrec)
+                    call ncdf_write_var(fid, vid(7), vals=overland_runoff, nt=nrec)
+                    call ncdf_write_var(fid, vid(8), vals=output_ocean_flux, nt=nrec)
+                    call ncdf_close(fid)
+                endif
+
+                ! -- execute River Grid -> OCN
+                work_buff(:) = 0
+                work_buff(1:size_rvr_grid) = reshape(output_ocean_flux, (/size_rvr_grid/))
+                call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
+                                        src_olap = 0, dst_olap = olap_o, missing_value = 0.0_dp)
+
+                ! Store in wrk2 to be stored below
+                allocate(wrk2(size_ocn_grid))
+                wrk2(1:size_ocn_grid) = work_buff(1:size_ocn_grid)
+            else
+                ! Sending runoff directly from atmosphere
+                !--- Get field data from internal storage
+                nwrds = store_readRecord("RIVO_atm", atm_gid, wrk1, idx=-1)
+                call ReadRecord_nemo_err("RIVO_atm", -1)
+
+                !--- Interpolate this onto the OCN grid
+                call local_regrid_Field("RIVO_atm", wrk1, "O_Runoff", wrk2, ocean_regrid_methods%water_flux)
+            end if
 
             if ( size(wrk2) /= nemo_jpiglo*nemo_jpjglo ) then
-              write(6,*)"prepare_nemo_fields: runoff_spreading grid size mismatch"
-              write(6,*)"    expected nx*ny = ",nemo_jpiglo*nemo_jpjglo
-              write(6,*)"       found nx*ny = ",size(wrk2)
-              call xit("prepare_nemo_fields",-2)
+              write(stderr,*)"prepare_nemo_fields: runoff_spreading grid size mismatch"
+              write(stderr,*)"    expected nx*ny = ",nemo_jpiglo*nemo_jpjglo
+              write(stderr,*)"       found nx*ny = ",size(wrk2)
+              flush(stderr)
+              call err_exit("prepare_nemo_fields",-2)
             endif
 
             if ( associated(rnf_in) ) deallocate(rnf_in)
@@ -1212,15 +1361,21 @@ module field_ops
 
             rnf_tmask = nemo_tmask
             rnf_area  = nemo_e1t * nemo_e2t
-
-write(6,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
+            
+            if ( use_runoff_spreading ) write(6,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=", &
+                    minval(wrk2),"  max=",maxval(wrk2)
 
             rnf_in = reshape(wrk2, (/nemo_jpiglo,nemo_jpjglo/) )
-            call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
+            if ( use_runoff_spreading ) then
+              call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
+            else
+              rnf_out = rnf_in 
+            endif
             wrk2 = reshape(rnf_out, (/nemo_jpiglo*nemo_jpjglo/) )
 
-write(6,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
-call flush(6)
+            if ( use_runoff_spreading ) write(6,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=", &
+                    minval(wrk2),"  max=",maxval(wrk2)
+            call flush(6)
 
             !--- Clean up
             deallocate( rnf_in, rnf_out, rnf_tmask, rnf_area )
@@ -1228,9 +1383,9 @@ call flush(6)
             if ( zero_runoff_sent_to_ocean ) then
               !--- The user has requested that zero runoff sent to the ocean
               wrk2(:) = 0.0
-              write(6,*)"prepare_nemo_fields: O_Runoff is zeroed before being sent to NEMO"
-              write(6,*)"prepare_nemo_fields: Avg value of RIVO_atm sent from the AGCM is ",sum(wrk1)/size(wrk1)
-              call flush(6)
+              write(stdout,*)"prepare_nemo_fields: O_Runoff is zeroed before being sent to NEMO"
+              write(stdout,*)"prepare_nemo_fields: Avg value of RIVO_atm sent from the AGCM is ",sum(wrk1)/size(wrk1)
+              flush(stdout)
             endif
 
           case ("OCalving")
@@ -1273,8 +1428,8 @@ call flush(6)
               src_fld_name = "sqrt(OUFS_atm^2+OVFS_atm^2)"
 
             else
-              write(6,*)"prepare_nemo_fields: Unable to process O_TauMod."
-              write(6,*)"prepare_nemo_fields: Neither UFSO_atm nor OUFS_atm exist in storage."
+              write(stdout,*)"prepare_nemo_fields: Unable to process O_TauMod."
+              write(stdout,*)"prepare_nemo_fields: Neither UFSO_atm nor OUFS_atm exist in storage."
               call xit("prepare_nemo_fields",-2)
             endif
 
@@ -1283,13 +1438,13 @@ call flush(6)
             call local_regrid_Field("UFSO_atm", wrk1, "O_TauMod", wrk2, ocean_regrid_methods%momentum_flux )
 
           case ("O_AtmCO2")
-            !--- CO2 concentration sent from the atm to NEMO (jpr_co2=31)
+            !--- CO2 concentration sent from the atm to NEMO (jpr_co2=31) in [ppm]
 
             !--- Get field data from internal storage
             nwrds = store_readRecord("CO2_atm", atm_gid, wrk1, idx=-1)
             call  ReadRecord_nemo_err("CO2_atm", -1)
 
-write(6,'(2(a,g18.8))')"CO2_atm: Received from AGCM  min=",minval(wrk1),"  max=",maxval(wrk1)
+            write(stdout,'(2(a,g18.8))')"CO2_atm: Received from AGCM  min=",minval(wrk1),"  max=",maxval(wrk1)
 
             !--- Convert from mass mixing ratio to ppm
             wrk1 = co2_mmr2ppm * wrk1
@@ -1297,8 +1452,8 @@ write(6,'(2(a,g18.8))')"CO2_atm: Received from AGCM  min=",minval(wrk1),"  max="
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("CO2_atm", wrk1, "O_AtmCO2", wrk2, ocean_regrid_methods%tracer)
 
-write(6,'(2(a,g18.8))')"O_AtmCO2: Sent to NEMO  min=",minval(wrk2),"  max=",maxval(wrk2)
-call flush(6)
+            write(stdout,'(2(a,g18.8))')"O_AtmCO2: Sent to NEMO  min=",minval(wrk2),"  max=",maxval(wrk2)
+            flush(stdout)
 
           case ("O_MSLP")
             !--- Mean sea level pressure sent from the atm to NEMO (jpr_mslp=34)
@@ -1307,16 +1462,16 @@ call flush(6)
             nwrds = store_readRecord("PMSL_atm", atm_gid, wrk1, idx=-1)
             call  ReadRecord_nemo_err("PMSL_atm", -1)
 
-write(6,'(2(a,g18.8))')"PMSL_atm: Received from AGCM  min=",minval(wrk1),"  max=",maxval(wrk1)
+            write(stdout,'(2(a,g18.8))')"PMSL_atm: Received from AGCM  min=",minval(wrk1),"  max=",maxval(wrk1)
 
-            !--- Convert from hPa to atmospheres
-            wrk1 = wrk1/1013.25_8
+            !--- Convert from hPa to Pa 
+            wrk1 = wrk1*100. 
 
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("PMSL_atm", wrk1, "O_MSLP", wrk2, ocean_regrid_methods%pressure)
 
-write(6,'(2(a,g18.8))')"O_MSLP: Sent to NEMO  min=",minval(wrk2),"  max=",maxval(wrk2)
-call flush(6)
+            write(stdout,'(2(a,g18.8))')"O_MSLP: Sent to NEMO  min=",minval(wrk2),"  max=",maxval(wrk2)
+            flush(stdout)
 
           case ("OTopMlt")
             !--- top melt (jpr_topm=32)
@@ -1370,10 +1525,10 @@ call flush(6)
           case default
             !--- Only the field names listed above are currently recognized
             !--- Add additional cases as required
-            write(6,'(3a)') &
+            write(stderr,'(3a)') &
               'prepare_nemo_fields: Unknown field name --> ',trim(cpl2ocn_name(idx1)),' <--'
-            call flush(6)
-            call xit("prepare_nemo_fields",-1)
+            flush(stderr)
+            call err_exit("prepare_nemo_fields",-1)
         end select
 
         if ( verbose > 5 ) then
@@ -1388,22 +1543,94 @@ call flush(6)
         call store_AppendRecord(cpl2ocn_name(idx1), gid, wrk2, create=.true.)
 
         !--- Clean up
-        if ( associated(wrk1) ) deallocate(wrk1)
-        if ( associated(wrk2) ) deallocate(wrk2)
-        if ( associated(wrk3) ) deallocate(wrk3)
-        if ( associated(wrk4) ) deallocate(wrk4)
-        if ( associated(wrk5) ) deallocate(wrk5)
+        if ( associated(wrk1) )     deallocate(wrk1)
+        if ( associated(wrk2) )     deallocate(wrk2)
+        if ( associated(wrk3) )     deallocate(wrk3)
+        if ( associated(wrk4) )     deallocate(wrk4)
+        if ( associated(wrk5) )     deallocate(wrk5)
+        if ( allocated(work_buff) ) deallocate(work_buff)
       enddo
+
+      ! Calculate the the budget of the heat content of [E-P-R] to add it to O_Qnsmix 
+      ! to compensate the heat fluxes of (-)[E-P-R] added in NEMO.
+      ! This is done after the loop over cpl2ocn_name(idx1) because few different fields are needed. 
+      if (balance_hc_watermass) then
+
+         ! heat content of snow 
+         nwrds = store_readRecord("O_TepIce", ocn_gid, wrk3, idx=-1)
+         nwrds = store_readRecord("OTotSnow", atm_gid, wrk1, idx=-1)
+         if ( associated(wrk4) ) deallocate(wrk4)
+         allocate( wrk4(nemo_jpiglo*nemo_jpjglo) )
+         wrk4 = rcp*min(0.,wrk3 - 273.15_8) * (-wrk1)
+
+         ! Global heat - Runoff
+         nwrds = store_readRecord("O_SSTSST", ocn_gid, wrk3, idx=-1)
+         nwrds = store_readRecord("O_Runoff", atm_gid, wrk2, idx=-1)
+         wrk4 = wrk4 - rcp*max(0., wrk3 - 273.15_8)*wrk2
+        
+         ! heat content of water
+         nwrds = store_readRecord("OTotEvap", atm_gid, wrk2, idx=-1)
+         nwrds = store_readRecord("OTotRain", atm_gid, wrk1, idx=-1)
+         wrk4 = wrk4 + rcp*max(0.,wrk3 - 273.15_8) * (wrk2-wrk1)
+
+         ! calculate the global integral 
+         if ( associated(area_data) ) deallocate(area_data)
+         allocate( area_data(nemo_jpiglo*nemo_jpjglo) )
+         allocate( glo_tmask(nemo_jpiglo,nemo_jpjglo) )
+         glo_tmask=nemo_tmask
+         if (olap_o.ne.0.) then !overlap column present, remove them from the global integral
+           glo_tmask(int(olap_o/2),:)=0.
+           glo_tmask(nlon_o+olap_o,:)=0.
+         endif
+         area_data  = reshape (nemo_e1t * nemo_e2t * glo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
+         hc_global_sum = sum(area_data*wrk4)
+
+         ! Calculate temperature change, Delta t, such that increasing Rain by Delta t
+         ! and decreasing Evap by Delta t would cause zero heat fluxes due to E-P-R.
+         hc_global_deltat = (hc_global_sum / rcp) / sum(area_data*(wrk1+wrk2))
+
+         ! Change O_QnsMix by the heat of Rain at +Delta t and Evap at -Delta t,
+         ! so Rain enters SST + Delta t and Evap removes at SST - Delta t.
+         nwrds = store_readRecord("O_QnsMix", atm_gid, wrk3, idx=-1)
+         qns_global_sum = sum(area_data*wrk3)/sum(area_data)
+         wrk4 = wrk3 + ( hc_global_deltat * rcp * (wrk2 + wrk1) )
+
+         if ( verbose > 0 ) then
+           write(6,'(3(a,g18.8),g18.8)')'prepare_nemo_fields: hc_global_sum =', hc_global_sum/sum(area_data), & 
+            & 'hc_global_deltat=',hc_global_deltat,'qns_global_sum[org/corr] = ',qns_global_sum, sum(area_data*wrk4)/sum(area_data)
+           call flush(6)
+         endif
+
+         !Store O_QnsMix again (Pop last record to not have double the data )
+         call store_PopRecord('O_QnsMix', atm_gid)
+         call store_AppendRecord('O_QnsMix', atm_gid, wrk4)
+         !--- Clean up
+         if ( associated(wrk1) ) deallocate(wrk1)
+         if ( associated(wrk2) ) deallocate(wrk2)
+         if ( associated(wrk3) ) deallocate(wrk3)
+         if ( associated(wrk4) ) deallocate(wrk4)
+         if ( associated(wrk5) ) deallocate(wrk5)
+         if ( associated(area_data) ) deallocate(area_data)
+         if ( allocated(glo_tmask) ) deallocate(glo_tmask)
+      endif
 
       contains
 
         subroutine local_regrid_field(src_name, src_data, dst_name, dst_data, methin,src_dynmask_value,dst_dynmask_value)
-          character(*) :: src_name, dst_name
-          character(*), optional :: methin
+          !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+          ! Remap source data -> dest data:
+          !     - assuming that we are using destination masking as we are regridding
+          !         onto the ocean grid
+          !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+          ! arguments
+          real(kind=dp), intent(inout), pointer :: src_data(:), dst_data(:)
+          character(*),  intent(in)             :: src_name, dst_name
+          character(*),  intent(in), optional   :: methin
+          real(kind=8),  intent(in) , optional :: src_dynmask_value,dst_dynmask_value 
+          real(kind=8)                            src_dynmask_local,dst_dynmask_local 
+
+          ! local
           character(len=32) :: rmmethod
-          real(kind=8), intent(inout), pointer :: src_data(:), dst_data(:)
-          real(kind=8), intent(in) , optional :: src_dynmask_value,dst_dynmask_value 
-          real(kind=8) src_dynmask_local,dst_dynmask_local 
 
           if ( len_trim(src_fld_name) < 1 ) then
             src_fld_name = trim(src_name)
@@ -1486,6 +1713,37 @@ call flush(6)
         src_fld_name = " "
 
         select case (trim(adjustl(cpl2atm_name(idx1))))
+          case ("GTIO_atm")
+            ! Ground temperature over ice from the ocean
+            !   NOTE: mimiking old method
+            !       https://gitlab.science.gc.ca/scrd105/CanCPL/blob/fed78aa1a3e4a3efd989858ae40d95013d2e01f8/src/comm/field_ops.F90#L1915-1922
+            select case ( trim(adjustl(nemo_namsbc_cpl_cldes(1))) )
+                case ("oce and ice")
+                    ! get temperature over ice
+                    nwrds = store_readRecord("O_TepIce", ocn_gid, wrk1, idx=-1)
+                    call ReadRecord_agcm_err("O_TepIce", -1)
+
+                    ! get ice fraction
+                    nwrds = store_readRecord("OIceFrc", ocn_gid, wrk3, idx=-1)
+                    call ReadRecord_agcm_err("OIceFrc", -1)
+
+                    ! Effectively mask with ice fraction to avoid open water
+                    where(wrk3 <= 0.0_8) wrk1 = 0.0_8
+
+                    ! Now interpolate BOTH onto the AGCM grid
+                    call local_regrid_Field("O_TepIce", wrk1, "GTIO_atm", wrk2,src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8) ! masked ice temp
+                    call local_regrid_Field("OIceFrc",  wrk3, "GTIO_atm", wrk4) ! ice frac
+
+                    ! Make sure 0.0_8 is put over the open ocean cells of the destination field
+                    where (wrk4 <= 0.0_8) wrk2 = 0.0_8
+
+                case default
+                    write(6,*)"prepare_agcm_fields: Unsupported value of sn_snd_temp%cldes --> ", &
+                              trim(nemo_namsbc_cpl_cldes(1)),' <--'
+                    flush(6)
+                    call xit("prepare_agcm_fields",-99)
+            end select
+
           case ("GT_atm")
             !--- Ground temperature
             !--- Interpolated from NEMO variable O_SSTSST or O_TepMix
@@ -1533,9 +1791,9 @@ call flush(6)
                 src_fld_name = "O_TepMix"
 
               case default
-                write(6,*)"prepare_agcm_fields: Invalid description for O_SSTSST --> ", &
+                write(stderr,*)"prepare_agcm_fields: Invalid description for O_SSTSST --> ", &
                           trim(nemo_namsbc_cpl_cldes(1)),' <--'
-                call flush(6)
+                flush(stderr)
                 call xit("prepare_agcm_fields",-1)
 
             end select
@@ -1567,6 +1825,7 @@ call flush(6)
 
             !--- Interpolation can lead to small negative values
             where ( wrk2 < 0.0 ) wrk2 = 0.0
+            where ( wrk2 > 1.0 ) wrk2 = 1.0
 
           case ("SIC_atm")
             !--- Interpolated from NEMO variable OIceTck
@@ -1611,9 +1870,9 @@ call flush(6)
                 !--- This is what SIC_atm should be. No processing is required.
 
               case default
-                write(6,*)"prepare_agcm_fields: Invalid description for OIceTck --> ", &
+                write(stderr,*)"prepare_agcm_fields: Invalid description for OIceTck --> ", &
                           trim(nemo_namsbc_cpl_cldes(3)),' <--'
-                call flush(6)
+                flush(stderr)
                 call xit("prepare_agcm_fields",-3)
 
             end select
@@ -1639,8 +1898,8 @@ call flush(6)
             !xxx nwrds = store_readRecord("OSnwTck", ocn_gid, wrk1, time=store_time)
             nwrds = store_readRecord("OSnwTck", ocn_gid, wrk1, idx=-1)
             call  ReadRecord_agcm_err("OSnwTck", -1)
-write(6,'(2(a,g18.8))')"SNO_atm: Received OSnwTck from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
-write(6,*)"SNO_atm: desc = ",trim(adjustl(nemo_namsbc_cpl_cldes(3)))
+            write(stdout,'(2(a,g18.8))')"SNO_atm: Received OSnwTck from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
+            write(stdout,*)"SNO_atm: desc = ",trim(adjustl(nemo_namsbc_cpl_cldes(3)))
 
             !--- nemo_namsbc_cpl_cldes(3) is sn_snd_thick%cldes sent from NEMO
             select case ( trim(adjustl(nemo_namsbc_cpl_cldes(3))) )
@@ -1687,9 +1946,9 @@ write(6,*)"SNO_atm: desc = ",trim(adjustl(nemo_namsbc_cpl_cldes(3)))
                 where (wrk4 <= 0.0_8) wrk2 = 0.0_8
 
               case default
-                write(6,*)"prepare_agcm_fields: Invalid description for OSnwTck --> ", &
+                write(stdout,*)"prepare_agcm_fields: Invalid description for OSnwTck --> ", &
                           trim(nemo_namsbc_cpl_cldes(3)),' <--'
-                call flush(6)
+                call flush(stdout)
                 call xit("prepare_agcm_fields",-4)
 
             end select
@@ -1698,7 +1957,7 @@ write(6,*)"SNO_atm: desc = ",trim(adjustl(nemo_namsbc_cpl_cldes(3)))
 
             !--- Interpolation can lead to small negative values
             where ( wrk2 < 0.0 ) wrk2 = 0.0
-write(6,'(2(a,g18.8))')"SNO_atm: Sending SNO_atm to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
+            write(stdout,'(2(a,g18.8))')"SNO_atm: Sending SNO_atm to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
 
           case ("CO2flx_atm")
             !--- CO2 flux received from NEMO and sent to the AGCM
@@ -1706,7 +1965,7 @@ write(6,'(2(a,g18.8))')"SNO_atm: Sending SNO_atm to AGCM  min=",minval(wrk2),"  
             nwrds = store_readRecord("O_CO2FLX", ocn_gid, wrk1, idx=-1)
             call  ReadRecord_agcm_err("O_CO2FLX", -1)
 
-write(6,'(2(a,g18.8))')"O_CO2FLX: Received from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
+            write(stdout,'(2(a,g18.8))')"O_CO2FLX: Received from NEMO  min=",minval(wrk1),"  max=",maxval(wrk1)
 
             !--- Convert from (mol C m-2 s-1) to (kg CO2 m-2 s-1), and switch to +ve up (*-1)
             wrk1 = wrk1*0.044011*-1.0
@@ -1714,8 +1973,8 @@ write(6,'(2(a,g18.8))')"O_CO2FLX: Received from NEMO  min=",minval(wrk1),"  max=
             !--- Interpolate this onto the ATM grid
             call local_regrid_Field("O_CO2FLX", wrk1, "CO2flx_atm", wrk2)
 
-write(6,'(2(a,g18.8))')"CO2flx_atm: Sent to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
-call flush(6)
+            write(stdout,'(2(a,g18.8))')"CO2flx_atm: Sent to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
+            flush(stdout)
 
           case ("RES_atm")
             !--- Residual over lakes
@@ -1729,9 +1988,9 @@ call flush(6)
           case default
             !--- Only the field names listed above are currently recognized
             !--- Add additional cases as required
-            write(6,'(3a)') &
+            write(stderr,'(3a)') &
               'prepare_agcm_fields: Unknown field name --> ',trim(cpl2atm_name(idx1)),' <--'
-            call flush(6)
+            flush(stderr)
             call xit("prepare_agcm_fields",-90)
         end select
 
@@ -1803,7 +2062,7 @@ call flush(6)
           integer :: err
           if ( nwrds < 0 ) then
             !--- The field was not found in storage
-            write(6,*)"prepare_agcm_fields: ",trim(cpl2atm_name(idx1)), &
+            write(stderr,*)"prepare_agcm_fields: ",trim(cpl2atm_name(idx1)), &
                 " ...",trim(name)," is missing from storage."
             call xit("prepare_agcm_fields",err)
           endif

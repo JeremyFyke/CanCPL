@@ -18,6 +18,11 @@ echo "===== cpl_postlude:  model = $model  chunk_start_year = $chunk_start_year 
 # ================================
 # Process the coupler history file
 # ================================
+if [ -s cpl_history_riv.nc ]; then
+    cpl_hist_saved_name=${model}cplhist_riv.nc
+    save cpl_history_riv.nc $cpl_hist_saved_name
+    release cpl_history_riv.nc 
+fi
 if [ -s cpl_history.nc ]; then
   save_cplhist_tavg=${save_cplhist_tavg:=off}
   ToF save_cplhist_tavg
@@ -56,53 +61,70 @@ fi
 #       just act like everything is okay. We should also
 #       be able to collapse this down notably and limit the
 #       amount of copying..
-save_cplrs=${save_cplrs:=on}
-ToF save_cplrs
-if [ $save_cplrs -eq 1 ]; then
-  tarlist=''
-  cp -f cpl_restart_out.nc cplrs_cpl_restart.nc || :
-  [ -s cplrs_cpl_restart.nc ] && tarlist="$tarlist cplrs_cpl_restart.nc"
-  cp -f ${coupler_exec} cplrs_${coupler_exec} || :
-  [ -s cplrs_${coupler_exec} ] && tarlist="$tarlist cplrs_${coupler_exec}"
-  [ -s cplrs_${coupler_exec} ] && chmod 755 cplrs_${coupler_exec}
-  cp -f curr_cpl_rtd.nc cplrs_cpl_rtd.nc || :
-  [ -s cplrs_cpl_rtd.nc ] && tarlist="$tarlist cplrs_cpl_rtd.nc"
-  cp -f cpl_stats cplrs_cpl_stats || :
-  [ -s cplrs_cpl_stats ] && tarlist="$tarlist cplrs_cpl_stats"
-  cp -f nl_coupler_par cplrs_nl_coupler_par || :
-  [ -s cplrs_nl_coupler_par ] && tarlist="$tarlist cplrs_nl_coupler_par"
-  cp -f cpl_prelude cplrs_cpl_prelude || :
-  [ -s cplrs_cpl_prelude ] && tarlist="$tarlist cplrs_cpl_prelude"
-  cp -f cpl_postlude cplrs_cpl_postlude || :
-  [ -s cplrs_cpl_postlude ] && tarlist="$tarlist cplrs_cpl_postlude"
-  cp -f coupler_env cplrs_coupler_env || :
-  [ -s cplrs_coupler_env ] && tarlist="$tarlist cplrs_coupler_env"
-  cp -f cpl_access_log cplrs_access_log || :
-  [ -s cplrs_access_log ] && tarlist="$tarlist cplrs_access_log"
-  cp -f cpl_atm_grid.nc cplrs_atm_grid.nc || :
-  [ -s cplrs_atm_grid.nc ] && tarlist="$tarlist cplrs_atm_grid.nc"
-  cp -f cpl_ocn_grid.nc cplrs_ocn_grid.nc || :
-  [ -s cplrs_ocn_grid.nc ] && tarlist="$tarlist cplrs_ocn_grid.nc"
+tarlist=''
+cp -f cpl_restart_out.nc cplrs_cpl_restart.nc || :
+[ -s cplrs_cpl_restart.nc ] && tarlist="$tarlist cplrs_cpl_restart.nc"
+cp -f ${coupler_exec} cplrs_${coupler_exec} || :
+[ -s cplrs_${coupler_exec} ] && tarlist="$tarlist cplrs_${coupler_exec}"
+[ -s cplrs_${coupler_exec} ] && chmod 755 cplrs_${coupler_exec}
+cp -f curr_cpl_rtd.nc cplrs_cpl_rtd.nc || :
+[ -s cplrs_cpl_rtd.nc ] && tarlist="$tarlist cplrs_cpl_rtd.nc"
+cp -f cpl_stats cplrs_cpl_stats || :
+[ -s cplrs_cpl_stats ] && tarlist="$tarlist cplrs_cpl_stats"
+cp -f nl_coupler_par cplrs_nl_coupler_par || :
+[ -s cplrs_nl_coupler_par ] && tarlist="$tarlist cplrs_nl_coupler_par"
+cp -f cpl_prelude cplrs_cpl_prelude || :
+[ -s cplrs_cpl_prelude ] && tarlist="$tarlist cplrs_cpl_prelude"
+cp -f cpl_postlude cplrs_cpl_postlude || :
+[ -s cplrs_cpl_postlude ] && tarlist="$tarlist cplrs_cpl_postlude"
+cp -f coupler_env cplrs_coupler_env || :
+[ -s cplrs_coupler_env ] && tarlist="$tarlist cplrs_coupler_env"
+cp -f cpl_access_log cplrs_access_log || :
+[ -s cplrs_access_log ] && tarlist="$tarlist cplrs_access_log"
+cp -f cpl_atm_grid.nc cplrs_atm_grid.nc || :
+[ -s cplrs_atm_grid.nc ] && tarlist="$tarlist cplrs_atm_grid.nc"
+cp -f cpl_ocn_grid.nc cplrs_ocn_grid.nc || :
+[ -s cplrs_ocn_grid.nc ] && tarlist="$tarlist cplrs_ocn_grid.nc"
 
-  # It is an error to have found no files to put into the archive
-  [ -z "$tarlist" ] && cpl_bail "Unable to find any restart related files"
+if [[ "$cancpl_river_route" == ".true." ]]; then
+    if ! is_file cpl_river_restart_out.nc ; then
+        bail "The coupler failed to produce a river routing restart file!"
+    fi
+    mv cpl_river_restart_out.nc cplrs_river_restart.nc
+    tarlist="$tarlist cplrs_river_restart.nc"
+
+  route_handle_files=$(ls *.RH || :)
+  if [[ ! -z $route_handle_files ]]; then
+      tarlist="$tarlist $route_handle_files"
+  fi
 
   # Ensure sane permissions on files that go into the archive
   chmod 644 $tarlist
-
-  # Save the restart archive to RUNPATH
-  rm -f NEXT_CPL_RESTART_ARC
-  mkdir NEXT_CPL_RESTART_ARC
-  mv $tarlist NEXT_CPL_RESTART_ARC || cpl_bail "Unable to create coupler restart directory"
-  if [ -n "$model_rs" ]; then
-    # Assume we are running from gcmrun
-    save NEXT_CPL_RESTART_ARC ${model_rs}cplrs
-  elif [ -n "$model" ]; then
-    # Assume we are running from gcmjcl
-    save NEXT_CPL_RESTART_ARC ${model}cplrs
-  fi
-  release NEXT_CPL_RESTART_ARC
+    if ! is_file cpl_river_parameters.nc; then
+        bail "No coupler river routing parameter file present!"
+    fi
+    mv cpl_river_parameters.nc cplrs_river_parameters.nc
+    tarlist="$tarlist cplrs_river_parameters.nc"
 fi
+
+# It is an error to have found no files to put into the archive
+[ -z "$tarlist" ] && bail "Unable to find any restart related files"
+
+# Ensure sane permissions on files that go into the archive
+chmod 644 $tarlist
+
+# Save the restart archive to RUNPATH
+rm -f NEXT_CPL_RESTART_ARC
+mkdir NEXT_CPL_RESTART_ARC
+mv $tarlist NEXT_CPL_RESTART_ARC || bail "Unable to create coupler restart directory"
+if [ -n "$model_rs" ]; then
+  # Assume we are running from gcmrun
+  save NEXT_CPL_RESTART_ARC ${model_rs}cplrs
+elif [ -n "$model" ]; then
+  # Assume we are running from gcmjcl
+  save NEXT_CPL_RESTART_ARC ${model}cplrs
+fi
+release NEXT_CPL_RESTART_ARC
 
 echo " "
 echo "#################### Stop coupler post-processing #################"

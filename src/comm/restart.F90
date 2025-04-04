@@ -318,7 +318,7 @@ module restart
           !--- The problem arises in OIFPRP10 when it divides by the
           !--- internally calculated GTGAT (gathered from GTROT)
           !--- and the GTGAT array contains zeros, resulting in NaNs.
-          if ( trim(adjustl(var_name)) .eq. "GT_atm" ) then
+          if (( trim(adjustl(var_name)) .eq. "GT_atm" ) .or. ( trim(adjustl(var_name)) .eq. "GTIO_atm" )) then
             where( vals < 10.0 ) vals = 273.15
           endif
           !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
@@ -652,8 +652,8 @@ module restart
           vals(:,:) = 1000.0
 
         case ("O_MSLP")
-          !--- mean sea level pressure (atm)
-          vals(:,:) = 1.0
+          !--- mean sea level pressure (Pa)
+          vals(:,:) = 100000.
 
         case ("CO2_atm")
           !--- CO2 concentration

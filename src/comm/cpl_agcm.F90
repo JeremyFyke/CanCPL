@@ -1,8 +1,9 @@
 module cpl_agcm
 
   use mpi
-  use com_cpl, only : model_communicator
-  use com_cpl, only : atm_forcing_from_file, atm_n_recv_var, atm_recv_var
+  use com_cpl, only : model_communicator, stdout, stderr
+  use com_cpl, only : dp, sp, idp, isp
+  use com_cpl, only : atm_n_recv_var, atm_recv_var
   use com_cpl, only : atm_n_send_var, atm_send_var
   use com_cpl, only : a_flnd, atm_delt, atm_earth_radius, atm_grid_cell_area, atm_gwt, atm_kfinal
   use com_cpl, only : atm_kount, atm_kstart, atm_ksteps, atm_lat, atm_lon, atm_nlat, atm_nlon
@@ -22,6 +23,9 @@ module cpl_agcm
   logical, save, private :: cpl_carbon = .false.
   logical, save, private :: cpl_river_runoff = .false.
 
+  ! add as a namelist param if we want this to be a permanent option
+  logical, save, private :: use_ocn_tep_ice = .true.
+
   contains
 
       !******************************************************************
@@ -38,45 +42,34 @@ module cpl_agcm
         tmp_var(:) = " "
         atm_n_recv_var = 0
 
-        if ( atm_forcing_from_file ) then
-          !--- AGCM forcing data is being read from a file in the coupler
 
-          !--- Ground temperature
+        !--- Ground temperature
+        atm_n_recv_var = atm_n_recv_var + 1
+        tmp_var(atm_n_recv_var) = "GT_atm"
+
+        !--- Sea ice thickness
+        atm_n_recv_var = atm_n_recv_var + 1
+        tmp_var(atm_n_recv_var) = "SIC_atm"
+
+        !--- Sea ice fraction
+        atm_n_recv_var = atm_n_recv_var + 1
+        tmp_var(atm_n_recv_var) = "SICN_atm"
+
+        !--- Snow thickness
+        atm_n_recv_var = atm_n_recv_var + 1
+        tmp_var(atm_n_recv_var) = "SNO_atm"
+
+        if ( cpl_carbon ) then
           atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "GT_atm"
-
-          !--- Sea ice thickness
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SIC_atm"
-
-          !--- Sea ice fraction
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SICN_atm"
-
-        else
-
-          !--- Ground temperature
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "GT_atm"
-
-          !--- Sea ice thickness
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SIC_atm"
-
-          !--- Sea ice fraction
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SICN_atm"
-
-          !--- Snow thickness
-          atm_n_recv_var = atm_n_recv_var + 1
-          tmp_var(atm_n_recv_var) = "SNO_atm"
-
-          if ( cpl_carbon ) then
-            atm_n_recv_var = atm_n_recv_var + 1
-            tmp_var(atm_n_recv_var) = "CO2flx_atm"
-          endif
-
+          tmp_var(atm_n_recv_var) = "CO2flx_atm"
         endif
+
+        if ( use_ocn_tep_ice ) then
+          ! temp over the ice from the ocean
+          atm_n_recv_var = atm_n_recv_var + 1
+          tmp_var(atm_n_recv_var) = "GTIO_atm"
+        endif
+
 
         if ( associated(atm_recv_var) ) deallocate(atm_recv_var)
         allocate( atm_recv_var(atm_n_recv_var) )
@@ -123,8 +116,19 @@ module cpl_agcm
         tmp_var(atm_n_send_var) = "VFSI_atm"
 
         !--- Runoff
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "RIVO_atm"
+        if ( cpl_river_runoff ) then
+            ! send runoff at continental edges
+            atm_n_send_var = atm_n_send_var + 1
+            tmp_var(atm_n_send_var) = "RIVO_atm"
+        else
+            ! send over land runoff so the coupler calcs
+            !   runoff at continent edges
+            atm_n_send_var = atm_n_send_var + 1
+            tmp_var(atm_n_send_var) = "ROFO_atm"
+
+            atm_n_send_var = atm_n_send_var + 1
+            tmp_var(atm_n_send_var) = "ROF_atm"
+        end if
 
         !--- Solar heat flux over open ocean
         atm_n_send_var = atm_n_send_var + 1
@@ -134,21 +138,17 @@ module cpl_agcm
         atm_n_send_var = atm_n_send_var + 1
         tmp_var(atm_n_send_var) = "FSGI_atm"
 
-        if ( cpl_carbon ) then
-          !--- Mean sea level pressure
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "PMSL_atm"
-        endif
+        !--- Mean sea level pressure
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "PMSL_atm"
 
         !--- 10 meter wind
         atm_n_send_var = atm_n_send_var + 1
         tmp_var(atm_n_send_var) = "SWMX_atm"
 
-        if ( cpl_carbon ) then
-          !--- Atmospheric CO2
-          atm_n_send_var = atm_n_send_var + 1
-          tmp_var(atm_n_send_var) = "CO2_atm"
-        endif
+        !--- Atmospheric CO2
+        atm_n_send_var = atm_n_send_var + 1
+        tmp_var(atm_n_send_var) = "CO2_atm"
 
         !--- The folowing fields are required for NEMO
         !--- but are not used by the old ocean model (CanOM4)
@@ -177,17 +177,9 @@ module cpl_agcm
         atm_n_send_var = atm_n_send_var + 1
         tmp_var(atm_n_send_var) = "BEGI_atm"
 
-!CICE      !--- Conductive heat flux over sea ice
-!CICE      atm_n_send_var = atm_n_send_var + 1
-!CICE      tmp_var(atm_n_send_var) = "HSEA_atm"
-
         !--- Non-solar sensitivity to temperature (dQns/dT)
         atm_n_send_var = atm_n_send_var + 1
         tmp_var(atm_n_send_var) = "SLIM_atm"
-
-        !--- Surface temperature over sea ice
-        atm_n_send_var = atm_n_send_var + 1
-        tmp_var(atm_n_send_var) = "GTICE_atm"
 
         if ( associated(atm_send_var) ) deallocate(atm_send_var)
         allocate( atm_send_var(atm_n_send_var) )
@@ -427,7 +419,7 @@ module cpl_agcm
       !--- Receive fields from the coupler
       !******************************************************************
       subroutine coupler_in ( &
-      gtpal,sicpak,sicnpak,snopat_iosic,fcoopak, &
+      gtpal,sicpak,sicnpak,snopat_iosic,fcoopak, gtpat_iosic, &
       ijpak,lon1,ilat,nlat)
 
       !--- Oct 10, 2018 - M.Lazare.
@@ -448,11 +440,15 @@ module cpl_agcm
 
       !--- Fields sent from the ocean to the AGCM
 
-      real, dimension (ijpak)      :: gtpal,sicpak,sicnpak, &
-                                      snopat_iosic,fcoopak
+      real, dimension (ijpak), intent(out) :: gtpal, &          ! ground temp
+                                              sicpak, &         ! sea ice thickness
+                                              sicnpak, &        ! sea ice fraction
+                                              snopat_iosic, &   ! snow mass per unit area over the sea ice frac
+                                              fcoopak, &        ! CO2 flux from the ocean
+                                              gtpat_iosic       ! ground temp over ice from the ocean
 
       !--- Array sizes etc
-      integer :: ijpak,lon1,ilat,nlat
+      integer, intent(in) :: ijpak,lon1,ilat,nlat
 
       !--- Local
       integer k,l,m,n,idx
@@ -480,23 +476,27 @@ module cpl_agcm
           select case ( trim(adjustl(atm_recv_var(idx))) )
             case ("GT_atm")
               !--- Ground temperature
-              call mpi_getcpl2(gtpal, lon1, nlat, ilat, 1, atag)
+              call mpi_getcpl2(gtpal, lon1, nlat,ilat, 1, atag)
 
             case ("SIC_atm")
               !--- Sea ice thickness (IWE)
-              call mpi_getcpl2(sicpak, lon1, nlat, ilat, 1, atag)
+              call mpi_getcpl2(sicpak, lon1, nlat,ilat, 1, atag)
 
             case ("SICN_atm")
               !--- Sea ice fraction
-              call mpi_getcpl2(sicnpak, lon1, nlat, ilat, 1, atag)
+              call mpi_getcpl2(sicnpak, lon1, nlat,ilat, 1, atag)
 
             case ("SNO_atm")
               !--- Snow mass per unit area over the sea ice fraction of the grid cell
-              call mpi_getcpl2(snopat_iosic, lon1, nlat, ilat, 1, atag)
+              call mpi_getcpl2(snopat_iosic, lon1, nlat,ilat, 1, atag)
 
             case ("CO2flx_atm")
               !--- CO2 flux from the ocean
-              call mpi_getcpl2(fcoopak, lon1, nlat, ilat, 1, atag)
+              call mpi_getcpl2(fcoopak, lon1, nlat,ilat, 1, atag)
+
+            case ("GTIO_atm")
+              !--- Ground temperature OVER ICE, from the ocean
+              call mpi_getcpl2(gtpat_iosic, lon1, nlat, ilat, 1, atag)
 
             case default
               write(6,'(2a)')'coupler_in: Unknown variable name ', &
@@ -518,7 +518,7 @@ module cpl_agcm
       !******************************************************************
       subroutine coupler_out ( &
       ufspal,vfspal,ufsopal,vfsopal,ufsipal,vfsipal, &
-      rofopal,rivogrd, &
+      rofopal,rofpal,rivogrd, &
       gtpal,sicpak,sicnpak,snopako,ofsgpal,fsgopal,fsgipal, &
       pmslpal,swapal,xsrfpal,slimpal, &
       SLIMPlw,SLIMPsh,SLIMPlh,GTPAX, &
@@ -526,16 +526,6 @@ module cpl_agcm
       ntrac,ijpak,lon1,ilat,nlat,nlatx, &
       mynode,khem,k,ico2 &
       )
-
-      !--- Oct 10, 2018 - M.Lazare.
-      !---   Unused old coupler fields and CLASS/CTEM fields removed.
-      !--- Feb 2017 - L.Solheim
-      !---   Moved from updates to the current location in the coupler repo
-      !--- April 22,2016 - L.Solheim
-      !---   Remove all externally defined tag arrays
-      !---   Complete rewrite to process atm_send_var
-      !--- July 06,2015 - M.Lazare.
-      !---   Created
 
       implicit none
 
@@ -546,7 +536,8 @@ module cpl_agcm
 
       real, dimension (ijpak)      :: xsrfpal
       real, dimension (ijpak)      :: ufspal,vfspal, &
-                                      rofopal,pmslpal,swapal
+                                      rofopal,pmslpal,swapal, &
+                                      rofpal
       real, dimension (ijpak)      :: gtpal,sicpak,sicnpak, &
                                       snopako,ofsgpal,fsgopal,fsgipal, &
                                       hseapal,begopal,begipal,slimpal, &
@@ -618,6 +609,11 @@ module cpl_agcm
               CALL MPI_PUTGGB2(ROFOPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               ROFOPAL = 0.0
 
+            case ("ROF_atm")
+              !--- Total Runoff (over&under land)
+              CALL MPI_PUTGGB2(ROFPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
+              ROFPAL = 0.0
+
             case ("RIVO_atm")
               !--- River runoff over land
               if ( .not. cpl_river_runoff ) then
@@ -633,10 +629,6 @@ module cpl_agcm
             case ("GT_atm")
               !--- Ground temperature
               CALL MPI_PUTGGB2(GTPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
-
-            case ("GTICE_atm")
-              !--- Sea ice temperature
-              CALL MPI_PUTGGB2(GTPAX,LON1,ILAT,NLATX,KHEM,K,1,atag)
 
             case ("SIC_atm")
               !--- Sea ice thickness (IWE)

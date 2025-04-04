@@ -3,18 +3,21 @@
 module com_cpl
 
   use mpi
-
   use mpi_types_mod, only : group_info_t, id_coupler, id_ocean, id_atmosphere
+  use, intrinsic :: iso_fortran_env, only : REAL64, INT64, REAL32, INT32, &
+                                            stdin  => input_unit,         &
+                                            stdout => output_unit,        &
+                                            stderr => error_unit
 
   implicit none
-
   private
 
+  public :: stdout, stderr, stdin
   public :: impi, model_communicator
   public :: nlon_a, nlat_a, nlon_o, nlat_o, nlon_i, nlat_i
   public :: olap_a, olap_o, olap_i
   public :: nlon_a_with_olap, nlon_o_with_olap
-  public :: size_atm_grid, size_ocn_grid, size_ice_grid
+  public :: size_atm_grid, size_ocn_grid, size_ice_grid, size_rvr_grid
   public :: a_mask, a_flnd
   public :: find_cpl_vinfo
   public :: cpl_vinfo_t
@@ -45,6 +48,13 @@ module com_cpl
   public :: recv_data_rec, send_data_rec
   public :: bcastGroup
   public :: bcast_inter
+  public :: err_exit
+
+  ! set precision params
+  integer, parameter, public :: dp  = REAL64
+  integer, parameter, public :: sp  = REAL32
+  integer, parameter, public :: idp = INT64
+  integer, parameter, public :: isp = INT32
 
   !> Receive an array from a given rank by record name
   interface recv_data_rec
@@ -410,7 +420,8 @@ module com_cpl
   !!  14) sn_rcv_cal % cldes
   !!  15) sn_rcv_iceflx % cldes
   !!  16) sn_rcv_co2 % cldes
-  character(32), public ::  nemo_namsbc_cpl_cldes(16)
+  !!  17) sn_rcv_mslp % cldes
+  character(32), public ::  nemo_namsbc_cpl_cldes(17)
 
   !--- nemo_glamt, nemo_glamu, nemo_glamv, nemo_glamf are cell center longitudes, or lamda in spherical coords,
   !--- (in degrees) on the global NEMO T,U,V,F grids respectively
@@ -584,6 +595,12 @@ module com_cpl
   !> If true, O_Runoff be zeroed out before it is sent to NEMO
   logical, public :: zero_runoff_sent_to_ocean = .false.
 
+  !> ! If true, the heat fluxes associated with the water mass transfert get canceled by adjusting O_QnsMix
+  logical, public :: balance_hc_watermass = .false.
+
+  !> If true, activate runoff_spreading (Antarctica spreading of one-half of the runoff south of 60S)
+  logical, public :: use_runoff_spreading = .false. 
+
   !> couple_serial = T means run in serial mode, otherwise run in parallel mode
   !! When coupled to an ocean and an atmosphere we run in serial mode where the
   !! order of communication is
@@ -608,6 +625,14 @@ module com_cpl
   !--- specified_bc_type = 3 ...multi-year monthly data
   !--- specified_bc_type = 4 ...multi-year daily data
 
+  !> Switch to produce/use binary route handle files instead of generating them.
+  !     If true:
+  !         If the appropriate route handles aren't present, define_regrid generates and saves
+  !         them for later use. If they are present, define_regrid loads them and uses them
+  !     If false:
+  !         define_regrid always generates the routehandles (computationally expensive)
+  logical, public :: use_routehandle_files = .false.
+
   !> A value to add to the year when reading AGCM specified boundary conditions
   !! (GT, SIC, SICN) from a file using the subroutine read_spec_bc.
   !! This is only used when reading multi-year boundary conditions and is required to
@@ -625,6 +650,11 @@ module com_cpl
   logical, public       :: landfrac_bug = .false. !< If true, retain bug in atmospheric land mask
   character(32) , public :: windstress_remap = 'bilinear' !< Method used to remap stress from atmosphere to ocean
 
+  !> Switch to turn on river-routing calculations in CanCPL
+  !     .true.  : get overland runoff from AGCM and calculate outflow at continental edges and send to ocean
+  !     .false. : get outflow at contentinent edges from AGCM and send directly do ocean
+  logical, public :: cpl_river_route = .false.
+
   !> Namelist containing parameters that must be set for the main coupler program
   !! Values should be moved to comm_coupler_par if they need to be accessed/set across
   !! multiple programs (i.e. coupler, ocean, and agcm)
@@ -633,13 +663,14 @@ module com_cpl
         nemo_mesh_mask_file, agcm_grid_area_file, &
         cpl_use_initial_conditions, env_model, env_start, env_runid, &
         env_run_start_year, env_run_start_month, env_run_stop_year, env_run_stop_month, &
-        cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, atm_forcing_from_file, &
-        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap
+        cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, &
+        use_runoff_spreading, balance_hc_watermass, &
+        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, use_routehandle_files, cpl_river_route
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module
   public :: comm_coupler_par
-  namelist /comm_coupler_par/ atm_forcing_from_file, specified_bc_type, specified_bc_file, couple_serial, coupler_parallel_type, &
+  namelist /comm_coupler_par/ specified_bc_type, specified_bc_file, couple_serial, coupler_parallel_type, &
                     specified_bc_year_offset, specified_bc_years_in_loop, atm_forcing_from_file, use_nemo
 
   !> size_char_msg is the size of message that will be passed in a
@@ -651,10 +682,10 @@ module com_cpl
   integer(kind=4), save :: nlon_a           = 128   !< Number of points in the zonal direction for the atmosphere
   integer(kind=4), save :: nlon_a_with_olap         !< Number of points in the zonal direction for the atm. including overlap points
   integer(kind=4), save :: nlat_a           = 64    !< Number of points in the meridional direction for the atmosphere
-  integer(kind=4), save :: olap_o           = 2     !< Number of points that overlap in the zonal direction for the ocean
+  integer(kind=4), save :: olap_o           = 0     !< Number of points that overlap in the zonal direction for the ocean
   integer(kind=4), save :: nlon_o           = 360   !< Number of points in the zonal direction for the ocean
   integer(kind=4), save :: nlon_o_with_olap         !< Number of points in the zonal direction for the ocean including overlap points
-  integer(kind=4), save :: nlat_o           = 292   !< Number of points in the meridional direction for the ocean
+  integer(kind=4), save :: nlat_o           = 291   !< Number of points in the meridional direction for the ocean
   integer(kind=4), save :: olap_i           = 0     !< Number of points in the halo region for the ice
   integer(kind=4), save :: nlon_i           = 360   !< Number of points in the zonal direction for the ice
   integer(kind=4), save :: nlat_i           = 292   !< Number of points in the meridional direction for the ice
@@ -666,6 +697,7 @@ module com_cpl
   integer(kind=4), save :: size_atm_grid    !< total number of grid points on the atm grid
   integer(kind=4), save :: size_ocn_grid    !< total number of grid points on the ocn grid
   integer(kind=4), save :: size_ice_grid    !< total number of grid points on the ice grid
+  integer(kind=4), save :: size_rvr_grid    !< total number of grid points on the river routing grid ( only populated if in-cpl routing is used )
 
   ! These arrays define integer tags associated with certain records
   ! that are passed via MPI
@@ -770,7 +802,7 @@ module com_cpl
       end select
 
       select case (nlon_o)
-        case (192, 256, 360)
+        case ( 360,1440)
           !--- These are expected values
         case default
           write(6,'(a,i8,a,i4)') &
@@ -781,7 +813,7 @@ module com_cpl
       end select
 
       select case (nlat_o)
-        case (96, 192, 292)
+        case ( 331, 1206)
           !--- These are expected values
         case default
           write(6,'(a,i8,a,i4)') &
@@ -1193,7 +1225,7 @@ module com_cpl
       if ( zero_count > 0 ) write(zero_str,'(a,i8)') '  zeros=',zero_count
 
       spval_str = " "
-      if ( spval_count > 0 ) write(spval_str,'(a,i8)') '  spvals=',spval_count
+      if ( spval_count > 0 ) write(spval_str,'(a,i8)') '  fillvals=',spval_count
 
       vmin_idx_str = " "
       vmax_idx_str = " "
@@ -1430,11 +1462,11 @@ module com_cpl
       integer :: verbose=0
 
       if ( verbose > 1 ) then
-        write(6,*)"define_cpl_var_list: IN"
-        flush(6)
+        write(stdout,*)"define_cpl_var_list: IN"
+        flush(stdout)
       endif
 
-      n_atm_vars = 54
+      n_atm_vars = 55
       nullify(atm_var_list)
       allocate( atm_var_list(n_atm_vars) )
       atm_var_list = &
@@ -1482,19 +1514,21 @@ module com_cpl
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('ROFO_atm',   'atm', 124, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "ROFO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SICN_atm',   'atm', 125, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SICN", &
+         cpl_vinfo_t('ROF_atm',    'atm', 125, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "ROFO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OBEI_atm',   'atm', 126, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OBEI", &
+         cpl_vinfo_t('SICN_atm',   'atm', 126, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SICN", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('OFSG_atm',   'atm', 127, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OFSG", &
+         cpl_vinfo_t('OBEI_atm',   'atm', 127, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OBEI", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('PMSL_atm',   'atm', 128, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "PMSL", &
+         cpl_vinfo_t('OFSG_atm',   'atm', 128, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "OFSG", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('SWMX_atm',   'atm', 129, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SWMX", &
+         cpl_vinfo_t('PMSL_atm',   'atm', 129, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "PMSL", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('XSRF_atm',   'atm', 130, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSRF", &
+         cpl_vinfo_t('SWMX_atm',   'atm', 130, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SWMX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('XSFX_atm',   'atm', 131, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSFX", &
+         cpl_vinfo_t('XSRF_atm',   'atm', 131, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSRF", &
+                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
+         cpl_vinfo_t('XSFX_atm',   'atm', 132, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XSFX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('NAOD_atm',   'atm', 159, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "XXXX", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
@@ -1520,8 +1554,6 @@ module com_cpl
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('SLIMlh_atm',   'atm', 6103, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "SLIM", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
-         cpl_vinfo_t('GTICE_atm',  'atm', 6104, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, " GTI", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('MASK_atm',   'atm', 170, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "MASK", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('FLND_atm',   'atm', 171, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "FLND", &
@@ -1545,11 +1577,13 @@ module com_cpl
          cpl_vinfo_t('RIVO_atm',   'atm', 180, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "RIVO", &
                      regrid_info_t('bilinear', 'fracarea', .false.) ), &
          cpl_vinfo_t('BWGI_atm',   'atm', 181, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -1, "BWGI", &
-                     regrid_info_t('bilinear', 'fracarea', .false.) )  /)
+                     regrid_info_t('bilinear', 'fracarea', .false.) ), &
+         cpl_vinfo_t('GTIO_atm',   'atm', 182, size_atm_grid, nlon_a, nlat_a, olap_a, 1, -2, "GTIO", &
+                     regrid_info_t('bilinear', 'fracarea', .false.) ) /)
 
       if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(atm_var_list)=",size(atm_var_list)
-        call flush(6)
+        write(stdout,*)"define_cpl_var_list: size(atm_var_list)=",size(atm_var_list)
+        flush(stdout)
       endif
 
       n_ice_vars = 1
@@ -1560,8 +1594,8 @@ module com_cpl
                      regrid_info_t('bilinear', 'fracarea', .false.) )  /)
 
       if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(ice_var_list)=",size(ice_var_list)
-        call flush(6)
+        write(stdout,*)"define_cpl_var_list: size(ice_var_list)=",size(ice_var_list)
+        flush(stdout)
       endif
 
       n_nemo_vars = 53
@@ -1676,8 +1710,8 @@ module com_cpl
                      regrid_info_t('conservative', 'fracarea', .false.) )  /)
 
       if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(nemo_var_list)=",size(nemo_var_list)
-        call flush(6)
+        write(stdout,*)"define_cpl_var_list: size(nemo_var_list)=",size(nemo_var_list)
+        flush(stdout)
       endif
 
       n_msg_vars = 5
@@ -1691,11 +1725,11 @@ module com_cpl
          cpl_vinfo_t('MSG_nemo', 'msg', 904, size_char_msg, size_char_msg, 1, 0, 1, -1, "MSGN", default_regrid )  /)
 
       if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(msg_var_list)=",size(msg_var_list)
-        call flush(6)
+        write(stdout,*)"define_cpl_var_list: size(msg_var_list)=",size(msg_var_list)
+        flush(stdout)
       endif
 
-      n_misc_vars = 34
+      n_misc_vars = 22
       nullify(misc_var_list)
       allocate( misc_var_list(n_misc_vars) )
       misc_var_list = &
@@ -1723,8 +1757,8 @@ module com_cpl
          cpl_vinfo_t('stop_ice2cpl',  'msg', 834, 1, 1, 1, 0, 1, -1, "SpOp", default_regrid ) /)
 
       if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(misc_var_list)=",size(misc_var_list)
-        call flush(6)
+        write(stdout,*)"define_cpl_var_list: size(misc_var_list)=",size(misc_var_list)
+        flush(stdout)
       endif
 
       n_cpl_var_list = n_atm_vars + n_ice_vars + n_nemo_vars &
@@ -1755,12 +1789,12 @@ module com_cpl
       enddo
 
       if ( verbose > 0 ) then
-        write(6,*)"define_cpl_var_list: size(cpl_var_list)=",size(cpl_var_list)
-        call flush(6)
+        write(stdout,*)"define_cpl_var_list: size(cpl_var_list)=",size(cpl_var_list)
+        flush(stdout)
       endif
 
       if ( n_list /= n_cpl_var_list ) then
-        write(6,*)'define_cpl_var_list: Size mismatch.'
+        write(stderr,*)'define_cpl_var_list: Size mismatch.'
         call err_exit("define_cpl_var_list",-1)
       endif
 
@@ -3165,8 +3199,8 @@ module com_cpl
       else
         if ( atm_forcing_from_file ) then
           !--- Hard code nemo_recv_var when reading AGCM boundary conditions from a file
-          !--- so that these variables will be created in the coupler and are saved to
-          !--- the coupler history file
+          !--- and not using nemo so that these variables will be created in 
+          !--- the coupler and are saved to the coupler history file
           if ( my_group%id == id_coupler ) then
             nemo_n_recv_var = 15
             if ( associated(nemo_recv_var) ) deallocate(nemo_recv_var)
@@ -3185,6 +3219,7 @@ module com_cpl
                                "OOEvaMPr                        ", &
                                "O_Wind10                        ", &
                                "O_dQnsdT                        ", &
+                               "O_MSLP                          ", &
                                "O_Runoff                        " /)
           endif
           if ( verbose > 2 ) then
