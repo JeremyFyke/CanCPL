@@ -835,7 +835,11 @@ module field_ops
             !--- and so is associated with ocn_gid since that was the data origin
             !--- SICN is held constant in the AGCM over its coupling interval so this
             !--- value should be consistent with FSGO and FSGI
-            nwrds = store_readRecord("SICN_atm", ocn_gid, wrk3, idx=-1)
+            if ( atm_forcing_from_file ) then
+                 nwrds = store_readRecord("SICN_atm", atm_gid, wrk3, idx=-1)
+            else
+                 nwrds = store_readRecord("SICN_atm", ocn_gid, wrk3,idx=-1)
+            endif
             call  ReadRecord_nemo_err("SICN_atm", -1)
 
             !--- O_QsrMix = (1-SICN_atm)*FSGO_atm + SICN_atm*FSGI_atm
@@ -900,7 +904,11 @@ module field_ops
             !--- and so is associated with ocn_gid since that was the data origin
             !--- SICN is held constant in the AGCM over its coupling interval so this
             !--- value should be consistent with FSGO and FSGI
-            nwrds = store_readRecord("SICN_atm", ocn_gid, wrk5, idx=-1)
+            if ( atm_forcing_from_file ) then
+                 nwrds = store_readRecord("SICN_atm", atm_gid, wrk5, idx=-1)
+            else
+                 nwrds = store_readRecord("SICN_atm", ocn_gid, wrk5,idx=-1)
+            endif
             call  ReadRecord_nemo_err("SICN_atm", -1)
 
             src_fld_name = "O_QnsMix"
@@ -966,7 +974,11 @@ module field_ops
             call  ReadRecord_nemo_err("BWGO_atm", -1)
             nwrds = store_readRecord("BWGI_atm", atm_gid, wrk4, idx=-1)
             call  ReadRecord_nemo_err("BWGI_atm", -1)
-            nwrds = store_readRecord("SICN_atm", ocn_gid, wrk5, idx=-1)
+            if ( atm_forcing_from_file ) then
+                 nwrds = store_readRecord("SICN_atm", anygid, wrk5, idx=-1)
+            else
+                 nwrds = store_readRecord("SICN_atm", ocn_gid, wrk5,idx=-1)
+            endif
             call  ReadRecord_nemo_err("SICN_atm", -1)
 
             src_fld_name = "RAIN_atm+SNOW_atm-BWGO_atm-BWGI_atm"
@@ -991,8 +1003,11 @@ module field_ops
             call  ReadRecord_nemo_err("RAIN_atm", -1)
             nwrds = store_readRecord("SNOW_atm", atm_gid, wrk3, idx=-1)
             call  ReadRecord_nemo_err("SNOW_atm", -1)
-            nwrds = store_readRecord("SICN_atm", ocn_gid, wrk4, idx=-1)
-            call  ReadRecord_nemo_err("SICN_atm", -1)
+            if ( atm_forcing_from_file ) then
+                 nwrds = store_readRecord("SICN_atm", atm_gid, wrk4, idx=-1)
+            else
+                 nwrds = store_readRecord("SICN_atm", ocn_gid, wrk4,idx=-1)
+            endif
 
             !--- RAIN + SNOW - BWGI
             wrk1 = wrk2 + wrk3 - wrk1
