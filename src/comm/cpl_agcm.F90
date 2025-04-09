@@ -22,9 +22,7 @@ module cpl_agcm
   !--- These flags are set by the AGCM through the call to coupler_atm_init
   logical, save, private :: cpl_carbon = .false.
   logical, save, private :: cpl_river_runoff = .false.
-
-  ! add as a namelist param if we want this to be a permanent option
-  logical, save, private :: use_ocn_tep_ice = .true.
+  logical, save, private :: use_ocn_tep_ice = .false.
 
   contains
 
@@ -320,7 +318,7 @@ module cpl_agcm
       subroutine coupler_atm_init(nlon,nlat,ilat,nlatx,ijpak,kstart,ksteps, &
                   kount,kfinal,delt,flndpak,earth_radius, &
                   lon_coord,lat_coord,gauss_wgt,cell_area, &
-                  cpl_carbon_in, cpl_river_runoff_in)
+                  cpl_carbon_in, cpl_river_runoff_in, use_ocn_tep_ice_in )
 
         integer(kind=8), intent(in) :: nlon,nlat,ilat,nlatx,ijpak
         integer(kind=8), intent(in) :: kstart,ksteps,kount,kfinal
@@ -333,11 +331,13 @@ module cpl_agcm
         real(kind=8), intent(in) :: cell_area(:,:)
         logical(kind=4), intent(in) :: cpl_carbon_in
         logical(kind=4), intent(in) :: cpl_river_runoff_in
+        logical(kind=4), intent(in) :: use_ocn_tep_ice_in
 
         !--- Define switches that determine if carbon and/or river runoff
         !--- fields are to be passed through the coupler
         cpl_carbon = cpl_carbon_in
         cpl_river_runoff = cpl_river_runoff_in
+        use_ocn_tep_ice = use_ocn_tep_ice_in
 
         !--- These variables will be broadcast to all mpi tasks
         !--- in the following call to cpl_initialize_events
