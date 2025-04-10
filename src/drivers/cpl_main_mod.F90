@@ -304,6 +304,7 @@ contains
     character(len=24) :: momentum_flux, &
                          water_flux,    &
                          heat_flux,     &
+                         solar_flux,     &
                          windspeed,     &
                          ice_sens,      &
                          ice_melt,      &
@@ -316,6 +317,7 @@ contains
     namelist /ocean_regrid/ momentum_flux, &
                             water_flux,    &
                             heat_flux,     &
+                            solar_flux,     &
                             windspeed,     &
                             ice_sens,      &
                             ice_melt,      &
@@ -326,6 +328,7 @@ contains
     momentum_flux = "bilinear"
     water_flux    = "conservative"
     heat_flux     = "conservative"
+    solar_flux    = "conservative"
     windspeed     = "conservative"
     ice_sens      = "bilinear"
     ice_melt      = "conservative"
@@ -351,6 +354,7 @@ contains
     ocean_regrid_methods%momentum_flux = momentum_flux
     ocean_regrid_methods%water_flux    = water_flux
     ocean_regrid_methods%heat_flux     = heat_flux
+    ocean_regrid_methods%solar_flux    = solar_flux
     ocean_regrid_methods%windspeed     = windspeed
     ocean_regrid_methods%ice_sens      = ice_sens
     ocean_regrid_methods%ice_melt      = ice_melt

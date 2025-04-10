@@ -58,6 +58,7 @@ module field_ops
     character(len=24) ::  momentum_flux !< Method for momentum fluxes (e.g. wind stress)
     character(len=24) ::  water_flux    !< Method for freshwater fluxes (e.g. precip/evap)
     character(len=24) ::  heat_flux     !< Method for heat fluxes and related quantities (e.g. insolation)
+    character(len=24) ::  solar_flux    !< Method for solar radiation (Qsr) 
     character(len=24) ::  windspeed     !< Method for wind speed modulus (not stress)
     character(len=24) ::  ice_sens      !< Method for non-Solar sensitivity over ice
     character(len=24) ::  ice_melt      !< Method for ice melt quantities
@@ -806,7 +807,7 @@ module field_ops
             call  ReadRecord_nemo_err("FSGO_atm", -1)
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("FSGO_atm", wrk1, "O_QsrOce", wrk2, ocean_regrid_methods%heat_flux)
+            call local_regrid_Field("FSGO_atm", wrk1, "O_QsrOce", wrk2, ocean_regrid_methods%solar_flux)
 
           case ("O_QsrIce")
             !--- Solar heat flux over ice (jpr_qsrice=14)
@@ -817,7 +818,7 @@ module field_ops
             call  ReadRecord_nemo_err("FSGI_atm", -1)
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("FSGI_atm", wrk1, "O_QsrIce", wrk2, ocean_regrid_methods%heat_flux)
+            call local_regrid_Field("FSGI_atm", wrk1, "O_QsrIce", wrk2, ocean_regrid_methods%solar_flux)
 
           case ("O_QsrMix")
             !--- Mixed Solar heat flux over ocean (jpr_qsrmix=15)
@@ -846,7 +847,7 @@ module field_ops
             wrk1 = (1.0_8-wrk3)*wrk1 + wrk3*wrk2
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("FSGO_atm", wrk1, "O_QsrMix", wrk2, ocean_regrid_methods%heat_flux)
+            call local_regrid_Field("FSGO_atm", wrk1, "O_QsrMix", wrk2, ocean_regrid_methods%solar_flux)
 
           case ("O_QnsOce")
             !--- Non-Solar heat flux over ocean (jpr_qnsoce=16)
