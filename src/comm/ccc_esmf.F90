@@ -8,7 +8,8 @@ module ccc_esmf
 
   use com_cpl
   use grid_comm
-  use strings, only: lowerc, upperc, split_on_delim
+  use strings,      only : lowerc, upperc, split_on_delim
+  use river_route,  only : river_state, river_grid_flno_mask, river_grid_land_mask, river_grid_areas
   use ccc_netcdf
   use ccc_io
   use store
@@ -75,6 +76,7 @@ module ccc_esmf
   integer, save :: id_atm_grid=-1    !< Default grid identifier for the atmosphere
   integer, save :: id_ocn_grid=-1    !< Default grid identifier for NEMO
   integer, save :: id_ice_grid=-1    !< Default grid identifier for the ice model
+  integer, save :: id_river_grid=-1  !< Default grid identifier for river grid (rerouting scheme)
 
   !> Hold all values needed to define a transformation from one grid to another
   type regrid_t
@@ -1220,7 +1222,7 @@ module ccc_esmf
           else
             write(6,'(2a)') " ## EE ## ",trim(txt)
           endif
-          call flush(6)
+          flush(6)
         endif
         write(6,*)'See the log file PET0.',trim(adjustl(default_log_file))
         call ESMF_LogFlush()
@@ -1277,7 +1279,7 @@ module ccc_esmf
           call handle_ESMF_err(rc, "get_time_string: Problem getting simulation time.")
         case default
           write(6,*)"get_time_string: Invalid time type ",trim(time_type)
-          call flush(6)
+          flush(6)
           call ESMF_LogFlush()
           call ESMF_Finalize(endflag=ESMF_END_ABORT)
       end select
@@ -1742,7 +1744,7 @@ module ccc_esmf
       else
         write(6,*)"Route Handle is not associated"
       endif
-      call flush(6)
+      flush(6)
     end subroutine print_regrid_t
 
     !> Find the first regrid ID in regrid_list that matches the input. Optionally generate weights for a new regrid
@@ -1750,22 +1752,32 @@ module ccc_esmf
     subroutine find_regrid_id(id, src_grid_name, dst_grid_name, regrid_method, &
                  use_src_mask, use_dst_mask, src_mask_values, dst_mask_values, &
                  src_grid_id, dst_grid_id, norm_type, line_type, create)
-      integer,      intent(out) :: id
-      character(*), intent(in)  :: src_grid_name
-      character(*), intent(in)  :: dst_grid_name
-      character(*), intent(in)  :: regrid_method
-      logical,      intent(in)  :: use_src_mask
-      logical,      intent(in)  :: use_dst_mask
-      integer,      intent(in)  :: src_mask_values(:)
-      integer,      intent(in)  :: dst_mask_values(:)
-      integer,      intent(in), optional :: src_grid_id
-      integer,      intent(in), optional :: dst_grid_id
-      character(*), intent(in), optional :: norm_type
-      character(*), intent(in), optional :: line_type
-      logical,      intent(in), optional :: create
 
-      !--- Local
-      integer :: idx1, idx2, verbose=3
+      !~~~~~~~~
+      ! Outputs
+      !~~~~~~~~
+      integer, intent(out) :: id ! the id of the matching regrid operation or the newly created one
+
+      !~~~~~~~~
+      ! Inputs
+      !~~~~~~~~
+      character(*), intent(in)  :: src_grid_name            ! used to find the grid id if grid_id isn't provided
+      character(*), intent(in)  :: dst_grid_name            ! used to find the grid id if grid_id isn't provided
+      character(*), intent(in)  :: regrid_method            ! ESMF regrid method (ex: 'bilinear' or 'conservative' - see define_regrid for options)
+      logical,      intent(in)  :: use_src_mask             ! if true will mask out regrid using source grid's mask
+      logical,      intent(in)  :: use_dst_mask             ! if true will mask out regrid using destination grid's mask
+      integer,      intent(in)  :: src_mask_values(:)       ! the mask values that are considered to be "masked out" on source grid
+      integer,      intent(in)  :: dst_mask_values(:)       ! the mask values that are considered to be "masked out" on dest grid
+      integer,      intent(in), optional :: src_grid_id     ! if given, stops the routine from trying to find a grid matching src_grid_name
+      integer,      intent(in), optional :: dst_grid_id     ! if given, stops the routine from trying to find a grid matching dst_grid_name
+      character(*), intent(in), optional :: norm_type       ! if conservative regrid, the normalization method to use ('destarea' or 'fracarea')
+      character(*), intent(in), optional :: line_type       ! defines 'the path of the line which connects two points on the surface of a sphere' (typically 'spherical' but can be 'cartesian' see define_regrid for additional details)
+      logical,      intent(in), optional :: create          ! if true, creates a new regird operation
+
+      !~~~~~~~
+      ! Local
+      !~~~~~~~
+      integer :: idx1, idx2, verbose=0
       logical :: found, local_ignore_unmapped
       type(regrid_t), pointer :: new_regrid => null()
       real(kind=8), pointer :: cell_frac(:,:) => null()
@@ -1784,30 +1796,30 @@ module ccc_esmf
       !--- Ensure input character variables are not blank
       if ( len_trim(src_grid_name) < 1 ) then
         write(6,*)"find_regrid_id: src_grid_name is blank"
-        call flush(6)
+        flush(6)
         call xit("find_regrid_id",-1)
       endif
       if ( len_trim(dst_grid_name) < 1 ) then
         write(6,*)"find_regrid_id: dst_grid_name is blank"
-        call flush(6)
+        flush(6)
         call xit("find_regrid_id",-2)
       endif
       if ( len_trim(regrid_method) < 1 ) then
         write(6,*)"find_regrid_id: regrid_method is blank"
-        call flush(6)
+        flush(6)
         call xit("find_regrid_id",-3)
       endif
       if ( present(norm_type) ) then
         if ( len_trim(norm_type) < 1 ) then
           write(6,*)"find_regrid_id: norm_type is blank"
-          call flush(6)
+          flush(6)
           call xit("find_regrid_id",-4)
         endif
       endif
       if ( present(line_type) ) then
         if ( len_trim(line_type) < 1 ) then
           write(6,*)"find_regrid_id: line_type is blank"
-          call flush(6)
+          flush(6)
           call xit("find_regrid_id",-5)
         endif
       endif
@@ -1816,7 +1828,7 @@ module ccc_esmf
         !--- Verify that the input src grid ID is within the valid range
         if ( src_grid_id < 1 .or. src_grid_id > n_grid_list ) then
           write(6,*)"find_regrid_id: Invalid src_grid_id = ",src_grid_id
-          call flush(6)
+          flush(6)
           call xit("find_regrid_id",-1)
         endif
       endif
@@ -1825,7 +1837,7 @@ module ccc_esmf
         !--- Verify that the input dst grid ID is within the valid range
         if ( dst_grid_id < 1 .or. dst_grid_id > n_grid_list ) then
           write(6,*)"find_regrid_id: Invalid dst_grid_id = ",dst_grid_id
-          call flush(6)
+          flush(6)
           call xit("find_regrid_id",-2)
         endif
       endif
@@ -1937,7 +1949,7 @@ module ccc_esmf
           endif
           if ( new_regrid%src_grid_id == 0 ) then
             write(6,*)"find_regrid_id: Undefined src grid. name = ",trim(src_grid_name)
-            call flush(6)
+            flush(6)
             call xit("find_regrid_id",-3)
           endif
 
@@ -1949,7 +1961,7 @@ module ccc_esmf
           endif
           if ( new_regrid%dst_grid_id == 0 ) then
             write(6,*)"find_regrid_id: Undefined dst grid. name = ",trim(dst_grid_name)
-            call flush(6)
+            flush(6)
             call xit("find_regrid_id",-4)
           endif
 
@@ -1975,14 +1987,14 @@ module ccc_esmf
           if ( id == 0 ) then
             !--- If id is still zero then we have a problem
             write(6,*)'find_regrid_id: Unable to define a new regid operation.'
-            call flush(6)
+            flush(6)
             call xit("find_regrid_id",-5)
           endif
 
           if ( verbose > 2 ) then
             write(6,*)"find_regrid_id: New regrid ID=",id
             call print_regrid_t( regrid_list(id) )
-            call flush(6)
+            flush(6)
           endif
 
           local_ignore_unmapped = .true.
@@ -1995,7 +2007,7 @@ module ccc_esmf
                 "find_regrid_id: New regrid operation is defined for a ", &
                 trim(regrid_method),' remap from grid ', &
                 trim(src_grid_name)," to grid ",trim(dst_grid_name),"  ID=",id
-            call flush(6)
+            flush(6)
           endif
 
           !--- Check certain features of this remap
@@ -2075,7 +2087,7 @@ module ccc_esmf
                         endif
                       enddo
                     enddo
-                    call flush(6)
+                    flush(6)
 
                     !--- Dump the atm_fland, cpl_fland and their difference to a netcdf file
                     call ncdf_open(ncfid, "cpl_fland_info.nc", "create")
@@ -2104,7 +2116,7 @@ module ccc_esmf
                     call dump_farray("SRCF", cpl_fland, nx=nxa+1, ny=nya, fname="cpl_fland")
                     write(6,*)"find_regrid_id: Created CCCma binary file cpl_fland"
                     write(6,*)"  This file contains the value of fland calculated in the coupler"
-                    call flush(6)
+                    flush(6)
                     if (landfrac_bug) call xit("find_regrid_id",-6)
                   endif
                 else
@@ -2112,17 +2124,17 @@ module ccc_esmf
                   write(6,*)"    expected ",size(atm_fland)
                   write(6,*)"       found ",size(cpl_fland)
                   write(6,*)"find_regrid_id: ** WW ** Cannot validate AGCM fractional land mask"
-                  call flush(6)
+                  flush(6)
                 endif
               else
                 write(6,*)"find_regrid_id: src_frac is not allocated for ATM to OCN regrid operation"
                 write(6,*)"find_regrid_id: ** WW ** Cannot validate AGCM fractional land mask"
-                call flush(6)
+                flush(6)
               endif
             else
               write(6,*)"find_regrid_id: atm_fland is not allocated"
               write(6,*)"find_regrid_id: ** WW ** Cannot validate AGCM fractional land mask"
-              call flush(6)
+              flush(6)
             endif
 
             if ( associated(cell_frac) )  deallocate(cell_frac)
@@ -2137,7 +2149,7 @@ module ccc_esmf
         write(6,'(6a)')" **WW** find_regrid_id: No regridding operation is defined for a ", &
             trim(regrid_method),' remap from grid ', &
             trim(src_grid_name)," to grid ",trim(dst_grid_name)
-        call flush(6)
+        flush(6)
       endif
 
     end subroutine find_regrid_id
@@ -2192,7 +2204,7 @@ module ccc_esmf
         src_area = regrid_list(regridID)%src_area
       else
         write(6,*)"check_remap_global_sum: src_frac or src_area is missing"
-        call flush(6)
+        flush(6)
         return
       endif
 
@@ -2206,7 +2218,7 @@ module ccc_esmf
         dst_area = regrid_list(regridID)%dst_area
       else
         write(6,*)"check_remap_global_sum: dst_frac or dst_area is missing"
-        call flush(6)
+        flush(6)
         return
       endif
 
@@ -2248,7 +2260,7 @@ module ccc_esmf
       write(6,*)"check_remap_global_sum: min(dst_mask-dst_frac)  = ",minval(awrk2d)
       write(6,*)"check_remap_global_sum: max(dst_mask-dst_frac)  = ",maxval(awrk2d)
       write(6,*)"check_remap_global_sum: avg(dst_mask-dst_frac)  = ",sum(awrk2d)/real(size(awrk2d),kind=8)
-      call flush(6)
+      flush(6)
 
       if ( associated(src_mask) )  deallocate(src_mask)
       if ( associated(dst_mask) )  deallocate(dst_mask)
@@ -2322,7 +2334,7 @@ module ccc_esmf
       integer(ESMF_KIND_I), pointer, dimension(:) :: src_mask_values => null()
       integer(ESMF_KIND_I), pointer, dimension(:) :: dst_mask_values => null()
 
-      integer(ESMF_KIND_I) :: src_term_processing = 0
+      integer(ESMF_KIND_I) :: src_term_processing = 0 ! 0 is required with DynamicMask
       integer(ESMF_KIND_I) :: pipeline_depth = 1
 
       integer(ESMF_KIND_I) :: rc, lnum
@@ -2462,10 +2474,14 @@ module ccc_esmf
           regrid_method = ESMF_REGRIDMETHOD_CONSERVE_2ND
           pole_method = ESMF_POLEMETHOD_NONE
           pole_npts   = 0
-        case ('bilinear', 'bl')
+        case ('bilinear', 'bl','bilinear_dyn_ice_mask')
           regrid_method = ESMF_REGRIDMETHOD_BILINEAR
           pole_method = ESMF_POLEMETHOD_ALLAVG
           pole_npts   = -1
+        case ('bilinear_vec', 'bv')
+          regrid_method = ESMF_REGRIDMETHOD_BILINEAR
+          pole_method = ESMF_POLEMETHOD_NPNTAVG
+          pole_npts   = 5
         case ('patch')
           regrid_method = ESMF_REGRIDMETHOD_PATCH
           pole_method = ESMF_POLEMETHOD_ALLAVG
@@ -2904,7 +2920,7 @@ module ccc_esmf
       call cpu_time( time_out )
       time_out = time_out - time_in
       write(6,'(a,g15.7)')'define_regrid: Time in ESMF_FieldRegridStore is ',time_out
-      call flush(6)
+      flush(6)
 
       if ( associated(unmapped_dst_list) ) then
         !--- There are unmapped destination points
@@ -2913,7 +2929,7 @@ module ccc_esmf
         if ( verbose > 0 ) then
           write(6,'(a,i6,a)')'define_regrid: There are ', &
               n_unmapped,' unmapped destination grid cells.'
-          call flush(6)
+          flush(6)
         endif
 
         if ( (verbose > 1 .or. n_unmapped < 31) .and. n_unmapped > 0 ) then
@@ -3163,7 +3179,7 @@ module ccc_esmf
                lon_v(ixp1,iyp1), lat_v(ixp1,iyp1), &
                lon_v(ix,iyp1),   lat_v(ix,iyp1)
           enddo
-          call flush(6)
+          flush(6)
 
           deallocate( lat_c, lon_c, lat_v, lon_v )
 
@@ -3198,7 +3214,7 @@ module ccc_esmf
           ny = size(farray_ptr,dim=2)
           if ( verbose > 10 ) then
             write(6,'(a,2i8)')'define_regrid: conserve src_field area nx,ny = ',nx,ny
-            call flush(6)
+            flush(6)
           endif
 
           allocate( srcArea_out(nx*ny) )
@@ -3252,7 +3268,7 @@ module ccc_esmf
           ny = size(farray_ptr,dim=2)
           if ( verbose > 10 ) then
             write(6,'(a,2i8)')'define_regrid: conserve dst_field area nx,ny = ',nx,ny
-            call flush(6)
+            flush(6)
           endif
 
           allocate( dstArea_out(nx*ny) )
@@ -3301,7 +3317,7 @@ module ccc_esmf
           ny = size(farray_ptr,dim=2)
           if ( verbose > 10 ) then
             write(6,'(a,2i8)')'define_regrid: conserve src_fracfield nx,ny = ',nx,ny
-            call flush(6)
+            flush(6)
           endif
           allocate( srcFrac_out(nx*ny) )
           srcFrac_out = reshape( farray_ptr, (/nx*ny/) )
@@ -3349,7 +3365,7 @@ module ccc_esmf
           ny = size(farray_ptr,dim=2)
           if ( verbose > 10 ) then
             write(6,'(a,2i8)')'define_regrid: other dst_fracfield nx,ny = ',nx,ny
-            call flush(6)
+            flush(6)
           endif
           allocate( dstFrac_out(nx*ny) )
           dstFrac_out = reshape( farray_ptr, (/nx*ny/) )
@@ -3512,7 +3528,7 @@ module ccc_esmf
                                   src_grid_id, dst_grid_id, &
                                   src_fld_name, dst_fld_name, &
                                   method, norm_type, line_type, renormalize_destarea, &
-                                  use_src_mask, use_dst_mask, &
+                                  use_src_mask, use_dst_mask, src_dynmask_value, dst_dynmask_value, &
                                   src_mask_values, dst_mask_values, missing_value)
       character(*), intent(in)  :: src_name
       real(kind=8), intent(in)  :: src_data(:)
@@ -3534,6 +3550,8 @@ module ccc_esmf
       integer, intent(in), optional :: src_mask_values(:)
       integer, intent(in), optional :: dst_mask_values(:)
       real(kind=8), intent(in), optional :: missing_value
+      real(ESMF_KIND_R8), intent(in), optional :: src_dynmask_value
+      real(ESMF_KIND_R8), intent(in), optional :: dst_dynmask_value
 
       !--- Local
       integer :: id_regrid
@@ -3548,9 +3566,10 @@ module ccc_esmf
       real(ESMF_KIND_R8), pointer :: tmp_data(:) => null()
       character(128) :: strng1 = " "
       character(128) :: strng2 = " "
-      logical :: local_use_src_mask, local_use_dst_mask
+      logical :: local_use_src_mask, local_use_dst_mask 
       integer, pointer :: local_src_mask_values(:) => null()
       integer, pointer :: local_dst_mask_values(:) => null()
+      real(ESMF_KIND_R8) :: local_src_dynmask_value,local_dst_dynmask_value
       real(ESMF_KIND_R8) :: local_missing_value
       real(ESMF_KIND_R8) :: local_src_gavg, local_dst_gavg
 
@@ -3558,7 +3577,7 @@ module ccc_esmf
         !--- Verify that the input src grid ID is within the valid range
         if ( src_grid_id < 1 .or. src_grid_id > n_grid_list ) then
           write(6,*)"regrid_FieldByName: Invalid src_grid_id = ",src_grid_id
-          call flush(6)
+          flush(6)
           call xit("regrid_FieldByName",-1)
         endif
       endif
@@ -3567,7 +3586,7 @@ module ccc_esmf
         !--- Verify that the input dst grid ID is within the valid range
         if ( dst_grid_id < 1 .or. dst_grid_id > n_grid_list ) then
           write(6,*)"regrid_FieldByName: Invalid dst_grid_id = ",dst_grid_id
-          call flush(6)
+          flush(6)
           call xit("regrid_FieldByName",-2)
         endif
       endif
@@ -3597,7 +3616,7 @@ module ccc_esmf
       if ( present(src_mask_values) ) then
         if ( size(src_mask_values) < 1 .or. size(src_mask_values) > 50 ) then
           write(6,*)"regrid_FieldByName: size(src_mask_values)=",size(src_mask_values)
-          call flush(6)
+          flush(6)
           call xit("regrid_FieldByName",-3)
         endif
         allocate( local_src_mask_values(size(src_mask_values)) )
@@ -3618,7 +3637,7 @@ module ccc_esmf
       if ( present(dst_mask_values) ) then
         if ( size(dst_mask_values) < 1 .or. size(dst_mask_values) > 50 ) then
           write(6,*)"regrid_FieldByName: size(dst_mask_values)=",size(dst_mask_values)
-          call flush(6)
+          flush(6)
           call xit("regrid_FieldByName",-4)
         endif
         allocate( local_dst_mask_values(size(dst_mask_values)) )
@@ -3653,8 +3672,22 @@ module ccc_esmf
         write(6,*)"  size(src_data) = ",size(src_data)," ...expecting size >= ",src_vinfo%size
         call print_cpl_vinfo_t(src_vinfo)
         call print_cpl_vinfo_t(dst_vinfo)
-        call flush(6)
+        flush(6)
         call xit("regrid_FieldByName",-5)
+      endif
+
+      !--- Verify that the input src_dynmask_value is present and true
+      if ( present(src_dynmask_value) ) then
+        local_src_dynmask_value= src_dynmask_value
+      else ! this will effectively disable the dynamicMask because no cells of the source field have the value huge(..)
+        local_src_dynmask_value =  huge(local_src_dynmask_value)
+      endif
+
+      !--- Verify that the input dst_dynmask_value is present and true
+      if ( present(dst_dynmask_value) ) then
+        local_dst_dynmask_value= dst_dynmask_value
+      else
+        local_dst_dynmask_value =  huge(local_dst_dynmask_value)
       endif
 
       !--- Determine source grid ID
@@ -3664,7 +3697,7 @@ module ccc_esmf
         local_src_grid_id = find_grid_id( src_vinfo%grid )
         if ( local_src_grid_id < 1 .or. local_src_grid_id > n_grid_list ) then
           write(6,*)"regrid_FieldByName: Invalid src_grid_id=",local_src_grid_id," from find_grid_id"
-          call flush(6)
+          flush(6)
           call xit("regrid_FieldByName",-6)
         endif
       endif
@@ -3676,7 +3709,7 @@ module ccc_esmf
         local_dst_grid_id = find_grid_id( dst_vinfo%grid )
         if ( local_dst_grid_id < 1 .or. local_dst_grid_id > n_grid_list ) then
           write(6,*)"regrid_FieldByName: Invalid dst_grid_id=",local_dst_grid_id," from find_grid_id"
-          call flush(6)
+          flush(6)
           call xit("regrid_FieldByName",-7)
         endif
       endif
@@ -3691,7 +3724,7 @@ module ccc_esmf
       if ( len_trim(regrid_method) < 1 ) then
         write(6,'(3a)')'regrid_FieldByName: The regrid method for ', &
             trim(dst_name),' is missing.'
-        call flush(6)
+        flush(6)
         call xit("regrid_FieldByName",-8)
       endif
 
@@ -3717,7 +3750,7 @@ module ccc_esmf
         if ( src_vinfo%size /= dst_vinfo%size ) then
           write(6,'(5a,2i8)')'regrid_FieldByName: ',trim(src_name),' and ',trim(dst_name), &
             ' are on the same grid but have different sizes: ',src_vinfo%size,dst_vinfo%size
-          call flush(6)
+          flush(6)
           call xit("regrid_FieldByName",-7)
         endif
 
@@ -3730,7 +3763,7 @@ module ccc_esmf
         if ( verbose > 0 ) then
           write(6,'(6a)')'regrid_FieldByName: ',trim(src_name),' and ',trim(dst_name), &
               ' are on the same grid: ',trim(src_vinfo%grid)
-          call flush(6)
+          flush(6)
         endif
         return
       endif
@@ -3762,6 +3795,8 @@ module ccc_esmf
                             renormalize_destarea=local_renormalize_destarea, &
                             src_fld_name=local_src_fld_name,                 &
                             dst_fld_name=local_dst_fld_name,                 &
+                            src_dynmask_value=local_src_dynmask_value,       &
+                            dst_dynmask_value=local_dst_dynmask_value,       &
                             src_gavg=local_src_gavg,                         &
                             dst_gavg=local_dst_gavg)
 
@@ -3804,10 +3839,15 @@ module ccc_esmf
     end subroutine regrid_FieldByName
 
     !> Regrid one field onto another field using the specifed route handle
+    ! NOTE: wrk MUST be large enought to contain BOTH the src OR the dest fields, as it is essentially just a buffer
+    !   that should hold a 1d version of the source field as an input, and is turned into a 1d version of the dest field
+    !   at output
     subroutine regrid_FieldById(id_regrid, src_olap, dst_olap, wrk, &
                                 missing_value, renormalize_destarea, &
-                                src_fld_name, dst_fld_name, &
+                                src_fld_name, dst_fld_name,   &
+                                src_dynmask_value,dst_dynmask_value, &
                                 src_gavg, dst_gavg)
+      implicit none
       integer, intent(in)  :: id_regrid
       integer, intent(in)  :: src_olap
       integer, intent(in)  :: dst_olap
@@ -3818,9 +3858,12 @@ module ccc_esmf
       character(*), intent(in), optional :: dst_fld_name
       real(ESMF_KIND_R8), intent(out), optional :: src_gavg
       real(ESMF_KIND_R8), intent(out), optional :: dst_gavg
+      real(ESMF_KIND_R8), intent(in), optional :: src_dynmask_value
+      real(ESMF_KIND_R8), intent(in), optional :: dst_dynmask_value
 
       !--- Local
       type(ESMF_Field) :: src_field, dst_field
+      type(ESMF_DynamicMask) :: dynamicMask_Field
 
       !--- Pointer used to access data in field objects
       real(ESMF_KIND_R8), pointer, dimension(:,:) :: a2d_ptr => null()
@@ -3830,6 +3873,7 @@ module ccc_esmf
       real(ESMF_KIND_R8) :: local_missing_value
 
       integer(ESMF_KIND_I) :: rc, lnum
+      logical(ESMF_KIND_L) :: AllElements
       character(64) :: method = "regrid_FieldById"
       character(128) :: strng
       integer :: nx, ny, sz, idx1
@@ -3840,7 +3884,7 @@ module ccc_esmf
 
       !--- Ensure we have a valid regrid ID
       if ( id_regrid < 1 .or. id_regrid > n_regrid_list ) then
-        write(6,*)'regrid_FieldById: Invalid regrid ID = ',id_regrid
+        write(stderr,*)'regrid_FieldById: Invalid regrid ID = ',id_regrid
         call xit("regrid_FieldById",-1)
       endif
 
@@ -3895,15 +3939,15 @@ module ccc_esmf
         sz_in = (nx + src_olap) * ny
 
         if ( sz_in > size(wrk) ) then
-          write(6,*)"regrid_FieldById: Requesting ",sz_in, &
+          write(stderr,*)"regrid_FieldById: Requesting ",sz_in, &
               " words from input data array of size ",size(wrk)
           call xit("regrid_FieldById",-2)
         endif
 
         if ( verbose > 2 ) then
-          write(6,'(a,3i5,i8)') &
+          write(stdout,'(a,3i5,i8)') &
             'regrid_FieldById: Incomming field nx,ny,olap,size = ',nx,ny,src_olap,sz_in
-          call flush(6)
+          flush(stdout)
         endif
 
         !--- Handle cases with extra longitudes in the incomming data
@@ -3963,6 +4007,31 @@ module ccc_esmf
         call xit("regrid_FieldById",-5)
       endif
 
+
+      ! Defining the DynamicMask object in ESMF term
+      if ( present(src_dynmask_value).and. present(dst_dynmask_value).and. &
+          src_dynmask_value.ne.huge(src_dynmask_value).and.dst_dynmask_value.ne.huge(dst_dynmask_value)) then
+          AllElements=.true.
+          call ESMF_DynamicMaskSetR8R8R8(dynamicMask_Field, &
+              dynamicSrcMaskValue=src_dynmask_value, &
+              dynamicDstMaskValue=dst_dynmask_value, & 
+              dynamicMaskRoutine=simpleDynMaskProc, &
+              handleAllElements=AllElements, &
+              rc=rc)
+          write(6,*)"dynamicMask_Field enabled"
+          flush(6)
+      else ! this will effectively disable the dynamicMask_Field even if the argument is passed in ESMF_FieldRegrid
+          AllElements=.false.
+          call ESMF_DynamicMaskSetR8R8R8(dynamicMask_Field, &
+              dynamicSrcMaskValue=huge(src_dynmask_value), &
+              dynamicDstMaskValue=huge(dst_dynmask_value), & 
+              dynamicMaskRoutine=simpleDynMaskProc, &
+              handleAllElements=AllElements, &
+              rc=rc)
+          write(6,*)"dynamicMask_Field disabled"
+          flush(6)
+      endif
+
       !--- zeroregion ---
       !---     ESMF_REGION_TOTAL  ...(default) the total regions of all DEs in dstField will
       !---                           be initialized to zero before updating the elements
@@ -4004,6 +4073,7 @@ module ccc_esmf
                               zeroregion = ESMF_REGION_SELECT,    &
                            termorderflag = ESMF_TERMORDER_SRCSEQ, &
                                checkflag = T_esmf,                &
+                               dynamicMask=dynamicMask_Field,     &
                                       rc = rc )
 
       !--- a2d_ptr should still be pointing at the fortran array in dst_field
@@ -4024,34 +4094,34 @@ module ccc_esmf
             !--- Renormalize destination values by destination fraction
             if ( size(regrid_list(id_regrid)%dst_frac,dim=1) /= nx .or. &
                  size(regrid_list(id_regrid)%dst_frac,dim=2) /= ny ) then
-              write(6,*)"regrid_FieldById: Size mismatch between current field and dst_frac"
-              write(6,*)"    shape(field   ) = ",shape(a2d_ptr)
-              write(6,*)"    shape(dst_frac) = ",shape(regrid_list(id_regrid)%dst_frac)
+              write(stdout,*)"regrid_FieldById: Size mismatch between current field and dst_frac"
+              write(stdout,*)"    shape(field   ) = ",shape(a2d_ptr)
+              write(stdout,*)"    shape(dst_frac) = ",shape(regrid_list(id_regrid)%dst_frac)
               call xit("regrid_FieldById",-6)
             endif
-            write(6,*)"regrid_FieldById: Regrid ID=",id_regrid, &
+            write(stdout,*)"regrid_FieldById: Regrid ID=",id_regrid, &
                       "  Renormalize with destination fraction."
-            call flush(6)
+            flush(stdout)
             !--- For each grid cell: if dst fraction is non-zero then divide by dst fraction
             where ( regrid_list(id_regrid)%dst_frac .ne. 0.0 ) &
               a2d_ptr = a2d_ptr/regrid_list(id_regrid)%dst_frac
           else
-            write(6,*)"regrid_FieldById: Regrid ID=",id_regrid, &
+            write(stdout,*)"regrid_FieldById: Regrid ID=",id_regrid, &
                       "  Do not renormalize with destination fraction."
-            call flush(6)
+            flush(stdout)
           endif
         endif
 
         if ( sz_out > size(wrk) ) then
-          write(6,*)"regrid_FieldById: Writing ",sz_out, &
+          write(stderr,*)"regrid_FieldById: Writing ",sz_out, &
               " words to output data array of size ",size(wrk)
           call xit("regrid_FieldById",-6)
         endif
 
         if ( verbose > 2 ) then
-          write(6,'(a,3i5,i8)') &
+          write(stderr,'(a,3i5,i8)') &
             'regrid_FieldById:  Outgoing field nx,ny,olap,size = ',nx,ny,dst_olap,sz_out
-          call flush(6)
+          flush(stderr)
         endif
 
         !--- Zero out the wrk array before reassigning
@@ -4084,14 +4154,14 @@ module ccc_esmf
             deallocate( rtmp2d )
 
           case default  !--- Anything else is invalid
-            write(6,*)"regrid_FieldById: Dimension size mismatch on destination field."
-            write(6,*)"    field nx, ny, olap, size = ",nx,ny,dst_olap,sz_out
+            write(stderr,*)"regrid_FieldById: Dimension size mismatch on destination field."
+            write(stderr,*)"    field nx, ny, olap, size = ",nx,ny,dst_olap,sz_out
             call xit("regrid_FieldById",-7)
 
         end select
 
       else
-        write(*,*)'Failed to get a valid dst grid array pointer from ESMF_FieldGet'
+        write(stderr,*)'Failed to get a valid dst grid array pointer from ESMF_FieldGet'
         call xit("regrid_FieldById",-8)
       endif
 
@@ -4119,6 +4189,60 @@ module ccc_esmf
           "Unable to destroy dst_field", line=lnum, method=method)
 
     end subroutine regrid_FieldById
+
+
+    subroutine simpleDynMaskProc(dynMaskList, dynamicSrcMaskValue, &
+                                 dynamicDstMaskValue, rc)
+      ! This subroutine is executed over the entire source field cells (dynMaskList) when performing 
+      ! the operation ESMF_FieldRegrid if the dynamics mask feature is enabled.
+      ! Every cells of the source field that has the value "dynamicSrcMaskValue" will be effectivelly 
+      ! removed from the remapping operation. The cells on the destination field that does not have 
+      ! any source cell left for the remapping get the value "dynamicDstMaskValue". Both 
+      ! "dynamicSrcMaskValue" and "dynamicDstMaskValue" often are 0. but doesn't have to be. 
+      ! see ESMF Fortran doc, section 36.2.5
+      !   https://earthsystemmodeling.org/docs/release/ESMF_8_1_1/ESMF_refdoc.pdf#36.2.5
+
+      type(ESMF_DynamicMaskElementR8R8R8), pointer :: dynMaskList(:)
+      real(ESMF_KIND_R8), intent(in), optional :: dynamicSrcMaskValue
+      real(ESMF_KIND_R8), intent(in), optional :: dynamicDstMaskValue
+      integer(ESMF_KIND_I), intent(out) :: rc
+      real max_val_all
+      integer :: i, j, verbose=0
+      real(ESMF_KIND_R8) :: renorm
+      if ( verbose > 1 ) then
+         write(6,*)"In simpleDynMaskProc:", dynamicSrcMaskValue,dynamicDstMaskValue
+         flush(6)
+      endif
+      if (associated(dynMaskList)) then
+          max_val_all = 0.
+          do i=1, size(dynMaskList)
+              dynMaskList(i)%dstElement = 0.d0 ! set to zero
+              renorm = 0.d0 ! reset
+              do j=1, size(dynMaskList(i)%factor)
+                if ( dynamicSrcMaskValue.ne.dynMaskList(i)%srcElement(j)) then
+                   dynMaskList(i)%dstElement = dynMaskList(i)%dstElement &
+                  + dynMaskList(i)%factor(j) &
+                  * dynMaskList(i)%srcElement(j)
+                  renorm = renorm + dynMaskList(i)%factor(j)
+                endif
+              enddo
+              if (renorm > 0.d0) then
+                  dynMaskList(i)%dstElement = dynMaskList(i)%dstElement / renorm
+              else if (present(dynamicDstMaskValue)) then
+                  dynMaskList(i)%dstElement = dynamicDstMaskValue
+              else if (present(dynamicSrcMaskValue)) then
+                  dynMaskList(i)%dstElement = dynamicSrcMaskValue
+              else
+                  rc = ESMF_RC_ARG_BAD ! error detected
+                  return
+              endif
+              max_val_all=max(max_val_all,dynMaskList(i)%dstElement)
+          enddo
+      endif
+      ! return successfully
+      rc = ESMF_SUCCESS
+    end subroutine
+
 
     !> Calculate the global integral and average for field given the regrid ID Note that ESMF_Field contains a
     !! pointer to an ESMF_FieldType class so that passing an ESMF_Field effectively passes a pointer (ie not data)
@@ -4258,7 +4382,7 @@ module ccc_esmf
         ic = len(strng) - 31
         write(6,'(a,a32,3(a,g23.15))') &
             "global integral: ",strng(ic:len(strng))," = ",gsum,"  avg = ",gavg,"  remap area = ",garea
-        call flush(6)
+        flush(6)
       endif
 
     end function calc_global_integral
@@ -4284,7 +4408,7 @@ module ccc_esmf
         case ("atm")
           if ( id_atm_grid < 0 ) then
             write(6,'(a)')"find_grid_id: Uninitialized atm grid."
-            call flush(6)
+            flush(6)
             call xit("find_grid_id",-1)
           endif
           grid_id = id_atm_grid
@@ -4292,7 +4416,7 @@ module ccc_esmf
         case ("ocn")
           if ( id_ocn_grid < 0 ) then
             write(6,'(a)')"find_grid_id: Uninitialized ocn grid."
-            call flush(6)
+            flush(6)
             call xit("find_grid_id",-2)
           endif
           grid_id = id_ocn_grid
@@ -4385,13 +4509,13 @@ module ccc_esmf
             if ( c2-c1 < 2 ) then
               !--- There are no characters between the parentheses in sfx
               write(6,*)"grid_desc_file_name: Empty suffix on ",trim(file_name)
-              call flush(6)
+              flush(6)
               call xit("grid_desc_file_name",-2)
             endif
             if (verify(file_name(c1+1:c2-1),'0123456789') .ne. 0) then
               !--- Verify that all characters between the parentheses are 0-9
               write(6,*)"grid_desc_file_name: Invalid suffix on ",trim(file_name)
-              call flush(6)
+              flush(6)
               call xit("grid_desc_file_name",-3)
             endif
             !--- Assign the file ID
@@ -4401,7 +4525,7 @@ module ccc_esmf
         else
           !--- Unmatched parentheses
           write(6,*)"grid_desc_file_name: Unmatched parentheses on ",trim(file_name)
-          call flush(6)
+          flush(6)
           call xit("grid_desc_file_name",-4)
         endif
       else
@@ -4423,6 +4547,12 @@ module ccc_esmf
       type(ESMF_DistGrid) :: distGrid
       logical :: exists
       character(128) :: grid_title
+      integer :: tmp_regrid_id
+      real(kind = dp), allocatable, dimension(:) :: wrk_array
+      real(kind = dp) :: is_ocean_tol = 1e-3
+      integer(kind = ESMF_KIND_I4), pointer, dimension(:,:) :: river_lfno_mask_ptr => null()
+      real(kind = ESMF_KIND_R8),    pointer, dimension(:,:) :: river_area_ptr      => null()
+      integer :: river_grid_nx, river_grid_ny
 
       !--- Allocate the grid list
       !--- The first 4 elements in this list are reserved
@@ -4441,8 +4571,8 @@ module ccc_esmf
         call define_grid_from_file(id_atm_grid, trim(atm_grid_desc))
 
         if (verbose > 0) then
-          write(6,'(2a)')'init_grids: Initialized atm grid from file ',trim(atm_grid_desc)
-          flush(6)
+          write(stdout,'(2a)')'init_grids: Initialized atm grid from file ',trim(atm_grid_desc)
+          flush(stdout)
         endif
 
         if (verbose > 1) then
@@ -4454,8 +4584,8 @@ module ccc_esmf
         call define_grid_from_agcm_coords(id_atm_grid)
 
         if (verbose > 0) then
-          write(6,'(2a)')'init_grids: Initialized atm grid from coord info passed from the AGCM'
-          flush(6)
+          write(stdout,'(2a)')'init_grids: Initialized atm grid from coord info passed from the AGCM'
+          flush(stdout)
         endif
       endif
 
@@ -4466,8 +4596,8 @@ module ccc_esmf
         call define_grid_from_file(id_ocn_grid, trim(ocn_grid_desc))
 
         if (verbose > 0) then
-          write(6,'(2a)')'init_grids: Initialized ocn grid from file ',trim(ocn_grid_desc)
-          call flush(6)
+          write(stdout,'(2a)')'init_grids: Initialized ocn grid from file ',trim(ocn_grid_desc)
+          flush(stdout)
         endif
 
         if (verbose > 1) then
@@ -4479,8 +4609,8 @@ module ccc_esmf
         call define_grid_from_nemo_coords(id_ocn_grid)
 
         if (verbose > 0) then
-          write(6,'(2a)')'init_grids: Initialized ocean grid from coord info passed from NEMO'
-          call flush(6)
+          write(stdout,'(2a)')'init_grids: Initialized ocean grid from coord info passed from NEMO'
+          flush(stdout)
         endif
       endif
 
@@ -4496,8 +4626,8 @@ module ccc_esmf
         call define_grid_from_file(id_ice_grid, trim(ice_grid_desc))
 
         if (verbose > 0) then
-          write(6,'(2a)')'init_grids: Initialized ice grid from file ',trim(ice_grid_desc)
-          call flush(6)
+          write(stdout,'(2a)')'init_grids: Initialized ice grid from file ',trim(ice_grid_desc)
+          flush(stdout)
         endif
 
         if (verbose > 1) then
@@ -4505,6 +4635,59 @@ module ccc_esmf
         endif
       endif
 
+      !--- Initiate river routing grid if necessary
+      id_river_grid = -1
+      if ( cpl_river_route ) then
+        ! TODO: consider making this its own subroutine
+        !-- Define Grid
+        size_rvr_grid = size(river_grid_flno_mask)
+        id_river_grid = 4
+        call define_esmf_grid(grid_id = id_river_grid, grid_title = "CPL_River_Route_Grid", grid_type = "1peri",        &
+                                center_latitudes = river_state%lats,      center_longitudes = river_state%lons,         &
+                                corner_latitudes = river_state%corn_lats, corner_longitudes = river_state%corn_lons)
+
+        !-- store derived river grid area for use downstream
+        !       mutiplying the normalized values by the AGCM earth rad (as the river routing scheme needs it in m^2)
+        call ESMF_GridGetItem(grid_list(id_river_grid), staggerloc = ESMF_STAGGERLOC_CENTER, itemflag = ESMF_GRIDITEM_AREA, &
+                                farrayPtr=river_area_ptr, rc = rc)
+        if ( rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag = ESMF_END_ABORT)
+        river_grid_areas = river_area_ptr(:,:)*(atm_earth_radius**2)
+
+        !-- Regrid nemo land mask to high res grid
+        ! first define the regrid operation
+        call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ORCA1 T Grid", dst_grid_name = "CPL_River_Route_Grid", &
+                            regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
+                            src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
+                            src_grid_id = id_ocn_grid, dst_grid_id = id_river_grid,                                     &
+                            create = .true.)
+
+        ! allocate space for the input/output buffer of the regrid
+        allocate(wrk_array(max(size_rvr_grid, size(nemo_tmask))))
+
+        ! fill input buffer with source field (nemo binary mask)
+        wrk_array(:) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
+
+        ! execute the regrid
+        call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
+                               src_olap = olap_o, dst_olap = 0, missing_value = 0.0_8)
+
+        ! populate the river grid mask array, populate a binary mask and clean up
+        river_grid_nx = size(river_grid_flno_mask,1)
+        river_grid_ny = size(river_grid_flno_mask,2)
+        river_grid_flno_mask(:,:) = reshape(wrk_array(1:river_grid_nx*river_grid_ny), (/river_grid_nx, river_grid_ny/))
+        where(river_grid_flno_mask < 1.0 - is_ocean_tol)
+            river_grid_land_mask = 0
+        else where
+            river_grid_land_mask = 1
+        end where
+        deallocate(wrk_array)
+
+        !-- Apply new BINARY land mask to river grid
+        call ESMF_GridGetItem(grid_list(id_river_grid), staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                itemflag = ESMF_GRIDITEM_MASK, farrayPtr = river_lfno_mask_ptr, rc = rc)
+        if ( rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag = ESMF_END_ABORT)
+        river_lfno_mask_ptr = river_grid_land_mask(:,:)
+      end if
     end subroutine init_grids
 
     !> Add a grid object using info from a grid description file
@@ -4780,7 +4963,7 @@ module ccc_esmf
       olapx = local_grid_edges(2,1)
       write(6,'(a,i4,3i8)')"define_grid_from_file: olapx,nx,ny,size = ", &
                             olapx,nx,ny,local_grid_size
-      call flush(6)
+      flush(6)
 
       if ( present(imask) .and. associated(local_imask) ) then
         !--- Overwrite the mask read from the file with a mask supplied
@@ -4825,7 +5008,7 @@ module ccc_esmf
             endif
           enddo
         enddo
-        call flush(6)
+        flush(6)
       endif
 
       if ( verbose > 10 ) then
@@ -4833,7 +5016,7 @@ module ccc_esmf
         do idx1=ny,1,-1
           write(6,'(i4,2x,360i1)')idx1,local_imask(:,idx1)
         enddo
-        call flush(6)
+        flush(6)
       endif
 
       !--- Initialize the grid_id cpl_grid element
@@ -4863,7 +5046,7 @@ module ccc_esmf
       cpl_grid(grid_id)%edges     = local_grid_edges
 
       write(6,'(2a)')"define_grid_from_file: file_name = ",trim(file_name)
-      call flush(6)
+      flush(6)
 
       if ( cart ) then
         !--- Create a cartesian grid with no periodic dimensions
@@ -5056,7 +5239,7 @@ module ccc_esmf
             if ( len_trim(nemo_mesh_mask_file) > 0 ) then
               write(6,*)"define_grid_from_file: Reading grid area from ", &
                         trim(nemo_mesh_mask_file)
-              call flush(6)
+              flush(6)
               call read_NEMO_mesh_mask_file(trim(nemo_mesh_mask_file), area=area_data3, mask=mask_data)
               !--- The grid cell area read from this file is in meters squared
               !--- Normalize to the unit sphere assuming a radus of 6371220 meters
@@ -5071,13 +5254,13 @@ module ccc_esmf
                         "  num==0 ",count(mask_data == 0.0_8),"  num==1 ",count(mask_data == 1.0_8)
             else
               write(6,*)"define_grid_from_file: NEMO grid area file is not available."
-              call flush(6)
+              flush(6)
             endif
           else if ( grid_id == id_atm_grid ) then
             if ( len_trim(agcm_grid_area_file) > 0 ) then
               write(6,*)"define_grid_from_file: Reading grid area from ", &
                         trim(agcm_grid_area_file)
-              call flush(6)
+              flush(6)
               call read_AGCM_grid_area_file(trim(agcm_grid_area_file), area=area_data3)
               !--- The grid cell area read from this file is in meters squared
               !--- Normalize to the unit sphere assuming a radus of 6371220 meters
@@ -5089,7 +5272,7 @@ module ccc_esmf
               write(6,*)"define_grid_from_file: Normalized AGCM total grid area ",garea
             else
               write(6,*)"define_grid_from_file: AGCM grid area file is not available."
-              call flush(6)
+              flush(6)
             endif
           endif
           if ( associated(area_data3) ) then
@@ -5102,7 +5285,7 @@ module ccc_esmf
             endif
             write(6,'(a,g24.16)')"define_grid_from_file: ESMF grid total area is ",sum(area_data1)
             write(6,'(a,g24.16)')"define_grid_from_file: File grid total area is ",sum(area_data3)
-            call flush(6)
+            flush(6)
             !--- Overwrite area calculated via ESMF_FieldRegridGetArea with area read from a file
             area_data1 = area_data3
             deallocate(area_data3)
@@ -5149,7 +5332,7 @@ module ccc_esmf
 
         if (verbose > -10) then
           write(6,'(a,g24.16)')"define_grid_from_file: grid total area is ",sum(area_data1)
-          call flush(6)
+          flush(6)
         endif
 
         !--- Clean up area arrays
@@ -5312,6 +5495,273 @@ module ccc_esmf
       endif
 
     end function agcm_coords_available
+
+    subroutine define_esmf_grid(grid_id, grid_title, grid_type, center_latitudes, center_longitudes, &
+                                corner_latitudes, corner_longitudes, mask, normalized_cell_areas)
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        !> @author
+        !> Clint Seinen
+        !
+        !> Define an ESMF grid object and store it in cpl_grid(grid_id),
+        !   and grid_list(grid_id)
+        !
+        !   If no mask is provided, assumes no masking is needed and will
+        !   apply an integer flag of 1 everywhere, indicating that all cells
+        !   are to be included in remapping operations.
+        !
+        !   If no (normalized) cell areas are provided, let ESMF calculate
+        !   the areas from the lat/lons and store those on the grid object
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        implicit none
+
+        !~~~~~~~~
+        ! INPUTS
+        !~~~~~~~~
+        integer,                                        intent(in) :: grid_id
+        character(len=*),                               intent(in) :: grid_title
+        character(len=*),                               intent(in) :: grid_type             ! Either '1peri' or 'noperi'
+        real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: center_latitudes
+        real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: center_longitudes
+        real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: corner_latitudes
+        real(ESMF_KIND_R8),   dimension(:,:),           intent(in) :: corner_longitudes
+        real(ESMF_KIND_R8),   dimension(:,:), optional, intent(in) :: normalized_cell_areas ! normalized by RadiusOfEarth**2
+        integer(ESMF_KIND_I), dimension(:,:), optional, intent(in) :: mask                  ! @ cell centers
+
+        !~~~~~~~
+        ! LOCAL
+        !~~~~~~~
+        integer                            :: file_id_max, file_id, i, j
+        integer(ESMF_KIND_I)               :: num_lats, num_lons, esmf_one, esmf_two
+        integer(ESMF_KIND_I)               :: esmf_rc
+        character(128)                     :: strng, sfx, method
+        integer(ESMF_KIND_I), dimension(2) :: domain_decomp, upper_padding, lower_padding
+        integer(ESMF_KIND_I), allocatable, dimension(:,:) :: local_mask
+
+        ! pointers that will be used to assigne values to the grid via ESMF_GridGet*
+        integer(ESMF_KIND_I4), pointer, dimension(:,:)  :: pt_mask_at_grid_centers => null()
+        real(ESMF_KIND_R8), pointer, dimension(:,:)     :: pt_lons_at_grid_centers => null()
+        real(ESMF_KIND_R8), pointer, dimension(:,:)     :: pt_lats_at_grid_centers => null()
+        real(ESMF_KIND_R8), pointer, dimension(:,:)     :: pt_area_at_grid_centers => null()
+        real(ESMF_KIND_R8), pointer, dimension(:,:)     :: pt_lons_at_grid_corners => null()
+        real(ESMF_KIND_R8), pointer, dimension(:,:)     :: pt_lats_at_grid_corners => null()
+
+        ! if needed, define ESMF field to be used to derive the area and a pointer to point to it
+        type(ESMF_field) :: fld_derived_area
+        real(ESMF_KIND_R8), pointer, dimension(:,:) ::pt_derived_area_at_grid_centers => null()
+
+        method = "define_esmf_grid"
+        esmf_one = 1
+        esmf_two = 2
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Determine size and verify dimension sizes
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Note that we don't verify the bounds because the dimension size will
+        !   depend on the grid type
+        num_lons = size(center_latitudes, dim=1)
+        num_lats = size(center_latitudes, dim=2)
+
+        ! Longitude
+        if ((size(center_longitudes,1) /= num_lons) .or. (size(center_longitudes,2) /= num_lats)) then
+            write(stderr,*) "The given longitudes shape does not match the given latitude array!"
+            call err_exit(method,-1)
+        end if
+
+        ! Mask
+        allocate(local_mask(num_lons, num_lats))
+        if ( .not. present(mask)) then
+            ! assume all grid cells are to be included in remapping
+            local_mask = 1
+        else
+            if ((size(mask, dim=1) /= num_lons) .or. (size(mask, dim=2) /= num_lats)) then
+                write(stderr,*) "The given mask shape does not match the given latitude array!"
+                call err_exit(method,-1)
+            end if
+            local_mask = mask
+        end if
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Initialize the grid entry in the coupler's grid array
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! TODO: Assess what the file_name is used for
+        ! Find a unique suffix to apply to the file_name by first finding the maximum,
+        !   currently used suffix
+        file_id_max = 0
+        if ( n_grid_list > 0 ) then
+            do i = 1,n_grid_list
+                if (len_trim(cpl_grid(i)%file_name) < 1 ) cycle
+                strng = grid_desc_file_name(i, fid=file_id)
+                if ( trim(adjustl(strng)) == "internal" ) file_id_max = max(file_id, file_id_max)
+            end do
+        end if
+        file_id = file_id_max + 1
+        write(sfx,'("(",i3.3,")")') file_id ! cast the integer into a 3 digit, zero padded integer wrapped in ()
+
+        ! initialize meta data about grid
+        cpl_grid(grid_id)%file_name = "internal"//trim(sfx)
+        cpl_grid(grid_id)%title     = trim(adjustl(grid_title))
+        cpl_grid(grid_id)%nx        = num_lons
+        cpl_grid(grid_id)%ny        = num_lats
+        cpl_grid(grid_id)%size      = cpl_grid(grid_id)%nx*cpl_grid(grid_id)%ny
+        cpl_grid(grid_id)%edges     = 0
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Initialize grid and allocate storage for desired points
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        domain_decomp = (/1,1/) ! currently we assume that we are only using 1 mpi task for the coupler
+        lower_padding = (/0,0/) ! don't apply any lower limit padding
+        select case (grid_type)
+            case('noperi')
+                write(stdout,*) "Creating a non-periodic grid for ", trim(grid_title)
+                write(stdout,*) "   with nlons,nlats =", num_lons, num_lats
+                write(stdout,*) "   with grid id =", grid_id
+
+                ! padding applied to both dimensions (making room for corners)
+                upper_padding = (/1,1/)
+                grid_list(grid_id) = ESMF_GridCreateNoPeriDim(  maxIndex  = (/num_lons, num_lats/), &
+                                                                coordSys  = ESMF_COORDSYS_SPH_DEG,  &
+                                                                regDecomp = domain_decomp,          &
+                                                                indexflag = ESMF_INDEX_GLOBAL,      & ! when using more than 1 mpi task, this says that GLOBAL indices should be used
+                                                                gridEdgeLWidth = lower_padding,     &
+                                                                gridEdgeUWidth = upper_padding,     &
+                                                                name = cpl_grid(grid_id)%title,     &
+                                                                rc = esmf_rc)
+                if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+            case('1peri')
+                write(stdout,*) "Creating a 1 dim periodic grid for ", trim(grid_title)
+                write(stdout,*) "   with nlons,nlats =", num_lons, num_lats
+                write(stdout,*) "   with grid id =", grid_id
+
+                ! assuming we are periodic in longitudes and only apply padding for corners
+                !   in the non-periodic dim
+                upper_padding = (/0,1/)
+                grid_list(grid_id) = ESMF_GridCreate1PeriDim(   maxIndex = (/num_lons, num_lats/),  &
+                                                                coordSys = ESMF_COORDSYS_SPH_DEG,   &
+                                                                regDecomp = domain_decomp,          &
+                                                                indexflag = ESMF_INDEX_GLOBAL,      & ! when using more than 1 mpi task, this says that GLOBAL indices should be used
+                                                                gridEdgeLWidth = lower_padding,     &
+                                                                gridEdgeUWidth = upper_padding,     &
+                                                                name = cpl_grid(grid_id)%title,     &
+                                                                rc = esmf_rc)
+                if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+            case Default
+                write(stderr,*) "Unsupported grid type: ", grid_type
+                call err_exit(method,-2)
+        end select
+
+        ! TODO: assess if these are all needed
+        ! CENTER POINTS
+        call ESMF_GridAddCoord(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, rc = esmf_rc)
+        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+
+        ! CORNER POINTS
+        call ESMF_GridAddCoord(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CORNER, rc = esmf_rc)
+        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+
+        ! MASK AT CENTER POINTS
+        call ESMF_GridAddItem(grid_list(grid_id), itemflag = ESMF_GRIDITEM_MASK, &
+                                staggerloc = ESMF_STAGGERLOC_CENTER, rc = esmf_rc)
+        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+
+        ! AREA AT CENTER POINTS
+        if (present(normalized_cell_areas)) then
+            call ESMF_GridAddItem(grid_list(grid_id), itemflag = ESMF_GRIDITEM_AREA, &
+                                    staggerloc = ESMF_STAGGERLOC_CENTER, rc = esmf_rc)
+            if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        endif
+
+        !~~~~~~~~~~~~~~~~~~~~~~~
+        ! Assign values to grid
+        !~~~~~~~~~~~~~~~~~~~~~~~
+        ! LONGITUDE AT CENTERS
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=esmf_one, staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                farrayPtr = pt_lons_at_grid_centers, rc = esmf_rc)
+        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        write(stdout,*) "Cell center longitude size (lon,lat) = ", &
+                            size(pt_lons_at_grid_centers, dim=1), size(pt_lons_at_grid_centers, dim=2)
+        pt_lons_at_grid_centers = center_longitudes(:,:)
+
+        ! LATITUDE AT CENTERS
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=esmf_two, staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                farrayPtr = pt_lats_at_grid_centers, rc = esmf_rc)
+        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        write(stdout,*) "Cell center latitude size (lon,lat) = ", &
+                            size(pt_lats_at_grid_centers, dim=1), size(pt_lats_at_grid_centers, dim=2)
+        pt_lats_at_grid_centers = center_latitudes(:,:)
+
+        ! LONGITUDE AT CORNERS
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=esmf_one, staggerloc = ESMF_STAGGERLOC_CORNER, &
+                                farrayPtr = pt_lons_at_grid_corners, rc = esmf_rc)
+        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        write(stdout,*) "Cell corner longitude size (lon,lat) = ", &
+                            size(pt_lons_at_grid_corners, dim=1), size(pt_lons_at_grid_corners, dim=2)
+        pt_lons_at_grid_corners = corner_longitudes(:,:)
+
+        ! LATITUDE AT CORNERS
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=esmf_two, staggerloc = ESMF_STAGGERLOC_CORNER, &
+                                farrayPtr = pt_lats_at_grid_corners, rc = esmf_rc)
+        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        write(stdout,*) "Cell corner latitude size (lon,lat) = ", &
+                            size(pt_lats_at_grid_corners, dim=1), size(pt_lats_at_grid_corners, dim=2)
+        pt_lats_at_grid_corners = corner_latitudes(:,:)
+
+        ! MASK AT CENTERS
+        call ESMF_GridGetItem(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                itemflag = ESMF_GRIDITEM_MASK, farrayPtr = pt_mask_at_grid_centers, rc = esmf_rc)
+        if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        write(stdout,*) "Cell center mask size (lon,lat) = ", &
+                            size(pt_mask_at_grid_centers, dim=1), size(pt_mask_at_grid_centers, dim=2)
+        pt_mask_at_grid_centers = local_mask(:,:)
+
+        ! AREA AT CENTERS
+        !   (normalized by EarthsRadius**2)
+        if ( present(normalized_cell_areas) ) then
+            ! caller gave area.. use it
+            call ESMF_GridGetItem(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                    itemflag = ESMF_GRIDITEM_AREA, farrayPtr = pt_area_at_grid_centers, rc = esmf_rc)
+            if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+            write(stdout,*) "Cell center area size (lon,lat) = ", &
+                                size(pt_area_at_grid_centers, dim=1), size(pt_area_at_grid_centers, dim=2)
+            pt_area_at_grid_centers = normalized_cell_areas
+        else
+            ! caller didn't give area.. let ESMF calculate it and apply it to the grid
+            ! -- define field
+            fld_derived_area = ESMF_FieldCreate(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                                typekind = ESMF_TYPEKIND_R8, rc = esmf_rc)
+            if (esmf_rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+
+            ! -- get esmf to calculate the area and store it in the new field and get a pointer to it
+            call ESMF_FieldRegridGetArea(fld_derived_area, esmf_rc)
+            if (esmf_rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+            call ESMF_FieldGet(field = fld_derived_area, farrayPtr = pt_derived_area_at_grid_centers, rc = esmf_rc)
+            if (esmf_rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+
+            ! -- _now_ define the area item on the grid
+            call ESMF_GridAddItem(grid_list(grid_id), itemflag = ESMF_GRIDITEM_AREA, &
+                                    staggerloc = ESMF_STAGGERLOC_CENTER, rc = esmf_rc)
+            if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+
+            ! -- get a pointer to the area and store the derived values in it
+            call ESMF_GridGetItem(grid_list(grid_id), staggerloc = ESMF_STAGGERLOC_CENTER, &
+                                    itemflag = ESMF_GRIDITEM_AREA, farrayPtr = pt_area_at_grid_centers, rc = esmf_rc)
+            if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+            pt_area_at_grid_centers = pt_derived_area_at_grid_centers
+        endif
+
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Assign grid details to cpl_grid array
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        cpl_grid(grid_id)%grid => grid_list(grid_id)
+        allocate(cpl_grid(grid_id)%mask(num_lons, num_lats))
+        cpl_grid(grid_id)%mask = local_mask
+
+        !~~~~~~~~~~
+        ! Cleanup
+        !~~~~~~~~~~
+        deallocate(local_mask)
+
+    end subroutine define_esmf_grid
 
     !> Define a grid object using internal AGCM coordinate and mask data.
     !! This information is passed to the coupler from the AGCM at run time
@@ -5632,7 +6082,7 @@ module ccc_esmf
 
       if (verbose > -10) then
         write(6,*)"define_grid_from_agcm_coords:    Internal AGCM total grid area ",sum(area_data)
-        call flush(6)
+        flush(6)
       endif
 
       !--- Associate this grid with the cpl_grid array
@@ -5883,7 +6333,7 @@ module ccc_esmf
                   corn_lon(1,idx1+1),corn_lat(1,idx1+1),corn_lon(nxc-1,idx1+1),corn_lat(nxc-1,idx1+1)
               write(6,'("   NE corner: left boundary ",2f12.6," right boundary ",2f12.6)') &
                   corn_lon(2,idx1+1),corn_lat(2,idx1+1),corn_lon(nxc,idx1+1),corn_lat(nxc,idx1+1)
-              call flush(6)
+              flush(6)
             enddo
           endif
 
@@ -5900,7 +6350,7 @@ module ccc_esmf
           gtype = 'U'
           offset = (/1,0/)
           write(6,*)"define_grid_from_nemo_coords: Grid type U not currently supported"
-          call flush(6)
+          flush(6)
           call xit("define_grid_from_nemo_coords",-9)
 
           ! lon_name = "glamu"
@@ -5924,7 +6374,7 @@ module ccc_esmf
           gtype = 'V'
           offset = (/0,1/)
           write(6,*)"define_grid_from_nemo_coords: Grid type V not currently supported"
-          call flush(6)
+          flush(6)
           call xit("define_grid_from_nemo_coords",-9)
 
           ! lon_name = "glamv"
@@ -5949,7 +6399,7 @@ module ccc_esmf
           !--- The values for lon_corn_name, lat_corn_name and the values for the offset
           !--- need to be verified for the F grid
           write(6,*)"define_grid_from_nemo_coords: Grid type F not currently supported"
-          call flush(6)
+          flush(6)
           call xit("define_grid_from_nemo_coords",-9)
           gtype = 'F'
           offset = (/-1,0/)
@@ -5964,7 +6414,7 @@ module ccc_esmf
 
         case default
           write(6,*)"define_grid_from_nemo_coords: Invalid grid type ",gtype
-          call flush(6)
+          flush(6)
           call xit("define_grid_from_nemo_coords",-19)
 
       end select
@@ -6038,6 +6488,7 @@ module ccc_esmf
                                                     indexflag=ESMF_INDEX_GLOBAL,    &
                                                     name=trim(grid_title), &
                                                     rc=rc )
+
       lnum = __LINE__ ; call handle_ESMF_err(rc, &
           "Cannot create grid from NEMO coordinates", line=lnum, method=method)
 
@@ -6242,7 +6693,7 @@ module ccc_esmf
 
       if (verbose > -10) then
         write(6,*)"define_grid_from_nemo_coords:    Internal NEMO grid total area is ",sum(area_data2)
-        call flush(6)
+        flush(6)
       endif
 
       !--- Clean up area arrays
@@ -6487,4 +6938,194 @@ module ccc_esmf
         is_conservative = is_conservative .or. .true.
 
     end function is_conservative
+
+    subroutine test_define_esmf_grid(gridtype, gridname, lons, lats, lon_bnds, lat_bnds, mask, area, grid_id)
+        implicit none
+        character(*), intent(in) :: gridtype         ! Type ESM grid: either '1peri' or 'noperi'  
+        character(*), intent(in) :: gridname          ! Name of the grid in the ESMF object
+        integer, intent(in) :: grid_id 
+        real(dp), intent(in), dimension(:,:) :: lons  ! incoming lon at grid center
+        real(dp), intent(in), dimension(:,:) :: lats  ! incoming lats at grid center
+        real(dp), intent(in), dimension(:,:) :: lon_bnds  ! incoming lon at grid corners
+        real(dp), intent(in), dimension(:,:) :: lat_bnds  ! incoming lats at grid corners
+        real(dp), intent(in), dimension(:,:), optional :: area  ! optional incoming area 
+        integer(ESMF_KIND_I4), intent(in), dimension(:,:), optional :: mask  ! optional incoming (integer!) mask 
+        type(ESMF_grid) :: my_esmf_grid
+
+        real(ESMF_KIND_R8), pointer    :: ptr_grid_mid_lon(:,:) => null()
+        real(ESMF_KIND_R8), pointer    :: ptr_grid_mid_lat(:,:) => null()
+        real(ESMF_KIND_R8), pointer    :: ptr_grid_corn_lon(:,:) => null()
+        real(ESMF_KIND_R8), pointer    :: ptr_grid_corn_lat(:,:) => null()
+        real(ESMF_KIND_R8), pointer    :: ptr_grid_area(:,:) => null()
+        integer(ESMF_KIND_I4), pointer    :: ptr_grid_mask(:,:) => null()
+
+        integer :: file_id_max, file_id, i, j
+        character(128) :: strng, sfx, method
+        integer(ESMF_KIND_I) :: rc
+        integer(ESMF_KIND_I) :: nx, ny, gdims(2)
+        integer(ESMF_KIND_I) :: esmf_one, esmf_two, esmf_zero
+        esmf_one = 1
+        esmf_two = 2
+        esmf_zero = 0
+
+        file_id_max = 0
+        if ( n_grid_list > 0 ) then
+            do i = 1,n_grid_list
+                if (len_trim(cpl_grid(i)%file_name) < 1 ) cycle
+                strng = grid_desc_file_name(i, fid=file_id)
+                if ( trim(adjustl(strng)) == "internal" ) file_id_max = max(file_id, file_id_max)
+            end do
+        end if
+        file_id = file_id_max + 1
+        write(sfx,'("(",i3.3,")")') file_id ! cast the integer into a 3 digit, zero padded integer wrapped in ()
+
+        gdims = shape(lons) ! lons should be a 2D array, lon x lat
+        nx = gdims(1)
+        ny = gdims(2)
+        write(6,*) "DEFINING", gridtype, nx, ny
+        flush(6)
+
+        ! initialize meta data about grid
+        cpl_grid(grid_id)%file_name = "internal"//trim(sfx)
+        cpl_grid(grid_id)%title     = trim(adjustl(gridname))
+        cpl_grid(grid_id)%nx        = nx
+        cpl_grid(grid_id)%ny        = ny
+        cpl_grid(grid_id)%size      = cpl_grid(grid_id)%nx*cpl_grid(grid_id)%ny
+        cpl_grid(grid_id)%edges     = 0
+        select case(gridtype)
+            case('noperi')
+                ! Create a non perdioc grid object
+                grid_list(grid_id) = ESMF_GridCreateNoPeriDim(maxIndex=(/nx, ny/), &
+                        name=gridname, coordSys=ESMF_COORDSYS_SPH_DEG, &
+                        rc=rc)  
+                if (rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+            case('1peri')
+                grid_list(grid_id) = ESMF_GridCreate1PeriDim(maxIndex=(/nx, ny/), &
+                    coordSys=ESMF_COORDSYS_SPH_DEG, &
+                    indexflag=ESMF_INDEX_GLOBAL,    &
+                    name=gridname, rc=rc)
+                if (rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+            case Default
+                call xit("define_esmf_grid: gridtype must be one of '1peri' or 'noperi'",-1)
+        end select
+        ! Add center and corner coordinate references
+        ! Add grid centers
+        
+        ! Add center storage
+        call ESMF_GridAddCoord(grid_list(grid_id), staggerloc=ESMF_STAGGERLOC_CENTER, rc=rc)
+        if (rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        ! Get a pointer array for cell center lons
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=esmf_one, localDE=esmf_zero, &
+                                staggerloc=ESMF_STAGGERLOC_CENTER, &
+                                farrayPtr=ptr_grid_mid_lon, rc=rc)
+        if (rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        ptr_grid_mid_lon(:,:) = lons(:,:)
+        
+        !Get a pointer array for cell center lat 
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=esmf_two, localDE=esmf_zero, &
+                                staggerloc=ESMF_STAGGERLOC_CENTER, &
+                                farrayPtr=ptr_grid_mid_lat, rc=rc)
+        if (rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        ptr_grid_mid_lon = lats(:,:)
+        
+        ! Add grid corners
+        ! Add corner storage
+        call ESMF_GridAddCoord(grid_list(grid_id), staggerloc=ESMF_STAGGERLOC_CORNER, rc=rc)
+        if (rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        !--- Retrieve a pointer to the cell corner lon (dim 1) coordinate values
+        !--- add assign these values using input data
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=esmf_one, localDE=esmf_zero, &
+                               staggerloc=ESMF_STAGGERLOC_CORNER, &
+                               farrayPtr=ptr_grid_corn_lon, rc=rc)
+        if (rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        ptr_grid_corn_lon(:,:) = lon_bnds(:,:)
+
+        !--- Retrieve a pointer to the cell corner lat (dim 2) coordinate values
+        !--- add assign these values using data read from the file
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=esmf_two, localDE=esmf_zero, &
+                                staggerloc=ESMF_STAGGERLOC_CORNER, &
+                                farrayPtr=ptr_grid_corn_lat, rc=rc)
+        if (rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        ptr_grid_corn_lat = lat_bnds(:,:)   
+    
+        ! Add a mask reference, if it was passed
+        if ( present(mask) ) then
+            write(6,*) 'Adding mask to ', gridname, minval(mask), maxval(mask)
+            flush(6)
+            call ESMF_GridAddItem(grid_list(grid_id), itemflag=ESMF_GRIDITEM_MASK, &
+                                staggerloc=ESMF_STAGGERLOC_CENTER, rc=rc)
+            call ESMF_GridGetItem(grid_list(grid_id), &
+                                    staggerloc=ESMF_STAGGERLOC_CENTER, &
+                                    itemflag=ESMF_GRIDITEM_MASK, &
+                                    farrayPtr=ptr_grid_mask, rc=rc)
+            ptr_grid_mask(:,:) = mask(:,:)                           
+        endif
+        ! Add an area reference, if it was passed
+        if ( present(area) ) then
+            write(6,*) 'Adding area to ', gridname
+            flush(6)
+            call ESMF_GridAddItem(grid_list(grid_id), itemflag=ESMF_GRIDITEM_AREA, &
+                                staggerloc=ESMF_STAGGERLOC_CENTER, rc=rc)
+            call ESMF_GridGetItem(grid_list(grid_id), &
+                                    staggerloc=ESMF_STAGGERLOC_CENTER, &
+                                    itemflag=ESMF_GRIDITEM_AREA, &
+                                    farrayPtr=ptr_grid_area, rc=rc)
+            ptr_grid_area(:,:) = area(:,:)                           
+        endif
+    end subroutine test_define_esmf_grid
+
+    subroutine test_regrid(src_grid_id, dest_grid_id, input_field, output_field)
+        implicit none
+        ! INPUTS
+        integer, intent(in) :: src_grid_id, dest_grid_id
+        real(ESMF_KIND_R8), intent(in) :: input_field(:,:)
+
+        ! OUTPUTS
+        real(ESMF_KIND_R8), intent(inout) :: output_field(:,:)
+
+        ! LOCAL
+        type(ESMF_field) :: source_fld, dest_fld
+        real(ESMF_KIND_R8), pointer :: ptr_source_fld(:,:) => null()
+        real(ESMF_KIND_R8), pointer :: ptr_dest_fld(:,:) => null()
+        integer(ESMF_KIND_I) :: rc
+        type(ESMF_routeHandle) :: rh
+
+        ! create source grid field
+        source_fld = ESMF_FieldCreate(grid_list(src_grid_id), staggerloc=ESMF_STAGGERLOC_CENTER, &
+                                        typekind=ESMF_TYPEKIND_R8, rc=rc)
+        if (rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+
+        call ESMF_FieldGet(field=source_fld, farrayPtr=ptr_source_fld, rc=rc)
+        if (rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+        ptr_source_fld(:,:) = input_field(:,:)
+
+        ! create dest grid field
+        dest_fld = ESMF_FieldCreate(grid_list(dest_grid_id), staggerloc=ESMF_STAGGERLOC_CENTER, &
+                                        typekind=ESMF_TYPEKIND_R8, rc=rc)
+        if (rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+
+        ! generate a regridding route handle
+        call ESMF_FieldRegridStore(srcField=source_fld, &
+                           dstField=dest_fld, &
+                           unmappedaction=ESMF_UNMAPPEDACTION_IGNORE, &
+                           regridmethod=ESMF_REGRIDMETHOD_CONSERVE, &
+                           normType=ESMF_NORMTYPE_FRACAREA, &
+                           routeHandle=rh, rc=rc)
+        if (rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+
+        ! regrid!
+        call ESMF_FieldRegrid(source_fld, dest_fld, routeHandle = rh, zeroregion=ESMF_REGION_TOTAL, rc=rc)
+        if (rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+
+        ! retrieve remapped array
+        call ESMF_FieldGet(field=dest_fld, farrayPtr=ptr_dest_fld, rc=rc)
+        if (rc /= ESMF_SUCCESS) call ESMF_Finalize(endflag=ESMF_END_ABORT)
+
+        ! store remapped array
+        output_field(:,:) = ptr_dest_fld(:,:)
+
+        write(stdout,*) "Regrid complete!"
+        flush(stdout)
+
+    end subroutine test_regrid
 end module ccc_esmf

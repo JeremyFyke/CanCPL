@@ -1,5 +1,4 @@
 module cpl_main_mod
-
   use mpi
 
   use ESMF
@@ -21,6 +20,11 @@ module cpl_main_mod
   use com_cpl,  only : comm_coupler_horz_dims, nlon_a, nlat_a, olap_a, nlon_o, nlat_o, olap_o
   use com_cpl,  only : nlon_i, nlat_i, olap_i
   use com_cpl,  only : init_common_coupler_parameters
+  use com_cpl,  only : stdout, stdin, stderr
+
+  ! TODO: assess placement of these various things and see if we can better organize things
+  use com_cpl,      only : cpl_river_route
+  use river_route,  only : river_routing_init, write_river_route_restart
 
   use ccc_io, only : dump_farray
   use store
@@ -123,6 +127,14 @@ module cpl_main_mod
   integer, external :: me32o64, inteflt
   integer :: intsize, machine
   common /machtyp/ machine, intsize
+
+  ! Options to control river-routing in CanCPL
+  !     If activated (cpl_river_route = .true.) the coupler expects to receive runoff overland from the AGCM,
+  !     and uses that to calculate river outflow at the continental edges. If deactivated, expectes to receive
+  !     the river outflow directly from the AGCM.
+  character(len=256), public :: cpl_river_param_file       = "cpl_river_parameters.nc"
+  character(len=256), public :: cpl_river_restart_file_in  = "cpl_river_restart.nc"
+  character(len=256), public :: cpl_river_restart_file_out = "cpl_river_restart_out.nc"
 
 contains
 
@@ -293,6 +305,7 @@ contains
                          water_flux,    &
                          heat_flux,     &
                          windspeed,     &
+                         ice_sens,      &
                          ice_melt,      &
                          pressure,      &
                          tracer
@@ -304,6 +317,7 @@ contains
                             water_flux,    &
                             heat_flux,     &
                             windspeed,     &
+                            ice_sens,      &
                             ice_melt,      &
                             pressure,      &
                             tracer
@@ -313,6 +327,7 @@ contains
     water_flux    = "conservative"
     heat_flux     = "conservative"
     windspeed     = "conservative"
+    ice_sens      = "bilinear"
     ice_melt      = "conservative"
     pressure      = "conservative"
     tracer        = "conservative"
@@ -337,6 +352,7 @@ contains
     ocean_regrid_methods%water_flux    = water_flux
     ocean_regrid_methods%heat_flux     = heat_flux
     ocean_regrid_methods%windspeed     = windspeed
+    ocean_regrid_methods%ice_sens      = ice_sens
     ocean_regrid_methods%ice_melt      = ice_melt
     ocean_regrid_methods%pressure      = pressure
     ocean_regrid_methods%tracer        = tracer
@@ -404,7 +420,7 @@ contains
     !--- Process and return if this event is a special op
     if ( special_ops(event_id) ) return
 
-    if ( atm_forcing_from_file ) then
+    if ( .not. use_nemo ) then
       !--- Do not transfer any fields destined for the ocean
       !--- These fields will exist but are only meant to be written
       !--- to the coupler history file
