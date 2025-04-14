@@ -58,6 +58,7 @@ module field_ops
     character(len=24) ::  momentum_flux !< Method for momentum fluxes (e.g. wind stress)
     character(len=24) ::  water_flux    !< Method for freshwater fluxes (e.g. precip/evap)
     character(len=24) ::  heat_flux     !< Method for heat fluxes and related quantities (e.g. insolation)
+    character(len=24) ::  solar_flux    !< Method for solar radiation (Qsr) 
     character(len=24) ::  windspeed     !< Method for wind speed modulus (not stress)
     character(len=24) ::  ice_sens      !< Method for non-Solar sensitivity over ice
     character(len=24) ::  ice_melt      !< Method for ice melt quantities
@@ -806,7 +807,7 @@ module field_ops
             call  ReadRecord_nemo_err("FSGO_atm", -1)
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("FSGO_atm", wrk1, "O_QsrOce", wrk2, ocean_regrid_methods%heat_flux)
+            call local_regrid_Field("FSGO_atm", wrk1, "O_QsrOce", wrk2, ocean_regrid_methods%solar_flux)
 
           case ("O_QsrIce")
             !--- Solar heat flux over ice (jpr_qsrice=14)
@@ -817,7 +818,7 @@ module field_ops
             call  ReadRecord_nemo_err("FSGI_atm", -1)
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("FSGI_atm", wrk1, "O_QsrIce", wrk2, ocean_regrid_methods%heat_flux)
+            call local_regrid_Field("FSGI_atm", wrk1, "O_QsrIce", wrk2, ocean_regrid_methods%solar_flux)
 
           case ("O_QsrMix")
             !--- Mixed Solar heat flux over ocean (jpr_qsrmix=15)
@@ -835,14 +836,18 @@ module field_ops
             !--- and so is associated with ocn_gid since that was the data origin
             !--- SICN is held constant in the AGCM over its coupling interval so this
             !--- value should be consistent with FSGO and FSGI
-            nwrds = store_readRecord("SICN_atm", ocn_gid, wrk3, idx=-1)
+            if ( atm_forcing_from_file ) then
+                 nwrds = store_readRecord("SICN_atm", atm_gid, wrk3, idx=-1)
+            else
+                 nwrds = store_readRecord("SICN_atm", ocn_gid, wrk3,idx=-1)
+            endif
             call  ReadRecord_nemo_err("SICN_atm", -1)
 
             !--- O_QsrMix = (1-SICN_atm)*FSGO_atm + SICN_atm*FSGI_atm
             wrk1 = (1.0_8-wrk3)*wrk1 + wrk3*wrk2
 
             !--- Interpolate this onto the OCN grid
-            call local_regrid_Field("FSGO_atm", wrk1, "O_QsrMix", wrk2, ocean_regrid_methods%heat_flux)
+            call local_regrid_Field("FSGO_atm", wrk1, "O_QsrMix", wrk2, ocean_regrid_methods%solar_flux)
 
           case ("O_QnsOce")
             !--- Non-Solar heat flux over ocean (jpr_qnsoce=16)
@@ -900,7 +905,11 @@ module field_ops
             !--- and so is associated with ocn_gid since that was the data origin
             !--- SICN is held constant in the AGCM over its coupling interval so this
             !--- value should be consistent with FSGO and FSGI
-            nwrds = store_readRecord("SICN_atm", ocn_gid, wrk5, idx=-1)
+            if ( atm_forcing_from_file ) then
+                 nwrds = store_readRecord("SICN_atm", atm_gid, wrk5, idx=-1)
+            else
+                 nwrds = store_readRecord("SICN_atm", ocn_gid, wrk5,idx=-1)
+            endif
             call  ReadRecord_nemo_err("SICN_atm", -1)
 
             src_fld_name = "O_QnsMix"
@@ -966,7 +975,11 @@ module field_ops
             call  ReadRecord_nemo_err("BWGO_atm", -1)
             nwrds = store_readRecord("BWGI_atm", atm_gid, wrk4, idx=-1)
             call  ReadRecord_nemo_err("BWGI_atm", -1)
-            nwrds = store_readRecord("SICN_atm", ocn_gid, wrk5, idx=-1)
+            if ( atm_forcing_from_file ) then
+                 nwrds = store_readRecord("SICN_atm", anygid, wrk5, idx=-1)
+            else
+                 nwrds = store_readRecord("SICN_atm", ocn_gid, wrk5,idx=-1)
+            endif
             call  ReadRecord_nemo_err("SICN_atm", -1)
 
             src_fld_name = "RAIN_atm+SNOW_atm-BWGO_atm-BWGI_atm"
@@ -991,8 +1004,11 @@ module field_ops
             call  ReadRecord_nemo_err("RAIN_atm", -1)
             nwrds = store_readRecord("SNOW_atm", atm_gid, wrk3, idx=-1)
             call  ReadRecord_nemo_err("SNOW_atm", -1)
-            nwrds = store_readRecord("SICN_atm", ocn_gid, wrk4, idx=-1)
-            call  ReadRecord_nemo_err("SICN_atm", -1)
+            if ( atm_forcing_from_file ) then
+                 nwrds = store_readRecord("SICN_atm", atm_gid, wrk4, idx=-1)
+            else
+                 nwrds = store_readRecord("SICN_atm", ocn_gid, wrk4,idx=-1)
+            endif
 
             !--- RAIN + SNOW - BWGI
             wrk1 = wrk2 + wrk3 - wrk1
