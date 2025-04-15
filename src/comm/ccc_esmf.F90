@@ -2014,7 +2014,8 @@ module ccc_esmf
           call check_remap_global_sum(id)
 
           if ( regrid_list(id)%src_grid_id == id_atm_grid .and. &
-               regrid_list(id)%dst_grid_id == id_ocn_grid ) then
+               regrid_list(id)%dst_grid_id == id_ocn_grid .and. &
+                trim(regrid_method).eq."conservative" ) then
             !--- This is a remap operation from the AGCM to the OCEAN
 
             !--- Extract the src_frac from this regrid operation to compare with fland
