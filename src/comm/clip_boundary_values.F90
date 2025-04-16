@@ -101,6 +101,9 @@ subroutine apply_clipping_gt_sic_sicn(gtrow, gtano, sicrow, sicnrow, flnd, ilg, 
       ! Clip at freezing point and add anomaly
       gtrow(i) = max(gtrow(i), t_freeze_local) + gtano(i)
 
+      ! convert input SICi(kg/m2 over seaice) to SICio (kg/m2 over seaice+water)
+      sicrow(i) = sicrow(i)*sicnrow(i)
+
       ! clip at (0...1)
       sicnrow(i) = max(0., min(sicnrow(i),1.))
 
