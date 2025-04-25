@@ -456,6 +456,10 @@ module com_cpl
   real(kind=8), pointer, public :: nemo_vmask(:,:) !< Ocean/land mask on the V grid
   real(kind=8), pointer, public :: nemo_fmask(:,:) !< Ocean/land mask on the F grid
 
+ !--- nemo_tmask remapped to spectral for verification
+  real(kind=8), pointer, public :: nemo_tmask_spc(:,:)  !< Ocean/land mask on the spectral grid
+  real(kind=8), pointer, public :: diff_flno_spc(:,:)   !< land mask diff (atm - ocn) on the spectral grid
+
   integer(kind=4), save, public :: nemo_n_send_var=0
   character(32),   pointer, public :: nemo_send_var(:) !< A list of variable names sent from NEMO to the coupler
                                                        !! This list is defined at run time in nemo subroutine

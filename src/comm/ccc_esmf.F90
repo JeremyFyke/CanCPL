@@ -4635,6 +4635,45 @@ module ccc_esmf
         endif
       endif
 
+      !--- Remap nemo_tmask onto spectral grid for verification purposes
+      ! Begin the regrid process on ocn -> spc
+      call find_regrid_id(id = tmp_regrid_id, src_grid_name = "NEMO", dst_grid_name = "AGCM", &
+                          regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
+                          src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
+                          src_grid_id = id_ocn_grid, dst_grid_id = id_atm_grid,                                   &
+                          create = .true.)
+
+      ! allocate space for the input/output buffer of the regrid
+      allocate(wrk_array(max(size_atm_grid, size(nemo_tmask))))
+
+      ! fill input buffer with source field (nemo binary mask)
+      wrk_array(1:nemo_jpiglo*nemo_jpjglo) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
+
+      ! execute the regrid
+      call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
+                              src_olap = olap_o, dst_olap = olap_a, missing_value = 0.0_8)
+      
+      ! reshape and send it to global namespace
+      nemo_tmask_spc(:,:) = reshape(wrk_array(1:atm_nlon*atm_nlat), (/atm_nlon, atm_nlat/))
+
+      ! ensure the bounds don't go beyond [0, 1]
+      where(nemo_tmask_spc < 0)
+        nemo_tmask_spc = 0
+      endwhere
+      
+      where(nemo_tmask_spc > 1)
+        nemo_tmask_spc = 1
+      endwhere
+
+      ! not sure if this is necessary as yin and yang are the same size, but dealloc to be careful
+      deallocate(wrk_array)
+
+      !--- compute difference in each model's land mask
+      call diff_land_fraction(atm_fland, nemo_tmask_spc, diff_flno_spc, rc)
+      if ( rc /= 0 ) then
+          call err_exit("init_grids: diff land fraction failed on spectral grid", -1)
+      end if
+
       !--- Initiate river routing grid if necessary
       id_river_grid = -1
       if ( cpl_river_route ) then
@@ -7128,4 +7167,88 @@ module ccc_esmf
         flush(stdout)
 
     end subroutine test_regrid
+
+    subroutine validate_fland(diff_fland, return_code)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Given a difference in land fraction (atm - ocn) on the atmosphere grid,
+        ! check for inconsistencies
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        implicit none
+
+        !~~~~~~~~~
+        ! Outputs
+        !~~~~~~~~~
+        integer(isp), intent(out) :: return_code
+
+        !~~~~~~~
+        ! INPUTS
+        !~~~~~~~
+        real(kind = dp), dimension(:,:), intent(in) :: diff_fland
+
+        !~~~~~~~
+        ! LOCAL
+        !~~~~~~~
+        real(kind = dp), allocatable, dimension(:,:) :: diff_fland_abs
+        integer(isp) :: ndiff, idx1, idx2, nlon, nlat
+        real(kind=dp) :: tol_fland=1e-2
+
+        return_code = -1
+
+        nlon = size(diff_fland,dim=1)
+        nlat = size(diff_fland,dim=2)
+        allocate(diff_fland_abs(nlon,nlat))
+        diff_fland_abs(:,:) = diff_fland
+        where (diff_fland_abs < 0.0_8) diff_fland_abs = -diff_fland_abs
+
+        !--- Count the number of grid cells the have different fland values between
+        !--- those passed from the AGCM and those calculated in the coupler
+        ndiff = count(diff_fland_abs > tol_fland)
+        write(stdout,*)"validate_fland: Max of abs(atm_land_frac-(1-ocean_tmask)) is ",maxval(diff_fland_abs)
+        
+        if ( ndiff > 0 ) then
+            !--- If any AGCM cells have a different fland value between that which
+            !--- is passed from the AGCM and that which is calculated in the coupler
+            !--- then flag as a fatal error
+            write(stdout,*) "compare_land_fraction: **EE** ",ndiff," FLAND values are inconsistent with NEMO tmask"
+            write(stdout,*)"    FLAND maximum difference  ",maxval(diff_fland_abs)
+    
+            do idx1=1,nlon
+                do idx2=1,nlat
+                    if ( abs(diff_fland(idx1,idx2)) > tol_fland ) then
+                        ! print out the values that don't agree
+                        write(stdout,'(2i6,a,2f12.6,a,g16.8)')idx1,idx2, &
+                            "  diff = ",diff_fland(idx1,idx2)
+                    endif
+                enddo
+            enddo
+            flush(stdout)
+        else 
+            return_code = 0
+        endif
+    end subroutine validate_fland
+
+    subroutine validate_land_fraction_spectral()
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Given a difference in land fraction (atm - ocn) on the yin-yang grid,
+        ! check for inconsistencies. Overlays validate_fland for yin and yang.
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        use com_cpl, only : diff_flno_spc
+        implicit none
+
+        !~~~~~~~~~
+        ! Locals
+        !~~~~~~~~~
+        integer(isp) :: rc
+        logical :: enforce_land_mask_match = .true.
+
+        call validate_fland(diff_flno_spc, rc)
+        !--- check the error code      
+        if ( enforce_land_mask_match ) then
+            if ( rc /= 0 ) then
+                call err_exit("validate_land_fractions_spectral: mismatch between atmos land mask and ocean tmask on spectral grid", -1)
+            endif
+        endif
+
+    end subroutine validate_land_fraction_spectral
+
 end module ccc_esmf
