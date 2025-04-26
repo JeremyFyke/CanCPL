@@ -537,6 +537,9 @@ module com_cpl
 
   !> atm_fland is the fractional land mask that is used in the agcm (0..1)
   real(kind=8), pointer, public :: atm_fland(:)
+  
+  !> 2d field used for consistency check of land mask
+  real(kind=8), pointer, public :: atm_flno_2d(:,:)
 
   !> atm_cv_lmask is a "conservative" land mask the is 0 over cells that are
   !! all or partial water and 2 over cells that are land only, determined
@@ -3198,6 +3201,16 @@ module com_cpl
               write(6,*)"cpl_define_global_parameters: nemo_fmask  ones = ",count(nemo_fmask == 1.0_8)
               write(6,*)"cpl_define_global_parameters: nemo_fmask  NaNs = ",count(nemo_fmask /= nemo_fmask)
             endif
+
+            if ( my_group%id == id_coupler ) then
+              if ( associated(nemo_tmask_spc) ) deallocate(nemo_tmask_spc)
+              allocate( nemo_tmask_spc( nlon_a,  nlat_a ) )
+              if ( associated(diff_flno_spc) ) deallocate(diff_flno_spc)
+              allocate( diff_flno_spc( nlon_a,  nlat_a ) )
+              if ( associated(atm_flno_2d) ) deallocate(atm_flno_2d)
+              allocate( atm_flno_2d( nlon_a,  nlat_a ) )
+            endif
+
           endif
         endif
       else
