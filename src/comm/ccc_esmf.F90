@@ -2090,33 +2090,33 @@ module ccc_esmf
                     flush(6)
 
                     !--- Dump the atm_fland, cpl_fland and their difference to a netcdf file
-                    call ncdf_open(ncfid, "cpl_fland_info.nc", "create")
-                    call get_atm_lon_1d(alon, overlap=.true.)
-                    call get_atm_lat_1d(alat)
-                    call ncdf_add_coord(ncfid, ncxid, ncx_dim_id, "lon", vals=alon)
-                    call ncdf_add_coord(ncfid, ncyid, ncy_dim_id, "lat", vals=alat)
-                    cell_frac = 0.0_8
-                    cell_frac = reshape(atm_fland, (/nxa+1,nya/))
-                    call ncdf_add_var(ncfid, ncvid1, "fland_atm", (/ncxid,ncyid/), vals=cell_frac)
-                    call ncdf_add_att(ncfid, ncvid1, "long_name", "fland received from the AGCM")
-                    cell_frac = reshape(cpl_fland, (/nxa+1,nya/))
-                    call ncdf_add_var(ncfid, ncvid2, "fland_cpl", (/ncxid,ncyid/), vals=cell_frac)
-                    call ncdf_add_att(ncfid, ncvid2, "long_name", "fland calculated in the coupler")
-                    cell_frac = reshape(diff_fland, (/nxa+1,nya/))
-                    call ncdf_add_var(ncfid, ncvid3, "fland_diff", (/ncxid,ncyid/), vals=cell_frac)
-                    call ncdf_add_att(ncfid, ncvid3, "long_name", "difference fland_atm - fland_cpl")
-                    call ncdf_close(ncfid)
-                    write(6,*)"find_regrid_id: Created file cpl_fland_info.nc containing FLAND values"
+                    ! call ncdf_open(ncfid, "cpl_fland_info.nc", "create")
+                    ! call get_atm_lon_1d(alon, overlap=.true.)
+                    ! call get_atm_lat_1d(alat)
+                    ! call ncdf_add_coord(ncfid, ncxid, ncx_dim_id, "lon", vals=alon)
+                    ! call ncdf_add_coord(ncfid, ncyid, ncy_dim_id, "lat", vals=alat)
+                    ! cell_frac = 0.0_8
+                    ! cell_frac = reshape(atm_fland, (/nxa+1,nya/))
+                    ! call ncdf_add_var(ncfid, ncvid1, "fland_atm", (/ncxid,ncyid/), vals=cell_frac)
+                    ! call ncdf_add_att(ncfid, ncvid1, "long_name", "fland received from the AGCM")
+                    ! cell_frac = reshape(cpl_fland, (/nxa+1,nya/))
+                    ! call ncdf_add_var(ncfid, ncvid2, "fland_cpl", (/ncxid,ncyid/), vals=cell_frac)
+                    ! call ncdf_add_att(ncfid, ncvid2, "long_name", "fland calculated in the coupler")
+                    ! cell_frac = reshape(diff_fland, (/nxa+1,nya/))
+                    ! call ncdf_add_var(ncfid, ncvid3, "fland_diff", (/ncxid,ncyid/), vals=cell_frac)
+                    ! call ncdf_add_att(ncfid, ncvid3, "long_name", "difference fland_atm - fland_cpl")
+                    ! call ncdf_close(ncfid)
+                    ! write(6,*)"find_regrid_id: Created file cpl_fland_info.nc containing FLAND values"
 
-                    !--- Dump the fland value that is calculated in the coupler to a
-                    !--- CCCma binary file (with values inverted so that 1=ocean, 0=land)
-                    cpl_fland = 1.0_8 - cpl_fland
-                    where( cpl_fland > 1.0_8 ) cpl_fland = 1.0_8
-                    where( cpl_fland < 1e-14 ) cpl_fland = 0.0_8
-                    call dump_farray("SRCF", cpl_fland, nx=nxa+1, ny=nya, fname="cpl_fland")
-                    write(6,*)"find_regrid_id: Created CCCma binary file cpl_fland"
-                    write(6,*)"  This file contains the value of fland calculated in the coupler"
-                    flush(6)
+                    ! !--- Dump the fland value that is calculated in the coupler to a
+                    ! !--- CCCma binary file (with values inverted so that 1=ocean, 0=land)
+                    ! cpl_fland = 1.0_8 - cpl_fland
+                    ! where( cpl_fland > 1.0_8 ) cpl_fland = 1.0_8
+                    ! where( cpl_fland < 1e-14 ) cpl_fland = 0.0_8
+                    ! call dump_farray("SRCF", cpl_fland, nx=nxa+1, ny=nya, fname="cpl_fland")
+                    ! write(6,*)"find_regrid_id: Created CCCma binary file cpl_fland"
+                    ! write(6,*)"  This file contains the value of fland calculated in the coupler"
+                    ! flush(6)
                     if (landfrac_bug) call xit("find_regrid_id",-6)
                   endif
                 else
@@ -7287,36 +7287,45 @@ module ccc_esmf
         ! Locals
         !~~~~~~~~~
         integer(isp) :: rc
-        logical :: enforce_land_mask_match = .true.
+        real(kind = dp), dimension(:,:) :: fland_cpl
+        logical :: enforce_land_mask_match = .true
 
         call validate_fland(diff_flno_spc, rc)
         !--- check the error code      
         if ( rc /= 0 ) then
-            if ( enforce_land_mask_match ) then
-                !--- Dump the atm_fland, cpl_fland and their difference to a netcdf file
-                call ncdf_open(ncfid, "cpl_fland_info.nc", "create")
-                call get_atm_lon_1d(alon, overlap=.true.) !change to false?
-                call get_atm_lat_1d(alat)
-                call ncdf_add_coord(ncfid, ncxid, ncx_dim_id, "lon", vals=alon)
-                call ncdf_add_coord(ncfid, ncyid, ncy_dim_id, "lat", vals=alat)
-                call ncdf_add_var(ncfid, ncvid1, "fland_atm", (/ncxid,ncyid/), vals=atm_flno_2d)
-                call ncdf_add_att(ncfid, ncvid1, "long_name", "fland received from the AGCM")
-                call ncdf_add_var(ncfid, ncvid2, "fland_cpl", (/ncxid,ncyid/), vals=nemo_tmask_spc)
-                call ncdf_add_att(ncfid, ncvid2, "long_name", "fland calculated in the coupler")
-                call ncdf_add_var(ncfid, ncvid3, "fland_diff", (/ncxid,ncyid/), vals=diff_flno_spc)
-                call ncdf_add_att(ncfid, ncvid3, "long_name", "difference fland_atm - fland_cpl")
-                call ncdf_close(ncfid)
-                write(stdout,*)"find_regrid_id: Created file cpl_fland_info.nc containing FLAND values"
+            !--- Dump the atm_fland, cpl_fland and their difference to a netcdf file
+            call ncdf_open(ncfid, "cpl_fland_info.nc", "create")
+            call get_atm_lon_1d(alon, overlap=.false.)
+            call get_atm_lat_1d(alat)
+            call ncdf_add_coord(ncfid, ncxid, ncx_dim_id, "lon", vals=alon)
+            call ncdf_add_coord(ncfid, ncyid, ncy_dim_id, "lat", vals=alat)
 
-                !--- Dump the fland value that is calculated in the coupler to a
-                !--- CCCma binary file (with values inverted so that 1=ocean, 0=land)
-                ! cpl_fland = 1.0_8 - cpl_fland
-                ! where( cpl_fland > 1.0_8 ) cpl_fland = 1.0_8
-                ! where( cpl_fland < 1e-14 ) cpl_fland = 0.0_8
-                ! call dump_farray("SRCF", cpl_fland, nx=nxa+1, ny=nya, fname="cpl_fland")
-                ! write(stdout,*)"find_regrid_id: Created CCCma binary file cpl_fland"
-                ! write(stdout,*)"  This file contains the value of fland calculated in the coupler"
-                flush(stdout)
+            call ncdf_add_var(ncfid, ncvid1, "fland_atm", (/ncxid,ncyid/), vals=atm_flno_2d)
+            call ncdf_add_att(ncfid, ncvid1, "long_name", "fland received from the AGCM")
+
+            allocate(fland_cpl(alon,alat))
+            fland_cpl = 1 - nemo_tmask_spc
+            call ncdf_add_var(ncfid, ncvid2, "fland_cpl", (/ncxid,ncyid/), vals=nemo_tmask_spc)
+            call ncdf_add_att(ncfid, ncvid2, "long_name", "fland calculated in the coupler")
+            deallocate(fland_cpl)
+
+            call ncdf_add_var(ncfid, ncvid3, "fland_diff", (/ncxid,ncyid/), vals=diff_flno_spc)
+            call ncdf_add_att(ncfid, ncvid3, "long_name", "difference fland_atm - fland_cpl")
+
+            call ncdf_close(ncfid)
+            write(stdout,*)"find_regrid_id: Created file cpl_fland_info.nc containing FLAND values"
+
+            !--- Dump the fland value that is calculated in the coupler to a
+            !--- CCCma binary file (with values inverted so that 1=ocean, 0=land)
+            ! cpl_fland = 1.0_8 - cpl_fland
+            ! where( cpl_fland > 1.0_8 ) cpl_fland = 1.0_8
+            ! where( cpl_fland < 1e-14 ) cpl_fland = 0.0_8
+            ! call dump_farray("SRCF", cpl_fland, nx=nxa+1, ny=nya, fname="cpl_fland")
+            ! write(stdout,*)"find_regrid_id: Created CCCma binary file cpl_fland"
+            ! write(stdout,*)"  This file contains the value of fland calculated in the coupler"
+            flush(stdout)
+
+            if ( enforce_land_mask_match ) then
                 call err_exit("validate_land_fractions_spectral: mismatch between atmos land mask and ocean tmask on spectral grid", -1)
             endif
         endif
