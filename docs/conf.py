@@ -45,7 +45,7 @@ if return_code != 0: sys.exit(return_code)
 extensions = [
      'sphinx.ext.mathjax',
      'sphinxcontrib.autodoc_doxygen',
-     'sphinxfortran.fortran_domain',
+    #  'sphinxfortran.fortran_domain',
 ]
 
 sphinx_build_mode = 'html'
