@@ -31,7 +31,8 @@ or instantaneous value. **needs review from nemo/canam experts!**
 Transformations performed on fields before the regrid. The resulting field is the quantity that actually enters the ESMF FieldRegrid operation.
 A blank cell under **Pre-proc** indicates that the **Field Sent** is remapped directly.
 
-**Remap Options**: flags and options passed to the ESMF FieldRegrid objects. 
+**Remap Options**: 
+flags and options passed to the ESMF FieldRegrid objects. 
  * short hand for the regrid method:
 
    * cv = conservative
@@ -47,8 +48,10 @@ A blank cell under **Pre-proc** indicates that the **Field Sent** is remapped di
 
 **Post-proc**: Transformations performed on fields after the regrid.
 
-**Destination**: corresponding names of fields after the regrid; passed to the component models. **add component internal names**
-  Note that some **Fields Sent** have multiple **Destination** entries. Transformations and remap settings may differ with destination.  
+**Destination**: 
+corresponding names of fields after the regrid; passed to the component models. 
+Note that some **Fields Sent** have multiple **Destination** entries. Transformations and remap settings may differ with destination.  
+**add component internal names**
 
 **Source**: Corresponding names of fields before the regrid; received from the component models. **add component internal names**
 
@@ -59,6 +62,8 @@ See ``namelist_cfg`` and ``namelist_ref``.
 
 Heat budget correction
 ----------------------
+
+`Source code for heat budget correction. <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1276>`_
 
 Heat budget (:math:`E-P-R`) is calculated and the excess (deficit) is added to (subtracted from) O_QnsMix. 
 
@@ -131,7 +136,8 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - O_OTaux1
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L663>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | VFSO_atm_{YY}
        | VFSOROL
      - Meridional Atm-Ocn Wind Stress
@@ -145,7 +151,8 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - O_OTauy1
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L678>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | UFSI_atm_{YY}
        | UFSIROL
      - Zonal Atm-Ice Wind Stress
@@ -159,7 +166,8 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - O_ITaux1
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L693>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | VFSI_atm_{YY}
        | VFSIROL
      - Meridional Atm-Ice Wind Stress
@@ -173,7 +181,8 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - O_ITauy1
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L708>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | ROF_atm_{YY}
        | ROFROL
      - Total Runoff in land
@@ -218,7 +227,8 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - O_QsrMix
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L753>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | FSGO_atm_{YY}
        | FSGOROL
      - Solar Flux over Ocean
@@ -234,7 +244,8 @@ Fields sent by CanAMg
      - | (yin + yang) / seam correction
        | :ref:`heat-budget`
      - O_QnsMix
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L811>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | FSGI_atm_{YY}
        | FSGIROL
      - Solar Flux over Sea Ice
@@ -248,7 +259,7 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - O_QsrIce
-     - 
+     - | Source code links: `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | FSGI_atm_{YY}
        | FSGIROL
      - Solar Flux over Sea Ice
@@ -263,7 +274,8 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - O_QsrMix
-     -  
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L753>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | FSGI_atm_{YY}
        | FSGIROL
      - Solar Flux over Sea Ice
@@ -277,7 +289,8 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - O_QnsIce
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L775>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | FSGI_atm_{YY}
        | FSGIROL
      - Solar Flux over Sea Ice
@@ -293,7 +306,8 @@ Fields sent by CanAMg
      - | (yin + yang) / seam correction
        | :ref:`heat-budget`
      - O_QnsMix
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L753>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | PMSL_atm_{YY}
        | PMSLROL
      - Mean Sea Level Pressure
@@ -307,7 +321,8 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - O_MSLP
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1219>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | SWMX_atm_{YY}
        | SWAROL
      - 10 meter wind
@@ -321,7 +336,7 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - O_Wind10
-     - 
+     - | Source code links: `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | CO2_atm_{YY}
        | XSRFROW(:,iCO2)
      - CO2 Concentration (from ATM)
@@ -336,7 +351,8 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - O_AtmCO2
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1204>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | BEGO_atm_{YY}
        | BEGOROL
      - Total Heat Flux over ocean
@@ -352,7 +368,8 @@ Fields sent by CanAMg
      - | (yin + yang) / seam correction
        | :ref:`heat-budget`
      - O_QnsMix
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L753>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | BWGO_atm_{YY}
        | BWGOROL
      - Ocean Freshwater Budget (P-E)
@@ -367,7 +384,8 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - OTotEvap
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L874>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | RAIN_atm_{YY}
        | RAINROL
      - Total liquid precipitation
@@ -382,7 +400,7 @@ Fields sent by CanAMg
      - | (yin + yang) / seam correction
        | Negative values set to zero
      - OTotRain
-     - 
+     - | Source code links: `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | RAIN_atm_{YY}
        | RAINROL
      - Total liquid precipitation
@@ -397,7 +415,8 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - OTotEvap
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L874>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | RAIN_atm_{YY}
        | RAINROL
      - Total liquid precipitation
@@ -412,7 +431,8 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - OIceEvap
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L907>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | SNOW_atm_{YY}
        | SNOWROL
      - Total solid precipitation
@@ -427,7 +447,7 @@ Fields sent by CanAMg
      - | (yin + yang) / seam correction
        | Negative values set to zero
      - OTotSnow
-     - 
+     - | Source code links: `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | SNOW_atm_{YY}
        | SNOWROL
      - Total solid precipitation
@@ -442,7 +462,8 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - OTotEvap
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L874>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | SNOW_atm_{YY}
        | SNOWROL
      - Total solid precipitation
@@ -457,7 +478,8 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - OIceEvap
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L907>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | BWGI_atm_{YY}
        | BWGIROL
      - Sea Ice Freshwater Budget (P-E)
@@ -472,7 +494,8 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - OTotEvap
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L874>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | BWGI_atm_{YY}
        | BWGIROL
      - Sea Ice Freshwater Budget (P-E)
@@ -487,7 +510,8 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - OIceEvap
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L907>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | BEGI_atm_{YY}
        | BEGIROL
      - Total Heat Flux over sea ice
@@ -501,7 +525,8 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = F
      - (yin + yang) / seam correction
      - O_QnsIce
-     - 
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L775>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | BEGI_atm_{YY}
        | BEGIROL
      - Total Heat Flux over sea ice
@@ -517,7 +542,8 @@ Fields sent by CanAMg
      - | (yin + yang) / seam correction
        | :ref:`heat-budget`
      - O_QnsMix
-     - `Source code for heat budget correction <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/v6.0_release/src/comm/field_ops.F90#L1276>`_
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L811>`_,
+       | `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
    * - | SLIM_atm_{YY}
        | SLIMROL
      - | Non-solar sensitivity to 
@@ -532,7 +558,7 @@ Fields sent by CanAMg
        | dst mask = T, dyn mask = T
      - (yin + yang) / seam correction
      - O_dQnsdT
-     - 
+     - | Source code links: `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/1db87e1573adf3da7ed634738045a6445b62b372/src/comm/field_ops.F90#L1483>`_
 
 Note:
 All fields above require a seam correction which takes the remapped Yin and Yang fields
