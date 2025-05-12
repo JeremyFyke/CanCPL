@@ -1780,15 +1780,6 @@ module ccc_esmf
       integer :: idx1, idx2, verbose=0
       logical :: found, local_ignore_unmapped
       type(regrid_t), pointer :: new_regrid => null()
-      real(kind=8), pointer :: cell_frac(:,:) => null()
-      real(kind=8), pointer :: cpl_fland(:) => null()
-      real(kind=8), pointer :: diff_fland(:) => null()
-      real(kind=8), pointer :: alat(:) => null()
-      real(kind=8), pointer :: alon(:) => null()
-      real(kind=8) :: tol_fland=1e-6
-      integer :: nxa, nya, ndiff
-      integer(kind=4) :: ncfid, ncvid1, ncvid2, ncvid3
-      integer(kind=4) :: ncxid, ncx_dim_id, ncyid, ncy_dim_id
 
       !--- Return zero if no matches are found
       id = 0
@@ -2012,137 +2003,6 @@ module ccc_esmf
 
           !--- Check certain features of this remap
           call check_remap_global_sum(id)
-
-          if ( regrid_list(id)%src_grid_id == id_atm_grid .and. &
-               regrid_list(id)%dst_grid_id == id_ocn_grid .and. &
-                trim(regrid_method).eq."conservative" ) then
-            !--- This is a remap operation from the AGCM to the OCEAN
-
-            !--- Extract the src_frac from this regrid operation to compare with fland
-            if ( associated(atm_fland) ) then
-              if ( associated(regrid_list(id)%src_frac) ) then
-                !--- Assign cell_frac from the src area fraction
-                nxa = size(regrid_list(id)%src_frac,dim=1)
-                nya = size(regrid_list(id)%src_frac,dim=2)
-
-                !--- Add 1 overlap longitude to be consistent with atm_fland
-                if ( associated(cell_frac) ) deallocate(cell_frac)
-                allocate( cell_frac(nxa+1,nya) )
-                cell_frac(1:nxa,:) = regrid_list(id)%src_frac(:,:)
-                cell_frac(nxa+1,:) = cell_frac(1,:)
-
-                !--- Reshape cell_frac as a 1D array, like atm_fland
-                if ( associated(cpl_fland) ) deallocate(cpl_fland)
-                allocate( cpl_fland(size(cell_frac)) )
-                cpl_fland = reshape( cell_frac, (/size(cell_frac)/) )
-
-                !--- src_frac may contain values very close to 1
-                !--- These cells will be entirely ocean so we set them
-                !--- to be exactly 1 for use in fland
-                where( cpl_fland > 1.0_8-tol_fland ) cpl_fland = 1.0_8
-
-                !--- src_frac may contain values very close to 0
-                !--- These cells will be entirely land so we set them
-                !--- to be exactly 0 for use in fland
-                where( cpl_fland < tol_fland ) cpl_fland = 0.0_8
-
-                !--- Invert land/ocean values so that 1=land and 0=ocean
-                cpl_fland = 1.0_8 - cpl_fland
-                where( cpl_fland > 1.0_8-tol_fland ) cpl_fland = 1.0_8
-                where( cpl_fland < tol_fland )       cpl_fland = 0.0_8
-
-                if ( size(cpl_fland) == size(atm_fland) ) then
-                  !--- Write fland to a local file
-                  !--- Put the difference into cpl_fland
-                  if ( associated(diff_fland) ) deallocate(diff_fland)
-                  allocate( diff_fland(size(atm_fland)) )
-                  diff_fland = atm_fland - cpl_fland
-                  where (diff_fland < 0.0_8) diff_fland = -diff_fland  ! abs(diff_fland)
-
-                  !--- Count the number of grid cells the have different fland values between
-                  !--- those passed from the AGCM and those calculated in the coupler
-                  ndiff = count(diff_fland > tol_fland)
-                  write(6,*)"find_regrid_id: Max of abs(atm_fland-cpl_fland) is ",maxval(diff_fland)
-
-                  if ( ndiff > 0 ) then
-                    !--- If any AGCM cells have a different fland value between that which
-                    !--- is passed from the AGCM and that which is calculated in the coupler
-                    !--- then flag as a fatal error
-                    write(6,*)"find_regrid_id: **EE** ",ndiff," FLAND values are inconsistent with NEMO tmask"
-                    write(6,*)"    FLAND maximum difference  ",maxval(diff_fland)
-                    !--- Recycle cell_frac as tmp space
-                    cell_frac = 0.0_8
-                    cell_frac = reshape( diff_fland, (/nxa+1,nya/) )
-                    do idx1=1,size(cell_frac,dim=1)
-                      do idx2=1,size(cell_frac,dim=2)
-                        if ( abs(cell_frac(idx1,idx2)) > tol_fland ) then
-                          if ( idx1 == nxa+1 ) then
-                            write(6,'(2i6,a,2f12.6,a,g16.8)')idx1,idx2, &
-                                "  lon,lat=",atm_lon(1),atm_lat(idx2), &
-                                "  abs(diff)=",cell_frac(idx1,idx2)
-                          else
-                            write(6,'(2i6,a,2f12.6,a,g16.8)')idx1,idx2, &
-                                "  lon,lat=",atm_lon(idx1),atm_lat(idx2), &
-                                "  abs(diff)=",cell_frac(idx1,idx2)
-                          endif
-                        endif
-                      enddo
-                    enddo
-                    flush(6)
-
-                    !--- Dump the atm_fland, cpl_fland and their difference to a netcdf file
-                    call ncdf_open(ncfid, "cpl_fland_info.nc", "create")
-                    call get_atm_lon_1d(alon, overlap=.true.)
-                    call get_atm_lat_1d(alat)
-                    call ncdf_add_coord(ncfid, ncxid, ncx_dim_id, "lon", vals=alon)
-                    call ncdf_add_coord(ncfid, ncyid, ncy_dim_id, "lat", vals=alat)
-                    cell_frac = 0.0_8
-                    cell_frac = reshape(atm_fland, (/nxa+1,nya/))
-                    call ncdf_add_var(ncfid, ncvid1, "fland_atm", (/ncxid,ncyid/), vals=cell_frac)
-                    call ncdf_add_att(ncfid, ncvid1, "long_name", "fland received from the AGCM")
-                    cell_frac = reshape(cpl_fland, (/nxa+1,nya/))
-                    call ncdf_add_var(ncfid, ncvid2, "fland_cpl", (/ncxid,ncyid/), vals=cell_frac)
-                    call ncdf_add_att(ncfid, ncvid2, "long_name", "fland calculated in the coupler")
-                    cell_frac = reshape(diff_fland, (/nxa+1,nya/))
-                    call ncdf_add_var(ncfid, ncvid3, "fland_diff", (/ncxid,ncyid/), vals=cell_frac)
-                    call ncdf_add_att(ncfid, ncvid3, "long_name", "difference fland_atm - fland_cpl")
-                    call ncdf_close(ncfid)
-                    write(6,*)"find_regrid_id: Created file cpl_fland_info.nc containing FLAND values"
-
-                    !--- Dump the fland value that is calculated in the coupler to a
-                    !--- CCCma binary file (with values inverted so that 1=ocean, 0=land)
-                    cpl_fland = 1.0_8 - cpl_fland
-                    where( cpl_fland > 1.0_8 ) cpl_fland = 1.0_8
-                    where( cpl_fland < 1e-14 ) cpl_fland = 0.0_8
-                    call dump_farray("SRCF", cpl_fland, nx=nxa+1, ny=nya, fname="cpl_fland")
-                    write(6,*)"find_regrid_id: Created CCCma binary file cpl_fland"
-                    write(6,*)"  This file contains the value of fland calculated in the coupler"
-                    flush(6)
-                    if (landfrac_bug) call xit("find_regrid_id",-6)
-                  endif
-                else
-                  write(6,*)"find_regrid_id: Size mismatch between src_frac and atm_fland"
-                  write(6,*)"    expected ",size(atm_fland)
-                  write(6,*)"       found ",size(cpl_fland)
-                  write(6,*)"find_regrid_id: ** WW ** Cannot validate AGCM fractional land mask"
-                  flush(6)
-                endif
-              else
-                write(6,*)"find_regrid_id: src_frac is not allocated for ATM to OCN regrid operation"
-                write(6,*)"find_regrid_id: ** WW ** Cannot validate AGCM fractional land mask"
-                flush(6)
-              endif
-            else
-              write(6,*)"find_regrid_id: atm_fland is not allocated"
-              write(6,*)"find_regrid_id: ** WW ** Cannot validate AGCM fractional land mask"
-              flush(6)
-            endif
-
-            if ( associated(cell_frac) )  deallocate(cell_frac)
-            if ( associated(cpl_fland) )  deallocate(cpl_fland)
-            if ( associated(diff_fland) ) deallocate(diff_fland)
-          endif
-
         endif
       endif
 
@@ -4550,6 +4410,7 @@ module ccc_esmf
       character(128) :: grid_title
       integer :: tmp_regrid_id
       real(kind = dp), allocatable, dimension(:) :: wrk_array
+      real(kind = dp), allocatable, dimension(:,:) :: wrk2d
       real(kind = dp) :: is_ocean_tol = 1e-3
       integer(kind = ESMF_KIND_I4), pointer, dimension(:,:) :: river_lfno_mask_ptr => null()
       real(kind = ESMF_KIND_R8),    pointer, dimension(:,:) :: river_area_ptr      => null()
@@ -4636,6 +4497,51 @@ module ccc_esmf
         endif
       endif
 
+      !--- Remap nemo_tmask onto spectral grid for verification purposes
+      ! Begin the regrid process on ocn -> spc
+      call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ORCA1 T Grid", dst_grid_name = "AGCM Grid", &
+                          regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
+                          src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
+                          src_grid_id = id_ocn_grid, dst_grid_id = id_atm_grid,                                   &
+                          create = .true.)
+
+      ! allocate space for the input/output buffer of the regrid
+      allocate(wrk_array(max(size_atm_grid, size(nemo_tmask))))
+
+      ! fill input buffer with source field (nemo binary mask)
+      wrk_array(1:nemo_jpiglo*nemo_jpjglo) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
+
+      ! execute the regrid
+      ! note that we do not want the overlap on the atm grid! prob can remove the olap_o as well
+      call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
+                              src_olap = olap_o, dst_olap = 0, missing_value = 0.0_8)
+      
+      ! reshape and send it to global namespace
+      nemo_tmask_spc(:,:) = reshape(wrk_array(1:nlon_a*nlat_a), (/nlon_a, nlat_a/))
+
+      ! ensure the bounds don't go beyond [0, 1]
+      where(nemo_tmask_spc < 0)
+        nemo_tmask_spc = 0
+      endwhere
+      
+      where(nemo_tmask_spc > 1)
+        nemo_tmask_spc = 1
+      endwhere
+
+      deallocate(wrk_array)
+
+      !--- Reformat atm_fland as a 2D array with the overlap longitude removed
+      allocate( wrk2d(nlon_a_with_olap, nlat_a) )
+      wrk2d = reshape(atm_fland, (/nlon_a_with_olap, nlat_a/))
+      atm_flno_2d(:,:) = wrk2d(1:nlon_a, :)
+      deallocate(wrk2d)
+
+      !--- compute difference in each model's land mask
+      call diff_land_fraction(atm_flno_2d, nemo_tmask_spc, diff_flno_spc, rc)
+      if ( rc /= 0 ) then
+          call err_exit("init_grids: diff land fraction failed on spectral grid", -1)
+      end if
+
       !--- Initiate river routing grid if necessary
       id_river_grid = -1
       if ( cpl_river_route ) then
@@ -4690,6 +4596,46 @@ module ccc_esmf
         river_lfno_mask_ptr = river_grid_land_mask(:,:)
       end if
     end subroutine init_grids
+
+    subroutine diff_land_fraction(atm_land_frac, ocean_tmask, diff_fland, return_code) 
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Compute the difference in the atmosphere's assumed land fraction
+        ! and the tmask remapped to the atmosphere grid
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        implicit none
+
+        !~~~~~~~~~
+        ! Outputs
+        !~~~~~~~~~
+        real(kind=dp), dimension(:,:), intent(inout) :: diff_fland
+        integer(isp),                  intent(out)   :: return_code
+
+        !~~~~~~~
+        ! INPUTS
+        !~~~~~~~
+        real(kind = dp), dimension(:,:), intent(in) :: atm_land_frac
+        real(kind = dp), dimension(:,:), intent(in) :: ocean_tmask
+        
+        !~~~~~~~
+        ! LOCAL
+        !~~~~~~~
+        integer(isp) :: nlon, nlat
+
+        return_code = -1
+
+        if ( size(ocean_tmask) == size(atm_land_frac) ) then
+            !--- find difference in atm land and ocn land remapped
+            diff_fland = atm_land_frac - (1.0_8 - ocean_tmask)
+            return_code = 0
+        else
+            write(stdout,*) "diff_land_fraction: Size mismatch between ocean_tmask and atm_land_frac"
+            write(stdout,*)"    expected ",size(atm_land_frac)
+            write(stdout,*)"       found ",size(ocean_tmask)
+            write(stdout,*) "diff_land_fraction: ** WW ** Cannot validate AGCM fractional land mask"
+            flush(stdout)
+        endif
+    
+    end subroutine diff_land_fraction
 
     !> Add a grid object using info from a grid description file
     subroutine add_grid(grid_id, grid_desc_file, imask, overlap, cartesian, &
@@ -7129,4 +7075,135 @@ module ccc_esmf
         flush(stdout)
 
     end subroutine test_regrid
+
+    subroutine validate_fland(diff_fland, return_code)
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Given a difference in land fraction (atm - ocn) on the atmosphere grid,
+        ! check for inconsistencies
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        implicit none
+
+        !~~~~~~~~~
+        ! Outputs
+        !~~~~~~~~~
+        integer(isp), intent(out) :: return_code
+
+        !~~~~~~~
+        ! INPUTS
+        !~~~~~~~
+        real(kind = dp), dimension(:,:), intent(in) :: diff_fland
+
+        !~~~~~~~
+        ! LOCAL
+        !~~~~~~~
+        real(kind = dp), allocatable, dimension(:,:) :: diff_fland_abs
+        integer(isp) :: ndiff, idx1, idx2, nlon, nlat
+        real(kind=dp) :: tol_fland=1e-2
+
+        return_code = -1
+
+        nlon = size(diff_fland,dim=1)
+        nlat = size(diff_fland,dim=2)
+        allocate(diff_fland_abs(nlon,nlat))
+        diff_fland_abs(:,:) = diff_fland
+        where (diff_fland_abs < 0.0_8) diff_fland_abs = -diff_fland_abs
+
+        !--- Count the number of grid cells the have different fland values between
+        !--- those passed from the AGCM and those calculated in the coupler
+        ndiff = count(diff_fland_abs > tol_fland)
+        write(stdout,*)"validate_fland: Max of abs(atm_land_frac-(1-ocean_tmask)) is ",maxval(diff_fland_abs)
+        
+        flush(stdout)
+        if ( ndiff > 0 ) then
+            !--- If any AGCM cells have a different fland value between that which
+            !--- is passed from the AGCM and that which is calculated in the coupler
+            !--- then flag as a fatal error
+            write(stdout,*) "validae_fland: **EE** ",ndiff," FLAND values are inconsistent with NEMO tmask"
+            write(stdout,*)"    FLAND maximum difference  ",maxval(diff_fland_abs)
+    
+            do idx1=1,nlon
+                do idx2=1,nlat
+                    if ( abs(diff_fland(idx1,idx2)) > tol_fland ) then
+                        ! print out the values that don't agree
+                        write(stdout,'(2i6,a,2f12.6,a,g16.8)')idx1,idx2, &
+                            "  diff = ",diff_fland(idx1,idx2)
+                    endif
+                enddo
+            enddo
+            flush(stdout)
+        else 
+            return_code = 0
+        endif
+    end subroutine validate_fland
+
+    subroutine validate_land_fraction_spectral()
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Given a difference in land fraction (atm - ocn) on the spectral grid,
+        ! check for inconsistencies. Overlays validate_fland for spectral grid.
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        use com_cpl, only : diff_flno_spc, atm_flno_2d, nemo_tmask_spc
+        implicit none
+
+        !~~~~~~~~~
+        ! Locals
+        !~~~~~~~~~
+        integer(isp) :: rc
+        logical :: enforce_land_mask_match = .true.
+
+        ! these are all used for writing out the land and diffs
+        real(kind = dp), allocatable, dimension(:,:) :: fland_cpl
+        integer :: nlon, nlat
+        integer(kind=4) :: ncfid, ncvid1, ncvid2, ncvid3
+        integer(kind=4) :: ncxid, ncx_dim_id, ncyid, ncy_dim_id
+        real(kind=8), pointer :: alat(:) => null()
+        real(kind=8), pointer :: alon(:) => null()
+
+        call validate_fland(diff_flno_spc, rc)
+        !--- check the error code      
+        if ( rc /= 0 ) then
+            !--- Dump the atm_fland, cpl_fland and their difference to a netcdf file
+            call ncdf_open(ncfid, "cpl_fland_info.nc", "create")
+
+            ! fetch the atm grid and write the lat/lon
+            call get_atm_lon_1d(alon, overlap=.false.)
+            call get_atm_lat_1d(alat)
+            call ncdf_add_coord(ncfid, ncxid, ncx_dim_id, "lon", vals=alon)
+            call ncdf_add_coord(ncfid, ncyid, ncy_dim_id, "lat", vals=alat)
+
+            ! write the 2d atm fland/flno field
+            call ncdf_add_var(ncfid, ncvid1, "fland_atm", (/ncxid,ncyid/), vals=atm_flno_2d)
+            call ncdf_add_att(ncfid, ncvid1, "long_name", "fland received from the AGCM")
+
+            ! invert the tmask so 1=land and 0=ocean
+            nlon = size(alon)
+            nlat = size(alat)
+            allocate(fland_cpl(nlon,nlat))
+            fland_cpl = 1.0_8 - nemo_tmask_spc
+            where( fland_cpl > 1.0_8 ) fland_cpl = 1.0_8
+            where( fland_cpl < 0.0_8 ) fland_cpl = 0.0_8
+            call ncdf_add_var(ncfid, ncvid2, "fland_cpl", (/ncxid,ncyid/), vals=fland_cpl)
+            call ncdf_add_att(ncfid, ncvid2, "long_name", "fland calculated in the coupler")
+            deallocate(fland_cpl)
+
+            ! write the diff calculated earlier
+            call ncdf_add_var(ncfid, ncvid3, "fland_diff", (/ncxid,ncyid/), vals=diff_flno_spc)
+            call ncdf_add_att(ncfid, ncvid3, "long_name", "difference fland_atm - fland_cpl")
+
+            call ncdf_close(ncfid)
+            write(stdout,*)"validate_land_fraction_spectral: Created file cpl_fland_info.nc containing FLAND values"
+
+            !--- Dump the fland value that is calculated in the coupler to a
+            !--- CCCma binary file (with values inverted so that 1=ocean, 0=land)
+            call dump_farray("SRCF", nemo_tmask_spc, nx=nlon, ny=nlat, fname="cpl_fland")
+            write(stdout,*)"validate_land_fraction_spectral: Created CCCma binary file cpl_fland"
+            write(stdout,*)"  This file contains the value of fland calculated in the coupler"
+            flush(stdout)
+
+            if ( enforce_land_mask_match ) then
+                call err_exit("validate_land_fraction_spectral: mismatch between atmos land mask and ocean tmask on spectral grid", -1)
+            endif
+        endif
+
+    end subroutine validate_land_fraction_spectral
+
 end module ccc_esmf
