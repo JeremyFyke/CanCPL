@@ -7138,8 +7138,8 @@ module ccc_esmf
 
     subroutine validate_land_fraction_spectral()
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ! Given a difference in land fraction (atm - ocn) on the yin-yang grid,
-        ! check for inconsistencies. Overlays validate_fland for yin and yang.
+        ! Given a difference in land fraction (atm - ocn) on the spectral grid,
+        ! check for inconsistencies. Overlays validate_fland for spectral grid.
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         use com_cpl, only : diff_flno_spc, atm_flno_2d, nemo_tmask_spc
         implicit none
