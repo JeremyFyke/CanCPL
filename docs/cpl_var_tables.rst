@@ -1111,11 +1111,11 @@ Fields received by NEMO4
      - kg m\ :sup:`-2` s\ :sup:`-1`
      - eORCA T
      - Avg
-     - :ref:`river-spread`
+     - River spreading process
      - | cv, fracarea, src mask = F
        | dst mask = F (riv),
        | dst mask = T (ocn), dyn mask = F
-     - River spreading process
+     - :ref:`river-route`
      - | ROF_atm_{YY}
        | ROFO_atm_{YY}
      -
