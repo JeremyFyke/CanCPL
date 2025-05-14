@@ -22,7 +22,7 @@ module field_ops
   use restart
   use spreading
   use river_route, only: river_state, river_routing, river_grid_areas, river_grid_flno_mask, &
-                         total_runoff, overland_runoff, output_ocean_flux, conserv_test
+                         total_runoff, overland_runoff, output_ocean_flux
 
   implicit none; private
 
@@ -1488,10 +1488,8 @@ module field_ops
               real(kind = dp), pointer, dimension(:) :: tmp_yin_src_fld3  => null()
               real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld1 => null()
               real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld2 => null()
-              real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld3 => null()
               real(kind = dp), pointer, dimension(:) :: tmp_target_field1 => null()
               real(kind = dp), pointer, dimension(:) :: tmp_target_field2 => null()
-              real(kind = dp), pointer, dimension(:) :: tmp_target_field3 => null()
               character(80) :: yin_src_field_name     ! define name of ESMF field for logging
               character(32) :: yin_src_info_varname   ! used to access src grid information
               character(80) :: yang_src_field_name    ! define name of ESMF field for logging
@@ -1552,28 +1550,6 @@ module field_ops
                                           yyg_crctn_type    = trim(yyg_correction_type) )
               overland_runoff = reshape(tmp_target_field2(1:size_rvr_grid), shape(overland_runoff))
 
-              ! remap the conservative test
-              riv_output_name="test_ROFO"
-              if ( .not. cpl_var_name_exists("test_ROFO") ) then
-                call define_cpl_var_by_name("test_ROFO", "riv")
-              endif
-              allocate(tmp_yin_src_fld3(size(tmp_yin_src_fld2)), tmp_yang_src_fld3(size(tmp_yang_src_fld2)) )
-              tmp_yin_src_fld3=1.
-              tmp_yang_src_fld3=1.
-              call local_yinyang2monogrid(yin_src_info_var  = yin_src_info_varname,       &
-                                          yin_src_fld_name  = yin_src_field_name,         &
-                                          yin_src_fld       = tmp_yin_src_fld3,           &
-                                          yang_src_info_var = yang_src_info_varname,      &
-                                          yang_src_fld_name = yang_src_field_name,        &
-                                          yang_src_fld      = tmp_yang_src_fld3,          &
-                                          mono_fld          = tmp_target_field3,         &
-                                          mono_fld_size     = size_rvr_grid,              &
-                                          mono_fld_name     = riv_output_name,            &
-                                          correct_neg2zero  = correct_negative_to_zero,   &
-                                          yyg_crctn_type    = trim(yyg_correction_type) )
-              conserv_test = reshape(tmp_target_field3(1:size_rvr_grid), shape(conserv_test))
-              deallocate(tmp_target_field3)
-
               ! Calculate runoff at continental edges on the river grid
               call river_routing(                fout = output_ocean_flux,  &
                                     previous_gw_store = river_state%gw_storage, &
@@ -1628,10 +1604,8 @@ module field_ops
               deallocate(tmp_target_field3)
               deallocate(tmp_yin_src_fld1)
               deallocate(tmp_yin_src_fld2)
-              deallocate(tmp_yin_src_fld3)
               deallocate(tmp_yang_src_fld1)
               deallocate(tmp_yang_src_fld2)
-              deallocate(tmp_yang_src_fld3)
 
             end subroutine route_rivers_and_remap
 
@@ -1664,10 +1638,6 @@ module field_ops
               rnf_tmask = nemo_tmask
               rnf_area  = nemo_e1t * nemo_e2t
 
-              write(6,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=", &
-                & minval(nemo_target_field),"  max=",maxval(nemo_target_field)
-              write(6,*) "nemo_jpiglo=", nemo_jpiglo, "nemo_jpjglo=", nemo_jpjglo
-
               rnf_in = reshape(nemo_target_field, (/nemo_jpiglo,nemo_jpjglo/) )
               if ( use_runoff_spreading ) then
                 call runoff_spreading(rnf_in, rnf_tmask, rnf_area, rnf_out)
@@ -1676,9 +1646,6 @@ module field_ops
               endif
 
               nemo_target_field = reshape(rnf_out, (/nemo_jpiglo*nemo_jpjglo/) )
-              write(6,'(2(a,g18.8))')"O_Runoff: After runoff_spreading min=", &
-                & minval(nemo_target_field),"  max=",maxval(nemo_target_field)
-              call flush(6)
               deallocate (rnf_in, rnf_out, rnf_tmask, rnf_area)
 
             end subroutine run_runoff_spreading
@@ -1733,10 +1700,6 @@ module field_ops
                 call ncdf_add_att(fid, vid(9), "long_name", "flux at the mouth of rivers")
                 call ncdf_add_att(fid, vid(9), "units", "kg/m2.s")
 
-                call ncdf_add_var(fid, vid(10), "conserv_test", dimid(1:3), vals=conserv_test)
-                call ncdf_add_att(fid, vid(10), "long_name", "conservative test for the remapping.")
-                call ncdf_add_att(fid, vid(10), "units", "1")
-
                 call ncdf_close(fid)
               endif
               if ( write_history_river.and.nrec.gt.1) then
@@ -1749,7 +1712,6 @@ module field_ops
                     call ncdf_write_var(fid, vid(7), vals=total_runoff, nt=nrec)
                     call ncdf_write_var(fid, vid(8), vals=overland_runoff, nt=nrec)
                     call ncdf_write_var(fid, vid(9), vals=output_ocean_flux, nt=nrec)
-                    call ncdf_write_var(fid, vid(10), vals=conserv_test, nt=nrec)
                     call ncdf_close(fid)
               endif
               nrec=nrec+1
