@@ -1246,7 +1246,7 @@ module field_ops
                 call get_yyg_seam_correction(dst_var_info   = mono_dest_var_info, &
                                              yin_src_var    = yin_src_info_var, &
                                              yang_src_var   = yang_src_info_var, &
-                                             ocn_size       = mono_fld_size, &
+                                             dst_size       = mono_fld_size, &
                                              atm_size       = atm_fld_size, &
                                              correction     = seam_correction, &
                                              yyg_crctn_type = yyg_crctn_type)
@@ -1269,7 +1269,7 @@ module field_ops
                 !~~~~~~~~~~
                 deallocate(mono_yin_contribution)
                 deallocate(mono_yang_contribution)
-                deallocate(monm_correction)
+                deallocate(seam_correction)
             end subroutine local_yinyang2monogrid
 
             subroutine preprocess_yyg_fields( inp_yin_fld, inp_yang_fld, pp_yin_fld, pp_yang_fld, arr_size, &
