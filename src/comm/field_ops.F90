@@ -1006,19 +1006,19 @@ module field_ops
             ! NOTE: we currently copy the use of filter_group_ID from the spectral system..
             !   but work should be done to assess the need
             if (make_default_remap ) then
-              call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,       &
-                                      yin_src_fld_name  = yin_src_field_name,         &
-                                      yin_src_fld       = yin_src_field,              &
-                                      yang_src_info_var = yang_src_info_varname,      &
-                                      yang_src_fld_name = yang_src_field_name,        &
-                                      yang_src_fld      = yang_src_field,             &
-                                      nemo_fld          = nemo_target_field,          &
-                                      nemo_fld_size     = size_ocn_grid,              &
-                                      nemo_fld_name     = nemo_output_name,           &
-                                      correct_neg2zero  = correct_negative_to_zero,   &
-                                      yyg_crctn_type    = trim(yyg_correction_type),  &
-                                      src_dynmask_value = src_dynmask_local, &
-                                      dst_dynmask_value = dst_dynmask_local)
+              call local_yinyang2monogrid(yin_src_info_var  = yin_src_info_varname,       &
+                                          yin_src_fld_name  = yin_src_field_name,         &
+                                          yin_src_fld       = yin_src_field,              &
+                                          yang_src_info_var = yang_src_info_varname,      &
+                                          yang_src_fld_name = yang_src_field_name,        &
+                                          yang_src_fld      = yang_src_field,             &
+                                          mono_fld          = nemo_target_field,          &
+                                          mono_fld_size     = size_ocn_grid,              &
+                                          mono_fld_name     = nemo_output_name,           &
+                                          correct_neg2zero  = correct_negative_to_zero,   &
+                                          yyg_crctn_type    = trim(yyg_correction_type),  &
+                                          src_dynmask_value = src_dynmask_local, &
+                                          dst_dynmask_value = dst_dynmask_local)
               gid = filter_group_ID(nemo_output_name, atm_gid)
               call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
             endif
@@ -1114,22 +1114,22 @@ module field_ops
         deallocate(curr_method)
 
         contains
-            subroutine local_yinyang2orca(yin_src_info_var, yin_src_fld_name, yin_src_fld,    &
-                                          yang_src_info_var, yang_src_fld_name, yang_src_fld, &
-                                          nemo_fld,nemo_fld_size, nemo_fld_name,              &
-                                          correct_neg2zero, yyg_crctn_type,                   &
-                                          src_dynmask_value,dst_dynmask_value )
+            subroutine local_yinyang2monogrid(yin_src_info_var, yin_src_fld_name, yin_src_fld,    &
+                                              yang_src_info_var, yang_src_fld_name, yang_src_fld, &
+                                              mono_fld, mono_fld_size, mono_fld_name,              &
+                                              correct_neg2zero, yyg_crctn_type,                   &
+                                              src_dynmask_value,dst_dynmask_value )
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                ! Regrid source yin/yang fields onto the nemo grid via:
+                ! Regrid source yin/yang fields onto a mono grid (e.g., ocean, river) via:
                 !
                 !   1. preprocessing the fields according to the yyg correction method
                 !
                 !   2. regrid the preprocessed fields:
-                !       yin  -> orca_yin
-                !       yang -> orca_yang
+                !       yin  -> mono_yin
+                !       yang -> mono_yang
                 !
-                !   3. sum the orca_* fields to fully populate global orca field
-                !       orca_global = orca_yin + orca_yang
+                !   3. sum the mono_* fields to fully populate global mono field
+                !       mono_global = mono_yin + mono_yang
                 !
                 !   4. apply correction to global field to account to potential double
                 !       counting along the yyg seam, where the correction is derived
@@ -1147,22 +1147,22 @@ module field_ops
                 ! INPUTS
                 character(*),                  intent(in) :: yin_src_info_var, yang_src_info_var ! used to get grid information
                 character(*),                  intent(in) :: yin_src_fld_name, yang_src_fld_name ! set ESMF field name
-                character(*),                  intent(in) :: nemo_fld_name
+                character(*),                  intent(in) :: mono_fld_name
                 character(*),                  intent(in) :: yyg_crctn_type
                 logical,                       intent(in) :: correct_neg2zero
-                integer(kind=4),               intent(in) :: nemo_fld_size
+                integer(kind=4),               intent(in) :: mono_fld_size
                 real(kind = dp), dimension(1:(atm_nlon*atm_nlat)), intent(in) :: yin_src_fld, yang_src_fld  ! source values on yin/yang grids
                 real(kind=8), intent(in) , optional :: src_dynmask_value,dst_dynmask_value 
 
                 ! OUTPUTS
-                real(kind = dp), pointer, dimension(:), intent(out) :: nemo_fld
+                real(kind = dp), pointer, dimension(:), intent(out) :: mono_fld
 
                 ! LOCAL
-                type(cpl_vinfo_t) :: nemo_dest_var_info
+                type(cpl_vinfo_t) :: mono_dest_var_info
                 character(:), allocatable :: crctn_varname
                 integer                                :: atm_fld_size
-                real(kind = dp), pointer, dimension(:) :: nemo_yin_contribution
-                real(kind = dp), pointer, dimension(:) :: nemo_yang_contribution
+                real(kind = dp), pointer, dimension(:) :: mono_yin_contribution
+                real(kind = dp), pointer, dimension(:) :: mono_yang_contribution
                 real(kind = dp), pointer, dimension(:) :: seam_correction
                 real(kind = dp), dimension(1:(atm_nlon*atm_nlat)) :: preprocd_yin_fld
                 real(kind = dp), dimension(1:(atm_nlon*atm_nlat)) :: preprocd_yang_fld
@@ -1190,15 +1190,15 @@ module field_ops
                 ! Make sure we have a valid configuration
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 if ( olap_a /= 0 ) then
-                    write(stderr,*) "local_yinyang2orca: Yin-Yang -> Orca grid currently doesn't support olap_a /= 0!"
+                    write(stderr,*) "local_yinyang2monogrid: Yin-Yang -> Orca grid currently doesn't support olap_a /= 0!"
                     flush(stderr)
-                    call err_exit("local_yinyang2orca",-1)
+                    call err_exit("local_yinyang2monogrid",-1)
                 end if
 
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Get the destination regrid information
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                nemo_dest_var_info = find_cpl_vinfo(name = trim(nemo_fld_name))
+                mono_dest_var_info = find_cpl_vinfo(name = trim(mono_fld_name))
                 atm_fld_size  = atm_nlon*atm_nlat ! needs to be updated if olap /= 0
 
                 !~~~~~~~~~~~~~~~~~~~
@@ -1214,12 +1214,12 @@ module field_ops
                 call regrid_Field(src_name      = yin_src_info_var, &
                                   src_data      = preprocd_yin_fld, &
                                   src_fld_name  = yin_src_fld_name, &
-                                  dst_name      = nemo_fld_name, &
-                                  dst_data      = nemo_yin_contribution, &
-                                  method        = nemo_dest_var_info%regrid%method, &
-                                  norm_type     = nemo_dest_var_info%regrid%norm_opt, &
-                                  use_src_mask  = nemo_dest_var_info%regrid%use_src_mask, &
-                                  use_dst_mask  = nemo_dest_var_info%regrid%use_dst_mask, &
+                                  dst_name      = mono_fld_name, &
+                                  dst_data      = mono_yin_contribution, &
+                                  method        = mono_dest_var_info%regrid%method, &
+                                  norm_type     = mono_dest_var_info%regrid%norm_opt, &
+                                  use_src_mask  = mono_dest_var_info%regrid%use_src_mask, &
+                                  use_dst_mask  = mono_dest_var_info%regrid%use_dst_mask, &
                                   missing_value = 0.0_8, & 
                                   src_dynmask_value=src_dynmask_local, &
                                   dst_dynmask_value=dst_dynmask_local)
@@ -1230,12 +1230,12 @@ module field_ops
                 call regrid_Field(src_name      = yang_src_info_var, &
                                   src_data      = preprocd_yang_fld, &
                                   src_fld_name  = yang_src_fld_name, &
-                                  dst_name      = nemo_fld_name, &
-                                  dst_data      = nemo_yang_contribution, &
-                                  method        = nemo_dest_var_info%regrid%method, &
-                                  norm_type     = nemo_dest_var_info%regrid%norm_opt, &
-                                  use_src_mask  = nemo_dest_var_info%regrid%use_src_mask, &
-                                  use_dst_mask  = nemo_dest_var_info%regrid%use_dst_mask, &
+                                  dst_name      = mono_fld_name, &
+                                  dst_data      = mono_yang_contribution, &
+                                  method        = mono_dest_var_info%regrid%method, &
+                                  norm_type     = mono_dest_var_info%regrid%norm_opt, &
+                                  use_src_mask  = mono_dest_var_info%regrid%use_src_mask, &
+                                  use_dst_mask  = mono_dest_var_info%regrid%use_dst_mask, &
                                   missing_value = 0.0_8, & 
                                   src_dynmask_value=src_dynmask_local, &
                                   dst_dynmask_value=dst_dynmask_local)
@@ -1243,10 +1243,10 @@ module field_ops
                 !~~~~~~~~~~~~~~~~~~~~~~~
                 ! Get/derive correction
                 !~~~~~~~~~~~~~~~~~~~~~~~
-                call get_yyg_seam_correction(dst_var_info   = nemo_dest_var_info, &
+                call get_yyg_seam_correction(dst_var_info   = mono_dest_var_info, &
                                              yin_src_var    = yin_src_info_var, &
                                              yang_src_var   = yang_src_info_var, &
-                                             ocn_size       = nemo_fld_size, &
+                                             ocn_size       = mono_fld_size, &
                                              atm_size       = atm_fld_size, &
                                              correction     = seam_correction, &
                                              yyg_crctn_type = yyg_crctn_type)
@@ -1254,23 +1254,23 @@ module field_ops
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Sum Yin/Yang contributions and apply correction to smooth out seam
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                allocate(nemo_fld(nemo_fld_size)) ! try to avoid allocating this
-                nemo_fld = ( nemo_yin_contribution + nemo_yang_contribution ) / seam_correction
+                allocate(mono_fld(mono_fld_size)) ! try to avoid allocating this
+                mono_fld = ( mono_yin_contribution + mono_yang_contribution ) / seam_correction
 
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Correct negative values to zero
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 if ( correct_neg2zero ) then
-                    where (nemo_fld < 0) nemo_fld = 0
+                    where (mono_fld < 0) mono_fld = 0
                 end if
 
                 !~~~~~~~~~~
                 ! Clean up
                 !~~~~~~~~~~
-                deallocate(nemo_yin_contribution)
-                deallocate(nemo_yang_contribution)
-                deallocate(seam_correction)
-            end subroutine local_yinyang2orca
+                deallocate(mono_yin_contribution)
+                deallocate(mono_yang_contribution)
+                deallocate(monm_correction)
+            end subroutine local_yinyang2monogrid
 
             subroutine preprocess_yyg_fields( inp_yin_fld, inp_yang_fld, pp_yin_fld, pp_yang_fld, arr_size, &
                                                 yyg_crctn_type)
@@ -1320,7 +1320,7 @@ module field_ops
             end subroutine preprocess_yyg_fields
 
             subroutine get_yyg_seam_correction( dst_var_info, yin_src_var, yang_src_var, &
-                                                    ocn_size, atm_size, correction, yyg_crctn_type)
+                                                    dst_size, atm_size, correction, yyg_crctn_type)
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! For the given variable, get its seam correction by
                 !   either pulling it from storage, or by deriving it
@@ -1332,7 +1332,7 @@ module field_ops
                 type(cpl_vinfo_t), intent(in) :: dst_var_info
                 character(*),      intent(in) :: yin_src_var
                 character(*),      intent(in) :: yang_src_var
-                integer,           intent(in) :: ocn_size
+                integer,           intent(in) :: dst_size
                 integer,           intent(in) :: atm_size
                 character(*),      intent(in) :: yyg_crctn_type
 
@@ -1376,8 +1376,8 @@ module field_ops
                 if ( store_GetIndex(crctn_varname, anygid) > 0 ) then
 
                     rec_size = store_readRecord(name = crctn_varname, gid = anygid, fdata = correction, idx = -1)
-                    if ( rec_size /= ocn_size ) then
-                        write(stderr,*) method, ": size mismatch! expected", ocn_size, &
+                    if ( rec_size /= dst_size ) then
+                        write(stderr,*) method, ": size mismatch! expected", dst_size, &
                                 " but got", rec_size, " when extracting correction for "//trim(dst_var_info%name)
                         flush(stderr)
                         call err_exit(method, -1)
@@ -1457,7 +1457,7 @@ module field_ops
                             call err_exit(method, -2)
                     end select
 
-                    allocate(correction(ocn_size))
+                    allocate(correction(dst_size))
                     correction = yin_crctn_contribution + yang_crctn_contribution
 
                     ! Replace any zeros (resulting from masking)
@@ -1513,17 +1513,17 @@ module field_ops
               if ( .not. cpl_var_name_exists("ROF") ) then
                 call define_cpl_var_by_name("ROF", "riv")
               endif
-              call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,       &
-                                      yin_src_fld_name  = yin_src_field_name,         &
-                                      yin_src_fld       = tmp_yin_src_fld1,           &
-                                      yang_src_info_var = yang_src_info_varname,      &
-                                      yang_src_fld_name = yang_src_field_name,        &
-                                      yang_src_fld      = tmp_yang_src_fld1,          &
-                                      nemo_fld          = tmp_target_field1,         &
-                                      nemo_fld_size     = size_rvr_grid,              &
-                                      nemo_fld_name     = riv_output_name,            &
-                                      correct_neg2zero  = correct_neg2zero,   &
-                                      yyg_crctn_type    = trim(yyg_correction_type) )
+              call local_yinyang2monogrid(yin_src_info_var  = yin_src_info_varname,       &
+                                          yin_src_fld_name  = yin_src_field_name,         &
+                                          yin_src_fld       = tmp_yin_src_fld1,           &
+                                          yang_src_info_var = yang_src_info_varname,      &
+                                          yang_src_fld_name = yang_src_field_name,        &
+                                          yang_src_fld      = tmp_yang_src_fld1,          &
+                                          mono_fld          = tmp_target_field1,         &
+                                          mono_fld_size     = size_rvr_grid,              &
+                                          mono_fld_name     = riv_output_name,            &
+                                          correct_neg2zero  = correct_neg2zero,   &
+                                          yyg_crctn_type    = trim(yyg_correction_type) )
               total_runoff = reshape(tmp_target_field1(1:size_rvr_grid), shape(total_runoff))
 
               ! remap the second variable ROFO_atm
@@ -1539,17 +1539,17 @@ module field_ops
               if ( .not. cpl_var_name_exists("ROFO") ) then
                 call define_cpl_var_by_name("ROFO", "riv")
               endif
-              call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,       &
-                                      yin_src_fld_name  = yin_src_field_name,         &
-                                      yin_src_fld       = tmp_yin_src_fld2,           &
-                                      yang_src_info_var = yang_src_info_varname,      &
-                                      yang_src_fld_name = yang_src_field_name,        &
-                                      yang_src_fld      = tmp_yang_src_fld2,          &
-                                      nemo_fld          = tmp_target_field2,         &
-                                      nemo_fld_size     = size_rvr_grid,              &
-                                      nemo_fld_name     = riv_output_name,            &
-                                      correct_neg2zero  = correct_neg2zero,   &
-                                      yyg_crctn_type    = trim(yyg_correction_type) )
+              call local_yinyang2monogrid(yin_src_info_var  = yin_src_info_varname,       &
+                                          yin_src_fld_name  = yin_src_field_name,         &
+                                          yin_src_fld       = tmp_yin_src_fld2,           &
+                                          yang_src_info_var = yang_src_info_varname,      &
+                                          yang_src_fld_name = yang_src_field_name,        &
+                                          yang_src_fld      = tmp_yang_src_fld2,          &
+                                          mono_fld          = tmp_target_field2,         &
+                                          mono_fld_size     = size_rvr_grid,              &
+                                          mono_fld_name     = riv_output_name,            &
+                                          correct_neg2zero  = correct_neg2zero,   &
+                                          yyg_crctn_type    = trim(yyg_correction_type) )
               overland_runoff = reshape(tmp_target_field2(1:size_rvr_grid), shape(overland_runoff))
 
               ! remap the conservative test
@@ -1560,41 +1560,41 @@ module field_ops
               allocate(tmp_yin_src_fld3(size(tmp_yin_src_fld2)), tmp_yang_src_fld3(size(tmp_yang_src_fld2)) )
               tmp_yin_src_fld3=1.
               tmp_yang_src_fld3=1.
-              call local_yinyang2orca(yin_src_info_var  = yin_src_info_varname,       &
-                                      yin_src_fld_name  = yin_src_field_name,         &
-                                      yin_src_fld       = tmp_yin_src_fld3,           &
-                                      yang_src_info_var = yang_src_info_varname,      &
-                                      yang_src_fld_name = yang_src_field_name,        &
-                                      yang_src_fld      = tmp_yang_src_fld3,          &
-                                      nemo_fld          = tmp_target_field3,         &
-                                      nemo_fld_size     = size_rvr_grid,              &
-                                      nemo_fld_name     = riv_output_name,            &
-                                      correct_neg2zero  = correct_negative_to_zero,   &
-                                      yyg_crctn_type    = trim(yyg_correction_type) )
+              call local_yinyang2monogrid(yin_src_info_var  = yin_src_info_varname,       &
+                                          yin_src_fld_name  = yin_src_field_name,         &
+                                          yin_src_fld       = tmp_yin_src_fld3,           &
+                                          yang_src_info_var = yang_src_info_varname,      &
+                                          yang_src_fld_name = yang_src_field_name,        &
+                                          yang_src_fld      = tmp_yang_src_fld3,          &
+                                          mono_fld          = tmp_target_field3,         &
+                                          mono_fld_size     = size_rvr_grid,              &
+                                          mono_fld_name     = riv_output_name,            &
+                                          correct_neg2zero  = correct_negative_to_zero,   &
+                                          yyg_crctn_type    = trim(yyg_correction_type) )
               conserv_test = reshape(tmp_target_field3(1:size_rvr_grid), shape(conserv_test))
               deallocate(tmp_target_field3)
 
               ! Calculate runoff at continental edges on the river grid
-              call river_routing(               fout = output_ocean_flux,  &
+              call river_routing(                fout = output_ocean_flux,  &
                                     previous_gw_store = river_state%gw_storage, &
                                     previous_sw_store = river_state%sw_storage, &
                                   previous_sw_outflow = river_state%sw_outflow, &
-                                  previous_sw_inflow = river_state%sw_inflow, &
-                                      previous_depth = river_state%river_depth, &
+                                   previous_sw_inflow = river_state%sw_inflow, &
+                                       previous_depth = river_state%river_depth, &
                                   previous_gw_outflow = river_state%gw_output, &
                                                   rof = total_runoff, &
-                                                rofo = overland_runoff, &
+                                                 rofo = overland_runoff, &
                                   ocean_fraction_mask = river_grid_flno_mask, &
-                                  lake_fraction_mask = river_state%lake_frac_mask, &
+                                   lake_fraction_mask = river_state%lake_frac_mask, &
                                                 slope = river_state%slope, &
                                                 width = river_state%width, &
                                     geodesic_distance = river_state%geodesic_distance, &
-                                      flow_direction = river_state%flow_direction, &
-                                            gw_delay = river_state%gw_delay, &
+                                       flow_direction = river_state%flow_direction, &
+                                             gw_delay = river_state%gw_delay, &
                                         neighbour_lat = river_state%neighbour_lat, &
                                         neighbour_lon = river_state%neighbour_lon, &
                                             cell_area = river_grid_areas, &
-                                        basin_number = river_state%basin_num, &
+                                         basin_number = river_state%basin_num, &
                                         coupling_freq = cpl_atm_freq, &
                                       day_of_the_year = cpl_day_of_year)
 
