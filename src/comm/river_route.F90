@@ -464,6 +464,7 @@ contains
     !      * input ocean_fraction_mask - fraction of ocean in each grid cell at 0.5 degree resolution
     !      * output fout flux in kg/m^2.s, at the mouth of rivers all along
     !      * the continental edges and over inland water bodies.
+    !       (per unit grid cell area, NOT per unit land area) at 0.5 degree resolution (kg/m2.s)    
     !
     !      * fout_land - output flux in  m^3/s over land, using this we
     !      * can see what does the river discharge looks like at any point within

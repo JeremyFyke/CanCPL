@@ -1266,7 +1266,7 @@ module field_ops
                                     dst_grid_name = "CPL_River_Route_Grid", &
                                     regrid_method = "conservative", &
                                     use_src_mask = .false., &
-                                    use_dst_mask = .true., &
+                                    use_dst_mask = .false., &
                                     src_mask_values = (/0/), &
                                     dst_mask_values = (/1/), &
                                     src_grid_id = id_atm_grid, &
@@ -1276,14 +1276,16 @@ module field_ops
                 ! -- execute AGCM -> River Grid
                 ! -- -- total runoff
                 work_buff(:) = 0.
-                work_buff(1:size_atm_grid) = wrk3(1:size_atm_grid)
+                ! the routing required the total runoff per unit grid cell area (NOT per unit land area)
+                work_buff(1:size_atm_grid) = wrk3(1:size_atm_grid)*atm_fland(1:size_atm_grid)
                 call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
                                        src_olap = 1, dst_olap = 0, missing_value = 0.0_dp)
                 total_runoff = reshape(work_buff(1:size_rvr_grid), shape(total_runoff))
 
                 ! -- -- overland runoff
                 work_buff(:) = 0.
-                work_buff(1:size_atm_grid) = wrk1(1:size_atm_grid)
+                ! the routing required the overland runoff per unit grid cell area (NOT per unit land area)
+                work_buff(1:size_atm_grid) = wrk1(1:size_atm_grid)*atm_fland(1:size_atm_grid)
                 call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff,&
                                         src_olap = 1, dst_olap = 0, missing_value = 0.0_dp)
                 overland_runoff = reshape(work_buff(1:size_rvr_grid), shape(overland_runoff))
@@ -1341,6 +1343,8 @@ module field_ops
 
                 ! -- execute River Grid -> OCN
                 work_buff(:) = 0
+                ! divise by the ocean_fraction_mask to now be in m² of ocean (fout is in m² of grid cell).
+                where (river_grid_flno_mask.ne.0.) output_ocean_flux=output_ocean_flux/river_grid_flno_mask
                 work_buff(1:size_rvr_grid) = reshape(output_ocean_flux, (/size_rvr_grid/))
                 call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
                                         src_olap = 0, dst_olap = olap_o, missing_value = 0.0_dp)
