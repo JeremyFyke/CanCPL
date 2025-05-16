@@ -152,6 +152,29 @@ The seam correction is defined `here <https://gitlab.science.gc.ca/CanESM/CanCPL
 called `here <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L1246>`_, 
 and applied `here <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L1258>`_
 
+.. _dyn-mask:
+
+Dynamic masking
+---------------
+
+For dynamic masking, the src dyn mask value provided in the tables indicates the **source field value that gets masked** during regridding,
+while the dst dyn mask value indicates the **fill value** for orphaned cells in the destination field. The general process is as follows:
+
+Dynamic masking is enabled by setting the fortran variables ``src_dynmask_local`` and ``dst_dynmask_local`` (See `here <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/46b298150eec02212e81abc156012e71f2d82a0c/src/comm/field_ops.F90#L593>`_
+and `here <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/46b298150eec02212e81abc156012e71f2d82a0c/src/comm/field_ops.F90#L1788>`_)
+to real values, and "disabled" by setting these to ``HUGE``.
+Where the land/ocean masks are static and associated with a grid object, dynamic masking allows us to apply a mask over specific values within the field itself.
+The mask itself can thus evolve in time.
+The masked values are indicated by ``src_dynmask_local``. The value of ``dst_dynmask_local`` is used to fill in destination cells that have no co-located source cells 
+because of the dynamic mask. At present, both are set to zero, but ESMF allows any real value. 
+
+A value of ``HUGE`` does not truly disable the dynamic masking operations, but it is exceedingly unlikely that physical values equal to ``HUGE`` will ever appear in the source field,
+thus the process is effectively disabled. 
+
+The actual treatment of dynamically masked values occurs in the subroutine `simpleDynMaskProc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/46b298150eec02212e81abc156012e71f2d82a0c/src/comm/ccc_esmf.F90#L4199>`_,
+which effectively removes these values from the regridding process and fills in missing values on the destination grid. 
+
+
 Fields sent by CanAMg
 ---------------------
 .. list-table:: 
@@ -179,8 +202,8 @@ Fields sent by CanAMg
      - Avg
      - | -1*UFSO_atm_{YY}
        | :ref:`overlap-rm`
-     - | blv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | blv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - O_OTaux1
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L654>`_
@@ -194,8 +217,8 @@ Fields sent by CanAMg
      - Avg
      - | -1*VFSO_atm_{YY}
        | :ref:`overlap-rm`
-     - | blv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | blv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - O_OTauy1
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L669>`_
@@ -209,8 +232,8 @@ Fields sent by CanAMg
      - Avg
      - | -1*UFSI_atm_{YY}
        | :ref:`overlap-rm`
-     - | blv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | blv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - O_ITaux1
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L684>`_
@@ -224,8 +247,8 @@ Fields sent by CanAMg
      - Avg
      - | -1*VFSI_atm_{YY}
        | :ref:`overlap-rm`
-     - | blv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | blv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - O_ITauy1
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L699>`_
@@ -239,8 +262,8 @@ Fields sent by CanAMg
      - Avg
      - :ref:`river-route`
      - | cv, fracarea, src mask = F
-       | dst mask = F (riv),
-       | dst mask = T (ocn), dyn mask = F
+       | dst mask = F (riv) / T (ocn)
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`river-spread`
      - O_Runoff
      - 
@@ -254,8 +277,8 @@ Fields sent by CanAMg
      - Avg
      - :ref:`river-route`
      - | cv, fracarea, src mask = F
-       | dst mask = F (riv),
-       | dst mask = T (ocn), dyn mask = F
+       | dst mask = F (riv) / T (ocn)
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`river-spread`
      - O_Runoff
      - 
@@ -270,8 +293,8 @@ Fields sent by CanAMg
      - | (1-SICN_atm_{YY})*FSGO_atm_{YY} 
        | + SICN_atm_{YY}*FSGI_atm_{YY};
        | :ref:`overlap-rm`
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - O_QsrMix
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L744>`_
@@ -286,8 +309,8 @@ Fields sent by CanAMg
      - | (1-SICN_atm_{YY})*(BEGO_atm_{YY}-FSGO_atm_{YY})
        | + SICN_atm_{YY}*(BEGI_atm_{YY}-FSGI_atm_{YY})
        | :ref:`overlap-rm`
-     - | cv2, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv2, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | :ref:`seam-corr`
        | :ref:`heat-budget`
      - O_QnsMix
@@ -301,8 +324,8 @@ Fields sent by CanAMg
      - Yin/Yang
      - Avg
      - | :ref:`overlap-rm`
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - O_QsrIce
      - 
@@ -317,8 +340,8 @@ Fields sent by CanAMg
      - | (1-SICN_atm_{YY})*FSGO_atm_{YY} 
        | + SICN_atm_{YY}*FSGI_atm_{YY}
        | :ref:`overlap-rm`
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - O_QsrMix
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L744>`_
@@ -332,8 +355,8 @@ Fields sent by CanAMg
      - Avg
      - | BEGI_atm_{YY} - FSGI_atm_{YY}
        | :ref:`overlap-rm`
-     - | cv2, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv2, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - O_QnsIce
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L766>`_
@@ -348,8 +371,8 @@ Fields sent by CanAMg
      - | (1-SICN_atm_{YY})*(BEGO_atm_{YY}-FSGO_atm_{YY})
        | + SICN_atm_{YY}*(BEGI_atm_{YY}-FSGI_atm_{YY})
        | :ref:`overlap-rm`
-     - | cv2, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv2, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | :ref:`seam-corr`
        | :ref:`heat-budget`
      - O_QnsMix
@@ -364,8 +387,8 @@ Fields sent by CanAMg
      - Avg
      - | 100 * PMSL_atm_{YY}
        | :ref:`overlap-rm`
-     - | bl, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | bl, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - O_MSLP
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L994>`_
@@ -378,8 +401,8 @@ Fields sent by CanAMg
      - Yin/Yang
      - Avg
      - | :ref:`overlap-rm`
-     - | blv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | blv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - O_Wind10
      - 
@@ -394,8 +417,8 @@ Fields sent by CanAMg
      - | co2_mmr2ppm*CO2_atm_{YY}
        | where co2_mmr2ppm = 10\ :sup:`6` * 28.97/44.0
        | :ref:`overlap-rm`
-     - | bl, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | bl, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - O_AtmCO2
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L979>`_
@@ -410,8 +433,8 @@ Fields sent by CanAMg
      - | (1-SICN_atm_{YY})*(BEGO_atm_{YY}-FSGO_atm_{YY})
        | + SICN_atm_{YY}*(BEGI_atm_{YY}-FSGI_atm_{YY})
        | :ref:`overlap-rm`
-     - | cv2, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv2, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | :ref:`seam-corr`
        | :ref:`heat-budget`
      - O_QnsMix
@@ -427,8 +450,8 @@ Fields sent by CanAMg
      - | RAIN_atm_{YY} + SNOW_atm_{YY} - (BWGI_atm_{YY}
        | * SICN_atm_{YY} + BWGO_atm_{YY} * (1-SICN_atm_{YY}))
        | :ref:`overlap-rm`
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - OTotEvap
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L865>`_
@@ -441,8 +464,8 @@ Fields sent by CanAMg
      - Yin/Yang
      - Avg
      - | :ref:`overlap-rm`
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | :ref:`seam-corr`
        | Negative values set to zero
      - OTotRain
@@ -458,8 +481,8 @@ Fields sent by CanAMg
      - | RAIN_atm_{YY} + SNOW_atm_{YY} - (BWGI_atm_{YY}
        | * SICN_atm_{YY} + BWGO_atm_{YY} * (1-SICN_atm_{YY}))
        | :ref:`overlap-rm`
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - OTotEvap
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L865>`_
@@ -474,8 +497,8 @@ Fields sent by CanAMg
      - | RAIN_atm_{YY} + SNOW_atm_{YY} - BWGI_atm_{YY}
        | Values :math:`<10^{-10}` set to 0
        | :ref:`overlap-rm`
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - OIceEvap
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L898>`_
@@ -488,8 +511,8 @@ Fields sent by CanAMg
      - Yin/Yang
      - Avg
      - | :ref:`overlap-rm`
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | :ref:`seam-corr`
        | Negative values set to zero
      - OTotSnow
@@ -505,8 +528,8 @@ Fields sent by CanAMg
      - | RAIN_atm_{YY} + SNOW_atm_{YY} - (BWGI_atm_{YY}
        | * SICN_atm_{YY} + BWGO_atm_{YY} * (1-SICN_atm_{YY}))
        | :ref:`overlap-rm`
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - OTotEvap
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L865>`_
@@ -521,8 +544,8 @@ Fields sent by CanAMg
      - | RAIN_atm_{YY} + SNOW_atm_{YY} - BWGI_atm_{YY}
        | Values :math:`<10^{-10}` set to 0
        | :ref:`overlap-rm`
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - OIceEvap
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L898>`_
@@ -537,8 +560,8 @@ Fields sent by CanAMg
      - | RAIN_atm_{YY} + SNOW_atm_{YY} - (BWGI_atm_{YY}
        | * SICN_atm_{YY} + BWGO_atm_{YY} * (1-SICN_atm_{YY}))
        | :ref:`overlap-rm`
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - OTotEvap
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L865>`_
@@ -553,8 +576,8 @@ Fields sent by CanAMg
      - | RAIN_atm_{YY} + SNOW_atm_{YY} - BWGI_atm_{YY}
        | Values :math:`<10^{-10}` set to 0
        | :ref:`overlap-rm`
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - OIceEvap
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L898>`_
@@ -568,8 +591,8 @@ Fields sent by CanAMg
      - Avg
      - | BEGI_atm_{YY} - FSGI_atm_{YY}
        | :ref:`overlap-rm`
-     - | cv2, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv2, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - :ref:`seam-corr`
      - O_QnsIce
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L766>`_
@@ -584,8 +607,8 @@ Fields sent by CanAMg
      - | (1-SICN_atm_{YY})*(BEGO_atm_{YY}-FSGO_atm_{YY})
        | + SICN_atm_{YY}*(BEGI_atm_{YY}-FSGI_atm_{YY})
        | :ref:`overlap-rm`
-     - | cv2, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv2, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | :ref:`seam-corr`
        | :ref:`heat-budget`
      - O_QnsMix
@@ -600,8 +623,8 @@ Fields sent by CanAMg
      - Yin/Yang
      - Avg
      - | :ref:`overlap-rm`
-     - | bl, fracarea, src mask = F
-       | dst mask = T, dyn mask = T
+     - | bl, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = 0/0
      - :ref:`seam-corr`
      - O_dQnsdT
      - 
@@ -632,8 +655,8 @@ Fields received by CanAMg
      - Yin/Yang
      - Inst
      - 
-     - | cv, fracarea, src mask = T
-       | dst mask = F, dyn mask = F
+     - | cv, fracarea, src/dst mask = T/F
+       | src/dst dyn mask = HUGE/HUGE
      - 
      - O_SSTSST
      - 
@@ -647,8 +670,8 @@ Fields received by CanAMg
      - Yin/Yang
      - Inst
      - 
-     - | cv, fracarea, src mask = T
-       | dst mask = F, dyn mask = T
+     - | cv, fracarea, src/dst mask = T/F
+       | src/dst dyn mask = 0/0
      - 
      - O_TepIce
      - Only sent if ``cpl_gtio_l = .true.`` in CanAMg namelist
@@ -661,8 +684,8 @@ Fields received by CanAMg
      - Yin/Yang
      - Inst
      - Negative values set to 0
-     - | cv, fracarea, src mask = T
-       | dst mask = F, dyn mask = F
+     - | cv, fracarea, src/dst mask = T/F
+       | src/dst dyn mask = HUGE/HUGE
      - 
      - OIceTck
      - Source code links: `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L2075>`_
@@ -675,8 +698,8 @@ Fields received by CanAMg
      - Yin/Yang
      - Inst
      - Negative values set to 0
-     - | cv, fracarea, src mask = T
-       | dst mask = F, dyn mask = F
+     - | cv, fracarea, src/dst mask = T/F
+       | src/dst dyn mask = HUGE/HUGE
      - 
      - OIceFrc
      - Source code links: `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L2075>`_
@@ -689,8 +712,8 @@ Fields received by CanAMg
      - Yin/Yang
      - Inst
      - Negative values set to 0
-     - | cv, fracarea, src mask = T
-       | dst mask = F, dyn mask = F
+     - | cv, fracarea, src/dst mask = T/F
+       | src/dst dyn mask = HUGE/HUGE
      - | OSnwTck/OIceFrc where OIceFrc > 0
        | Set to 0 where OIceFrc <= 0
      - | OSnwTck
@@ -706,8 +729,8 @@ Fields received by CanAMg
      - Yin/Yang
      - Inst
      - 
-     - | cv, fracarea, src mask = T
-       | dst mask = F, dyn mask = F
+     - | cv, fracarea, src/dst mask = T/F
+       | src/dst dyn mask = HUGE/HUGE
      - -1*O_CO2FLX*0.044011
      - O_CO2FLX
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L1931>`_
@@ -787,8 +810,8 @@ Fields sent by NEMO4
      - eORCA T
      - Inst
      - 
-     - | cv, fracarea, src mask = T
-       | dst mask = F, dyn mask = F
+     - | cv, fracarea, src/dst mask = T/F
+       | src/dst dyn mask = HUGE/HUGE
      - 
      - GT_atm_{YY}
      -
@@ -802,8 +825,8 @@ Fields sent by NEMO4
      - eORCA T
      - Inst
      - 
-     - | cv, fracarea, src mask = T
-       | dst mask = F, dyn mask = T
+     - | cv, fracarea, src/dst mask = T/F
+       | src/dst dyn mask = 0/0
      - 
      - GTIO_atm_{YY}
      - Only sent if ``cpl_gtio_l = .true.`` in CanAMg namelist
@@ -816,8 +839,8 @@ Fields sent by NEMO4
      - eORCA T
      - Inst
      - 
-     - | cv, fracarea, src mask = T
-       | dst mask = F, dyn mask = F
+     - | cv, fracarea, src/dst mask = T/F
+       | src/dst dyn mask = HUGE/HUGE
      - Negative values set to 0
      - SICN_atm_{YY}
      - Source code links: `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L2075>`_
@@ -831,8 +854,8 @@ Fields sent by NEMO4
      - Inst
      - | OSnwTck/OIceFrc where OIceFrc > 0
        | 0 where OIceFrc <= 0
-     - | cv, fracarea, src mask = T
-       | dst mask = F, dyn mask = F
+     - | cv, fracarea, src/dst mask = T/F
+       | src/dst dyn mask = HUGE/HUGE
      - Negative values set to 0
      - SNO_atm_{YY}
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L1909>`_,
@@ -847,8 +870,8 @@ Fields sent by NEMO4
      - eORCA T
      - Inst
      - 
-     - | cv, fracarea, src mask = T
-       | dst mask = F, dyn mask = F
+     - | cv, fracarea, src/dst mask = T/F
+       | src/dst dyn mask = HUGE/HUGE
      - 
      - SIC_atm_{YY}
      - Source code links: `Post-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L2075>`_
@@ -864,8 +887,8 @@ Fields sent by NEMO4
      - Inst
      - | OSnwTck/OIceFrc where OIceFrc > 0
        | 0 where OIceFrc <= 0
-     - | cv, fracarea, src mask = T
-       | dst mask = F, dyn mask = F
+     - | cv, fracarea, src/dst mask = T/F
+       | src/dst dyn mask = HUGE/HUGE
      - Negative values set to 0
      - SNO_atm_{YY}
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L1909>`_,
@@ -880,8 +903,8 @@ Fields sent by NEMO4
      - eORCA T
      - Inst
      - -1*O_CO2FLX*0.044011
-     - | cv, fracarea, src mask = T
-       | dst mask = F, dyn mask = F
+     - | cv, fracarea, src/dst mask = T/F
+       | src/dst dyn mask = HUGE/HUGE
      - 
      - CO2flx_atm_{YY}
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L1931>`_
@@ -915,8 +938,8 @@ Fields received by NEMO4
      - eORCA T
      - Avg
      - :ref:`seam-corr`
-     - | bl, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | bl, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | -1*UFSO_atm_{YY}
        | :ref:`overlap-rm`
      - UFSO_atm_{YY}
@@ -932,8 +955,8 @@ Fields received by NEMO4
      - eORCA T
      - Avg
      - :ref:`seam-corr`
-     - | bl, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | bl, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | -1*VFSO_atm_{YY}
        | :ref:`overlap-rm`
      - VFSO_atm_{YY}
@@ -949,8 +972,8 @@ Fields received by NEMO4
      - eORCA T
      - Avg
      - :ref:`seam-corr`
-     - | bl, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | bl, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | -1*UFSI_atm_{YY}
        | :ref:`overlap-rm`
      - UFSI_atm_{YY}
@@ -966,8 +989,8 @@ Fields received by NEMO4
      - eORCA T
      - Avg
      - :ref:`seam-corr`
-     - | bl, fracarea,| src mask = F
-       | dst mask = T, dyn mask = F
+     - | bl, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | -1*VFSI_atm_{YY}
        | :ref:`overlap-rm`
      - VFSI_atm_{YY}
@@ -982,8 +1005,8 @@ Fields received by NEMO4
      - eORCA T
      - Avg
      - :ref:`seam-corr`
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | :ref:`overlap-rm`
      - FSGI_atm_{YY}
      - 
@@ -998,8 +1021,8 @@ Fields received by NEMO4
      - eORCA T
      - Avg
      - :ref:`seam-corr`
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | (1-SICN_atm_{YY})*FSGO_atm_{YY}
        | + SICN_atm_{YY}*FSGI_atm_{YY}
        | :ref:`overlap-rm`
@@ -1016,8 +1039,8 @@ Fields received by NEMO4
      - eORCA T
      - Avg
      - :ref:`seam-corr`
-     - | cv2, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv2, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | BEGI_atm_{YY} - FSGI_atm_{YY}
        | :ref:`overlap-rm`
      - | BEGI_atm_{YY}
@@ -1035,8 +1058,8 @@ Fields received by NEMO4
      - Avg
      - | :ref:`seam-corr`
        | :ref:`heat-budget`
-     - | cv2, fracarea, src mask = F
-       | dst mask = T,| dyn mask = F
+     - | cv2, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | (1-SICN_atm_{YY})*(BEGO_atm_{YY}-FSGO_atm_{YY}) 
        | + SICN_atm_{YY}*(BEGI_atm_{YY}-FSGI_atm_{YY})
        | :ref:`overlap-rm`
@@ -1056,8 +1079,8 @@ Fields received by NEMO4
      - Avg
      - | :ref:`seam-corr`
        | Negative values set to zero
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | :ref:`overlap-rm`
      - RAIN_atm_{YY}
      - 
@@ -1073,8 +1096,8 @@ Fields received by NEMO4
      - Avg
      - | :ref:`seam-corr`
        | Negative values set to zero
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | :ref:`overlap-rm`
      - SNOW_atm_{YY}
      -
@@ -1088,8 +1111,8 @@ Fields received by NEMO4
      - eORCA T
      - Avg
      - :ref:`seam-corr`
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | RAIN_atm_{YY} + SNOW_atm_{YY} - (BWGI_atm_{YY}
        | * SICN_atm_{YY} + BWGO_atm_{YY} * (1-SICN_atm_{YY}))
        | :ref:`overlap-rm`
@@ -1108,8 +1131,8 @@ Fields received by NEMO4
      - eORCA T
      - Avg
      - :ref:`seam-corr`
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | RAIN_atm_{YY} + SNOW_atm_{YY} - BWGI_atm_{YY}
        | Set to 0 below 10\ :sup:`-10`
        | :ref:`overlap-rm`
@@ -1127,8 +1150,8 @@ Fields received by NEMO4
      - eORCA T
      - Avg
      - :ref:`seam-corr`
-     - | bl, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | bl, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | :ref:`overlap-rm`
      - SWMX_atm_{YY}
      -
@@ -1143,8 +1166,8 @@ Fields received by NEMO4
      - eORCA T
      - Avg
      - :ref:`seam-corr`
-     - | bl, fracarea, src mask = F
-       | dst mask = T, dyn mask = T
+     - | bl, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = 0/0
      - | :ref:`overlap-rm`
      - SLIM_atm_{YY}
      -
@@ -1159,8 +1182,8 @@ Fields received by NEMO4
      - Avg
      - :ref:`river-spread`
      - | cv, fracarea, src mask = F
-       | dst mask = F (riv),
-       | dst mask = T (ocn), dyn mask = F
+       | dst mask = F (riv) / T (ocn)
+       | src/dyn mask = HUGE/HUGE
      - :ref:`river-route`
      - | ROF_atm_{YY}
        | ROFO_atm_{YY}
@@ -1175,8 +1198,8 @@ Fields received by NEMO4
      - eORCA T
      - Avg
      - :ref:`seam-corr`
-     - | cv, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | co2_mmr2ppm*CO2_atm_{YY}
        | where co2_mmr2ppm = 10\ :sup:`6` * 28.97/44.0
        | :ref:`overlap-rm`
@@ -1192,21 +1215,13 @@ Fields received by NEMO4
      - eORCA T
      - Avg
      - :ref:`seam-corr`
-     - | bl, fracarea, src mask = F
-       | dst mask = T, dyn mask = F
+     - | bl, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - | PMSL_atm_{YY}*100
        | :ref:`overlap-rm`
      - PMSL_atm_{YY}
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L994>`_
- 
-Note:
-All fields above require a seam correction which takes the remapped Yin and Yang fields
-and combines them in the overlapping regions using Goddard weights. After each field is 
-remapped from YY onto the ocean grid, a second set of remappings of GMSK_atm_{YY} is 
-performed to calculate the seam correction. The resulting ocean field 
-is then 
 
-{field}_orca = ({field}_from_yin + {field}_from_yang) / seam_correction.
 
 Other NEMO fields needed by CanCPL 
 ----------------------------------
@@ -1236,8 +1251,8 @@ Other NEMO fields needed by CanCPL
      - eORCA T
      - Inst
      - 
-     - | cv2, fracarea, src mask = F
-       | dst mask = T, dyn mask = F?
+     - | cv2, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE?
      - 
      - N/A
      - Not in use?
@@ -1250,8 +1265,8 @@ Other NEMO fields needed by CanCPL
      - eORCA T
      - Inst
      - 
-     - | cv, fracarea, src mask = F
-       | dst mask = F, dyn mask = F
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
      - 
      - N/A
      - | Used for masking on eORCA T
