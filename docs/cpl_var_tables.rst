@@ -177,6 +177,10 @@ which effectively removes these values from the regridding process and fills in 
 
 Fields sent by CanAMg
 ---------------------
+
+Wind fields
+***********
+
 .. list-table:: 
    :header-rows: 1
 
@@ -252,6 +256,40 @@ Fields sent by CanAMg
      - :ref:`seam-corr`
      - O_ITauy1
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L699>`_
+   * - | SWMX_atm_{YY}
+       | SWAROL
+     - 10 meter wind
+     - C
+     - N/A
+     - m s\ :sup:`-1`
+     - Yin/Yang
+     - Avg
+     - | :ref:`overlap-rm`
+     - | blv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
+     - :ref:`seam-corr`
+     - O_Wind10
+     - 
+
+
+Water fluxes
+************
+
+.. list-table:: 
+   :header-rows: 1
+
+   * - Field Sent
+     - Field Description
+     - Rep Area
+     - Sign
+     - Units
+     - Grid
+     - Time Avg
+     - Pre-proc
+     - Remap Options
+     - Post-proc
+     - Destination
+     - Comments
    * - | ROF_atm_{YY}
        | ROFROL
      - Total Runoff in land
@@ -282,163 +320,6 @@ Fields sent by CanAMg
      - :ref:`river-spread`
      - O_Runoff
      - 
-   * - | FSGO_atm_{YY}
-       | FSGOROL
-     - Solar Flux over Ocean
-     - O
-     - pos down
-     - W m\ :sup:`-2`
-     - Yin/Yang
-     - Avg
-     - | (1-SICN_atm_{YY})*FSGO_atm_{YY} 
-       | + SICN_atm_{YY}*FSGI_atm_{YY};
-       | :ref:`overlap-rm`
-     - | cv, fracarea, src/dst mask = F/T
-       | src/dst dyn mask = HUGE/HUGE
-     - :ref:`seam-corr`
-     - O_QsrMix
-     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L744>`_
-   * - | FSGO_atm_{YY}
-       | FSGOROL
-     - Solar Flux over Ocean
-     - O
-     - pos down
-     - W m\ :sup:`-2`
-     - Yin/Yang
-     - Avg
-     - | (1-SICN_atm_{YY})*(BEGO_atm_{YY}-FSGO_atm_{YY})
-       | + SICN_atm_{YY}*(BEGI_atm_{YY}-FSGI_atm_{YY})
-       | :ref:`overlap-rm`
-     - | cv2, fracarea, src/dst mask = F/T
-       | src/dst dyn mask = HUGE/HUGE
-     - | :ref:`seam-corr`
-       | :ref:`heat-budget`
-     - O_QnsMix
-     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L802>`_
-   * - | FSGI_atm_{YY}
-       | FSGIROL
-     - Solar Flux over Sea Ice
-     - I 
-     - pos down
-     - W m\ :sup:`-2`
-     - Yin/Yang
-     - Avg
-     - | :ref:`overlap-rm`
-     - | cv, fracarea, src/dst mask = F/T
-       | src/dst dyn mask = HUGE/HUGE
-     - :ref:`seam-corr`
-     - O_QsrIce
-     - 
-   * - | FSGI_atm_{YY}
-       | FSGIROL
-     - Solar Flux over Sea Ice
-     - I
-     - pos down
-     - W m\ :sup:`-2`
-     - Yin/Yang
-     - Avg
-     - | (1-SICN_atm_{YY})*FSGO_atm_{YY} 
-       | + SICN_atm_{YY}*FSGI_atm_{YY}
-       | :ref:`overlap-rm`
-     - | cv, fracarea, src/dst mask = F/T
-       | src/dst dyn mask = HUGE/HUGE
-     - :ref:`seam-corr`
-     - O_QsrMix
-     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L744>`_
-   * - | FSGI_atm_{YY}
-       | FSGIROL
-     - Solar Flux over Sea Ice
-     - I 
-     - pos down
-     - W m\ :sup:`-2`
-     - Yin/Yang
-     - Avg
-     - | BEGI_atm_{YY} - FSGI_atm_{YY}
-       | :ref:`overlap-rm`
-     - | cv2, fracarea, src/dst mask = F/T
-       | src/dst dyn mask = HUGE/HUGE
-     - :ref:`seam-corr`
-     - O_QnsIce
-     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L766>`_
-   * - | FSGI_atm_{YY}
-       | FSGIROL
-     - Solar Flux over Sea Ice
-     - I 
-     - pos down
-     - W m\ :sup:`-2`
-     - Yin/Yang
-     - Avg
-     - | (1-SICN_atm_{YY})*(BEGO_atm_{YY}-FSGO_atm_{YY})
-       | + SICN_atm_{YY}*(BEGI_atm_{YY}-FSGI_atm_{YY})
-       | :ref:`overlap-rm`
-     - | cv2, fracarea, src/dst mask = F/T
-       | src/dst dyn mask = HUGE/HUGE
-     - | :ref:`seam-corr`
-       | :ref:`heat-budget`
-     - O_QnsMix
-     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L802>`_
-   * - | PMSL_atm_{YY}
-       | PMSLROL
-     - Mean Sea Level Pressure
-     - C
-     - N/A
-     - hPa
-     - Yin/Yang
-     - Avg
-     - | 100 * PMSL_atm_{YY}
-       | :ref:`overlap-rm`
-     - | bl, fracarea, src/dst mask = F/T
-       | src/dst dyn mask = HUGE/HUGE
-     - :ref:`seam-corr`
-     - O_MSLP
-     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L994>`_
-   * - | SWMX_atm_{YY}
-       | SWAROL
-     - 10 meter wind
-     - C
-     - N/A
-     - m s\ :sup:`-1`
-     - Yin/Yang
-     - Avg
-     - | :ref:`overlap-rm`
-     - | blv, fracarea, src/dst mask = F/T
-       | src/dst dyn mask = HUGE/HUGE
-     - :ref:`seam-corr`
-     - O_Wind10
-     - 
-   * - | CO2_atm_{YY}
-       | XSRFROW(:,iCO2)
-     - CO2 Concentration (from ATM)
-     - C
-     - N/A
-     - ppm
-     - Yin/Yang
-     - Avg
-     - | co2_mmr2ppm*CO2_atm_{YY}
-       | where co2_mmr2ppm = 10\ :sup:`6` * 28.97/44.0
-       | :ref:`overlap-rm`
-     - | bl, fracarea, src/dst mask = F/T
-       | src/dst dyn mask = HUGE/HUGE
-     - :ref:`seam-corr`
-     - O_AtmCO2
-     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L979>`_
-   * - | BEGO_atm_{YY}
-       | BEGOROL
-     - Total Heat Flux over ocean
-     - O
-     - pos down
-     - W m\ :sup:`-2`
-     - Yin/Yang
-     - Avg
-     - | (1-SICN_atm_{YY})*(BEGO_atm_{YY}-FSGO_atm_{YY})
-       | + SICN_atm_{YY}*(BEGI_atm_{YY}-FSGI_atm_{YY})
-       | :ref:`overlap-rm`
-     - | cv2, fracarea, src/dst mask = F/T
-       | src/dst dyn mask = HUGE/HUGE
-     - | :ref:`seam-corr`
-       | :ref:`heat-budget`
-     - O_QnsMix
-     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L802>`_
    * - | BWGO_atm_{YY}
        | BWGOROL
      - Ocean Freshwater Budget (P-E)
@@ -581,6 +462,138 @@ Fields sent by CanAMg
      - :ref:`seam-corr`
      - OIceEvap
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L898>`_
+
+
+Heat fluxes
+***********
+
+.. list-table:: 
+   :header-rows: 1
+
+   * - Field Sent
+     - Field Description
+     - Rep Area
+     - Sign
+     - Units
+     - Grid
+     - Time Avg
+     - Pre-proc
+     - Remap Options
+     - Post-proc
+     - Destination
+     - Comments
+   * - | FSGO_atm_{YY}
+       | FSGOROL
+     - Solar Flux over Ocean
+     - O
+     - pos down
+     - W m\ :sup:`-2`
+     - Yin/Yang
+     - Avg
+     - | (1-SICN_atm_{YY})*FSGO_atm_{YY} 
+       | + SICN_atm_{YY}*FSGI_atm_{YY};
+       | :ref:`overlap-rm`
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
+     - :ref:`seam-corr`
+     - O_QsrMix
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L744>`_
+   * - | FSGO_atm_{YY}
+       | FSGOROL
+     - Solar Flux over Ocean
+     - O
+     - pos down
+     - W m\ :sup:`-2`
+     - Yin/Yang
+     - Avg
+     - | (1-SICN_atm_{YY})*(BEGO_atm_{YY}-FSGO_atm_{YY})
+       | + SICN_atm_{YY}*(BEGI_atm_{YY}-FSGI_atm_{YY})
+       | :ref:`overlap-rm`
+     - | cv2, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
+     - | :ref:`seam-corr`
+       | :ref:`heat-budget`
+     - O_QnsMix
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L802>`_
+   * - | FSGI_atm_{YY}
+       | FSGIROL
+     - Solar Flux over Sea Ice
+     - I 
+     - pos down
+     - W m\ :sup:`-2`
+     - Yin/Yang
+     - Avg
+     - | :ref:`overlap-rm`
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
+     - :ref:`seam-corr`
+     - O_QsrIce
+     - 
+   * - | FSGI_atm_{YY}
+       | FSGIROL
+     - Solar Flux over Sea Ice
+     - I
+     - pos down
+     - W m\ :sup:`-2`
+     - Yin/Yang
+     - Avg
+     - | (1-SICN_atm_{YY})*FSGO_atm_{YY} 
+       | + SICN_atm_{YY}*FSGI_atm_{YY}
+       | :ref:`overlap-rm`
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
+     - :ref:`seam-corr`
+     - O_QsrMix
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L744>`_
+   * - | FSGI_atm_{YY}
+       | FSGIROL
+     - Solar Flux over Sea Ice
+     - I 
+     - pos down
+     - W m\ :sup:`-2`
+     - Yin/Yang
+     - Avg
+     - | BEGI_atm_{YY} - FSGI_atm_{YY}
+       | :ref:`overlap-rm`
+     - | cv2, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
+     - :ref:`seam-corr`
+     - O_QnsIce
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L766>`_
+   * - | FSGI_atm_{YY}
+       | FSGIROL
+     - Solar Flux over Sea Ice
+     - I 
+     - pos down
+     - W m\ :sup:`-2`
+     - Yin/Yang
+     - Avg
+     - | (1-SICN_atm_{YY})*(BEGO_atm_{YY}-FSGO_atm_{YY})
+       | + SICN_atm_{YY}*(BEGI_atm_{YY}-FSGI_atm_{YY})
+       | :ref:`overlap-rm`
+     - | cv2, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
+     - | :ref:`seam-corr`
+       | :ref:`heat-budget`
+     - O_QnsMix
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L802>`_
+   * - | BEGO_atm_{YY}
+       | BEGOROL
+     - Total Heat Flux over ocean
+     - O
+     - pos down
+     - W m\ :sup:`-2`
+     - Yin/Yang
+     - Avg
+     - | (1-SICN_atm_{YY})*(BEGO_atm_{YY}-FSGO_atm_{YY})
+       | + SICN_atm_{YY}*(BEGI_atm_{YY}-FSGI_atm_{YY})
+       | :ref:`overlap-rm`
+     - | cv2, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
+     - | :ref:`seam-corr`
+       | :ref:`heat-budget`
+     - O_QnsMix
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L802>`_
    * - | BEGI_atm_{YY}
        | BEGIROL
      - Total Heat Flux over sea ice
@@ -613,6 +626,56 @@ Fields sent by CanAMg
        | :ref:`heat-budget`
      - O_QnsMix
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L802>`_
+
+Other fields
+************
+
+.. list-table:: 
+   :header-rows: 1
+
+   * - Field Sent
+     - Field Description
+     - Rep Area
+     - Sign
+     - Units
+     - Grid
+     - Time Avg
+     - Pre-proc
+     - Remap Options
+     - Post-proc
+     - Destination
+     - Comments
+   * - | PMSL_atm_{YY}
+       | PMSLROL
+     - Mean Sea Level Pressure
+     - C
+     - N/A
+     - hPa
+     - Yin/Yang
+     - Avg
+     - | 100 * PMSL_atm_{YY}
+       | :ref:`overlap-rm`
+     - | bl, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
+     - :ref:`seam-corr`
+     - O_MSLP
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L994>`_
+   * - | CO2_atm_{YY}
+       | XSRFROW(:,iCO2)
+     - CO2 Concentration (from ATM)
+     - C
+     - N/A
+     - ppm
+     - Yin/Yang
+     - Avg
+     - | co2_mmr2ppm*CO2_atm_{YY}
+       | where co2_mmr2ppm = 10\ :sup:`6` * 28.97/44.0
+       | :ref:`overlap-rm`
+     - | bl, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
+     - :ref:`seam-corr`
+     - O_AtmCO2
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L979>`_
    * - | SLIM_atm_{YY}
        | SLIMROL
      - | Non-solar sensitivity to 
@@ -911,6 +974,10 @@ Fields sent by NEMO4
 
 Fields received by NEMO4
 ------------------------
+
+Wind fields
+***********
+
 .. list-table:: 
    :header-rows: 1
 
@@ -995,78 +1062,42 @@ Fields received by NEMO4
        | :ref:`overlap-rm`
      - VFSI_atm_{YY}
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L699>`_
-   * - | sn_rcv_qsr%cldes =
-       | 'conservative' 
-     - O_QsrIce
-     - Solar Heat Flux Over Ice
-     - I
-     - pos down
-     - W m\ :sup:`-2`
+   * - | sn_rcv_w10m%cldes = 
+       | 'coupled'
+     - O_Wind10
+     - | 10 Meter Wind 
+       | Speed Over Ocean
+     - C
+     - N/A
+     - m s\ :sup:`-1`
      - eORCA T
      - Avg
      - :ref:`seam-corr`
-     - | cv, fracarea, src/dst mask = F/T
+     - | bl, fracarea, src/dst mask = F/T
        | src/dst dyn mask = HUGE/HUGE
      - | :ref:`overlap-rm`
-     - FSGI_atm_{YY}
-     - 
-   * - | sn_rcv_qsr%cldes =
-       | 'conservative' 
-     - O_QsrMix
-     - | Mixed Solar Heat Flux
-       | Over Ocean and Ice
-     - OI
-     - pos down
-     - W m\ :sup:`-2`
-     - eORCA T
-     - Avg
-     - :ref:`seam-corr`
-     - | cv, fracarea, src/dst mask = F/T
-       | src/dst dyn mask = HUGE/HUGE
-     - | (1-SICN_atm_{YY})*FSGO_atm_{YY}
-       | + SICN_atm_{YY}*FSGI_atm_{YY}
-       | :ref:`overlap-rm`
-     - | FSGO_atm_{YY}, FSGI_atm_{YY},
-       | SICN_atm_{YY}
-     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L744>`_
-   * - | sn_rcv_qns%cldes = 
-       | 'conservative'
-     - O_QnsIce
-     - Non-Solar Heat Flux Over Ice
-     - I
-     - pos down
-     - W m\ :sup:`-2`
-     - eORCA T
-     - Avg
-     - :ref:`seam-corr`
-     - | cv2, fracarea, src/dst mask = F/T
-       | src/dst dyn mask = HUGE/HUGE
-     - | BEGI_atm_{YY} - FSGI_atm_{YY}
-       | :ref:`overlap-rm`
-     - | BEGI_atm_{YY}
-       | FSGI_atm_{YY}
-     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L744>`_
-   * - | sn_rcv_qsr%cldes =
-       | 'conservative' 
-     - O_QnsMix
-     - | Mixed Non-Solar Heat 
-       | Flux Over Ocean and Ice
-     - OI
-     - pos down
-     - W m\ :sup:`-2`
-     - eORCA T
-     - Avg
-     - | :ref:`seam-corr`
-       | :ref:`heat-budget`
-     - | cv2, fracarea, src/dst mask = F/T
-       | src/dst dyn mask = HUGE/HUGE
-     - | (1-SICN_atm_{YY})*(BEGO_atm_{YY}-FSGO_atm_{YY}) 
-       | + SICN_atm_{YY}*(BEGI_atm_{YY}-FSGI_atm_{YY})
-       | :ref:`overlap-rm`
-     - | FSGO_atm_{YY}, FSGI_atm_{YY}, 
-       | BEGO_atm_{YY}, BEGI_atm_{YY}, 
-       | SICN_atm_{YY}
-     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L802>`_
+     - SWMX_atm_{YY}
+     -
+
+Water fluxes
+************
+
+.. list-table:: 
+   :header-rows: 1
+
+   * - Namelist Param
+     - Field Received
+     - Field Description
+     - Rep Area
+     - Sign
+     - Units
+     - Grid
+     - Time Avg
+     - Post-proc
+     - Remap Options
+     - Pre-proc
+     - Source
+     - Comments
    * - | sn_rcv_emp%cldes = 
        | 'conservative'
      - OTotRain
@@ -1139,38 +1170,6 @@ Fields received by NEMO4
      - | RAIN_atm_{YY}, SNOW_atm_{YY},
        | BWGI_atm_{YY}, SICN_atm_{YY}
      - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L898>`_
-   * - | sn_rcv_w10m%cldes = 
-       | 'coupled'
-     - O_Wind10
-     - | 10 Meter Wind 
-       | Speed Over Ocean
-     - C
-     - N/A
-     - m s\ :sup:`-1`
-     - eORCA T
-     - Avg
-     - :ref:`seam-corr`
-     - | bl, fracarea, src/dst mask = F/T
-       | src/dst dyn mask = HUGE/HUGE
-     - | :ref:`overlap-rm`
-     - SWMX_atm_{YY}
-     -
-   * - | sn_rcv_dqnsdt%cldes =
-       | 'coupled'
-     - O_dQnsdT
-     - | Non-solar sensitivity 
-       | to temp over sea ice
-     - I
-     - N/A
-     - W m\ :sup:`-2`
-     - eORCA T
-     - Avg
-     - :ref:`seam-corr`
-     - | bl, fracarea, src/dst mask = F/T
-       | src/dst dyn mask = 0/0
-     - | :ref:`overlap-rm`
-     - SLIM_atm_{YY}
-     -
    * - | sn_rcv_rnf%cldes =
        | 'coupled'
      - O_Runoff
@@ -1187,6 +1186,135 @@ Fields received by NEMO4
      - :ref:`river-route`
      - | ROF_atm_{YY}
        | ROFO_atm_{YY}
+     -
+     
+Heat fluxes
+***********
+
+.. list-table:: 
+   :header-rows: 1
+
+   * - Namelist Param
+     - Field Received
+     - Field Description
+     - Rep Area
+     - Sign
+     - Units
+     - Grid
+     - Time Avg
+     - Post-proc
+     - Remap Options
+     - Pre-proc
+     - Source
+     - Comments
+   * - | sn_rcv_qsr%cldes =
+       | 'conservative' 
+     - O_QsrIce
+     - Solar Heat Flux Over Ice
+     - I
+     - pos down
+     - W m\ :sup:`-2`
+     - eORCA T
+     - Avg
+     - :ref:`seam-corr`
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
+     - | :ref:`overlap-rm`
+     - FSGI_atm_{YY}
+     - 
+   * - | sn_rcv_qsr%cldes =
+       | 'conservative' 
+     - O_QsrMix
+     - | Mixed Solar Heat Flux
+       | Over Ocean and Ice
+     - OI
+     - pos down
+     - W m\ :sup:`-2`
+     - eORCA T
+     - Avg
+     - :ref:`seam-corr`
+     - | cv, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
+     - | (1-SICN_atm_{YY})*FSGO_atm_{YY}
+       | + SICN_atm_{YY}*FSGI_atm_{YY}
+       | :ref:`overlap-rm`
+     - | FSGO_atm_{YY}, FSGI_atm_{YY},
+       | SICN_atm_{YY}
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L744>`_
+   * - | sn_rcv_qns%cldes = 
+       | 'conservative'
+     - O_QnsIce
+     - Non-Solar Heat Flux Over Ice
+     - I
+     - pos down
+     - W m\ :sup:`-2`
+     - eORCA T
+     - Avg
+     - :ref:`seam-corr`
+     - | cv2, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
+     - | BEGI_atm_{YY} - FSGI_atm_{YY}
+       | :ref:`overlap-rm`
+     - | BEGI_atm_{YY}
+       | FSGI_atm_{YY}
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L744>`_
+   * - | sn_rcv_qsr%cldes =
+       | 'conservative' 
+     - O_QnsMix
+     - | Mixed Non-Solar Heat 
+       | Flux Over Ocean and Ice
+     - OI
+     - pos down
+     - W m\ :sup:`-2`
+     - eORCA T
+     - Avg
+     - | :ref:`seam-corr`
+       | :ref:`heat-budget`
+     - | cv2, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = HUGE/HUGE
+     - | (1-SICN_atm_{YY})*(BEGO_atm_{YY}-FSGO_atm_{YY}) 
+       | + SICN_atm_{YY}*(BEGI_atm_{YY}-FSGI_atm_{YY})
+       | :ref:`overlap-rm`
+     - | FSGO_atm_{YY}, FSGI_atm_{YY}, 
+       | BEGO_atm_{YY}, BEGI_atm_{YY}, 
+       | SICN_atm_{YY}
+     - | Source code links: `Pre-proc <https://gitlab.science.gc.ca/CanESM/CanCPL/-/blob/9431b05d24ec0c135c6566f87734f10903ed5ddb/src/comm/field_ops.F90#L802>`_
+
+
+Other fields
+************
+
+.. list-table:: 
+   :header-rows: 1
+
+   * - Namelist Param
+     - Field Received
+     - Field Description
+     - Rep Area
+     - Sign
+     - Units
+     - Grid
+     - Time Avg
+     - Post-proc
+     - Remap Options
+     - Pre-proc
+     - Source
+     - Comments
+   * - | sn_rcv_dqnsdt%cldes =
+       | 'coupled'
+     - O_dQnsdT
+     - | Non-solar sensitivity 
+       | to temp over sea ice
+     - I
+     - N/A
+     - W m\ :sup:`-2`
+     - eORCA T
+     - Avg
+     - :ref:`seam-corr`
+     - | bl, fracarea, src/dst mask = F/T
+       | src/dst dyn mask = 0/0
+     - | :ref:`overlap-rm`
+     - SLIM_atm_{YY}
      -
    * - | sn_rcv_co2%cldes =
        | 'coupled'
