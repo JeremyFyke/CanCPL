@@ -92,7 +92,7 @@ module field_ops
         call ncdf_close(fid)
 
         !--- Add this to storage
-        call store_AppendRecord("SNOW_atm", other_gid, snow, create=.true.)
+        call store_AppendRecord("SNOW_atm", other_gid, snow, create=.true., verbosity=cpl_verbosity)
       endif
 
     end subroutine read_snow_atm_from_file
@@ -947,7 +947,7 @@ module field_ops
 
                       ! store the result after spreading
                       gid = filter_group_ID(nemo_output_name, atm_gid)
-                      call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
+                      call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true., verbosity=cpl_verbosity)
 
                       ! write the rivers history file, cpl_history_riv.nc
                       call write_rivers_history()
@@ -1020,7 +1020,7 @@ module field_ops
                                           src_dynmask_value = src_dynmask_local, &
                                           dst_dynmask_value = dst_dynmask_local)
               gid = filter_group_ID(nemo_output_name, atm_gid)
-              call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
+              call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true., verbosity=cpl_verbosity)
             endif
 
 
@@ -1098,7 +1098,7 @@ module field_ops
       
             !Store O_QnsMix again (Pop last record to not have double the data )
             call store_PopRecord('O_QnsMix', atm_gid)
-            call store_AppendRecord('O_QnsMix', atm_gid, nemo_target_field)
+            call store_AppendRecord('O_QnsMix', atm_gid, nemo_target_field, verbosity=cpl_verbosity)
             !--- Clean up
             if ( associated(tmp_target_field1) ) deallocate(tmp_target_field1)
             if ( associated(tmp_target_field2) ) deallocate(tmp_target_field2)
@@ -1470,7 +1470,7 @@ module field_ops
                     where ( correction <= 0.0_dp ) correction = 1.0_dp
 
                     ! Put into storage for later usage
-                    call store_AppendRecord(crctn_varname, anygid, correction, create = .true.)
+                    call store_AppendRecord(crctn_varname, anygid, correction, create = .true., verbosity=cpl_verbosity)
                 end if
 
                 !~~~~~~~~~
@@ -1930,9 +1930,9 @@ module field_ops
                                     src_dynmask_value = src_dynmask_local, &
                                     dst_dynmask_value = dst_dynmask_local)
             gid = filter_group_ID(yin_output_name, ocn_gid)
-            call store_AppendRecord(yin_output_name, gid, yin_target_fld, create = .true.)
+            call store_AppendRecord(yin_output_name, gid, yin_target_fld, create = .true., verbosity=cpl_verbosity)
             gid = filter_group_ID(yang_output_name, ocn_gid)
-            call store_AppendRecord(yang_output_name, gid, yang_target_fld, create = .true.)
+            call store_AppendRecord(yang_output_name, gid, yang_target_fld, create = .true., verbosity=cpl_verbosity)
 
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
             ! Clean up var specific fields
@@ -2600,7 +2600,7 @@ module field_ops
                 call local_regrid_Field("SLIMlw_atm", wrk1, "O_dQlwdT", wrk3, src_fld_name, & 
                 src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
                 gid = filter_group_ID("O_dQlwdT", atm_gid)
-                call store_AppendRecord("O_dQlwdT", gid, wrk3, create=.true.)
+                call store_AppendRecord("O_dQlwdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
               endif
             endif
 
@@ -2610,7 +2610,7 @@ module field_ops
                 call local_regrid_Field("SLIMsh_atm", wrk1, "O_dQshdT", wrk3, src_fld_name, &
                 src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
                 gid = filter_group_ID("O_dQshdT", atm_gid)
-                call store_AppendRecord("O_dQshdT", gid, wrk3, create=.true.)
+                call store_AppendRecord("O_dQshdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
               endif
             endif
 
@@ -2620,7 +2620,7 @@ module field_ops
                 call local_regrid_Field("SLIMlh_atm", wrk1, "O_dQlhdT", wrk3, src_fld_name, & 
                 src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
                 gid = filter_group_ID("O_dQlhdT", atm_gid)
-                call store_AppendRecord("O_dQlhdT", gid, wrk3, create=.true.)
+                call store_AppendRecord("O_dQlhdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
               endif
             endif
 
@@ -2645,7 +2645,7 @@ module field_ops
                   where (wrk5 >  0.0) wrk4 = wrk4/wrk5
                   where (wrk5 <= 0.0) wrk4 = 0.0_8
                   gid = filter_group_ID("GTICE_ocn", atm_gid)
-                  call store_AppendRecord("GTICE_ocn", gid, wrk4, create=.true.)
+                  call store_AppendRecord("GTICE_ocn", gid, wrk4, create=.true., verbosity=cpl_verbosity)
                 endif
               endif
             endif
@@ -2661,25 +2661,25 @@ module field_ops
                 call define_cpl_var_by_name("bulk_dQnsdT", "ocn")
               endif
               gid = filter_group_ID("bulk_dQnsdT", atm_gid)
-              call store_AppendRecord("bulk_dQnsdT", gid, wrk2, create=.true.)
+              call store_AppendRecord("bulk_dQnsdT", gid, wrk2, create=.true., verbosity=cpl_verbosity)
 
               if ( .not. cpl_var_name_exists("bulk_dQlhdT") ) then
                 call define_cpl_var_by_name("bulk_dQlhdT", "ocn")
               endif
               gid = filter_group_ID("bulk_dQlhdT", atm_gid)
-              call store_AppendRecord("bulk_dQlhdT", gid, wrk3, create=.true.)
+              call store_AppendRecord("bulk_dQlhdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
 
               if ( .not. cpl_var_name_exists("bulk_dQlwdT") ) then
                 call define_cpl_var_by_name("bulk_dQlwdT", "ocn")
               endif
               gid = filter_group_ID("bulk_dQlwdT", atm_gid)
-              call store_AppendRecord("bulk_dQlwdT", gid, wrk4, create=.true.)
+              call store_AppendRecord("bulk_dQlwdT", gid, wrk4, create=.true., verbosity=cpl_verbosity)
 
               if ( .not. cpl_var_name_exists("bulk_dQshdT") ) then
                 call define_cpl_var_by_name("bulk_dQshdT", "ocn")
               endif
               gid = filter_group_ID("bulk_dQshdT", atm_gid)
-              call store_AppendRecord("bulk_dQshdT", gid, wrk5, create=.true.)
+              call store_AppendRecord("bulk_dQshdT", gid, wrk5, create=.true., verbosity=cpl_verbosity)
             endif
 
           case ("O_Runoff")
@@ -3056,7 +3056,7 @@ module field_ops
         !--- These fields are associated with the atm group because they were
         !--- interpolated from data that was received from the agcm
         gid = filter_group_ID(cpl2ocn_name(idx1), atm_gid)
-        call store_AppendRecord(cpl2ocn_name(idx1), gid, wrk2, create=.true.)
+        call store_AppendRecord(cpl2ocn_name(idx1), gid, wrk2, create=.true., verbosity=cpl_verbosity
 
         !--- Clean up
         if ( associated(wrk1) )     deallocate(wrk1)
@@ -3120,7 +3120,7 @@ module field_ops
 
          !Store O_QnsMix again (Pop last record to not have double the data )
          call store_PopRecord('O_QnsMix', atm_gid)
-         call store_AppendRecord('O_QnsMix', atm_gid, wrk4)
+         call store_AppendRecord('O_QnsMix', atm_gid, wrk4, verbosity=cpl_verbosity)
          !--- Clean up
          if ( associated(wrk1) ) deallocate(wrk1)
          if ( associated(wrk2) ) deallocate(wrk2)
@@ -3470,7 +3470,7 @@ module field_ops
         !--- These fields are associated with the ocn group because they were
         !--- interpolated from data that was received from the ocean
         gid = filter_group_ID(cpl2atm_name(idx1), ocn_gid)
-        call store_AppendRecord(cpl2atm_name(idx1), gid, wrk2, create=.true.)
+        call store_AppendRecord(cpl2atm_name(idx1), gid, wrk2, create=.true., verbosity=cpl_verbosity)
 
         !--- Clean up
         if ( associated(wrk1) ) deallocate(wrk1)

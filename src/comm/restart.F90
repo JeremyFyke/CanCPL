@@ -281,7 +281,7 @@ module restart
 
             ! reshape to 1d and put into storage
             vals(1:nwrds) = reshape( vals2d(1:(nlon+olap), 1:nlat), (/nwrds/) )
-            call store_AppendRecord(var_name, group_id, vals, create = .true.)
+            call store_AppendRecord(var_name, group_id, vals, create = .true., verbosity=cpl_verbosity)
         end do
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

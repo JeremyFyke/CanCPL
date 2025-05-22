@@ -3119,8 +3119,11 @@ module ccc_esmf
           nullify( tmp_vinfo )
 
           !--- The src_area record will be created if it does not exist
-          call store_AppendRecord(trim(strng), other_gid, srcArea_out, create=.true.)
-          call store_ListRecord(trim(strng), other_gid)
+          call store_AppendRecord(trim(strng), other_gid, srcArea_out, &
+                                  create=.true., verbosity = verbosity)
+          if ( verbosity > 1 ) then
+            call store_ListRecord(trim(strng), other_gid)
+          endif
 
         else
           write(*,*)'Failed to get valid cell area pointer from ESMF_FieldGet'
@@ -3174,8 +3177,11 @@ module ccc_esmf
           nullify( tmp_vinfo )
 
           !--- The dst_area record will be created if it does not exist
-          call store_AppendRecord(trim(strng), other_gid, dstArea_out, create=.true.)
-          call store_ListRecord(trim(strng), other_gid)
+          call store_AppendRecord(trim(strng), other_gid, dstArea_out, &
+                                  create=.true., verbosity = verbosity)
+          if ( verbosity > 1 ) then
+            call store_ListRecord(trim(strng), other_gid)
+          endif
 
         else
           write(*,*)'Failed to get valid cell area pointer from ESMF_FieldGet'
@@ -3223,8 +3229,11 @@ module ccc_esmf
           nullify( tmp_vinfo )
 
           !--- The src_frac record will be created if it does not exist
-          call store_AppendRecord(trim(strng), other_gid, srcFrac_out, create=.true.)
-          call store_ListRecord(trim(strng), other_gid)
+          call store_AppendRecord(trim(strng), other_gid, srcFrac_out, &
+                                  create=.true., verbosity = verbosity)
+          if ( verbosity > 1 ) then
+            call store_ListRecord(trim(strng), other_gid)
+          endif
 
         else
           write(*,*)'Failed to get valid src_fracfield pointer from ESMF_FieldGet'
@@ -3273,8 +3282,12 @@ module ccc_esmf
           nullify( tmp_vinfo )
 
           !--- The dst_frac record will be created if it does not exist
-          call store_AppendRecord(trim(strng), other_gid, dstFrac_out, create=.true.)
-          call store_ListRecord(trim(strng), other_gid)
+          call store_AppendRecord(trim(strng), other_gid, dstFrac_out, &
+                                  create=.true., verbosity = verbosity)
+          if ( verbosity > 1 ) then
+            call store_ListRecord(trim(strng), other_gid)
+          endif
+
         else
           write(*,*)'Failed to get valid dst_fracfield pointer from ESMF_FieldGet'
           call xit("define_regrid",-1)
