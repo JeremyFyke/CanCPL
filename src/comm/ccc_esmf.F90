@@ -2001,7 +2001,8 @@ module ccc_esmf
           local_ignore_unmapped = .true.
 
           !--- Define the new regrid operation
-          call define_regrid(id, ignore_unmapped=local_ignore_unmapped )
+          call define_regrid(id, ignore_unmapped=local_ignore_unmapped, &
+                              verbosity=verbosity )
 
           if ( verbosity > 1 ) then
             write(6,'(7a,i3)') &
@@ -2147,11 +2148,12 @@ module ccc_esmf
     !> Create a route handle for a particular regrid operation. This route handle will be associated with the
     !! id_regrid index of the global array regrid_rh_list(:)
     !***************************************************************************
-    subroutine define_regrid(id_regrid, use_src_mask, use_dst_mask, ignore_unmapped)
+    subroutine define_regrid(id_regrid, use_src_mask, use_dst_mask, ignore_unmapped, verbosity)
       integer, intent(in) :: id_regrid
       logical, intent(in), optional :: use_src_mask
       logical, intent(in), optional :: use_dst_mask
       logical, intent(in), optional :: ignore_unmapped
+      integer, intent(in) :: verbosity
 
       !--- Local
       integer :: id_src_grid, id_dst_grid
@@ -3323,11 +3325,12 @@ module ccc_esmf
     end subroutine define_regrid
 
     !> Wrapper for a conservative, fracarea remap
-    subroutine regrid_field_cv(src_name, src_data, dst_name, dst_data, alt_name)
+    subroutine regrid_field_cv(src_name, src_data, dst_name, dst_data, alt_name, verbosity)
       character(*), intent(in) :: src_name, dst_name
       real(kind=8), intent(in) :: src_data(:)
       real(kind=8), intent(out), pointer :: dst_data(:)
       character(*), intent(in), optional :: alt_name
+      integer, intent(in)      :: verbosity
 
       !--- Local
       character(128) :: src_grid, dst_grid
@@ -3375,7 +3378,7 @@ module ccc_esmf
         call regrid_Field(src_name, src_data, dst_name, dst_data, &
                           method="conservative", norm_type="fracarea", &
                           src_fld_name=trim(src_fld_name), &
-                          dst_mask_values=(/0/), missing_value=0.0_8)
+                          dst_mask_values=(/0/), missing_value=0.0_8, verbosity=verbosity)
 
       else if ( trim(adjustl(src_grid)) .eq. "ocn" .and. &
                 trim(adjustl(dst_grid)) .eq. "atm") then
@@ -3384,7 +3387,7 @@ module ccc_esmf
         call regrid_Field(src_name, src_data, dst_name, dst_data, &
                           method="conservative", norm_type="fracarea", &
                           src_fld_name=trim(src_fld_name), &
-                          src_mask_values=(/0/), missing_value=0.0_8)
+                          src_mask_values=(/0/), missing_value=0.0_8, verbosity=verbosity)
 
       else
         !--- The remap is not yet supported
@@ -4450,7 +4453,10 @@ module ccc_esmf
     end function grid_desc_file_name
 
     !> Create grid objects from SCRIP format grid description files
-    subroutine init_grids()
+    subroutine init_grids(verbosity)
+
+      !--- Input
+      integer, intent(in)  :: verbosity
 
       !--- Local
       integer(ESMF_KIND_I) :: rc
@@ -4573,7 +4579,7 @@ module ccc_esmf
                             regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
                             src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
                             src_grid_id = id_ocn_grid, dst_grid_id = id_atm_yin_grid,                                   &
-                            create = .true.)
+                            create = .true., verbosity=verbosity)
 
         ! allocate space for the input/output buffer of the regrid
         allocate(wrk_array(max(size_atm_grid, size(nemo_tmask))))
@@ -4583,7 +4589,7 @@ module ccc_esmf
 
         ! execute the regrid
         call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
-                               src_olap = olap_o, dst_olap = olap_a, missing_value = 0.0_8)
+                               src_olap = olap_o, dst_olap = olap_a, missing_value = 0.0_8, verbosity=verbosity)
         
         ! reshape and send it to global namespace
         nemo_tmask_yin(:,:) = reshape(wrk_array(1:atm_nlon*atm_nlat), (/atm_nlon, atm_nlat/))
@@ -4611,7 +4617,7 @@ module ccc_esmf
                             regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
                             src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
                             src_grid_id = id_ocn_grid, dst_grid_id = id_atm_yang_grid,                                  &
-                            create = .true.)
+                            create = .true., verbosity=verbosity)
 
         ! allocate space for the input/output buffer of the regrid
         allocate(wrk_array(max(size_atm_grid, size(nemo_tmask))))
@@ -4621,7 +4627,7 @@ module ccc_esmf
 
         ! execute the regrid
         call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
-                               src_olap = olap_o, dst_olap = olap_a, missing_value = 0.0_8)
+                               src_olap = olap_o, dst_olap = olap_a, missing_value = 0.0_8, verbosity=verbosity)
         
         ! reshape and send it to global namespace
         nemo_tmask_yang(:,:) = reshape(wrk_array(1:atm_nlon*atm_nlat), (/atm_nlon, atm_nlat/))
@@ -4668,7 +4674,7 @@ module ccc_esmf
                             regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
                             src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
                             src_grid_id = id_ocn_grid, dst_grid_id = id_river_grid,                                     &
-                            create = .true.)
+                            create = .true., verbosity=verbosity)
 
         ! allocate space for the input/output buffer of the regrid
         allocate(wrk_array(max(size_rvr_grid, size(nemo_tmask))))
@@ -4678,7 +4684,7 @@ module ccc_esmf
 
         ! execute the regrid
         call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
-                               src_olap = olap_o, dst_olap = olap_r, missing_value = 0.0_8)
+                               src_olap = olap_o, dst_olap = olap_r, missing_value = 0.0_8, verbosity=verbosity)
 
         ! populate the river grid mask array, populate a binary mask and clean up
         river_grid_nx = size(river_grid_flno_mask,1)

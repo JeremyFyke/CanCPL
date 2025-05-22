@@ -23,6 +23,7 @@ module cpl_gem_main_mod
     use com_cpl,        only : write_history
     use com_cpl,        only : dp, sp, idp, isp
     use com_cpl,        only : cpl_river_route
+    use com_cpl,        only : cpl_verbosity
     use river_route,    only : river_routing_init, write_river_route_restart
     use ccc_esmf,       only : init_esmf, init_grids, create_atm_grid_file, create_ocn_grid_file, validate_land_fractions_yin_yang
     use ccc_esmf,       only : define_events, handle_ESMF_err, set_alarms, get_time_string
@@ -103,7 +104,7 @@ contains
 
         ! create grid objects
         call start_timer("init_grids")
-        call init_grids()
+        call init_grids(verbosity = cpl_verbosity)
         call stop_timer("init_grids")
 
         ! FINISH defining the (transfer) events array
