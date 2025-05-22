@@ -951,7 +951,7 @@ module field_ops
 
                       ! store the result after spreading
                       gid = filter_group_ID(nemo_output_name, atm_gid)
-                      call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
+                      call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true., verbosity=cpl_verbosity)
 
                       ! write the rivers history file, cpl_history_riv.nc
                       call write_rivers_history()
@@ -1024,7 +1024,7 @@ module field_ops
                                           src_dynmask_value = src_dynmask_local, &
                                           dst_dynmask_value = dst_dynmask_local)
               gid = filter_group_ID(nemo_output_name, atm_gid)
-              call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
+              call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true., verbosity=cpl_verbosity)
             endif
 
 
@@ -1098,7 +1098,7 @@ module field_ops
       
             !Store O_QnsMix again (Pop last record to not have double the data )
             call store_PopRecord('O_QnsMix', atm_gid)
-            call store_AppendRecord('O_QnsMix', atm_gid, nemo_target_field)
+            call store_AppendRecord('O_QnsMix', atm_gid, nemo_target_field, verbosity=cpl_verbosity)
             !--- Clean up
             if ( associated(tmp_target_field1) ) deallocate(tmp_target_field1)
             if ( associated(tmp_target_field2) ) deallocate(tmp_target_field2)
@@ -1464,7 +1464,7 @@ module field_ops
                     where ( correction <= 0.0_dp ) correction = 1.0_dp
 
                     ! Put into storage for later usage
-                    call store_AppendRecord(crctn_varname, anygid, correction, create = .true.)
+                    call store_AppendRecord(crctn_varname, anygid, correction, create = .true., verbosity=cpl_verbosity)
                 end if
 
                 !~~~~~~~~~
@@ -1750,9 +1750,9 @@ module field_ops
         real(kind=8) src_dynmask_local,dst_dynmask_local
 
         ! field pointers
-        real(kind = dp), pointer, dimension(:) :: yin_target_field        => null()
-        real(kind = dp), pointer, dimension(:) :: yang_target_field       => null()
-        real(kind = dp), pointer, dimension(:) :: nemo_src_field          => null()
+        real(kind = dp), pointer, dimension(:) :: yin_target_fld        => null()
+        real(kind = dp), pointer, dimension(:) :: yang_target_fld       => null()
+        real(kind = dp), pointer, dimension(:) :: nemo_src_fld          => null()
         real(kind = dp), pointer, dimension(:) :: intermediate_src_field1 => null()
         real(kind = dp), pointer, dimension(:) :: intermediate_src_field2 => null()
 
@@ -1787,7 +1787,7 @@ module field_ops
                             ! NEMO sends O_SSTSST to define temp over whole ocean cell
                             src_field_name   = "O_SSTSST"
                             src_info_varname = "O_SSTSST"
-                            rec_size = store_readRecord(name = "O_SSTSST", gid = ocn_gid, fdata = nemo_src_field, &
+                            rec_size = store_readRecord(name = "O_SSTSST", gid = ocn_gid, fdata = nemo_src_fld, &
                                                             time = store_time_seconds)
                         case default
                             write(stderr,*) curr_method, ": unsupported sea surface temp description! --> ", &
@@ -1809,7 +1809,7 @@ module field_ops
                             ! ice thickness is given as ice water equivalent over entire cell
                             !   i.e. (frac_ice*height_ice*ice_density) - no processing necessary
                             src_field_name = "OIceTck"
-                            rec_size = store_readRecord(name = "OIceTck", gid = ocn_gid, fdata = nemo_src_field, &
+                            rec_size = store_readRecord(name = "OIceTck", gid = ocn_gid, fdata = nemo_src_fld, &
                                                             time = store_time_seconds)
                         case default
                             write(stderr,*) curr_method, ": unsupported ice/snow thickness description! -->", &
@@ -1824,7 +1824,7 @@ module field_ops
                     src_info_varname = "OIceFrc"
                     src_field_name   = "OIceFrc"
                     correct_negative_to_zero = .true.
-                    rec_size = store_readRecord(name = "OIceFrc", gid = ocn_gid, fdata = nemo_src_field, &
+                    rec_size = store_readRecord(name = "OIceFrc", gid = ocn_gid, fdata = nemo_src_fld, &
                                                     time = store_time_seconds)
                 case ("SNO_atm_yin") ! snow thickness
                     yin_output_name  = "SNO_atm_yin"
@@ -1843,12 +1843,12 @@ module field_ops
                                                             time = store_time_seconds)
                             rec_size = store_readRecord(name = "OIceFrc", gid = ocn_gid, fdata = intermediate_src_field2, &
                                                             time = store_time_seconds)
-                            allocate(nemo_src_field(rec_size))
+                            allocate(nemo_src_fld(rec_size))
                             do j = 1, rec_size
                                 if ( intermediate_src_field2(j) > 0 ) then
-                                    nemo_src_field(j) = intermediate_src_field1(j)/intermediate_src_field2(j)
+                                    nemo_src_fld(j) = intermediate_src_field1(j)/intermediate_src_field2(j)
                                 else
-                                    nemo_src_field(j) = 0
+                                    nemo_src_fld(j) = 0
                                 end if
                             end do
                         case default
@@ -1863,11 +1863,11 @@ module field_ops
                     yang_output_name = "CO2flx_atm_yang"
                     src_info_varname = "O_CO2FLX"
                     src_field_name   = "O_CO2FLX*0.044011*-1.0"
-                    rec_size = store_readRecord(name = "O_CO2FLX", gid = ocn_gid, fdata = nemo_src_field, &
+                    rec_size = store_readRecord(name = "O_CO2FLX", gid = ocn_gid, fdata = nemo_src_fld, &
                                                     time = store_time_seconds)
 
                     ! convert from (mol C m-2 s-1) to (kg CO2 m-2 s-1) and change sign
-                    nemo_src_field = nemo_src_field * 0.044011 * (-1.0)
+                    nemo_src_fld = nemo_src_fld * 0.044011 * (-1.0)
                 case default
                     write(stderr,*) curr_method, ": Unknown field name --> ", trim(cpl2atm_name(i)), " <--"
                     flush(stderr)
@@ -1881,29 +1881,27 @@ module field_ops
             !   but work should be done to assess the need
             call local_orca2yinyang(src_info_var     = src_info_varname,  &
                                     src_fld_name     = src_field_name,    &
-                                    src_fld          = nemo_src_field,    &
-                                    yin_fld          = yin_target_field,  &
+                                    src_fld          = nemo_src_fld,    &
+                                    yin_fld          = yin_target_fld,  &
                                     yin_fld_name     = yin_output_name,   &
-                                    yang_fld         = yang_target_field, &
+                                    yang_fld         = yang_target_fld, &
                                     yang_fld_name    = yang_output_name,  &
                                     correct_neg2zero = correct_negative_to_zero, & 
                                     src_dynmask_value = src_dynmask_local, &
                                     dst_dynmask_value = dst_dynmask_local)
             gid = filter_group_ID(yin_output_name, ocn_gid)
-            call store_AppendRecord(yin_output_name, gid, yin_target_field, create = .true.)
+            call store_AppendRecord(yin_output_name, gid, yin_target_fld, create = .true., verbosity=cpl_verbosity)
             gid = filter_group_ID(yang_output_name, ocn_gid)
-            call store_AppendRecord(yang_output_name, gid, yang_target_field, create = .true.)
+            call store_AppendRecord(yang_output_name, gid, yang_target_fld, create = .true., verbosity=cpl_verbosity)
 
-            !~~~~~~~~~
-            ! Clean up
-            !~~~~~~~~~
-            ! NOTE: assess the way the routines populate these pointers and think on if
-            !   we really need to check associated all the time..
-            if ( associated(yin_target_field) )         deallocate(yin_target_field)
-            if ( associated(yang_target_field) )        deallocate(yang_target_field)
-            if ( associated(nemo_src_field) )           deallocate(nemo_src_field)
-            if ( associated(intermediate_src_field1) )  deallocate(intermediate_src_field1)
-            if ( associated(intermediate_src_field2) )  deallocate(intermediate_src_field2)
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            ! Clean up var specific fields
+            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+            if ( associated(yin_target_fld) )   deallocate(yin_target_fld)
+            if ( associated(yang_target_fld) )  deallocate(yang_target_fld)
+            if ( associated(nemo_src_fld) )     deallocate(nemo_src_fld)
+            if ( associated(tmp_src_fld1) )     deallocate(tmp_src_fld1)
+            if ( associated(tmp_src_fld2) )     deallocate(tmp_src_fld2)
 
         end do
 
@@ -2628,7 +2626,7 @@ module field_ops
                   where (wrk5 >  0.0) wrk4 = wrk4/wrk5
                   where (wrk5 <= 0.0) wrk4 = 0.0_8
                   gid = filter_group_ID("GTICE_ocn", atm_gid)
-                  call store_AppendRecord("GTICE_ocn", gid, wrk4, create=.true.)
+                  call store_AppendRecord("GTICE_ocn", gid, wrk4, create=.true., verbosity=cpl_verbosity)
                 endif
               endif
             endif
@@ -3102,7 +3100,7 @@ module field_ops
 
          !Store O_QnsMix again (Pop last record to not have double the data )
          call store_PopRecord('O_QnsMix', atm_gid)
-         call store_AppendRecord('O_QnsMix', atm_gid, wrk2)
+         call store_AppendRecord('O_QnsMix', atm_gid, wrk4, verbosity=cpl_verbosity)
          !--- Clean up
          if ( associated(wrk1) ) deallocate(wrk1)
          if ( associated(wrk2) ) deallocate(wrk2)
