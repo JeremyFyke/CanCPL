@@ -681,6 +681,7 @@ module com_cpl
 
   logical, public :: write_history = .false.
   logical, public :: write_history_river = .false.
+  integer, public :: cpl_verbosity = 0
 
   ! Options used to reproduce the CMIP6 p2 or p1 variants of CanESM5
   logical, public       :: landfrac_bug = .false. !< If true, retain bug in atmospheric land mask
@@ -703,7 +704,7 @@ module com_cpl
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, balance_hc_watermass, &
         cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, write_history, &
         yyg_correction_type, cpl_river_route, write_history_river, use_routehandle_files, cpl_river_route, &
-        use_runoff_spreading
+        use_runoff_spreading, cpl_verbosity
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module
