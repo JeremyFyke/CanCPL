@@ -3,6 +3,8 @@ program cpl_main
   !--- Driver for the CCCma climate model coupler
   !****************************************************************
   use cpl_main_mod
+  use ccc_esmf, only : validate_land_fraction_spectral
+
   implicit none
 
   !===============================================================================
@@ -297,6 +299,9 @@ program cpl_main
   !--- Write variables read from the coupler restart to the history file
   cpl_elapsed_time_secs = 0
   call history_write(cpl_hist_file_name, cpl_clock)
+  if ( use_nemo ) then
+    call validate_land_fraction_spectral()
+  endif
 
   call wall_time("start-up")
 
