@@ -634,7 +634,7 @@ contains
         endif
       else
         !--- Receive MSG as an integer array (xbuf) from get_master
-        call recv_data_rec(xbuf, ibuf, get_master, trim(get_name), dbg=ldbg)
+        call recv_data_rec(xbuf, ibuf, get_master, trim(get_name), verbosity=cpl_verbosity)
         if ( get_master == atm_master ) then
           !--- This is a message from the atm
           !--- xbuf(1) = day of year
@@ -683,7 +683,7 @@ contains
               trim(put_prog),trim(put_name),": ",trim(format_ibuf(ibuf))
           flush(6)
         endif
-        call send_data_rec(xbuf, ibuf, put_master, trim(put_name), dbg=ldbg)
+        call send_data_rec(xbuf, ibuf, put_master, trim(put_name), verbosity=cpl_verbosity)
       endif
 
     else
@@ -726,7 +726,7 @@ contains
           write(6,'(4a)')"transfer_data: Receiving ",trim(get_name)," from ",trim(get_prog)
           flush(6)
         endif
-        call recv_data_rec(wrk, ibuf, get_master, trim(get_name), dbg=ldbg)
+        call recv_data_rec(wrk, ibuf, get_master, trim(get_name), verbosity=cpl_verbosity)
 
         if ( dump_send_and_recv_fields ) then
           !--- Dump the field to a disk file immediately after recieving (use for debugging)
@@ -860,7 +860,7 @@ contains
           call xit("transfer_data",-91)
         endif
 
-        call send_data_rec(wrk, ibuf, put_master, trim(local_put_name), dbg=ldbg)
+        call send_data_rec(wrk, ibuf, put_master, trim(local_put_name), verbosity=cpl_verbosity)
       endif
     endif
 

@@ -704,13 +704,14 @@ module com_cpl
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, balance_hc_watermass, &
         cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, write_history, &
         yyg_correction_type, cpl_river_route, write_history_river, use_routehandle_files, cpl_river_route, &
-        use_runoff_spreading, cpl_verbosity
+        use_runoff_spreading
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module
   public :: comm_coupler_par
   namelist /comm_coupler_par/ specified_bc_type, specified_bc_file, couple_serial, coupler_parallel_type, &
-                    specified_bc_year_offset, specified_bc_years_in_loop, atm_forcing_from_file, use_nemo, use_gem
+                    specified_bc_year_offset, specified_bc_years_in_loop, atm_forcing_from_file, use_nemo, &
+                    use_gem, cpl_verbosity
 
   !> size_char_msg is the size of message that will be passed in a
   !! single mpi send or receive when using the MSG array
