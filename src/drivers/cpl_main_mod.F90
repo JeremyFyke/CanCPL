@@ -611,12 +611,14 @@ contains
           ibuf(8) = 1
           rbuf(:) = 1
           !--- and append it to storage
-          call store_appendRecord(put_name, msg_gid, rbuf, ibuf)
+          call store_appendRecord(put_name, msg_gid, rbuf, ibuf, verbosity=cpl_verbosity)
         endif
         nwrds = store_readRecord(put_name, msg_gid, data_ptr, ibuf_ptr, idx=-1)
         !--- Retain a maximum of 2 records in the MSG list
         call store_ShiftRecord(put_name, msg_gid, max_size=2)
-        call store_listRecord(put_name, msg_gid)
+        if ( cpl_verbosity > 1 ) then
+          call store_listRecord(put_name, msg_gid)
+        endif
         if ( nwrds <= 1 ) then
           write(6,'(3a)')'transfer_data: Unable to read ',trim(put_name),' from storage.'
           call xit("transfer_data",-5)
@@ -668,10 +670,12 @@ contains
           flush(6)
         endif
         rbuf(:) = xbuf(:)
-        call store_appendRecord(put_name, msg_gid, rbuf, ibuf)
+        call store_appendRecord(put_name, msg_gid, rbuf, ibuf, verbosity=cpl_verbosity)
         !--- Retain a maximum of 2 records in the MSG list
         call store_ShiftRecord(put_name, msg_gid, max_size=2)
-        call store_listRecord(put_name, msg_gid)
+        if ( cpl_verbosity > 1 ) then
+          call store_listRecord(put_name, msg_gid)
+        endif
       else
         !--- Send MSG as an integer array (xbuf) to put_master
         if ( verbose > 10 ) then
@@ -826,8 +830,10 @@ contains
           flush(6)
         endif
         !--- Store wrk and ibuf in coupler memory or on disk
-        call store_appendRecord(local_put_name, gid, wrk, ibuf)
-        call store_listRecord(local_put_name, gid)
+        call store_appendRecord(local_put_name, gid, wrk, ibuf, verbosity=cpl_verbosity)
+        if ( cpl_verbosity > 1 ) then
+          call store_listRecord(local_put_name, gid)
+        endif
 
       else
         !--- Send data to the program associated with put_master

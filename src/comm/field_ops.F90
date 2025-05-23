@@ -3056,7 +3056,7 @@ module field_ops
         !--- These fields are associated with the atm group because they were
         !--- interpolated from data that was received from the agcm
         gid = filter_group_ID(cpl2ocn_name(idx1), atm_gid)
-        call store_AppendRecord(cpl2ocn_name(idx1), gid, wrk2, create=.true., verbosity=cpl_verbosity
+        call store_AppendRecord(cpl2ocn_name(idx1), gid, wrk2, create=.true., verbosity=cpl_verbosity)
 
         !--- Clean up
         if ( associated(wrk1) )     deallocate(wrk1)

@@ -988,7 +988,6 @@ module store
       type(store_record_t), pointer :: curr_ptr, prev_ptr, next_ptr, last_ptr
       integer :: store_idx, nbuf, nrec
       type(cpl_vinfo_t) :: curr_vinfo
-      integer :: verbose=0
       character(128) :: strng
       logical :: add_missing
 
@@ -1004,7 +1003,7 @@ module store
         if ( add_missing ) then
           !--- Add the current name to fields allowed in storage
           store_idx = store_AddStorage(name, gid)
-          if ( verbose > -1 ) then
+          if ( verbosity > 1 ) then
             write(6,'(3a,i3)')"store_AppendRecord: Added new storage field for ", &
                                 trim(name)," group=",gid
           endif
@@ -1113,13 +1112,11 @@ module store
       allocate( last_ptr%ibuf(nbuf) )
       last_ptr%ibuf(1:nbuf) = ibuf(1:nbuf)
 
-      if ( verbose > 0 ) then
+      if ( verbosity > 1 ) then
         strng = " "
         write(strng,'(a,i3)')"  store_AppendRecord: count=",nrec
         call store_PrintRecord(last_ptr, style=1, pfx=trim(strng))
-        if ( verbose > 2 ) then
-          write(6,*)"store_AppendRecord: data= ",last_ptr%data1d(1:10)
-        endif
+        write(6,*)"store_AppendRecord: data= ",last_ptr%data1d(1:10)
         flush(6)
       endif
 
