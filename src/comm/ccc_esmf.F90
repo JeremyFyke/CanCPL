@@ -2013,7 +2013,7 @@ module ccc_esmf
           endif
 
           !--- Check certain features of this remap
-          call check_remap_global_sum(id)
+          call check_remap_global_sum(id, verbosity=verbosity)
         endif
       endif
 
@@ -2027,8 +2027,9 @@ module ccc_esmf
     end subroutine find_regrid_id
 
     !> Evaluate source and destination global areas for this regrid operation
-    subroutine check_remap_global_sum(regridID)
+    subroutine check_remap_global_sum(regridID, verbosity)
       integer, intent(in) :: regridID
+      integer, intent(in) :: verbosity
 
       !--- Local
       integer :: nxa, nya, src_grid_id, dst_grid_id
@@ -2050,18 +2051,24 @@ module ccc_esmf
 
       if ( regrid_list(regridID)%src_grid_id == id_atm_grid .and. &
            regrid_list(regridID)%dst_grid_id == id_ocn_grid ) then
-        write(6,*)"check_remap_global_sum: Remap from AGCM grid to NEMO grid"
+        if ( verbosity > 1 ) then
+          write(6,*)"check_remap_global_sum: Remap from AGCM grid to NEMO grid"
+        endif
         src_grid_name = "AGCM"
         dst_grid_name = "NEMO"
       else if ( regrid_list(regridID)%src_grid_id == id_ocn_grid .and. &
                 regrid_list(regridID)%dst_grid_id == id_atm_grid ) then
-        write(6,*)"check_remap_global_sum: Remap from NEMO grid to AGCM grid"
+        if ( verbosity > 1 ) then
+          write(6,*)"check_remap_global_sum: Remap from NEMO grid to AGCM grid"
+        endif
         src_grid_name = "NEMO"
         dst_grid_name = "AGCM"
       else
-        write(6,*)"check_remap_global_sum: Remap from ", &
-            trim(regrid_list(regridID)%src_grid_name)," grid to ", &
-            trim(regrid_list(regridID)%dst_grid_name)," grid"
+        if ( verbosity > 1 ) then
+          write(6,*)"check_remap_global_sum: Remap from ", &
+              trim(regrid_list(regridID)%src_grid_name)," grid to ", &
+              trim(regrid_list(regridID)%dst_grid_name)," grid"
+        endif
         src_grid_name = trim(regrid_list(regridID)%src_grid_name)
         dst_grid_name = trim(regrid_list(regridID)%dst_grid_name)
       endif
@@ -2075,8 +2082,10 @@ module ccc_esmf
         src_frac = regrid_list(regridID)%src_frac
         src_area = regrid_list(regridID)%src_area
       else
-        write(6,*)"check_remap_global_sum: src_frac or src_area is missing"
-        flush(6)
+        if ( verbosity > 1 ) then
+          write(6,*)"check_remap_global_sum: src_frac or src_area is missing"
+          flush(6)
+        endif
         return
       endif
 
@@ -2089,8 +2098,10 @@ module ccc_esmf
         dst_frac = regrid_list(regridID)%dst_frac
         dst_area = regrid_list(regridID)%dst_area
       else
-        write(6,*)"check_remap_global_sum: dst_frac or dst_area is missing"
-        flush(6)
+        if ( verbosity > 1 ) then
+          write(6,*)"check_remap_global_sum: dst_frac or dst_area is missing"
+          flush(6)
+        endif
         return
       endif
 
@@ -2108,31 +2119,37 @@ module ccc_esmf
 
       !--- If the data field is identically 1 then the source and destination
       !--- global integrals are as follows
-      write(6,*)"check_remap_global_sum: Global integral of unit function on ",trim(src_grid_name)," grid (frac*area)"
-      write(6,*)"check_remap_global_sum:     with areas that are used in remap                = ",sum(src_frac*src_area)
-      write(6,*)"check_remap_global_sum:     with areas calculated by ESMF_FieldRegridGetArea = ",sum(src_frac*src_area_esmf)
-      write(6,*)"check_remap_global_sum: Global integral of unit function on ",trim(dst_grid_name)," grid (frac*area)"
-      write(6,*)"check_remap_global_sum:     with areas that are used in remap                = ",sum(dst_frac*dst_area)
-      write(6,*)"check_remap_global_sum:     with areas calculated by ESMF_FieldRegridGetArea = ",sum(dst_frac*dst_area_esmf)
+      if ( verbosity > 1 ) then
+        write(6,*)"check_remap_global_sum: Global integral of unit function on ",trim(src_grid_name)," grid (frac*area)"
+        write(6,*)"check_remap_global_sum:     with areas that are used in remap                = ",sum(src_frac*src_area)
+        write(6,*)"check_remap_global_sum:     with areas calculated by ESMF_FieldRegridGetArea = ",sum(src_frac*src_area_esmf)
+        write(6,*)"check_remap_global_sum: Global integral of unit function on ",trim(dst_grid_name)," grid (frac*area)"
+        write(6,*)"check_remap_global_sum:     with areas that are used in remap                = ",sum(dst_frac*dst_area)
+        write(6,*)"check_remap_global_sum:     with areas calculated by ESMF_FieldRegridGetArea = ",sum(dst_frac*dst_area_esmf)
 
-      write(6,*)"check_remap_global_sum: global integral of src mask*area  = ",sum(src_mask*src_area)
-      write(6,*)"check_remap_global_sum: global integral of dst mask*area  = ",sum(dst_mask*dst_area)
-      write(6,*)"check_remap_global_sum:              area of unit sphere  = ",pi4
+        write(6,*)"check_remap_global_sum: global integral of src mask*area  = ",sum(src_mask*src_area)
+        write(6,*)"check_remap_global_sum: global integral of dst mask*area  = ",sum(dst_mask*dst_area)
+        write(6,*)"check_remap_global_sum:              area of unit sphere  = ",pi4
+      endif
 
       if ( associated(awrk2d) ) deallocate(awrk2d)
       allocate( awrk2d(size(src_mask,dim=1),size(src_mask,dim=2)) )
       awrk2d = src_mask-src_frac
-      write(6,*)"check_remap_global_sum: min(src_mask-src_frac)  = ",minval(awrk2d)
-      write(6,*)"check_remap_global_sum: max(src_mask-src_frac)  = ",maxval(awrk2d)
-      write(6,*)"check_remap_global_sum: avg(src_mask-src_frac)  = ",sum(awrk2d)/real(size(awrk2d),kind=8)
+      if ( verbosity > 1 ) then
+        write(6,*)"check_remap_global_sum: min(src_mask-src_frac)  = ",minval(awrk2d)
+        write(6,*)"check_remap_global_sum: max(src_mask-src_frac)  = ",maxval(awrk2d)
+        write(6,*)"check_remap_global_sum: avg(src_mask-src_frac)  = ",sum(awrk2d)/real(size(awrk2d),kind=8)
+      endif
 
       if ( associated(awrk2d) ) deallocate(awrk2d)
       allocate( awrk2d(size(dst_mask,dim=1),size(dst_mask,dim=2)) )
       awrk2d = dst_mask-dst_frac
-      write(6,*)"check_remap_global_sum: min(dst_mask-dst_frac)  = ",minval(awrk2d)
-      write(6,*)"check_remap_global_sum: max(dst_mask-dst_frac)  = ",maxval(awrk2d)
-      write(6,*)"check_remap_global_sum: avg(dst_mask-dst_frac)  = ",sum(awrk2d)/real(size(awrk2d),kind=8)
-      flush(6)
+      if ( verbosity > 1 ) then
+        write(6,*)"check_remap_global_sum: min(dst_mask-dst_frac)  = ",minval(awrk2d)
+        write(6,*)"check_remap_global_sum: max(dst_mask-dst_frac)  = ",maxval(awrk2d)
+        write(6,*)"check_remap_global_sum: avg(dst_mask-dst_frac)  = ",sum(awrk2d)/real(size(awrk2d),kind=8)
+        flush(6)
+      endif
 
       if ( associated(src_mask) )  deallocate(src_mask)
       if ( associated(dst_mask) )  deallocate(dst_mask)
@@ -3115,7 +3132,7 @@ module ccc_esmf
           tmp_vinfo%regrid%use_src_mask = local_use_src_mask
           tmp_vinfo%regrid%use_dst_mask = local_use_dst_mask
           !--- Add this variable defintion
-          call add_cpl_var(tmp_vinfo, exists=0)
+          call add_cpl_var(tmp_vinfo, exists=0, verbosity=verbosity)
           nullify( tmp_vinfo )
 
           !--- The src_area record will be created if it does not exist
@@ -3173,7 +3190,7 @@ module ccc_esmf
           tmp_vinfo%regrid%use_src_mask = local_use_src_mask
           tmp_vinfo%regrid%use_dst_mask = local_use_dst_mask
           !--- Add this variable defintion
-          call add_cpl_var(tmp_vinfo, exists=0)
+          call add_cpl_var(tmp_vinfo, exists=0, verbosity=verbosity)
           nullify( tmp_vinfo )
 
           !--- The dst_area record will be created if it does not exist
@@ -3225,7 +3242,7 @@ module ccc_esmf
           tmp_vinfo%regrid%use_src_mask = local_use_src_mask
           tmp_vinfo%regrid%use_dst_mask = local_use_dst_mask
           !--- Add this variable defintion
-          call add_cpl_var(tmp_vinfo, exists=0)
+          call add_cpl_var(tmp_vinfo, exists=0, verbosity=verbosity)
           nullify( tmp_vinfo )
 
           !--- The src_frac record will be created if it does not exist
@@ -3278,7 +3295,7 @@ module ccc_esmf
           tmp_vinfo%regrid%use_dst_mask = local_use_dst_mask
 
           !--- Add this variable defintion
-          call add_cpl_var(tmp_vinfo, exists=0)
+          call add_cpl_var(tmp_vinfo, exists=0, verbosity=verbosity)
           nullify( tmp_vinfo )
 
           !--- The dst_frac record will be created if it does not exist

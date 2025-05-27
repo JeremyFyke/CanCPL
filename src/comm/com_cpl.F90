@@ -1807,7 +1807,7 @@ module com_cpl
     end subroutine define_cpl_var_lists
 
     !> Add an new entry to cpl_var_list
-    subroutine add_cpl_var(new_var, exists)
+    subroutine add_cpl_var(new_var, exists, verbosity)
 
       !> The new variable to be added; must be completely defined by the user
       type(cpl_vinfo_t), pointer, intent(in) :: new_var
@@ -1817,12 +1817,12 @@ module com_cpl
       !! by the user (exists=1) or the program aborts when there
       !! is a name conflict (exists=2)
       integer, intent(in), optional :: exists
+      integer, intent(in) :: verbosity
 
       !--- Local
       type(cpl_vinfo_t), pointer :: tmp_list(:)
       integer :: idx, n_curr
       logical :: abort_when_exists, overwrite_when_exists, found
-      integer :: verbose=1
 
       if ( .not. associated(new_var) ) then
         write(6,*)'add_cpl_var: Disassociated new_var pointer in parameter list.'
@@ -1858,7 +1858,7 @@ module com_cpl
         !--- Allocate cpl_var_list with size 1 and copy the new variable info
         allocate( cpl_var_list(1) )
         call copy_cpl_vinfo_t( new_var, cpl_var_list(1) )
-        if ( verbose > 0 ) then
+        if ( verbosity > 0 ) then
           write(6,*)"add_cpl_var: New variable definition."
           call print_cpl_vinfo_t(new_var)
           flush(6)
@@ -1876,25 +1876,28 @@ module com_cpl
         if ( trim(adjustl(new_var%name)) .eq. &
              trim(adjustl(cpl_var_list(idx)%name)) ) then
           !--- This name exists in cpl_var_list but all names must be unique
-          write(6,*)'add_cpl_var: The name --> ',trim(new_var%name),' <--- already exists.'
+          if ( verbosity > 0 .or. abort_when_exists ) then
+            write(6,*)'add_cpl_var: The name --> ',trim(new_var%name),' <--- already exists.'
+            flush(6)
+          endif
           if ( abort_when_exists ) then
             !--- Abort when an existing name is found
-            flush(6)
             call err_exit("add_cpl_var",-2)
           else
             !--- Issue a warning but continue
             if ( overwrite_when_exists ) then
-              write(6,*)'add_cpl_var: Overwritting variable definition for ',trim(new_var%name)
               call copy_cpl_vinfo_t( new_var, cpl_var_list(idx) )
-              if ( verbose > 0 ) then
-                !xxx write(6,*)"add_cpl_var: New variable definition."
+              if ( verbosity > 0 ) then
+                write(6,*)'add_cpl_var: Overwriting variable definition for ',trim(new_var%name)
                 call print_cpl_vinfo_t(new_var)
                 flush(6)
               endif
             else
-              write(6,*)'add_cpl_var: Using existing variable definition for ',trim(new_var%name)
+              if ( verbosity > 0 ) then
+                write(6,*)'add_cpl_var: Using existing variable definition for ',trim(new_var%name)
+                flush(6)
+              endif
             endif
-            flush(6)
             found = .true.
             !--- Do not exit the loop here so that all tags may be checked
           endif
@@ -1931,7 +1934,7 @@ module com_cpl
       !--- Clean up
       nullify( tmp_list )
 
-      if ( verbose > 0 ) then
+      if ( verbosity > 0 ) then
         write(6,*)"add_cpl_var: New variable definition added to cpl_var_list."
         call print_cpl_vinfo_t(new_var)
         flush(6)
@@ -2033,7 +2036,7 @@ module com_cpl
           tmp_vinfo%regrid%use_src_mask = .false.
           tmp_vinfo%regrid%use_dst_mask = .false.
           !--- Add this variable defintion
-          call add_cpl_var(tmp_vinfo, exists=0)
+          call add_cpl_var(tmp_vinfo, exists=0, verbosity=cpl_verbosity)
         case ("ocn")
           tmp_vinfo%name     = trim(adjustl(name))
           tmp_vinfo%grid     = trim(adjustl(grid))
@@ -2050,7 +2053,7 @@ module com_cpl
           tmp_vinfo%regrid%use_src_mask = .false.
           tmp_vinfo%regrid%use_dst_mask = .false.
           !--- Add this variable defintion
-          call add_cpl_var(tmp_vinfo, exists=0)
+          call add_cpl_var(tmp_vinfo, exists=0, verbosity=cpl_verbosity)
         case ("riv")
           tmp_vinfo%name     = trim(adjustl(name))
           tmp_vinfo%grid     = trim(adjustl(grid))
@@ -2067,7 +2070,7 @@ module com_cpl
           tmp_vinfo%regrid%use_src_mask = .false.
           tmp_vinfo%regrid%use_dst_mask = .false.
           !--- Add this variable defintion
-          call add_cpl_var(tmp_vinfo, exists=0)
+          call add_cpl_var(tmp_vinfo, exists=0, verbosity=cpl_verbosity)
         case default
           write(6,*)"define_cpl_var_by_name: Unknown grid ",trim(grid)
           call err_exit("define_cpl_var_by_name",-1)

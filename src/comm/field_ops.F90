@@ -100,8 +100,10 @@ module field_ops
     !***************************************************************************
     !--- Initialize cpl2atm_name, cpl2ocn_name, atm2cpl_name, ocn2cpl_name
     !***************************************************************************
-    subroutine field_ops_init()
-      integer :: idx1, idx2, idx3, verbose=1
+    subroutine field_ops_init(verbosity)
+      integer, intent(in) :: verbosity
+
+      integer :: idx1, idx2, idx3
       character(32) :: tmp_names(200)
       logical :: found
       character(:), allocatable :: curr_method
@@ -162,7 +164,7 @@ module field_ops
           n_cpl2ocn = -1
         endif
 
-        if ( verbose > 0 ) then
+        if ( verbosity > 0 ) then
           write(stdout,*) curr_method, ': n_cpl2ocn = ',n_cpl2ocn
           write(stdout,*) " Vars:"
           if ( n_cpl2ocn > 0 ) write(stdout,*)("    "//trim(cpl2ocn_name(idx1))//" ",idx1=1,n_cpl2ocn)
@@ -217,7 +219,7 @@ module field_ops
           n_ocn2cpl = -1
         endif
 
-        if ( verbose > 0 ) then
+        if ( verbosity > 0 ) then
           write(stdout,*) curr_method, ': n_ocn2cpl = ',n_ocn2cpl
           write(stdout,*) " Vars:"
           if ( n_ocn2cpl > 0 ) write(stdout,*)("    "//trim(ocn2cpl_name(idx1))//" ",idx1=1,n_ocn2cpl)
@@ -272,7 +274,7 @@ module field_ops
           n_cpl2atm = -1
         endif
 
-        if ( verbose > 0 ) then
+        if ( verbosity > 0 ) then
           write(stdout,*) curr_method, ': n_cpl2atm = ',n_cpl2atm
           write(stdout,*) " Vars:"
           if ( n_cpl2atm > 0 ) write(stdout,*)("    "//trim(cpl2atm_name(idx1))//" ",idx1=1,n_cpl2atm)
@@ -327,7 +329,7 @@ module field_ops
           n_atm2cpl = -1
         endif
 
-        if ( verbose > 0 ) then
+        if ( verbosity > 0 ) then
           write(stdout,*) curr_method, ': n_atm2cpl = ',n_atm2cpl
           write(stdout,*) " Vars:"
           if ( n_atm2cpl > 0 ) write(stdout,*)("    "//trim(atm2cpl_name(idx1))//" ",idx1=1,n_atm2cpl)
@@ -364,7 +366,7 @@ module field_ops
 
       !--- Ensure the lists (cpl2atm_name, cpl2ocn_name, etc) containing variable
       !--- names of fields sent to the atm and to the ocn, are defined
-      if ( .not. ops_initialized ) call field_ops_init()
+      if ( .not. ops_initialized ) call field_ops_init(verbosity=cpl_verbosity)
 
       !--- Set local parameters from the event list
       get_name = trim(adjustl(event(event_id)%get_var))
@@ -1368,7 +1370,7 @@ module field_ops
                     crctn_var_info%long_name = ""
                     crctn_var_info%units     = ""
                     crctn_var_info%tag       = cpl_var_new_tag(100)
-                    call add_cpl_var(crctn_var_info, exists = 2) ! abort if name exists
+                    call add_cpl_var(crctn_var_info, exists = 2, verbosity=cpl_verbosity) ! abort if name exists
                 end if
 
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
