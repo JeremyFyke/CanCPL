@@ -466,6 +466,7 @@ contains
     !      * input ocean_fraction_mask - fraction of ocean in each grid cell at 0.5 degree resolution
     !      * output fout flux in kg/m^2.s, at the mouth of rivers all along
     !      * the continental edges and over inland water bodies.
+    !       (per unit grid cell area, NOT per unit land area) at 0.5 degree resolution (kg/m2.s)
     !
     !      * fout_land - output flux in  m^3/s over land, using this we
     !      * can see what does the river discharge looks like at any point within
@@ -906,14 +907,14 @@ contains
           ! This guarantees that fout wil be dumped only on ocean cells.
           ! If the cell is not an ocean cell then it searches for the closest ocean cell and adds fout there.
           if (fout(i,j) > 0.0) then
-            if (ocean_fraction_mask(i,j) < 0.95) then
+            if (ocean_fraction_mask(i,j) < 0.5) then
               step_search = 0
               do while (step_search >= 0)
                 step_search = step_search +1
                 if (ANY(ocean_fraction_mask(i-step_search:i+step_search,j-step_search:j+step_search) >= 0.5)) then
                   do a = -step_search,step_search
                     do b = -step_search,step_search
-                      if ((step_search > 0) .and. (ocean_fraction_mask(i+a,j+b) >= 0.95)) then
+                      if ((step_search > 0) .and. (ocean_fraction_mask(i+a,j+b) >= 0.5)) then
                         fout(i+a,j+b) = fout(i+a,j+b) + ((fout(i,j)*cell_area(i,j))/cell_area(i+a,j+b))
                         fout(i,j) = 0.0
                         step_search = -1
