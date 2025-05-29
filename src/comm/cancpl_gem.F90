@@ -391,6 +391,7 @@ contains
         ! VARIABLE IMPORT
         use com_cpl, only: cpl_master
         use com_cpl, only: atm_nlon, atm_nlat
+        use com_cpl, only: cpl_verbosity
 
         ! SUBROUTINE IMPORT
         use com_cpl, only: send_data_rec
@@ -427,8 +428,8 @@ contains
         !~~~~~~
         ! Send
         !~~~~~~
-        call send_data_rec(r_data = yin_fld,  dest = cpl_master, rec_name = fld_basename//"_atm_yin")
-        call send_data_rec(r_data = yang_fld, dest = cpl_master, rec_name = fld_basename//"_atm_yang")
+        call send_data_rec(r_data = yin_fld,  dest = cpl_master, rec_name = fld_basename//"_atm_yin", verbosity=cpl_verbosity)
+        call send_data_rec(r_data = yang_fld, dest = cpl_master, rec_name = fld_basename//"_atm_yang", verbosity=cpl_verbosity)
 
         return
     end subroutine cpl_cancpl_send_fld
@@ -462,6 +463,7 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! VARIABLE IMPORT
         use com_cpl, only: cpl_master, atm_nlon, atm_nlat
+        use com_cpl, only: cpl_verbosity
 
         ! SUBROUTINE IMPORT
         use com_cpl, only: recv_data_rec
@@ -485,9 +487,9 @@ contains
         ! Receive fields
         !~~~~~~~~~~~~~~~~
         call recv_data_rec(r_data = yin_fld, ibuf = ibuf, origin = cpl_master, &
-                            rec_name = trim(fld_basename)//"_atm_yin")
+                            rec_name = trim(fld_basename)//"_atm_yin", verbosity=cpl_verbosity)
         call recv_data_rec(r_data = yang_fld, ibuf = ibuf, origin = cpl_master, &
-                            rec_name = trim(fld_basename)//"_atm_yang")
+                            rec_name = trim(fld_basename)//"_atm_yang", verbosity=cpl_verbosity)
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Create the global, stacked field
@@ -529,6 +531,7 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! VARIABLE IMPORT
         use com_cpl, only: atm_master, cpl_master
+        use com_cpl, only: cpl_verbosity
 
         ! SUBROUTINE IMPORT
         use com_cpl, only: send_data_rec
@@ -543,7 +546,7 @@ contains
 
         if ( rank == atm_master ) then
             msg(:) = 1
-            call send_data_rec(msg, cpl_master, "MSG")
+            call send_data_rec(msg, cpl_master, "MSG", verbosity=cpl_verbosity)
         end if
     end subroutine cpl_cancpl_terminate_send
 
@@ -568,6 +571,7 @@ contains
         ! VARIABLE IMPORT
         use com_cpl, only: cpl_master, cpl_time_string, cpl_elapsed_time_secs
         use com_cpl, only: atm_master
+        use com_cpl, only: cpl_verbosity
 
         ! SUBROUTINE IMPORT
         use com_cpl, only: bcast_inter, recv_data_rec
@@ -584,7 +588,7 @@ contains
         cpl_time_string = "INITIATE RECEIVE"
 
         if ( rank == atm_master ) then
-            call recv_data_rec(msg, cpl_master, "MSG")
+            call recv_data_rec(msg, cpl_master, "MSG", verbosity=cpl_verbosity)
         end if
 
         ! Get true new values of the time string and elapsed time

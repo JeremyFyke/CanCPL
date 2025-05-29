@@ -92,7 +92,7 @@ module field_ops
         call ncdf_close(fid)
 
         !--- Add this to storage
-        call store_AppendRecord("SNOW_atm", other_gid, snow, create=.true.)
+        call store_AppendRecord("SNOW_atm", other_gid, snow, create=.true., verbosity=cpl_verbosity)
       endif
 
     end subroutine read_snow_atm_from_file
@@ -100,8 +100,10 @@ module field_ops
     !***************************************************************************
     !--- Initialize cpl2atm_name, cpl2ocn_name, atm2cpl_name, ocn2cpl_name
     !***************************************************************************
-    subroutine field_ops_init()
-      integer :: idx1, idx2, idx3, verbose=1
+    subroutine field_ops_init(verbosity)
+      integer, intent(in) :: verbosity
+
+      integer :: idx1, idx2, idx3
       character(32) :: tmp_names(200)
       logical :: found
       character(:), allocatable :: curr_method
@@ -162,7 +164,7 @@ module field_ops
           n_cpl2ocn = -1
         endif
 
-        if ( verbose > 0 ) then
+        if ( verbosity > 0 ) then
           write(stdout,*) curr_method, ': n_cpl2ocn = ',n_cpl2ocn
           write(stdout,*) " Vars:"
           if ( n_cpl2ocn > 0 ) write(stdout,*)("    "//trim(cpl2ocn_name(idx1))//" ",idx1=1,n_cpl2ocn)
@@ -217,7 +219,7 @@ module field_ops
           n_ocn2cpl = -1
         endif
 
-        if ( verbose > 0 ) then
+        if ( verbosity > 0 ) then
           write(stdout,*) curr_method, ': n_ocn2cpl = ',n_ocn2cpl
           write(stdout,*) " Vars:"
           if ( n_ocn2cpl > 0 ) write(stdout,*)("    "//trim(ocn2cpl_name(idx1))//" ",idx1=1,n_ocn2cpl)
@@ -272,7 +274,7 @@ module field_ops
           n_cpl2atm = -1
         endif
 
-        if ( verbose > 0 ) then
+        if ( verbosity > 0 ) then
           write(stdout,*) curr_method, ': n_cpl2atm = ',n_cpl2atm
           write(stdout,*) " Vars:"
           if ( n_cpl2atm > 0 ) write(stdout,*)("    "//trim(cpl2atm_name(idx1))//" ",idx1=1,n_cpl2atm)
@@ -327,7 +329,7 @@ module field_ops
           n_atm2cpl = -1
         endif
 
-        if ( verbose > 0 ) then
+        if ( verbosity > 0 ) then
           write(stdout,*) curr_method, ': n_atm2cpl = ',n_atm2cpl
           write(stdout,*) " Vars:"
           if ( n_atm2cpl > 0 ) write(stdout,*)("    "//trim(atm2cpl_name(idx1))//" ",idx1=1,n_atm2cpl)
@@ -364,7 +366,7 @@ module field_ops
 
       !--- Ensure the lists (cpl2atm_name, cpl2ocn_name, etc) containing variable
       !--- names of fields sent to the atm and to the ocn, are defined
-      if ( .not. ops_initialized ) call field_ops_init()
+      if ( .not. ops_initialized ) call field_ops_init(verbosity=cpl_verbosity)
 
       !--- Set local parameters from the event list
       get_name = trim(adjustl(event(event_id)%get_var))
@@ -947,7 +949,7 @@ module field_ops
 
                       ! store the result after spreading
                       gid = filter_group_ID(nemo_output_name, atm_gid)
-                      call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
+                      call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true., verbosity=cpl_verbosity)
 
                       ! write the rivers history file, cpl_history_riv.nc
                       call write_rivers_history()
@@ -1020,7 +1022,7 @@ module field_ops
                                           src_dynmask_value = src_dynmask_local, &
                                           dst_dynmask_value = dst_dynmask_local)
               gid = filter_group_ID(nemo_output_name, atm_gid)
-              call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true.)
+              call store_AppendRecord(nemo_output_name, gid, nemo_target_field, create = .true., verbosity=cpl_verbosity)
             endif
 
 
@@ -1098,7 +1100,7 @@ module field_ops
       
             !Store O_QnsMix again (Pop last record to not have double the data )
             call store_PopRecord('O_QnsMix', atm_gid)
-            call store_AppendRecord('O_QnsMix', atm_gid, nemo_target_field)
+            call store_AppendRecord('O_QnsMix', atm_gid, nemo_target_field, verbosity=cpl_verbosity)
             !--- Clean up
             if ( associated(tmp_target_field1) ) deallocate(tmp_target_field1)
             if ( associated(tmp_target_field2) ) deallocate(tmp_target_field2)
@@ -1222,7 +1224,8 @@ module field_ops
                                   use_dst_mask  = mono_dest_var_info%regrid%use_dst_mask, &
                                   missing_value = 0.0_8, & 
                                   src_dynmask_value=src_dynmask_local, &
-                                  dst_dynmask_value=dst_dynmask_local)
+                                  dst_dynmask_value=dst_dynmask_local, &
+                                  verbosity = cpl_verbosity)
 
                 !~~~~~~~~~~~~~~~~~~~~~
                 ! Regrid Yang -> Orca
@@ -1238,7 +1241,8 @@ module field_ops
                                   use_dst_mask  = mono_dest_var_info%regrid%use_dst_mask, &
                                   missing_value = 0.0_8, & 
                                   src_dynmask_value=src_dynmask_local, &
-                                  dst_dynmask_value=dst_dynmask_local)
+                                  dst_dynmask_value=dst_dynmask_local, &
+                                  verbosity = cpl_verbosity)
 
                 !~~~~~~~~~~~~~~~~~~~~~~~
                 ! Get/derive correction
@@ -1366,7 +1370,7 @@ module field_ops
                     crctn_var_info%long_name = ""
                     crctn_var_info%units     = ""
                     crctn_var_info%tag       = cpl_var_new_tag(100)
-                    call add_cpl_var(crctn_var_info, exists = 2) ! abort if name exists
+                    call add_cpl_var(crctn_var_info, exists = 2, verbosity=cpl_verbosity) ! abort if name exists
                 end if
 
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1403,7 +1407,8 @@ module field_ops
                                               norm_type     = crctn_var_info%regrid%norm_opt, &
                                               use_src_mask  = crctn_var_info%regrid%use_src_mask, &
                                               use_dst_mask  = crctn_var_info%regrid%use_dst_mask, &
-                                              missing_value = 0.0_8)
+                                              missing_value = 0.0_8, &
+                                              verbosity = cpl_verbosity)
 
                             ! --- Yan portion
                             call regrid_Field(src_name      = "GMSK_atm_yang", &
@@ -1416,7 +1421,8 @@ module field_ops
                                               norm_type     = crctn_var_info%regrid%norm_opt, &
                                               use_src_mask  = crctn_var_info%regrid%use_src_mask, &
                                               use_dst_mask  = crctn_var_info%regrid%use_dst_mask, &
-                                              missing_value = 0.0_8)
+                                              missing_value = 0.0_8, &
+                                              verbosity = cpl_verbosity)
                         case("full_seam_ones")
                             ! Remap a field of ones to get the seam correction
                             !   Note that we need to use registered source vars
@@ -1435,7 +1441,8 @@ module field_ops
                                               norm_type     = crctn_var_info%regrid%norm_opt, &
                                               use_src_mask  = crctn_var_info%regrid%use_src_mask, &
                                               use_dst_mask  = crctn_var_info%regrid%use_dst_mask, &
-                                              missing_value = 0.0_8)
+                                              missing_value = 0.0_8, &
+                                              verbosity = cpl_verbosity)
 
                             ! --- Yan portion
                             call regrid_Field(src_name      = yang_src_var, &
@@ -1448,7 +1455,8 @@ module field_ops
                                               norm_type     = crctn_var_info%regrid%norm_opt, &
                                               use_src_mask  = crctn_var_info%regrid%use_src_mask, &
                                               use_dst_mask  = crctn_var_info%regrid%use_dst_mask, &
-                                              missing_value = 0.0_8)
+                                              missing_value = 0.0_8, &
+                                              verbosity = cpl_verbosity)
 
 
                         case default
@@ -1464,7 +1472,7 @@ module field_ops
                     where ( correction <= 0.0_dp ) correction = 1.0_dp
 
                     ! Put into storage for later usage
-                    call store_AppendRecord(crctn_varname, anygid, correction, create = .true.)
+                    call store_AppendRecord(crctn_varname, anygid, correction, create = .true., verbosity=cpl_verbosity)
                 end if
 
                 !~~~~~~~~~
@@ -1593,7 +1601,8 @@ module field_ops
                                   dst_mask_values = (/0/), &
                                   src_grid_id = id_river_grid, &
                                   dst_grid_id = id_ocn_grid, &
-                                  create = .true.)
+                                  create = .true., &
+                                  verbosity = cpl_verbosity)
 
               ! -- execute River Grid -> OCN
               allocate( tmp_target_field3(max(size_rvr_grid,size_ocn_grid)) )
@@ -1602,7 +1611,8 @@ module field_ops
               where (river_grid_flno_mask.ne.0.) output_ocean_flux=output_ocean_flux/river_grid_flno_mask
               tmp_target_field3(1:size_rvr_grid) = reshape(output_ocean_flux, (/size_rvr_grid/))
               call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = tmp_target_field3, &
-                                      src_olap = 0, dst_olap = olap_o, missing_value = 0.0_dp)
+                                      src_olap = 0, dst_olap = olap_o, missing_value = 0.0_dp, &
+                                      verbosity = cpl_verbosity)
 
               ! Store in wrk2 to be stored below
               allocate( nemo_field(size_ocn_grid) )
@@ -1922,9 +1932,9 @@ module field_ops
                                     src_dynmask_value = src_dynmask_local, &
                                     dst_dynmask_value = dst_dynmask_local)
             gid = filter_group_ID(yin_output_name, ocn_gid)
-            call store_AppendRecord(yin_output_name, gid, yin_target_fld, create = .true.)
+            call store_AppendRecord(yin_output_name, gid, yin_target_fld, create = .true., verbosity=cpl_verbosity)
             gid = filter_group_ID(yang_output_name, ocn_gid)
-            call store_AppendRecord(yang_output_name, gid, yang_target_fld, create = .true.)
+            call store_AppendRecord(yang_output_name, gid, yang_target_fld, create = .true., verbosity=cpl_verbosity)
 
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
             ! Clean up var specific fields
@@ -2026,7 +2036,8 @@ module field_ops
                                   use_dst_mask  = yin_dest_var_info%regrid%use_dst_mask, &
                                   missing_value = 0.0_8, & 
                                   src_dynmask_value=src_dynmask_local, &
-                                  dst_dynmask_value=dst_dynmask_local)
+                                  dst_dynmask_value=dst_dynmask_local, &
+                                  verbosity = cpl_verbosity)
 
                 !~~~~~~~~~~~~~~~~~~~~
                 ! Regrid to Yang grid
@@ -2039,7 +2050,8 @@ module field_ops
                                   use_dst_mask  = yang_dest_var_info%regrid%use_dst_mask, &
                                   missing_value = 0.0_8, & 
                                   src_dynmask_value=src_dynmask_local, &
-                                  dst_dynmask_value=dst_dynmask_local)
+                                  dst_dynmask_value=dst_dynmask_local, &
+                                  verbosity = cpl_verbosity)
 
 
                 ! If desired, correct negative values to 0
@@ -2590,7 +2602,7 @@ module field_ops
                 call local_regrid_Field("SLIMlw_atm", wrk1, "O_dQlwdT", wrk3, src_fld_name, & 
                 src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
                 gid = filter_group_ID("O_dQlwdT", atm_gid)
-                call store_AppendRecord("O_dQlwdT", gid, wrk3, create=.true.)
+                call store_AppendRecord("O_dQlwdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
               endif
             endif
 
@@ -2600,7 +2612,7 @@ module field_ops
                 call local_regrid_Field("SLIMsh_atm", wrk1, "O_dQshdT", wrk3, src_fld_name, &
                 src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
                 gid = filter_group_ID("O_dQshdT", atm_gid)
-                call store_AppendRecord("O_dQshdT", gid, wrk3, create=.true.)
+                call store_AppendRecord("O_dQshdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
               endif
             endif
 
@@ -2610,7 +2622,7 @@ module field_ops
                 call local_regrid_Field("SLIMlh_atm", wrk1, "O_dQlhdT", wrk3, src_fld_name, & 
                 src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
                 gid = filter_group_ID("O_dQlhdT", atm_gid)
-                call store_AppendRecord("O_dQlhdT", gid, wrk3, create=.true.)
+                call store_AppendRecord("O_dQlhdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
               endif
             endif
 
@@ -2635,7 +2647,7 @@ module field_ops
                   where (wrk5 >  0.0) wrk4 = wrk4/wrk5
                   where (wrk5 <= 0.0) wrk4 = 0.0_8
                   gid = filter_group_ID("GTICE_ocn", atm_gid)
-                  call store_AppendRecord("GTICE_ocn", gid, wrk4, create=.true.)
+                  call store_AppendRecord("GTICE_ocn", gid, wrk4, create=.true., verbosity=cpl_verbosity)
                 endif
               endif
             endif
@@ -2651,25 +2663,25 @@ module field_ops
                 call define_cpl_var_by_name("bulk_dQnsdT", "ocn")
               endif
               gid = filter_group_ID("bulk_dQnsdT", atm_gid)
-              call store_AppendRecord("bulk_dQnsdT", gid, wrk2, create=.true.)
+              call store_AppendRecord("bulk_dQnsdT", gid, wrk2, create=.true., verbosity=cpl_verbosity)
 
               if ( .not. cpl_var_name_exists("bulk_dQlhdT") ) then
                 call define_cpl_var_by_name("bulk_dQlhdT", "ocn")
               endif
               gid = filter_group_ID("bulk_dQlhdT", atm_gid)
-              call store_AppendRecord("bulk_dQlhdT", gid, wrk3, create=.true.)
+              call store_AppendRecord("bulk_dQlhdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
 
               if ( .not. cpl_var_name_exists("bulk_dQlwdT") ) then
                 call define_cpl_var_by_name("bulk_dQlwdT", "ocn")
               endif
               gid = filter_group_ID("bulk_dQlwdT", atm_gid)
-              call store_AppendRecord("bulk_dQlwdT", gid, wrk4, create=.true.)
+              call store_AppendRecord("bulk_dQlwdT", gid, wrk4, create=.true., verbosity=cpl_verbosity)
 
               if ( .not. cpl_var_name_exists("bulk_dQshdT") ) then
                 call define_cpl_var_by_name("bulk_dQshdT", "ocn")
               endif
               gid = filter_group_ID("bulk_dQshdT", atm_gid)
-              call store_AppendRecord("bulk_dQshdT", gid, wrk5, create=.true.)
+              call store_AppendRecord("bulk_dQshdT", gid, wrk5, create=.true., verbosity=cpl_verbosity)
             endif
 
           case ("O_Runoff")
@@ -2752,7 +2764,8 @@ module field_ops
                                     dst_mask_values = (/1/), &
                                     src_grid_id = id_atm_grid, &
                                     dst_grid_id = id_river_grid, &
-                                    create = .true.)
+                                    create = .true., &
+                                    verbosity = cpl_verbosity)
 
                 ! -- execute AGCM -> River Grid
                 ! -- -- total runoff
@@ -2760,7 +2773,8 @@ module field_ops
                 ! the routing required the total runoff per unit grid cell area (NOT per unit land area)
                 work_buff(1:size_atm_grid) = wrk3(1:size_atm_grid)*atm_fland(1:size_atm_grid)
                 call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
-                                       src_olap = 1, dst_olap = 0, missing_value = 0.0_dp)
+                                       src_olap = 1, dst_olap = 0, missing_value = 0.0_dp, &
+                                       verbosity = cpl_verbosity)
                 total_runoff = reshape(work_buff(1:size_rvr_grid), shape(total_runoff))
 
                 ! -- -- overland runoff
@@ -2768,7 +2782,8 @@ module field_ops
                 ! the routing required the overland runoff per unit grid cell area (NOT per unit land area)
                 work_buff(1:size_atm_grid) = wrk1(1:size_atm_grid)*atm_fland(1:size_atm_grid)
                 call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff,&
-                                        src_olap = 1, dst_olap = 0, missing_value = 0.0_dp)
+                                        src_olap = 1, dst_olap = 0, missing_value = 0.0_dp, &
+                                        verbosity = cpl_verbosity)
                 overland_runoff = reshape(work_buff(1:size_rvr_grid), shape(overland_runoff))
 
                 ! Calculate runoff at continental edges on the river grid
@@ -2807,7 +2822,8 @@ module field_ops
                                     dst_mask_values = (/0/), &
                                     src_grid_id = id_river_grid, &
                                     dst_grid_id = id_ocn_grid, &
-                                    create = .true.)
+                                    create = .true., &
+                                    verbosity = cpl_verbosity)
 
                 ! -- execute River Grid -> OCN
                 work_buff(:) = 0
@@ -2815,7 +2831,8 @@ module field_ops
                 where (river_grid_flno_mask.ne.0.) output_ocean_flux=output_ocean_flux/river_grid_flno_mask
                 work_buff(1:size_rvr_grid) = reshape(output_ocean_flux, (/size_rvr_grid/))
                 call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
-                                        src_olap = 0, dst_olap = olap_o, missing_value = 0.0_dp)
+                                        src_olap = 0, dst_olap = olap_o, missing_value = 0.0_dp, &
+                                        verbosity = cpl_verbosity)
 
 
 
@@ -3041,7 +3058,7 @@ module field_ops
         !--- These fields are associated with the atm group because they were
         !--- interpolated from data that was received from the agcm
         gid = filter_group_ID(cpl2ocn_name(idx1), atm_gid)
-        call store_AppendRecord(cpl2ocn_name(idx1), gid, wrk2, create=.true.)
+        call store_AppendRecord(cpl2ocn_name(idx1), gid, wrk2, create=.true., verbosity=cpl_verbosity)
 
         !--- Clean up
         if ( associated(wrk1) )     deallocate(wrk1)
@@ -3105,7 +3122,7 @@ module field_ops
 
          !Store O_QnsMix again (Pop last record to not have double the data )
          call store_PopRecord('O_QnsMix', atm_gid)
-         call store_AppendRecord('O_QnsMix', atm_gid, wrk4)
+         call store_AppendRecord('O_QnsMix', atm_gid, wrk4, verbosity=cpl_verbosity)
          !--- Clean up
          if ( associated(wrk1) ) deallocate(wrk1)
          if ( associated(wrk2) ) deallocate(wrk2)
@@ -3455,7 +3472,7 @@ module field_ops
         !--- These fields are associated with the ocn group because they were
         !--- interpolated from data that was received from the ocean
         gid = filter_group_ID(cpl2atm_name(idx1), ocn_gid)
-        call store_AppendRecord(cpl2atm_name(idx1), gid, wrk2, create=.true.)
+        call store_AppendRecord(cpl2atm_name(idx1), gid, wrk2, create=.true., verbosity=cpl_verbosity)
 
         !--- Clean up
         if ( associated(wrk1) ) deallocate(wrk1)
@@ -3539,7 +3556,8 @@ module field_ops
                               src_fld_name    = trim(local_src_fld_name),     &
                               missing_value   = 0.0_8,                        &
                               src_dynmask_value=src_dynmask_local,            &
-                              dst_dynmask_value=dst_dynmask_local)
+                              dst_dynmask_value=dst_dynmask_local,            &
+                              verbosity = cpl_verbosity)
     end subroutine local_regrid_field
 
     subroutine replace_field(name, nt, wrk)

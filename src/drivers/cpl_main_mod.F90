@@ -22,6 +22,7 @@ module cpl_main_mod
   use com_cpl,  only : nlon_i, nlat_i, olap_i
   use com_cpl,  only : init_common_coupler_parameters
   use com_cpl,  only : stdout, stdin, stderr
+  use com_cpl,  only : cpl_verbosity
 
   ! TODO: assess placement of these various things and see if we can better organize things
   use com_cpl,      only : cpl_river_route
@@ -610,12 +611,14 @@ contains
           ibuf(8) = 1
           rbuf(:) = 1
           !--- and append it to storage
-          call store_appendRecord(put_name, msg_gid, rbuf, ibuf)
+          call store_appendRecord(put_name, msg_gid, rbuf, ibuf, verbosity=cpl_verbosity)
         endif
         nwrds = store_readRecord(put_name, msg_gid, data_ptr, ibuf_ptr, idx=-1)
         !--- Retain a maximum of 2 records in the MSG list
         call store_ShiftRecord(put_name, msg_gid, max_size=2)
-        call store_listRecord(put_name, msg_gid)
+        if ( cpl_verbosity > 1 ) then
+          call store_listRecord(put_name, msg_gid)
+        endif
         if ( nwrds <= 1 ) then
           write(6,'(3a)')'transfer_data: Unable to read ',trim(put_name),' from storage.'
           call xit("transfer_data",-5)
@@ -631,7 +634,7 @@ contains
         endif
       else
         !--- Receive MSG as an integer array (xbuf) from get_master
-        call recv_data_rec(xbuf, ibuf, get_master, trim(get_name), dbg=ldbg)
+        call recv_data_rec(xbuf, ibuf, get_master, trim(get_name), verbosity=cpl_verbosity)
         if ( get_master == atm_master ) then
           !--- This is a message from the atm
           !--- xbuf(1) = day of year
@@ -667,10 +670,12 @@ contains
           flush(6)
         endif
         rbuf(:) = xbuf(:)
-        call store_appendRecord(put_name, msg_gid, rbuf, ibuf)
+        call store_appendRecord(put_name, msg_gid, rbuf, ibuf, verbosity=cpl_verbosity)
         !--- Retain a maximum of 2 records in the MSG list
         call store_ShiftRecord(put_name, msg_gid, max_size=2)
-        call store_listRecord(put_name, msg_gid)
+        if ( cpl_verbosity > 1 ) then
+          call store_listRecord(put_name, msg_gid)
+        endif
       else
         !--- Send MSG as an integer array (xbuf) to put_master
         if ( verbose > 10 ) then
@@ -678,7 +683,7 @@ contains
               trim(put_prog),trim(put_name),": ",trim(format_ibuf(ibuf))
           flush(6)
         endif
-        call send_data_rec(xbuf, ibuf, put_master, trim(put_name), dbg=ldbg)
+        call send_data_rec(xbuf, ibuf, put_master, trim(put_name), verbosity=cpl_verbosity)
       endif
 
     else
@@ -721,7 +726,7 @@ contains
           write(6,'(4a)')"transfer_data: Receiving ",trim(get_name)," from ",trim(get_prog)
           flush(6)
         endif
-        call recv_data_rec(wrk, ibuf, get_master, trim(get_name), dbg=ldbg)
+        call recv_data_rec(wrk, ibuf, get_master, trim(get_name), verbosity=cpl_verbosity)
 
         if ( dump_send_and_recv_fields ) then
           !--- Dump the field to a disk file immediately after recieving (use for debugging)
@@ -778,7 +783,7 @@ contains
           close(iudbg)
         endif
 
-        call regrid_field(regrid_id, get_vinfo%olap, put_vinfo%olap, tmp_wrk)
+        call regrid_field(regrid_id, get_vinfo%olap, put_vinfo%olap, tmp_wrk, verbosity = cpl_verbosity)
         tmp_ibuf(5) = put_vinfo%nlon + put_vinfo%olap
         tmp_ibuf(6) = put_vinfo%nlat
         write(6,'(2a)')'transfer_data: regrid ibuf out ',trim( format_ibuf(tmp_ibuf) )
@@ -825,8 +830,10 @@ contains
           flush(6)
         endif
         !--- Store wrk and ibuf in coupler memory or on disk
-        call store_appendRecord(local_put_name, gid, wrk, ibuf)
-        call store_listRecord(local_put_name, gid)
+        call store_appendRecord(local_put_name, gid, wrk, ibuf, verbosity=cpl_verbosity)
+        if ( cpl_verbosity > 1 ) then
+          call store_listRecord(local_put_name, gid)
+        endif
 
       else
         !--- Send data to the program associated with put_master
@@ -853,7 +860,7 @@ contains
           call xit("transfer_data",-91)
         endif
 
-        call send_data_rec(wrk, ibuf, put_master, trim(local_put_name), dbg=ldbg)
+        call send_data_rec(wrk, ibuf, put_master, trim(local_put_name), verbosity=cpl_verbosity)
       endif
     endif
 
