@@ -104,7 +104,7 @@ module field_ops
         call ncdf_close(fid)
 
         !--- Add this to storage
-        call store_AppendRecord("SNOW_atm", other_gid, snow, create=.true.)
+        call store_AppendRecord("SNOW_atm", other_gid, snow, create=.true., verbosity=cpl_verbosity)
       endif
 
     end subroutine read_snow_atm_from_file
@@ -112,17 +112,21 @@ module field_ops
     !***************************************************************************
     !--- Initialize cpl2atm_name, cpl2ocn_name, atm2cpl_name, ocn2cpl_name
     !***************************************************************************
-    subroutine field_ops_init()
-      integer :: idx1, idx2, idx3, verbose=1
+    subroutine field_ops_init(verbosity)
+      integer, intent(in) :: verbosity
+
+      integer :: idx1, idx2, idx3
       character(32) :: tmp_names(200)
       logical :: found
+      character(:), allocatable :: curr_method
+      curr_method = "field_ops_init"
 
       if (n_cpl2ocn == 0 .or. n_ocn2cpl == 0 .or. &
           n_cpl2atm == 0 .or. n_atm2cpl == 0) then
         !--- This initialization requires the event array to be defined
         if ( .not. associated(event) ) then
-          write(6,*)"field_ops_init: event is not defined."
-          call xit("field_ops_init",-1)
+          write(stderr,*) curr_method, ": event is not defined."
+          call xit(curr_method,-1)
         endif
       endif
 
@@ -172,10 +176,11 @@ module field_ops
           n_cpl2ocn = -1
         endif
 
-        if ( verbose > 0 ) then
-          write(6,'(a,i3)')'field_ops_init: n_cpl2ocn = ',n_cpl2ocn
-          if ( n_cpl2ocn > 0 ) write(6,'(10a10)')(cpl2ocn_name(idx1),idx1=1,n_cpl2ocn)
-          call flush(6)
+        if ( verbosity > 0 ) then
+          write(stdout,*) curr_method, ': n_cpl2ocn = ',n_cpl2ocn
+          write(stdout,*) " Vars:"
+          if ( n_cpl2ocn > 0 ) write(stdout,*)("    "//trim(cpl2ocn_name(idx1))//" ",idx1=1,n_cpl2ocn)
+          flush(stdout)
         endif
 
       endif
@@ -226,10 +231,11 @@ module field_ops
           n_ocn2cpl = -1
         endif
 
-        if ( verbose > 0 ) then
-          write(6,'(a,i3)')'field_ops_init: n_ocn2cpl = ',n_ocn2cpl
-          if ( n_ocn2cpl > 0 ) write(6,'(10a10)')(ocn2cpl_name(idx1),idx1=1,n_ocn2cpl)
-          call flush(6)
+        if ( verbosity > 0 ) then
+          write(stdout,*) curr_method, ': n_ocn2cpl = ',n_ocn2cpl
+          write(stdout,*) " Vars:"
+          if ( n_ocn2cpl > 0 ) write(stdout,*)("    "//trim(ocn2cpl_name(idx1))//" ",idx1=1,n_ocn2cpl)
+          flush(stdout)
         endif
 
       endif
@@ -280,10 +286,11 @@ module field_ops
           n_cpl2atm = -1
         endif
 
-        if ( verbose > 0 ) then
-          write(6,'(a,i3)')'field_ops_init: n_cpl2atm = ',n_cpl2atm
-          if ( n_cpl2atm > 0 ) write(6,'(10a10)')(cpl2atm_name(idx1),idx1=1,n_cpl2atm)
-          call flush(6)
+        if ( verbosity > 0 ) then
+          write(stdout,*) curr_method, ': n_cpl2atm = ',n_cpl2atm
+          write(stdout,*) " Vars:"
+          if ( n_cpl2atm > 0 ) write(stdout,*)("    "//trim(cpl2atm_name(idx1))//" ",idx1=1,n_cpl2atm)
+          flush(stdout)
         endif
 
       endif
@@ -334,16 +341,18 @@ module field_ops
           n_atm2cpl = -1
         endif
 
-        if ( verbose > 0 ) then
-          write(6,'(a,i3)')'field_ops_init: n_atm2cpl = ',n_atm2cpl
-          if ( n_atm2cpl > 0 ) write(6,'(10a10)')(atm2cpl_name(idx1),idx1=1,n_atm2cpl)
-          call flush(6)
+        if ( verbosity > 0 ) then
+          write(stdout,*) curr_method, ': n_atm2cpl = ',n_atm2cpl
+          write(stdout,*) " Vars:"
+          if ( n_atm2cpl > 0 ) write(stdout,*)("    "//trim(atm2cpl_name(idx1))//" ",idx1=1,n_atm2cpl)
+          flush(stdout)
         endif
 
       endif
 
       !--- Make it known that these lists have been initialized
       ops_initialized = .true.
+      deallocate(curr_method)
 
     end subroutine field_ops_init
 
@@ -369,7 +378,7 @@ module field_ops
 
       !--- Ensure the lists (cpl2atm_name, cpl2ocn_name, etc) containing variable
       !--- names of fields sent to the atm and to the ocn, are defined
-      if ( .not. ops_initialized ) call field_ops_init()
+      if ( .not. ops_initialized ) call field_ops_init(verbosity=cpl_verbosity)
 
       !--- Set local parameters from the event list
       get_name = trim(adjustl(event(event_id)%get_var))
@@ -748,9 +757,9 @@ module field_ops
             !--- Atmosphere-Ice wind stress (jpr_itx2)
             !--- Interpolated from AGCM variable OUFS_atm
 
-            write(stdout,*)"prepare_nemo_fields: Invalid wind stress field request for O_ITaux2"
-            write(stdout,*)"    If this is really what you want then edit field_ops.F90"
-            call xit("prepare_nemo_fields",-1)
+            write(stderr,*) curr_method, ": Invalid wind stress field request for O_ITaux2"
+            write(stderr,*) "    If this is really what you want then edit field_ops.F90"
+            call xit(curr_method,-1)
 
             !--- Get field data from internal storage
             nwrds = store_readRecord("OUFS_atm", atm_gid, wrk1, idx=-1)
@@ -775,9 +784,9 @@ module field_ops
             !--- Atmosphere-Ice wind stress (jpr_ity2)
             !--- Interpolated from AGCM variable OVFS_atm
 
-            write(stdout,*)"prepare_nemo_fields: Invalid wind stress field request for O_ITauy2"
-            write(stdout,*)"    If this is really what you want then edit field_ops.F90"
-            call xit("prepare_nemo_fields",-1)
+            write(stderr,*) curr_method, ": Invalid wind stress field request for O_ITauy2"
+            write(stderr,*) "    If this is really what you want then edit field_ops.F90"
+            call xit(curr_method,-1)
 
             !--- Get field data from internal storage
             nwrds = store_readRecord("OVFS_atm", atm_gid, wrk1, idx=-1)
@@ -939,7 +948,7 @@ module field_ops
             !--- Interpolation can result in small negative values
             if ( any(wrk2 .lt. 0.0) ) then
               write(stdout,'(a)') &
-                "prepare_nemo_fields: Adjusting negative interpolated rain values."
+                curr_method, ": Adjusting negative interpolated rain values."
               where ( wrk2 < 0.0 ) wrk2 = 0.0
             endif
 
@@ -958,7 +967,7 @@ module field_ops
             !--- Interpolation can result in small negative values
             if ( any(wrk2 .lt. 0.0) ) then
               write(stdout,'(a)') &
-                "prepare_nemo_fields: Adjusting negative interpolated snow values."
+                curr_method, ": Adjusting negative interpolated snow values."
               where ( wrk2 < 0.0 ) wrk2 = 0.0
             endif
 
@@ -1136,7 +1145,7 @@ module field_ops
                 call local_regrid_Field("SLIMlw_atm", wrk1, "O_dQlwdT", wrk3, ocean_regrid_methods%ice_sens, &
                                         src_dynmask_value=local_src_dynmask_value, dst_dynmask_value=local_dst_dynmask_value )
                 gid = filter_group_ID("O_dQlwdT", atm_gid)
-                call store_AppendRecord("O_dQlwdT", gid, wrk3, create=.true.)
+                call store_AppendRecord("O_dQlwdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
               endif
             endif
 
@@ -1146,7 +1155,7 @@ module field_ops
                 call local_regrid_Field("SLIMsh_atm", wrk1, "O_dQshdT", wrk3, ocean_regrid_methods%ice_sens, &
                                         src_dynmask_value=local_src_dynmask_value, dst_dynmask_value=local_dst_dynmask_value )
                 gid = filter_group_ID("O_dQshdT", atm_gid)
-                call store_AppendRecord("O_dQshdT", gid, wrk3, create=.true.)
+                call store_AppendRecord("O_dQshdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
               endif
             endif
 
@@ -1156,14 +1165,14 @@ module field_ops
                 call local_regrid_Field("SLIMlh_atm", wrk1, "O_dQlhdT", wrk3, ocean_regrid_methods%ice_sens, &
                                         src_dynmask_value=local_src_dynmask_value, dst_dynmask_value=local_dst_dynmask_value )
                 gid = filter_group_ID("O_dQlhdT", atm_gid)
-                call store_AppendRecord("O_dQlhdT", gid, wrk3, create=.true.)
+                call store_AppendRecord("O_dQlhdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
               endif
             endif
 
             if ( bulk_in_cpl ) then
               !--- Evaluate O_dQnsdT using a bulk formulation
               !--- Overwrite wrk2 with the value from bulk_dqnsdt
-              write(stdout,*)"prepare_nemo_fields: Using bulk formulation for O_dQnsdT"
+              write(stdout,*) curr_method, ": Using bulk formulation for O_dQnsdT"
               flush(stdout)
               call bulk_dqnsdt(wrk2, wrk3, wrk4, wrk5)
 
@@ -1171,32 +1180,31 @@ module field_ops
                 call define_cpl_var_by_name("bulk_dQnsdT", "ocn")
               endif
               gid = filter_group_ID("bulk_dQnsdT", atm_gid)
-              call store_AppendRecord("bulk_dQnsdT", gid, wrk2, create=.true.)
+              call store_AppendRecord("bulk_dQnsdT", gid, wrk2, create=.true., verbosity=cpl_verbosity)
 
               if ( .not. cpl_var_name_exists("bulk_dQlhdT") ) then
                 call define_cpl_var_by_name("bulk_dQlhdT", "ocn")
               endif
               gid = filter_group_ID("bulk_dQlhdT", atm_gid)
-              call store_AppendRecord("bulk_dQlhdT", gid, wrk3, create=.true.)
+              call store_AppendRecord("bulk_dQlhdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
 
               if ( .not. cpl_var_name_exists("bulk_dQlwdT") ) then
                 call define_cpl_var_by_name("bulk_dQlwdT", "ocn")
               endif
               gid = filter_group_ID("bulk_dQlwdT", atm_gid)
-              call store_AppendRecord("bulk_dQlwdT", gid, wrk4, create=.true.)
+              call store_AppendRecord("bulk_dQlwdT", gid, wrk4, create=.true., verbosity=cpl_verbosity)
 
               if ( .not. cpl_var_name_exists("bulk_dQshdT") ) then
                 call define_cpl_var_by_name("bulk_dQshdT", "ocn")
               endif
               gid = filter_group_ID("bulk_dQshdT", atm_gid)
-              call store_AppendRecord("bulk_dQshdT", gid, wrk5, create=.true.)
+              call store_AppendRecord("bulk_dQshdT", gid, wrk5, create=.true., verbosity=cpl_verbosity)
             endif
 
           case ("O_Runoff")
             !--- Runoff (jpr_rnf=28)
 
             if ( cpl_river_route ) then
-
                 ! Create buffer space (used to hold input/output from regrid ops)
                 max_buff_size = max(size_atm_grid, size_ocn_grid, size_rvr_grid)
                 if ( allocated(work_buff) ) then
@@ -1271,21 +1279,24 @@ module field_ops
                                     dst_mask_values = (/1/), &
                                     src_grid_id = id_atm_grid, &
                                     dst_grid_id = id_river_grid, &
-                                    create = .true.)
+                                    create = .true., &
+                                    verbosity = cpl_verbosity)
 
                 ! -- execute AGCM -> River Grid
                 ! -- -- total runoff
                 work_buff(:) = 0.
                 work_buff(1:size_atm_grid) = wrk3(1:size_atm_grid)
                 call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
-                                       src_olap = 1, dst_olap = 0, missing_value = 0.0_dp)
+                                       src_olap = 1, dst_olap = 0, missing_value = 0.0_dp, &
+                                       verbosity = cpl_verbosity)
                 total_runoff = reshape(work_buff(1:size_rvr_grid), shape(total_runoff))
 
                 ! -- -- overland runoff
                 work_buff(:) = 0.
                 work_buff(1:size_atm_grid) = wrk1(1:size_atm_grid)
                 call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff,&
-                                        src_olap = 1, dst_olap = 0, missing_value = 0.0_dp)
+                                        src_olap = 1, dst_olap = 0, missing_value = 0.0_dp, &
+                                        verbosity = cpl_verbosity)
                 overland_runoff = reshape(work_buff(1:size_rvr_grid), shape(overland_runoff))
 
                 ! Calculate runoff at continental edges on the river grid
@@ -1324,7 +1335,8 @@ module field_ops
                                     dst_mask_values = (/0/), &
                                     src_grid_id = id_river_grid, &
                                     dst_grid_id = id_ocn_grid, &
-                                    create = .true.)
+                                    create = .true., &
+                                    verbosity = cpl_verbosity)
 
                 ! -----------------------------------------
                 ! save the riv fields in the history file
@@ -1343,7 +1355,8 @@ module field_ops
                 work_buff(:) = 0
                 work_buff(1:size_rvr_grid) = reshape(output_ocean_flux, (/size_rvr_grid/))
                 call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
-                                        src_olap = 0, dst_olap = olap_o, missing_value = 0.0_dp)
+                                        src_olap = 0, dst_olap = olap_o, missing_value = 0.0_dp, &
+                                        verbosity = cpl_verbosity)
 
                 ! Store in wrk2 to be stored below
                 allocate(wrk2(size_ocn_grid))
@@ -1359,11 +1372,10 @@ module field_ops
             end if
 
             if ( size(wrk2) /= nemo_jpiglo*nemo_jpjglo ) then
-              write(stderr,*)"prepare_nemo_fields: runoff_spreading grid size mismatch"
-              write(stderr,*)"    expected nx*ny = ",nemo_jpiglo*nemo_jpjglo
-              write(stderr,*)"       found nx*ny = ",size(wrk2)
-              flush(stderr)
-              call err_exit("prepare_nemo_fields",-2)
+              write(stderr,*) curr_method, ": runoff_spreading grid size mismatch"
+              write(stderr,*) "    expected nx*ny = ",nemo_jpiglo*nemo_jpjglo
+              write(stderr,*) "       found nx*ny = ",size(wrk2)
+              call xit(curr_method,-2)
             endif
 
             if ( associated(rnf_in) ) deallocate(rnf_in)
@@ -1378,7 +1390,7 @@ module field_ops
             rnf_tmask = nemo_tmask
             rnf_area  = nemo_e1t * nemo_e2t
             
-            if ( use_runoff_spreading ) write(6,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=", &
+            if ( use_runoff_spreading ) write(stdout,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=", &
                     minval(wrk2),"  max=",maxval(wrk2)
 
             rnf_in = reshape(wrk2, (/nemo_jpiglo,nemo_jpjglo/) )
@@ -1389,9 +1401,9 @@ module field_ops
             endif
             wrk2 = reshape(rnf_out, (/nemo_jpiglo*nemo_jpjglo/) )
 
-            if ( use_runoff_spreading ) write(6,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=", &
+            if ( use_runoff_spreading ) write(stdout,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=", &
                     minval(wrk2),"  max=",maxval(wrk2)
-            call flush(6)
+            flush(stdout)
 
             !--- Clean up
             deallocate( rnf_in, rnf_out, rnf_tmask, rnf_area )
@@ -1542,14 +1554,14 @@ module field_ops
             !--- Only the field names listed above are currently recognized
             !--- Add additional cases as required
             write(stderr,'(3a)') &
-              'prepare_nemo_fields: Unknown field name --> ',trim(cpl2ocn_name(idx1)),' <--'
+              curr_method, ': Unknown field name --> ',trim(cpl2ocn_name(idx1)),' <--'
             flush(stderr)
-            call err_exit("prepare_nemo_fields",-1)
+            call err_exit(curr_method,-1)
         end select
 
         if ( verbose > 5 ) then
           call print_var_stats(wrk2, name=cpl2ocn_name(idx1), &
-                               pfx="prepare_nemo_fields: "//trim(cpl2ocn_name(idx1)))
+                               pfx=curr_method//": "//trim(cpl2ocn_name(idx1)))
         endif
 
         !--- Add this data to internal storage
@@ -1619,7 +1631,7 @@ module field_ops
 
          !Store O_QnsMix again (Pop last record to not have double the data )
          call store_PopRecord('O_QnsMix', atm_gid)
-         call store_AppendRecord('O_QnsMix', atm_gid, wrk4)
+         call store_AppendRecord('O_QnsMix', atm_gid, wrk4, verbosity=cpl_verbosity)
          !--- Clean up
          if ( associated(wrk1) ) deallocate(wrk1)
          if ( associated(wrk2) ) deallocate(wrk2)
@@ -1687,9 +1699,9 @@ module field_ops
           integer :: err
           if ( nwrds < 0 ) then
             !--- The field was not found in storage
-            write(6,*)"prepare_nemo_fields: ",trim(cpl2ocn_name(idx1)), &
+            write(stderr,*) curr_method, ": ",trim(cpl2ocn_name(idx1)), &
                 " ...",trim(name)," is missing from storage."
-            call xit("prepare_nemo_fields",err)
+            call xit(curr_method,err)
           endif
         end subroutine ReadRecord_nemo_err
 
@@ -1713,7 +1725,9 @@ module field_ops
       real(kind=8) :: sea_ice_density, snow_density
       character(64) :: src_fld_name
       character(256) :: strnga, strngb
+      character(:), allocatable :: curr_method
 
+      curr_method = "prepare_agcm_fields"
       store_time = cpl_elapsed_time_secs
 
       !--- NOTE: In the following wrk1,2 will be reallocated by the
@@ -1807,10 +1821,10 @@ module field_ops
                 src_fld_name = "O_TepMix"
 
               case default
-                write(stderr,*)"prepare_agcm_fields: Invalid description for O_SSTSST --> ", &
+                write(stderr,*) curr_method, ": Invalid description for O_SSTSST --> ", &
                           trim(nemo_namsbc_cpl_cldes(1)),' <--'
                 flush(stderr)
-                call xit("prepare_agcm_fields",-1)
+                call xit(curr_method,-1)
 
             end select
 
@@ -1886,10 +1900,10 @@ module field_ops
                 !--- This is what SIC_atm should be. No processing is required.
 
               case default
-                write(stderr,*)"prepare_agcm_fields: Invalid description for OIceTck --> ", &
+                write(stderr,*) curr_method, ": Invalid description for OIceTck --> ", &
                           trim(nemo_namsbc_cpl_cldes(3)),' <--'
                 flush(stderr)
-                call xit("prepare_agcm_fields",-3)
+                call xit(curr_method,-3)
 
             end select
 
@@ -1962,11 +1976,10 @@ module field_ops
                 where (wrk4 <= 0.0_8) wrk2 = 0.0_8
 
               case default
-                write(stdout,*)"prepare_agcm_fields: Invalid description for OSnwTck --> ", &
+                write(stderr,*) curr_method, ": Invalid description for OSnwTck --> ", &
                           trim(nemo_namsbc_cpl_cldes(3)),' <--'
-                call flush(stdout)
-                call xit("prepare_agcm_fields",-4)
-
+                flush(stderr)
+                call xit(curr_method,-4)
             end select
 
             src_fld_name = "OSnwTck-SWE"
@@ -1990,7 +2003,6 @@ module field_ops
             call local_regrid_Field("O_CO2FLX", wrk1, "CO2flx_atm", wrk2)
 
             write(stdout,'(2(a,g18.8))')"CO2flx_atm: Sent to AGCM  min=",minval(wrk2),"  max=",maxval(wrk2)
-            flush(stdout)
 
           case ("RES_atm")
             !--- Residual over lakes
@@ -2005,21 +2017,21 @@ module field_ops
             !--- Only the field names listed above are currently recognized
             !--- Add additional cases as required
             write(stderr,'(3a)') &
-              'prepare_agcm_fields: Unknown field name --> ',trim(cpl2atm_name(idx1)),' <--'
+              curr_method, ': Unknown field name --> ',trim(cpl2atm_name(idx1)),' <--'
             flush(stderr)
-            call xit("prepare_agcm_fields",-90)
+            call xit(curr_method,-90)
         end select
 
         if ( verbose > 5 ) then
           call print_var_stats(wrk2, name=cpl2atm_name(idx1), &
-                               pfx="prepare_agcm_fields: "//trim(cpl2atm_name(idx1)))
+                               pfx=curr_method//": "//trim(cpl2atm_name(idx1)))
         endif
 
         !--- Append this data to internal storage
         !--- These fields are associated with the ocn group because they were
         !--- interpolated from data that was received from the ocean
         gid = filter_group_ID(cpl2atm_name(idx1), ocn_gid)
-        call store_AppendRecord(cpl2atm_name(idx1), gid, wrk2, create=.true.)
+        call store_AppendRecord(cpl2atm_name(idx1), gid, wrk2, create=.true., verbosity=cpl_verbosity)
 
         !--- Clean up
         if ( associated(wrk1) ) deallocate(wrk1)
@@ -2028,6 +2040,7 @@ module field_ops
         if ( associated(wrk4) ) deallocate(wrk4)
 
       enddo
+      deallocate(curr_method)
 
       contains
 
@@ -2066,10 +2079,14 @@ module field_ops
           !--- Conservative-fracarea remap from NEMO to AGCM grid with land values on
           !--- the NEMO grid masked (land does not take part in the remap calculation)
           call regrid_Field(src_name, src_data, dst_name, dst_data, &
-                            method=trim(rmmethod), norm_type="fracarea", &
+                            method=trim(rmmethod), &
+                            norm_type="fracarea", &
                             src_fld_name=trim(src_fld_name), &
-                            src_mask_values=(/0/), missing_value=0.0_8,  &
-                            src_dynmask_value=src_dynmask_local,dst_dynmask_value=dst_dynmask_local)
+                            src_mask_values=(/0/), &
+                            missing_value=0.0_8,  &
+                            src_dynmask_value=src_dynmask_local,&
+                            dst_dynmask_value=dst_dynmask_local,&
+                            verbosity = cpl_verbosity)
 
         end subroutine local_regrid_field
 
@@ -2097,9 +2114,9 @@ module field_ops
       real(kind=8), pointer :: hist_data(:,:) => null()
       character(256) :: hist_file
 
-      write(6,*)"replace_field: ",trim(name),"   nt=",nt," cpl_elapsed_time_secs=", &
+      write(stdout,*)"replace_field: ",trim(name),"   nt=",nt," cpl_elapsed_time_secs=", &
                   cpl_elapsed_time_secs
-      call flush(6)
+      flush(stdout)
 
       hist_file = " "
       hist_file = "/fs/dev/crb/had02/data/bcpl21__t462_2451_m01_saved_hist.001"
@@ -2117,24 +2134,24 @@ module field_ops
       nx_hist = size(hist_data,dim=1)
       ny_hist = size(hist_data,dim=2)
       if ( nx_hist*ny_hist /= size(wrk) ) then
-        write(6,*)"replace_field: Size miss match reading ",trim(name)," from ",trim(hist_file)
-        write(6,*)"               nx_hist, ny_hist, size(wrk): ",nx_hist,ny_hist,size(wrk)
-        call flush(6)
+        write(stderr,*)"replace_field: Size mismatch reading ",trim(name)," from ",trim(hist_file)
+        write(stderr,*)"               nx_hist, ny_hist, size(wrk): ",nx_hist,ny_hist,size(wrk)
+        flush(stderr)
         call xit("replace_field",-1)
       endif
 
-      write(6,*)"replace_field: input wrk array min, max, avg: ", &
+      write(stdout,*)"replace_field: input wrk array min, max, avg: ", &
                 minval(wrk),maxval(wrk),sum(wrk)/real(size(wrk),kind=8)
-      write(6,*)"replace_field: local hist_data min, max, avg: ", &
+      write(stdout,*)"replace_field: local hist_data min, max, avg: ", &
                 minval(hist_data),maxval(hist_data),sum(hist_data)/real(size(hist_data),kind=8)
 
       !--- Overwrite the user suppled wrk array
       wrk = reshape(hist_data, (/nx_hist*ny_hist/))
       deallocate( hist_data )
 
-      write(6,*)"replace_field: output ",trim(name),"   min, max, avg: ", &
+      write(stdout,*)"replace_field: output ",trim(name),"   min, max, avg: ", &
                 minval(wrk),maxval(wrk),sum(wrk)/real(size(wrk),kind=8)
-      call flush(6)
+      flush(stdout)
 
     end subroutine replace_field
 

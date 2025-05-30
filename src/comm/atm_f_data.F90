@@ -387,22 +387,22 @@ module atm_f_data
       !--- Ground temperature
       wrk1(1:lon*lat) = reshape( gt, (/lon*lat/) )
       gid = filter_group_ID("GT_atm", atm_gid)
-      call store_AppendRecord("GT_atm", gid, wrk1, create=.true.)
+      call store_AppendRecord("GT_atm", gid, wrk1, create=.true., verbosity=cpl_verbosity)
 
       !--- Sea ice fraction
       wrk1(1:lon*lat) = reshape( sicn, (/lon*lat/) )
       gid = filter_group_ID("SICN_atm", atm_gid)
-      call store_AppendRecord("SICN_atm", gid, wrk1, create=.true.)
+      call store_AppendRecord("SICN_atm", gid, wrk1, create=.true., verbosity=cpl_verbosity)
 
       !--- Sea ice thickness over sea ice (aka sea ice water equivalent)
       wrk1(1:lon*lat) = reshape( sic, (/lon*lat/) )
       gid = filter_group_ID("SIC_atm", atm_gid)
-      call store_AppendRecord("SIC_atm", gid, wrk1, create=.true.)
+      call store_AppendRecord("SIC_atm", gid, wrk1, create=.true., verbosity=cpl_verbosity)
 
       !--- Snow thickness over sea ice (aka snow water equivalent)
       wrk1(1:lon*lat) = reshape( sno, (/lon*lat/) )
       gid = filter_group_ID("SNO_atm", atm_gid)
-      call store_AppendRecord("SNO_atm", gid, wrk1, create=.true.)
+      call store_AppendRecord("SNO_atm", gid, wrk1, create=.true., verbosity=cpl_verbosity)
 
       if (verbose.gt.10) then
         write(6,*)"read_atm_forcing_data: Fields to be saved on internal storage"
@@ -1082,13 +1082,13 @@ module atm_f_data
         !--- The current year is iyear
         !--- specified_bc_year_offset is defined in com_cpl
         if ( specified_bc_years_in_loop > 0 ) then
-!TODO--- Define year_offset such that the multi year boundary conditions will repeat
-!TODO--- every specified_bc_years_in_loop years
-write(6,*)"read_spec_bc: specified_bc_years_in_loop > 0 is not yet supported."
-call xit("READ_SPEC_BC",-90)
-          year_offset = (year - specified_bc_start_year) + specified_bc_year_offset
+            !TODO--- Define year_offset such that the multi year boundary conditions will repeat
+            !TODO--- every specified_bc_years_in_loop years
+            write(6,*)"read_spec_bc: specified_bc_years_in_loop > 0 is not yet supported."
+            call xit("READ_SPEC_BC",-90)
+            year_offset = (year - specified_bc_start_year) + specified_bc_year_offset
         else
-          year_offset = specified_bc_year_offset
+            year_offset = specified_bc_year_offset
         endif
         iyear = year + year_offset - 1
 
@@ -1102,8 +1102,8 @@ call xit("READ_SPEC_BC",-90)
         il1=1
         il2=ilg
 
-write(6,*)"read_spec_bc: iyear,iday=",iyear,iday
-call flush(6)
+        write(6,*)"read_spec_bc: iyear,iday=",iyear,iday
+        flush(6)
 
         !--- Determine mday, the first mid month value after the current day
         !--- and define mon1 and mon2, the two months to interpolate between

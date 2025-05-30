@@ -4805,7 +4805,7 @@ write(6,*)"ncdf_set_time: time_val=",time_val,"  vstart=",vstart,"  vcount=",vco
         else
             ! just define the dimensions as "y"
             nc_cmd_number = nc_cmd_number+1
-            call nc_error_handler(fid = file_id, status = nf90_def_dim(file_id, "ny", ny, dimy_id), eid = nc_cmd_number)
+            call nc_error_handler(fid = file_id, status = nf90_def_dim(file_id, "y", ny, dimy_id), eid = nc_cmd_number)
         end if
 
         ! Define variable

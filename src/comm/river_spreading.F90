@@ -28,7 +28,7 @@
 !
 ! Added spread_fraction and Case 12. Global spreading of one-half of the runoff north of ~40N
 ! D. Yang, 15/Dec/2017
-! 
+!
 ! Adapt runoff_spreading to eORCA1
 ! D. Yang, 26/Nov/2024
 
@@ -75,37 +75,37 @@ CONTAINS
         ! Trouble grid-points for runoff
         ! Case 1. ORCA1 Arctic: i=305:313, j=291 - > i=300:304, j=286:291
         !call weighted_spread(runoff_modified, ocean_areas*tmask, (/305,313,291,291/), (/300,304,287,291/), spr_frac, runoff_modified)
-
+  
         ! Case 2. ORCA1 Arctic (north fold mirror): i=50:58,, j=291 -> i=59:63, j=287:291
         !call weighted_spread(runoff_modified, ocean_areas*tmask, (/50,58,291,291/), (/59,63,287,291/), spr_frac, runoff_modified)
-
+  
         ! Case 3. Global spreading
         !call weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,1,292/), (/1,362,1,292/), runoff_modified)
-
+  
         ! Case 4. Global spreading of runoff in subpolar North Atlantic (north of 39.9278N and 100.5W~20.5E)
         !call weighted_spread(runoff_modified, ocean_areas*tmask, (/188,309,207,291/), (/1,362,1,292/), runoff_modified)
-
+  
         ! Case 5. Global spreading of runoff in western subpolar North Atlantic (north of 39.9278N and 100.5W~14.5W)
         !call weighted_spread(runoff_modified, ocean_areas*tmask, (/188,274,207,291/), (/1,362,1,292/), runoff_modified)
-
+  
         ! Case 6. Global spreading of runoff in Hudson Bay and adjacent area
         !call weighted_spread(runoff_modified, ocean_areas*tmask, (/190,235,213,266/), (/1,362,1,292/), runoff_modified)
-
+  
         ! Case 7. Global spreading of runoff north of ~40N
         !call weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,207,291/), (/1,362,1,292/), runoff_modified)
-
+  
         ! Case 8. Global spreading of runoff south of ~40N
         !all weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,1,206/), (/1,362,1,292/), runoff_modified)
-
+  
         ! Case 9. Global spreading of runoff in subpolar North Pacific
         !call weighted_spread(runoff_modified, ocean_areas*tmask, (/33,172,207,245/), (/1,362,1,292/), runoff_modified)
-
+  
         ! Case 10. Global spreading of runoff in most of Arctic Ocean
         !call weighted_spread(runoff_modified, ocean_areas*tmask, (/33,172,246,291/), (/1,362,1,292/), runoff_modified)
-
+  
         ! Case 11. Global spreading of runoff in part of Arctic Ocean, Black and part of Caspian Seas
         !call weighted_spread(runoff_modified, ocean_areas*tmask, (/310,362,207,291/), (/1,362,1,292/), runoff_modified)
-
+  
         ! Case 12. Global spreading of one-half of the runoff north of ~40N
         !pr_frac = 0.25_dp
         !call weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,207,291/), (/1,362,1,292/), spr_frac, runoff_modified)
@@ -134,7 +134,7 @@ CONTAINS
         call weighted_spread(runoff_modified, ocean_areas*tmask, (/imins,imaxs,jmins,jmaxs/), &
           & (/imint,imaxt,jmint,jmaxt/), spr_frac, runoff_modified)
       ELSE
-        write(6,*)"runoff_spreading: O_Runoff NOT ORCA or eORCA1 shaped. Exiting"
+        write(6,*) "runoff_spreading: O_Runoff NOT ORCA or eORCA1 shaped. Exiting"
         STOP 1
       ENDIF
       ! Compute and print the global runoff integrals before and after spreading.

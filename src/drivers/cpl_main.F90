@@ -72,7 +72,7 @@ program cpl_main
   call init_esmf(idx, "cpl.Log")
 
   !--- Initialize ESMF grid objects
-  call init_grids()
+  call init_grids(verbosity = cpl_verbosity)
 
   !--- Write runtime grid information to disk (these files are saved with the restart)
   call create_atm_grid_file("cpl_atm_grid.nc")

@@ -2444,7 +2444,7 @@ contains
         do j=ny_mask,1,-1
           write(6,'(i4,2x,500i1)')j,iland_mask(:,j)
         enddo
-        call flush(6)
+        flush(6)
         deallocate( iland_mask )
       endif
 

@@ -877,7 +877,7 @@ contains
       inquire(file=trim(strng), exist=exists)
       if ( exists ) then
         write(6,*)"dump_farray1d: file exists ",trim(strng)
-        call flush(6)
+        flush(6)
       else
         open(iu,file=trim(strng),form="unformatted")
         if ( cccma_bin ) then
@@ -975,7 +975,7 @@ contains
       inquire(file=trim(strng),exist=exists)
       if ( exists ) then
         write(6,*)"dump_farray2d: file exists ",trim(strng)
-        call flush(6)
+        flush(6)
       else
         open(iu,file=trim(strng),form="unformatted")
         if ( cccma_bin ) then

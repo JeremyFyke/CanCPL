@@ -130,7 +130,7 @@ module store
         write(6,'(a,i3,a)')'store_InitStorage: Storage initialized for ',nvars,' variables.'
         call store_ListStorage()
         write(6,'(a)')'-------------------------------------------------------'
-        call flush(6)
+        flush(6)
       endif
 
     end subroutine store_InitStorage
@@ -189,7 +189,7 @@ module store
         write(6,'(8(2x,a12," gid=",i2))') &
              (storage(idx1)%name,storage(idx1)%gid,idx1=1,idx_new)
         write(6,'(a)')'-------------------------------------------------------'
-        call flush(6)
+        flush(6)
       endif
 
     end function store_AddStorage
@@ -206,7 +206,7 @@ module store
 
       if ( size(storage) < 1 ) then
         write(6,*)"store_ListStorage: There are no stored fields."
-        call flush(6)
+        flush(6)
         return
       endif
 
@@ -229,7 +229,7 @@ module store
         write(6,'(i4,1x,a16,"  gid=",i2,"  nrec=",i4)') &
              idx1, storage(idx1)%name, storage(idx1)%gid, nrec
       enddo
-      call flush(6)
+      flush(6)
 
     end subroutine store_ListStorage
 
@@ -563,14 +563,14 @@ module store
           write(6,'(a,2x,a14,2x,a)') &
             local_pfx(1:ic),trim(rec_ptr%name),trim(about_ibuf)
       end select
-      call flush(6)
+      flush(6)
 
     end subroutine store_PrintRecord
 
     !***************************************************************************
     !--- Append integer*4 data to a particular field in storage
     !***************************************************************************
-    subroutine store_AppendRecord_data_i4(name, gid, data_i4, time, create)
+    subroutine store_AppendRecord_data_i4(name, gid, data_i4, time, create, verbosity)
 
       implicit none
 
@@ -589,6 +589,9 @@ module store
       !--- If create = T then storage for name will be created if it does not exist
       logical, intent(in), optional :: create
 
+      !--- Verbosity switch from nl_coupler_par
+      integer, intent(in) :: verbosity
+
       !--- Local
       real(kind=8), pointer :: fdata_r8(:)
 
@@ -596,13 +599,13 @@ module store
       fdata_r8(:) = data_i4
 
       if ( present(time) .and. present(create) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, time=time, create=create)
+        call store_AppendRecord_data(name, gid, fdata_r8, time=time, create=create, verbosity=verbosity)
       else if ( present(time) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, time=time)
+        call store_AppendRecord_data(name, gid, fdata_r8, time=time, verbosity=verbosity)
       else if ( present(create) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, create=create)
+        call store_AppendRecord_data(name, gid, fdata_r8, create=create, verbosity=verbosity)
       else
-        call store_AppendRecord_data(name, gid, fdata_r8)
+        call store_AppendRecord_data(name, gid, fdata_r8, verbosity=verbosity)
       endif
 
       deallocate( fdata_r8 )
@@ -612,7 +615,7 @@ module store
     !***************************************************************************
     !--- Append integer*4 data to a particular field in storage
     !***************************************************************************
-    subroutine store_AppendRecord_data_i4_2d(name, gid, data_i4, time, create)
+    subroutine store_AppendRecord_data_i4_2d(name, gid, data_i4, time, create, verbosity)
 
       implicit none
 
@@ -631,6 +634,9 @@ module store
       !--- If create = T then storage for name will be created if it does not exist
       logical, intent(in), optional :: create
 
+      !--- Verbosity switch from nl_coupler_par
+      integer, intent(in) :: verbosity
+
       !--- Local
       real(kind=8), pointer :: fdata_r8(:)
       integer :: nwrds
@@ -640,13 +646,13 @@ module store
       fdata_r8(:) = reshape( data_i4(:,:), (/nwrds/) )
 
       if ( present(time) .and. present(create) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, time=time, create=create)
+        call store_AppendRecord_data(name, gid, fdata_r8, time=time, create=create, verbosity=verbosity)
       else if ( present(time) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, time=time)
+        call store_AppendRecord_data(name, gid, fdata_r8, time=time, verbosity=verbosity)
       else if ( present(create) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, create=create)
+        call store_AppendRecord_data(name, gid, fdata_r8, create=create, verbosity=verbosity)
       else
-        call store_AppendRecord_data(name, gid, fdata_r8)
+        call store_AppendRecord_data(name, gid, fdata_r8, verbosity=verbosity)
       endif
 
       deallocate( fdata_r8 )
@@ -656,7 +662,7 @@ module store
     !***************************************************************************
     !--- Append integer*8 data to a particular field in storage
     !***************************************************************************
-    subroutine store_AppendRecord_data_i8(name, gid, data_i8, time, create)
+    subroutine store_AppendRecord_data_i8(name, gid, data_i8, time, create, verbosity)
 
       implicit none
 
@@ -675,6 +681,9 @@ module store
       !--- If create = T then storage for name will be created if it does not exist
       logical, intent(in), optional :: create
 
+      !--- Verbosity switch from nl_coupler_par
+      integer, intent(in) :: verbosity
+
       !--- Local
       real(kind=8), pointer :: fdata_r8(:)
 
@@ -682,13 +691,13 @@ module store
       fdata_r8(:) = data_i8
 
       if ( present(time) .and. present(create) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, time=time, create=create)
+        call store_AppendRecord_data(name, gid, fdata_r8, time=time, create=create, verbosity=verbosity)
       else if ( present(time) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, time=time)
+        call store_AppendRecord_data(name, gid, fdata_r8, time=time, verbosity=verbosity)
       else if ( present(create) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, create=create)
+        call store_AppendRecord_data(name, gid, fdata_r8, create=create, verbosity=verbosity)
       else
-        call store_AppendRecord_data(name, gid, fdata_r8)
+        call store_AppendRecord_data(name, gid, fdata_r8, verbosity=verbosity)
       endif
 
       deallocate( fdata_r8 )
@@ -698,7 +707,7 @@ module store
     !***************************************************************************
     !--- Append integer*8 data to a particular field in storage
     !***************************************************************************
-    subroutine store_AppendRecord_data_i8_2d(name, gid, data_i8, time, create)
+    subroutine store_AppendRecord_data_i8_2d(name, gid, data_i8, time, create, verbosity)
 
       implicit none
 
@@ -717,6 +726,9 @@ module store
       !--- If create = T then storage for name will be created if it does not exist
       logical, intent(in), optional :: create
 
+      !--- Verbosity switch from nl_coupler_par
+      integer, intent(in) :: verbosity
+
       !--- Local
       real(kind=8), pointer :: fdata_r8(:)
       integer :: nwrds
@@ -726,13 +738,13 @@ module store
       fdata_r8(:) = reshape( data_i8(:,:), (/nwrds/) )
 
       if ( present(time) .and. present(create) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, time=time, create=create)
+        call store_AppendRecord_data(name, gid, fdata_r8, time=time, create=create, verbosity=verbosity)
       else if ( present(time) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, time=time)
+        call store_AppendRecord_data(name, gid, fdata_r8, time=time, verbosity=verbosity)
       else if ( present(create) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, create=create)
+        call store_AppendRecord_data(name, gid, fdata_r8, create=create, verbosity=verbosity)
       else
-        call store_AppendRecord_data(name, gid, fdata_r8)
+        call store_AppendRecord_data(name, gid, fdata_r8, verbosity=verbosity)
       endif
 
       deallocate( fdata_r8 )
@@ -742,7 +754,7 @@ module store
     !***************************************************************************
     !--- Append real*4 data to a particular field in storage
     !***************************************************************************
-    subroutine store_AppendRecord_data_r4(name, gid, data_r4, time, create)
+    subroutine store_AppendRecord_data_r4(name, gid, data_r4, time, create, verbosity)
 
       implicit none
 
@@ -761,6 +773,9 @@ module store
       !--- If create = T then storage for name will be created if it does not exist
       logical, intent(in), optional :: create
 
+      !--- Verbosity switch from nl_coupler_par
+      integer, intent(in) :: verbosity
+ 
       !--- Local
       real(kind=8), pointer :: fdata_r8(:)
 
@@ -768,13 +783,13 @@ module store
       fdata_r8(:) = data_r4
 
       if ( present(time) .and. present(create) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, time=time, create=create)
+        call store_AppendRecord_data(name, gid, fdata_r8, time=time, create=create, verbosity=verbosity)
       else if ( present(time) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, time=time)
+        call store_AppendRecord_data(name, gid, fdata_r8, time=time, verbosity=verbosity)
       else if ( present(create) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, create=create)
+        call store_AppendRecord_data(name, gid, fdata_r8, create=create, verbosity=verbosity)
       else
-        call store_AppendRecord_data(name, gid, fdata_r8)
+        call store_AppendRecord_data(name, gid, fdata_r8, verbosity=verbosity)
       endif
 
       deallocate( fdata_r8 )
@@ -784,7 +799,7 @@ module store
     !***************************************************************************
     !--- Append real*4 data to a particular field in storage
     !***************************************************************************
-    subroutine store_AppendRecord_data_r4_2d(name, gid, data_r4, time, create)
+    subroutine store_AppendRecord_data_r4_2d(name, gid, data_r4, time, create, verbosity)
 
       implicit none
 
@@ -803,6 +818,9 @@ module store
       !--- If create = T then storage for name will be created if it does not exist
       logical, intent(in), optional :: create
 
+      !--- Verbosity switch from nl_coupler_par
+      integer, intent(in) :: verbosity
+
       !--- Local
       real(kind=8), pointer :: fdata_r8(:)
       integer :: nwrds
@@ -812,13 +830,13 @@ module store
       fdata_r8(:) = reshape( data_r4(:,:), (/nwrds/) )
 
       if ( present(time) .and. present(create) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, time=time, create=create)
+        call store_AppendRecord_data(name, gid, fdata_r8, time=time, create=create, verbosity=verbosity)
       else if ( present(time) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, time=time)
+        call store_AppendRecord_data(name, gid, fdata_r8, time=time, verbosity=verbosity)
       else if ( present(create) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, create=create)
+        call store_AppendRecord_data(name, gid, fdata_r8, create=create, verbosity=verbosity)
       else
-        call store_AppendRecord_data(name, gid, fdata_r8)
+        call store_AppendRecord_data(name, gid, fdata_r8, verbosity=verbosity)
       endif
 
       deallocate( fdata_r8 )
@@ -828,7 +846,7 @@ module store
     !***************************************************************************
     !--- Append real*8 data to a particular field in storage
     !***************************************************************************
-    subroutine store_AppendRecord_data_r8_2d(name, gid, data_r8, time, create)
+    subroutine store_AppendRecord_data_r8_2d(name, gid, data_r8, time, create, verbosity)
 
       implicit none
 
@@ -847,6 +865,9 @@ module store
       !--- If create = T then storage for name will be created if it does not exist
       logical, intent(in), optional :: create
 
+      !--- Verbosity switch from nl_coupler_par
+      integer, intent(in) :: verbosity
+
       !--- Local
       real(kind=8), pointer :: fdata_r8(:)
       integer :: nwrds
@@ -856,13 +877,13 @@ module store
       fdata_r8(:) = reshape( data_r8(:,:), (/nwrds/) )
 
       if ( present(time) .and. present(create) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, time=time, create=create)
+        call store_AppendRecord_data(name, gid, fdata_r8, time=time, create=create, verbosity=verbosity)
       else if ( present(time) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, time=time)
+        call store_AppendRecord_data(name, gid, fdata_r8, time=time, verbosity=verbosity)
       else if ( present(create) ) then
-        call store_AppendRecord_data(name, gid, fdata_r8, create=create)
+        call store_AppendRecord_data(name, gid, fdata_r8, create=create, verbosity=verbosity)
       else
-        call store_AppendRecord_data(name, gid, fdata_r8)
+        call store_AppendRecord_data(name, gid, fdata_r8, verbosity=verbosity)
       endif
 
       deallocate( fdata_r8 )
@@ -875,7 +896,7 @@ module store
     !--- The user has not supplied ibuf
     !--- Define ibuf and call store_AppendRecord_data_and_ibuf
     !***************************************************************************
-    subroutine store_AppendRecord_data(name, gid, fdata, time, create)
+    subroutine store_AppendRecord_data(name, gid, fdata, time, create, verbosity)
 
       implicit none
 
@@ -893,6 +914,9 @@ module store
 
       !--- If create = T then storage for name will be created if it does not exist
       logical, intent(in), optional :: create
+
+      !--- Verbosity switch from nl_coupler_par
+      integer, intent(in) :: verbosity
 
       !--- Local
       integer(kind=8) :: ibuf(8)
@@ -922,13 +946,13 @@ module store
       endif
 
       if ( present(time) .and. present(create) ) then
-        call store_AppendRecord_data_and_ibuf(name, gid, fdata, ibuf, time=time, create=create)
+        call store_AppendRecord_data_and_ibuf(name, gid, fdata, ibuf, time=time, create=create, verbosity=verbosity)
       else if ( present(time) ) then
-        call store_AppendRecord_data_and_ibuf(name, gid, fdata, ibuf, time=time)
+        call store_AppendRecord_data_and_ibuf(name, gid, fdata, ibuf, time=time, verbosity=verbosity)
       else if ( present(create) ) then
-        call store_AppendRecord_data_and_ibuf(name, gid, fdata, ibuf, create=create)
+        call store_AppendRecord_data_and_ibuf(name, gid, fdata, ibuf, create=create, verbosity=verbosity)
       else
-        call store_AppendRecord_data_and_ibuf(name, gid, fdata, ibuf)
+        call store_AppendRecord_data_and_ibuf(name, gid, fdata, ibuf, verbosity=verbosity)
       endif
 
     end subroutine store_AppendRecord_data
@@ -937,7 +961,7 @@ module store
     !--- Append data to a particular field in storage
     !--- A new list entry is created at the end of the associated field list
     !***************************************************************************
-    subroutine store_AppendRecord_data_and_ibuf(name, gid, fdata, ibuf, time, create)
+    subroutine store_AppendRecord_data_and_ibuf(name, gid, fdata, ibuf, time, create, verbosity)
 
       implicit none
 
@@ -957,11 +981,13 @@ module store
       !--- If create = T then storage for name will be created if it does not exist
       logical, intent(in), optional :: create
 
+      !--- Verbosity switch from nl_coupler_par
+      integer, intent(in) :: verbosity
+
       !--- Local
       type(store_record_t), pointer :: curr_ptr, prev_ptr, next_ptr, last_ptr
       integer :: store_idx, nbuf, nrec
       type(cpl_vinfo_t) :: curr_vinfo
-      integer :: verbose=0
       character(128) :: strng
       logical :: add_missing
 
@@ -977,7 +1003,7 @@ module store
         if ( add_missing ) then
           !--- Add the current name to fields allowed in storage
           store_idx = store_AddStorage(name, gid)
-          if ( verbose > -1 ) then
+          if ( verbosity > 1 ) then
             write(6,'(3a,i3)')"store_AppendRecord: Added new storage field for ", &
                                 trim(name)," group=",gid
           endif
@@ -1086,14 +1112,12 @@ module store
       allocate( last_ptr%ibuf(nbuf) )
       last_ptr%ibuf(1:nbuf) = ibuf(1:nbuf)
 
-      if ( verbose > 0 ) then
+      if ( verbosity > 1 ) then
         strng = " "
         write(strng,'(a,i3)')"  store_AppendRecord: count=",nrec
         call store_PrintRecord(last_ptr, style=1, pfx=trim(strng))
-        if ( verbose > 2 ) then
-          write(6,*)"store_AppendRecord: data= ",last_ptr%data1d(1:10)
-        endif
-        call flush(6)
+        write(6,*)"store_AppendRecord: data= ",last_ptr%data1d(1:10)
+        flush(6)
       endif
 
     end subroutine store_AppendRecord_data_and_ibuf
@@ -1113,7 +1137,7 @@ module store
       integer, intent(in) :: gid
 
       !--- User supplied space for field data array
-      real(kind=8), dimension(:), pointer, intent(out) :: fdata
+      real(kind=8), dimension(:), pointer, intent(out) :: fdata !don't change intent until ready to test BI
 
       !--- Optional user supplied space for the ibuf array
       integer(kind=8), dimension(:), pointer, intent(out), optional :: ibuf
@@ -1178,7 +1202,7 @@ module store
           write(6,'(3a,i2,a,i8)')"** WW ** store_ReadRecord: ",trim(name), &
                    " group=",gid," ...unable to locate record at time ",time
         endif
-        call flush(6)
+        flush(6)
         nwrds = -1
         return
       endif
@@ -1197,7 +1221,7 @@ module store
       else
         write(6,'(3a,i2,a)')"** EE ** store_ReadRecord: ",trim(name), &
                             " group=",gid," does not contain any data."
-        call flush(6)
+        flush(6)
         nwrds = -1
         return
       endif
@@ -1211,7 +1235,7 @@ module store
         else
           write(6,'(3a,i2,a)')"** EE ** store_ReadRecord: ",trim(name), &
                               " group=",gid," does not contain ibuf."
-          call flush(6)
+          flush(6)
           nwrds = -1
           return
         endif
@@ -1331,7 +1355,7 @@ module store
         !--- There are no records associated with this field
         write(6,'(3a,i3,a,i8,a,i3,a)')"** WW ** store_LocateRecordByIndex: ",trim(name), &
              " index=",store_idx," of ",size(storage)," group=",gid," has no associated records."
-        call flush(6)
+        flush(6)
         nullify(rec_ptr)
         idx_found = 0
         return
@@ -1354,7 +1378,7 @@ module store
             !--- Unable to find the requested record
             write(6,'(3a,i3,a,i8)')"** EE ** store_LocateRecordByIndex: ",trim(name), &
                            " group=",gid," ...unable to find requested index = ",idx
-            call flush(6)
+            flush(6)
             nullify(rec_ptr)
             idx_found = 0
             return
@@ -1385,7 +1409,7 @@ module store
               !--- Unable to find the requested record
               write(6,'(3a,i3,a,i8)')"** EE ** store_LocateRecordByIndex: ",trim(name), &
                              " group=",gid," ...unable to find requested index = ",idx
-              call flush(6)
+              flush(6)
               nullify(rec_ptr)
               idx_found = 0
               return
@@ -1395,7 +1419,7 @@ module store
           !--- Absolute value of index is greater than the number of records
           write(6,'(3a,i3,a,i8)')"** EE ** store_LocateRecordByIndex: ",trim(name), &
                          " group=",gid," ...absolute value of index is too large. index = ",idx
-          call flush(6)
+          flush(6)
           nullify(rec_ptr)
           idx_found = 0
           return
@@ -1405,7 +1429,7 @@ module store
         !--- Any other value for idx is currently invalid
         write(6,'(3a,i3,a,i8)')"** EE ** store_LocateRecordByIndex: ",trim(name), &
                        " group=",gid," ...invalid index requested. index = ",idx
-        call flush(6)
+        flush(6)
         nullify(rec_ptr)
         idx_found = 0
         return
@@ -1415,7 +1439,7 @@ module store
         nrec = store_CountRecord(name, gid)
         write(6,'(3a,i3,a,i3,a,i3)')"store_LocateRecordByIndex: Found ",trim(name), &
                                " group=",gid,"  record ",idx_found," of ",nrec
-        call flush(6)
+        flush(6)
       endif
 
     end function store_LocateRecordByIndex
@@ -1464,7 +1488,7 @@ module store
         !--- There are no records associated with this field
         write(6,'(3a,i2,a)')"** WW ** store_LocateRecordByTime: ",trim(name), &
                             " group=",gid," has no associated records."
-        call flush(6)
+        flush(6)
         nullify(rec_ptr)
         idx_found = 0
         return
@@ -1495,7 +1519,7 @@ module store
           write(6,'(a,i10,3a,i2)')"store_LocateRecordByTime: No time=",time, &
                  " found in records associated with ",trim(name)," group=",gid
         endif
-        call flush(6)
+        flush(6)
       endif
 
     end function store_LocateRecordByTime
@@ -1634,7 +1658,7 @@ module store
 
       if ( verbose > 1 ) then
         call store_PrintRecord(local_rec_ptr, style=1, pfx="  store_ShiftRecord:")
-        call flush(6)
+        flush(6)
       endif
 
       if ( present(rec_ptr) ) then
@@ -1661,7 +1685,7 @@ module store
           write(6,'(3a,i4)')"  store_ShiftRecord: Did not discard first record from ",strng(1:ic), &
                             " ...list size is now ",nrec
         endif
-        call flush(6)
+        flush(6)
       endif
 
     end subroutine store_ShiftRecord
@@ -1733,7 +1757,7 @@ module store
         ic = max( len_trim(adjustl(strng)), 16)
         write(6,'(3a,i4)')"  store_PopRecord: Discard last record from ",strng(1:ic), &
                           " ...list size is now ",nrec
-        call flush(6)
+        flush(6)
 
         if ( verbose > 1 ) then
           strng = " "
@@ -1895,7 +1919,7 @@ module store
       write(l_unit)rec_ptr%data1d
       nwrds = size(rec_ptr%data1d)
       write(6,*)"store_DiskWrite: wrote ",nwrds," words to ",trim(l_file)," on unit ",l_unit
-      call flush(6)
+      flush(6)
 
       !--- Close the file after every write to force the data to disk
       close(l_unit)
