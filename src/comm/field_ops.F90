@@ -2086,6 +2086,7 @@ module field_ops
       real(kind=8), dimension(:,:), pointer :: rnf_out   => null()
       real(kind=8), dimension(:,:), pointer :: rnf_tmask => null()
       real(kind=8), dimension(:,:), pointer :: rnf_area  => null()
+      real(ESMF_KIND_R8) :: local_src_dynmask_value,local_dst_dynmask_value
       real(kind=8), dimension(:)  , pointer :: area_data => null()
       real(kind=8), allocatable, dimension(:,:) :: glo_tmask 
       real hc_global_sum, hc_global_deltat
@@ -2587,20 +2588,34 @@ module field_ops
             !--- non-Solar sensitivity over ice (jpr_dqnsdt=27)
             !--- Interpolated from AGCM variable SLIM_atm
 
+            ! Use or not the dynamic mask 
+            ! Using INDEX as a way to detect the substring 'dyn_ice_mask' in ocean_regrid_methods%ice_sens
+            ! (could be 'binilear_dyn_ice_mask, conservative_dyn_ice_mask, etc)
+            IF (INDEX(ocean_regrid_methods%ice_sens,'dyn_ice_mask').ne.0) then 
+                ! 0.0_8 is used as the masked value for O_dQnsdT because the non-Solar sensitivity
+                ! cannot physically be zeros (SLIM is proportionnal to the air density). 
+                local_src_dynmask_value=0.0_8
+                local_dst_dynmask_value=0.0_8
+            ELSE
+                ! huge() mean dynamic mask disabled
+                local_src_dynmask_value=huge(local_src_dynmask_value) 
+                local_dst_dynmask_value=huge(local_dst_dynmask_value)
+            ENDIF
+
             !--- Get field data from internal storage
             nwrds = store_readRecord("SLIM_atm", atm_gid, wrk1, idx=-1)
             call  ReadRecord_nemo_err("SLIM_atm", -1)
 
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("SLIM_atm", wrk1, "O_dQnsdT", wrk2, src_fld_name, & 
-                src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
+                src_dynmask_value=local_src_dynmask_value,dst_dynmask_value=local_dst_dynmask_value )
 
             if ( store_GetIndex("SLIMlw_atm", anygid) > 0 ) then
               !--- Also interpolate component terms of O_dQnsdT that are passed from the atm
               nwrds = store_readRecord("SLIMlw_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
                 call local_regrid_Field("SLIMlw_atm", wrk1, "O_dQlwdT", wrk3, src_fld_name, & 
-                src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
+                src_dynmask_value=local_src_dynmask_value,dst_dynmask_value=local_dst_dynmask_value  )
                 gid = filter_group_ID("O_dQlwdT", atm_gid)
                 call store_AppendRecord("O_dQlwdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
               endif
@@ -2610,7 +2625,7 @@ module field_ops
               nwrds = store_readRecord("SLIMsh_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
                 call local_regrid_Field("SLIMsh_atm", wrk1, "O_dQshdT", wrk3, src_fld_name, &
-                src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
+                src_dynmask_value=local_src_dynmask_value,dst_dynmask_value=local_dst_dynmask_value  )
                 gid = filter_group_ID("O_dQshdT", atm_gid)
                 call store_AppendRecord("O_dQshdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
               endif
@@ -2620,7 +2635,7 @@ module field_ops
               nwrds = store_readRecord("SLIMlh_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
                 call local_regrid_Field("SLIMlh_atm", wrk1, "O_dQlhdT", wrk3, src_fld_name, & 
-                src_dynmask_value=0.0_8,dst_dynmask_value= 0.0_8 )
+                src_dynmask_value=local_src_dynmask_value,dst_dynmask_value=local_dst_dynmask_value  )
                 gid = filter_group_ID("O_dQlhdT", atm_gid)
                 call store_AppendRecord("O_dQlhdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
               endif
@@ -2883,7 +2898,8 @@ module field_ops
             rnf_tmask = nemo_tmask
             rnf_area  = nemo_e1t * nemo_e2t
 
-            write(stdout,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
+            write(stdout,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=", &
+                    minval(wrk2),"  max=",maxval(wrk2)
 
             rnf_in = reshape(wrk2, (/nemo_jpiglo,nemo_jpjglo/) )
             if ( use_runoff_spreading ) then
@@ -2893,7 +2909,8 @@ module field_ops
             endif
             wrk2 = reshape(rnf_out, (/nemo_jpiglo*nemo_jpjglo/) )
 
-            write(stdout,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
+            write(stdout,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=", &
+                    minval(wrk2),"  max=",maxval(wrk2)
             flush(stdout)
 
             !--- Clean up
@@ -3046,7 +3063,7 @@ module field_ops
             write(stderr,'(3a)') &
               curr_method, ': Unknown field name --> ',trim(cpl2ocn_name(idx1)),' <--'
             flush(stderr)
-            call xit(curr_method,-1)
+            call err_exit(curr_method,-1)
         end select
 
         if ( verbose > 5 ) then
@@ -3591,7 +3608,7 @@ module field_ops
       nx_hist = size(hist_data,dim=1)
       ny_hist = size(hist_data,dim=2)
       if ( nx_hist*ny_hist /= size(wrk) ) then
-        write(stderr,*)"replace_field: Size miss match reading ",trim(name)," from ",trim(hist_file)
+        write(stderr,*)"replace_field: Size mismatch reading ",trim(name)," from ",trim(hist_file)
         write(stderr,*)"               nx_hist, ny_hist, size(wrk): ",nx_hist,ny_hist,size(wrk)
         flush(stderr)
         call xit("replace_field",-1)

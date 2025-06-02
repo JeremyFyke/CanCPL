@@ -540,7 +540,7 @@ endif
   src_vinfo%regrid%use_src_mask = use_src_mask
   src_vinfo%regrid%use_dst_mask = use_dst_mask
   !--- Add this variable defintion, overwriting any existing def with the same name
-  call add_cpl_var(src_vinfo, exists=1)
+  call add_cpl_var(src_vinfo, exists=1, verbosity=cpl_verbosity)
 
   allocate(dst_vinfo)
   dst_vinfo%name     = "dst_field"
