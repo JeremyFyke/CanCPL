@@ -324,7 +324,7 @@ module ccc_esmf
       call get_grid_coord(mid_lon, id_ocn_grid, "center", 1)
 
       if ( associated(ocn_lon) ) deallocate(ocn_lon)
-      if (add_overlap) then
+      if (add_overlap.and.olap_o.eq.2) then
         if ( nlon_o == size(mid_lon,dim=1) ) then
           !--- Add the overlap longitude
           allocate( ocn_lon(nlon_o+2,size(mid_lon,dim=2)) )
@@ -371,7 +371,7 @@ module ccc_esmf
       call get_grid_coord(mid_lat, id_ocn_grid, "center", 2)
 
       if ( associated(ocn_lat) ) deallocate(ocn_lat)
-      if (add_overlap) then
+      if (add_overlap.and.olap_o.eq.2) then
         if ( nlon_o == size(mid_lat,dim=1) ) then
           !--- Add the overlap longitude
           allocate( ocn_lat(nlon_o+2,size(mid_lat,dim=2)) )
@@ -418,7 +418,7 @@ module ccc_esmf
       call get_grid_item(tmp_mask, id_ocn_grid, "center", "mask")
 
       if ( associated(ocn_mask) ) deallocate(ocn_mask)
-      if (add_overlap) then
+      if (add_overlap.and.olap_o.eq.2) then
         if ( nlon_o == size(tmp_mask,dim=1) ) then
           !--- Add the overlap longitude
           allocate( ocn_mask(nlon_o+2,size(tmp_mask,dim=2)) )
@@ -465,7 +465,7 @@ module ccc_esmf
       call get_grid_item(tmp_area, id_ocn_grid, "center", "area")
 
       if ( associated(ocn_area) ) deallocate(ocn_area)
-      if (add_overlap) then
+      if (add_overlap.and.olap_o.eq.2) then
         if ( nlon_o == size(tmp_area,dim=1) ) then
           !--- Add the overlap longitude
           allocate( ocn_area(nlon_o+2,size(tmp_area,dim=2)) )
@@ -6335,14 +6335,14 @@ module ccc_esmf
           allocate( mid_lon(nx,ny) )
           !--- Grid cell center longitude
           mid_lon = nemo_glamt
-          !--- Remove overlap longitudes
+          !--- Remove overlap longitudes (do nothing if (olap_o.eq.0) ) 
           call resize_nemo_field(mid_lon)
 
           !--- Grid cell center latitude
           if ( associated(mid_lat) ) deallocate(mid_lat)
           allocate( mid_lat(nx,ny) )
           mid_lat = nemo_gphit
-          !--- Remove overlap longitudes
+          !--- Remove overlap longitudes (do nothing if (olap_o.eq.0) )
           call resize_nemo_field(mid_lat)
 
           !--- Longitude of north west corner of grid cell centered at (mid_lon,mid_lat)
@@ -6384,10 +6384,10 @@ module ccc_esmf
           if ( associated(area) ) deallocate(area)
           allocate( area(nx,ny) )
           area = nemo_e1t * nemo_e2t
-          !--- Remove overlap longitudes
+          !--- Remove overlap longitudes  (do nothing if (olap_o.eq.0) )
           call resize_nemo_field(area)
 
-          !--- Since overlap longitudes were removed we must reset nx for use below
+          !--- Since overlap longitudes were removed we must reset nx for use below (works when olap_o=0)
           nx=nx-olap_o
 
           if ( verbose > 10 ) then
