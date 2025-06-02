@@ -1095,7 +1095,7 @@ module field_ops
                                               & 'hc_global_deltat=',hc_global_deltat,                            &
                                               & ' ,qns_global_sum[org/corr] =',sum(area_data*tmp_target_field3)/sum(area_data),      &
                                               & sum(area_data*nemo_target_field)/sum(area_data)
-                call flush(6)
+                flush(6)
             endif
       
             !Store O_QnsMix again (Pop last record to not have double the data )
@@ -3117,7 +3117,7 @@ module field_ops
          if ( verbose > 0 ) then
            write(6,'(3(a,g18.8),g18.8)')'prepare_nemo_fields: hc_global_sum =', hc_global_sum/sum(area_data), & 
             & 'hc_global_deltat=',hc_global_deltat,'qns_global_sum[org/corr] = ',sum(area_data*wrk3)/sum(area_data), sum(area_data*wrk4)/sum(area_data)
-           call flush(6)
+           flush(6)
          endif
 
          !Store O_QnsMix again (Pop last record to not have double the data )
