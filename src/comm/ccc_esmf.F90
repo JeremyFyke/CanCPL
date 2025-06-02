@@ -1778,18 +1778,9 @@ module ccc_esmf
       !~~~~~~~
       ! Local
       !~~~~~~~
-      integer :: idx1, idx2, verbose=3
+      integer :: idx1, idx2
       logical :: found, local_ignore_unmapped
       type(regrid_t), pointer :: new_regrid => null()
-      real(kind=8), pointer :: cell_frac(:,:) => null()
-      real(kind=8), pointer :: cpl_fland(:) => null()
-      real(kind=8), pointer :: diff_fland(:) => null()
-      real(kind=8), pointer :: alat(:) => null()
-      real(kind=8), pointer :: alon(:) => null()
-      real(kind=8) :: tol_fland=1e-6
-      integer :: nxa, nya, ndiff
-      integer(kind=4) :: ncfid, ncvid1, ncvid2, ncvid3
-      integer(kind=4) :: ncxid, ncx_dim_id, ncyid, ncy_dim_id
 
       !--- Return zero if no matches are found
       id = 0
@@ -4519,12 +4510,12 @@ module ccc_esmf
         id_atm_grid = 1
         call define_grid_from_file(id_atm_grid, trim(atm_grid_desc))
 
-        if (verbose > 0) then
+        if (verbosity > 0) then
           write(stdout,'(2a)')'init_grids: Initialized atm grid from file ',trim(atm_grid_desc)
           flush(stdout)
         endif
 
-        if (verbose > 1) then
+        if (verbosity > 1) then
           call print_grid_info( grid_list(id_atm_grid) )
         endif
       else
@@ -4548,7 +4539,7 @@ module ccc_esmf
         else
             id_atm_grid = 1
             call define_grid_from_agcm_coords(id_atm_grid)
-            if (verbose > 0) then
+            if (verbosity > 0) then
               write(stdout,'(2a)')'init_grids: Initialized atm grid from coord info passed from the AGCM'
               flush(stdout)
             endif
@@ -4561,12 +4552,12 @@ module ccc_esmf
         id_ocn_grid = 2
         call define_grid_from_file(id_ocn_grid, trim(ocn_grid_desc))
 
-        if (verbose > 0) then
+        if (verbosity > 0) then
           write(stdout,'(2a)')'init_grids: Initialized ocn grid from file ',trim(ocn_grid_desc)
           flush(stdout)
         endif
 
-        if (verbose > 1) then
+        if (verbosity > 1) then
           call print_grid_info( grid_list(id_ocn_grid) )
         endif
       else
@@ -4574,13 +4565,13 @@ module ccc_esmf
         id_ocn_grid = 3
         call define_grid_from_nemo_coords(id_ocn_grid)
 
-        if (verbose > 0) then
+        if (verbosity > 0) then
           write(stdout,'(2a)')'init_grids: Initialized ocean grid from coord info passed from NEMO'
           flush(stdout)
         endif
       endif
 
-      if (verbose > 1) then
+      if (verbosity > 1) then
         call print_grid_info( grid_list(id_atm_grid) )
         call print_grid_info( grid_list(id_ocn_grid) )
       endif
@@ -4591,12 +4582,12 @@ module ccc_esmf
         id_ice_grid = 5
         call define_grid_from_file(id_ice_grid, trim(ice_grid_desc))
 
-        if (verbose > 0) then
+        if (verbosity > 0) then
           write(stdout,'(2a)')'init_grids: Initialized ice grid from file ',trim(ice_grid_desc)
           flush(stdout)
         endif
 
-        if (verbose > 1) then
+        if (verbosity > 1) then
           call print_grid_info( grid_list(id_ice_grid) )
         endif
       endif
@@ -5615,10 +5606,9 @@ module ccc_esmf
 
         !~~~~~~~
         ! LOCAL
-        !=======
-        integer                            :: i, j
+        !~~~~~~~
+        integer                            :: file_id_max, file_id, i, j
         integer(ESMF_KIND_I)               :: num_lats, num_lons
-        integer                            :: file_id_max, file_id
         integer(ESMF_KIND_I)               :: esmf_rc
         character(128)                     :: strng, sfx, method
         integer(ESMF_KIND_I), dimension(2) :: domain_decomp, upper_padding, lower_padding

@@ -2595,7 +2595,6 @@ module com_cpl
       vinfo%regrid%norm_opt = " "
       vinfo%regrid%use_src_mask = .false.
       vinfo%regrid%use_dst_mask = .false.
-
       indx = -1
       if ( present(list_index) ) list_index=-1
 
