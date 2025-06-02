@@ -1568,7 +1568,7 @@ module field_ops
         !--- These fields are associated with the atm group because they were
         !--- interpolated from data that was received from the agcm
         gid = filter_group_ID(cpl2ocn_name(idx1), atm_gid)
-        call store_AppendRecord(cpl2ocn_name(idx1), gid, wrk2, create=.true.)
+        call store_AppendRecord(cpl2ocn_name(idx1), gid, wrk2, create=.true., verbosity=cpl_verbosity)
 
         !--- Clean up
         if ( associated(wrk1) )     deallocate(wrk1)
@@ -1626,7 +1626,7 @@ module field_ops
          if ( verbose > 0 ) then
            write(6,'(3(a,g18.8),g18.8)')'prepare_nemo_fields: hc_global_sum =', hc_global_sum/sum(area_data), & 
             & 'hc_global_deltat=',hc_global_deltat,'qns_global_sum[org/corr] = ',qns_global_sum, sum(area_data*wrk4)/sum(area_data)
-           call flush(6)
+           flush(6)
          endif
 
          !Store O_QnsMix again (Pop last record to not have double the data )
@@ -1690,7 +1690,8 @@ module field_ops
                             method=trim(rmmethod), norm_type="fracarea", &
                             src_fld_name=trim(src_fld_name), &
                             dst_mask_values=(/0/), missing_value=0.0_8,  & 
-                            src_dynmask_value=src_dynmask_local,dst_dynmask_value=dst_dynmask_local)
+                            src_dynmask_value=src_dynmask_local,dst_dynmask_value=dst_dynmask_local, &
+                            verbosity=cpl_verbosity)
 
         end subroutine local_regrid_field
 

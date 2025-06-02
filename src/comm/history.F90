@@ -137,7 +137,7 @@ module history
             " put_var=",trim(put_var)," put_model=",trim(put_model)
           write(6,'(3a,i3,a,i2,a,l1)') "is_var_prog: name=",trim(name)," event=",idx1, &
             " vtype=",vtype," found=",found
-          call flush(6)
+          flush(6)
         endif
 
         !--- Accept the first hit
@@ -152,7 +152,7 @@ module history
       if ( verbose > 0 ) then
         write(6,'(3a,i2,a,l1)') &
           "========== is_var_prog: var name=",trim(name)," vtype=",vtype," isprog=",isprog
-        call flush(6)
+        flush(6)
       endif
 
     end function is_var_prog
@@ -191,7 +191,7 @@ module history
       write(6,*)"    ny=",var%ny
       write(6,*)"isprog=",var%isprog
       write(6,*)"isflux=",var%isflux
-      call flush(6)
+      flush(6)
     end subroutine print_hist_var_t
 
     !***************************************************************************
@@ -233,7 +233,7 @@ module history
       if ( .not. associated(hist_var_list) ) then
         !--- The list is empty
         write(6,*)"hist_var_list_print: The history variable list is empty."
-        call flush(6)
+        flush(6)
         return
       endif
       nullify(curr_var)
@@ -312,7 +312,7 @@ module history
       if ( hist_var_list_find(name, gid) ) then
         !--- This variable already exists in the list
         write(6,*)"register_hist_var: Variable ",trim(name),"  gid=",gid," exits."
-        call flush(6)
+        flush(6)
         return
       endif
 
@@ -357,12 +357,12 @@ module history
               call xit("register_hist_var",-1)
           end select
           !--- Add this variable defintion to cpl_var_list
-          call add_cpl_var(curr_vinfo, exists=0)
+          call add_cpl_var(curr_vinfo, exists=0,verbosity=cpl_verbosity)
         else
           !--- Abort when the entry cannot be found or created
           write(6,'(3a)')"register_hist_var: No info for ",trim(name), &
                          " was found. It will not be written to the history file."
-          call flush(6)
+          flush(6)
           return
         endif
       endif
@@ -486,7 +486,7 @@ module history
             "found_in_event_list: idx=",idx1,"  vname=",trim(vname), &
             "  get_var=",trim(event(idx1)%get_var), &
             "  put_var=",trim(event(idx1)%put_var)
-          call flush(6)
+          flush(6)
         endif
 
         if ( trim(adjustl(event(idx1)%get_var)) .eq. trim(adjustl(vname)) ) then
@@ -496,7 +496,7 @@ module history
             write(6,'(5a)') &
               "found_in_event_list: Variable name --> ",trim(vname)," <-- ", &
               "is sent by ",trim(event(idx1)%get_model)
-            call flush(6)
+            flush(6)
           endif
         endif
 
@@ -507,7 +507,7 @@ module history
             write(6,'(5a)') &
               "found_in_event_list: Variable name --> ",trim(vname)," <-- ", &
               "is received by ",trim(event(idx1)%put_model)
-            call flush(6)
+            flush(6)
           endif
         endif
 
@@ -515,7 +515,7 @@ module history
           if ( verbose > 0 ) then
             write(6,'(3a)') &
               "found_in_event_list: Found variable --> ",trim(vname)," <-- "
-            call flush(6)
+            flush(6)
           endif
           !--- Accept the first hit
           exit
@@ -527,7 +527,7 @@ module history
         if ( verbose > 0 ) then
           write(6,'(3a)') &
             "*WW* found_in_event_list: Did not find variable --> ",trim(vname)," <-- "
-          call flush(6)
+          flush(6)
         endif
       endif
 
@@ -642,33 +642,33 @@ module history
       if ( cpl_curr_time == cpl_ref_time ) then
         !--- This is the first time step of this run
         write(6,'(a)')"history_write: The current time is the reference time (start of month)."
-        call flush(6)
+        flush(6)
       endif
 
       call ESMF_TimeGet(cpl_start_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
       write(6,'(6(a,i5))')"history_write: coupler clock start_time:  year=",i4year,"  month=",month, &
           "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
-      call flush(6)
+      flush(6)
 
       call ESMF_TimeGet(cpl_ref_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
       write(6,'(6(a,i5))')"history_write: coupler clock   ref_time:  year=",i4year,"  month=",month, &
           "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
-      call flush(6)
+      flush(6)
 
       call ESMF_TimeGet(cpl_curr_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
       write(6,'(6(a,i5))')"history_write: coupler clock  curr_time:  year=",i4year,"  month=",month, &
           "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
-      call flush(6)
+      flush(6)
 
       call ESMF_TimeGet(cpl_next_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
       write(6,'(6(a,i5))')"history_write: coupler clock  next_time:  year=",i4year,"  month=",month, &
           "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
-      call flush(6)
+      flush(6)
 
       call ESMF_TimeGet(cpl_stop_time, yy=i4year, mm=month, dd=day_of_month, h=i4hour, m=i4min, s=i4sec)
       write(6,'(6(a,i5))')"history_write: coupler clock  stop_time:  year=",i4year,"  month=",month, &
           "  day=",day_of_month,"  hour=",i4hour,"  minute=",i4min,"  sec=",i4sec
-      call flush(6)
+      flush(6)
 
       !--- Assign the string start_time_string using info read from the coupler clock
       call ESMF_TimeGet(cpl_start_time, s_r8=start_elapsed_secs, timeStringISOFrac=start_time_string)
@@ -680,7 +680,7 @@ module history
       write(6,'(i3.3,3a,g24.16)') &
         myrank,": history_write: coupler clock start_time=",trim(start_time_string), &
         "  elapsed years: ",tmpr8
-      call flush(6)
+      flush(6)
 
       !--- Assign the string ref_time_string with the coupler reference time
       call ESMF_TimeGet(cpl_ref_time, s_r8=ref_elapsed_secs, timeStringISOFrac=ref_time_string)
@@ -692,7 +692,7 @@ module history
       write(6,'(i3.3,3a,g24.16)') &
         myrank,": history_write: coupler clock   ref_time=",trim(ref_time_string), &
         "  elapsed years: ",tmpr8
-      call flush(6)
+      flush(6)
 
       !--- Assign the string curr_time_string with the current coupler time
       call ESMF_TimeGet(cpl_curr_time, s_r8=curr_elapsed_secs, timeStringISOFrac=curr_time_string)
@@ -704,7 +704,7 @@ module history
       write(6,'(i3.3,3a,g24.16)') &
         myrank,": history_write: coupler clock  curr_time=",trim(curr_time_string), &
         "  elapsed years: ",tmpr8
-      call flush(6)
+      flush(6)
 
       !--- Assign the string stop_time_string with the coupler stop time
       call ESMF_TimeGet(cpl_stop_time, s_r8=stop_elapsed_secs, timeStringISOFrac=stop_time_string)
@@ -716,7 +716,7 @@ module history
       write(6,'(i3.3,3a,g24.16)') &
         myrank,": history_write: coupler clock  stop_time=",trim(stop_time_string), &
         "  elapsed years: ",tmpr8
-      call flush(6)
+      flush(6)
 
       !--- Assign the string next_time_string with the next coupler time
       call ESMF_TimeGet(cpl_next_time, s_r8=next_elapsed_secs, timeStringISOFrac=next_time_string)
@@ -728,7 +728,7 @@ module history
       write(6,'(i3.3,3a,g24.16)') &
         myrank,": history_write: coupler clock  next_time=",trim(next_time_string), &
         "  elapsed years: ",tmpr8
-      call flush(6)
+      flush(6)
 
       !--- Assign the string sim_time_string with the coupler simulation time
       call ESMF_TimeIntervalGet(cpl_sim_time, s_i8=sim_time_secs_i8, s_r8=sim_time_secs_r8, &
@@ -738,10 +738,10 @@ module history
       enddo
       write(6,'(i3.3,3a,g24.16)') &
         myrank,": history_write: sim_time=",trim(sim_time_string),"  elapsed seconds: ",sim_time_secs_r8
-      call flush(6)
+      flush(6)
       write(6,'(a,g24.16)')"history_write: sim_time elapsed seconds: ",sim_time_secs_r8
       write(6,'(a,i10)')   "history_write:    cpl_elapsed_time_secs: ",cpl_elapsed_time_secs
-      call flush(6)
+      flush(6)
 
       !--- Assign the string sim_time_string with the coupler simulation time
       call ESMF_TimeIntervalGet(cpl_time_step, s_i8=time_step_secs_i8, s_r8=time_step_secs_r8, &
@@ -751,16 +751,16 @@ module history
       enddo
       write(6,'(i3.3,3a,g24.16)') &
         myrank,": history_write: time_step=",trim(time_step_string),"  seconds: ",time_step_secs_r8
-      call flush(6)
+      flush(6)
       write(6,'(a,g24.16)')"history_write: time step elapsed seconds: ",time_step_secs_r8
-      call flush(6)
+      flush(6)
 
 !xxx      !--- Find out if the next coupler time step is the last
 !xxx      if ( cpl_next_time == cpl_stop_time ) then
 !xxx        !--- Do not write anything to the history file
 !xxx        write(6,'(i3.3,3a)')myrank,": history_write: Next time is ",trim(next_time_string), &
 !xxx                  ". This is the last time step. Nothing is written to the history file."
-!xxx        call flush(6)
+!xxx        flush(6)
 !xxx        return
 !xxx      endif
 
@@ -791,12 +791,12 @@ module history
       write(6,'(a,g16.7)')"history_write:       write_time_days=",time_val
       write(6,'(a,i10)')  "history_write:       write_time_secs=",tmpi8
       write(6,'(a,i10)')  "history_write: cpl_elapsed_time_secs=",cpl_elapsed_time_secs
-      call flush(6)
+      flush(6)
 
       write(6,'(i3.3,a,5i8)') &
         myrank,": history_write: fid, time_id, rec_dimid, ntime, cpl_time_step_iter = ", &
                                  fid, time_id, rec_dimid, ntime, cpl_time_step_iter
-      call flush(6)
+      flush(6)
 
       if ( ntime > 0 ) then
         time_idx = ntime + 1
@@ -854,7 +854,7 @@ endif
      endif
 
 write(6,'(a,g16.8,a)')"history_write: writing at time = ",time_val," days."
-call flush(6)
+flush(6)
 
       !--- Define the starting indicies for each prognostic variable write done below
       start_idx(1) = 1
@@ -879,12 +879,12 @@ call flush(6)
                 write(6,'(i3.3,5a)') &
                     myrank,": history_write: First step: coupler clock curr_time=",trim(curr_time_string), &
                     " writing ",trim(curr_var%name)," to the coupler history file."
-                call flush(6)
+                flush(6)
               else
                 write(6,'(i3.3,5a)') &
                     myrank,": history_write: First step: coupler clock curr_time=",trim(curr_time_string), &
                     " NOT writing flux variable ",trim(curr_var%name)," to the coupler history file."
-                call flush(6)
+                flush(6)
                 curr_var => curr_var%next
                 cycle
               endif
@@ -893,7 +893,7 @@ call flush(6)
               write(6,'(i3.3,5a)') &
                   myrank,": history_write: First step: coupler clock curr_time=",trim(curr_time_string), &
                   " writing ",trim(curr_var%name)," to the coupler history file."
-              call flush(6)
+              flush(6)
             endif
           endif
           if ( couple_serial ) then
@@ -904,7 +904,7 @@ call flush(6)
                 write(6,'(i3.3,5a)') &
                     myrank,": history_write: Last step: coupler clock curr_time=",trim(curr_time_string), &
                     " NOT writing prognostic variable ",trim(curr_var%name)," to the coupler history file."
-                call flush(6)
+                flush(6)
                 curr_var => curr_var%next
                 cycle
               endif
@@ -971,7 +971,7 @@ call flush(6)
               " cpl_elapsed_time_secs=",cpl_elapsed_time_secs
             write(6,'(3a,i10)')"history_write: ",trim(curr_var%name), &
               "       store_time_secs=",store_time_secs
-            call flush(6)
+            flush(6)
           endif
 
           deallocate(vals2d)
@@ -1013,7 +1013,7 @@ call flush(6)
       else
         write(6,*)"history_get_field_data: Requested variable ",trim(hist_var%name), &
                   " gid=",hist_var%gid," is missing."
-        call flush(6)
+        flush(6)
         call store_ListStorage()
         call xit("history_get_field_data",-5)
       endif
@@ -1036,7 +1036,7 @@ call flush(6)
         write(6,'(3a)') &
           "cpl::history::regrid_atm_to_nemo: Unable to interpolate ",trim(src_name), &
           ", missing input data."
-        call flush(6)
+        flush(6)
         call xit("regrid_atm_to_nemo",-1)
       endif
 
@@ -1045,7 +1045,8 @@ call flush(6)
       call regrid_Field(src_name, src_data, dst_name, dst_data, &
                         method="conservative", norm_type="fracarea", &
                         src_fld_name=trim(src_name), &
-                        dst_mask_values=(/0/), missing_value=0.0_8)
+                        dst_mask_values=(/0/), missing_value=0.0_8, &
+                        verbosity=cpl_verbosity)
 
     end subroutine regrid_atm_to_nemo
 
@@ -1061,7 +1062,7 @@ call flush(6)
         write(6,'(3a)') &
           "cpl::history::regrid_nemo_to_atm: Unable to interpolate ",trim(src_name), &
           ", missing input data."
-        call flush(6)
+        flush(6)
         call xit("regrid_nemo_to_atm",-1)
       endif
 
@@ -1070,7 +1071,8 @@ call flush(6)
       call regrid_Field(src_name, src_data, dst_name, dst_data, &
                         method="conservative", norm_type="fracarea", &
                         src_fld_name=trim(src_name), &
-                        src_mask_values=(/0/), missing_value=0.0_8)
+                        src_mask_values=(/0/), missing_value=0.0_8, &
+                        verbosity=cpl_verbosity)
 
     end subroutine regrid_nemo_to_atm
 
@@ -1132,7 +1134,7 @@ call flush(6)
         write(6,'(5a,4(a,i6))')"history_add_var: Defined var=",trim(name), &
             " on the ",trim(grid)," grid.","  vid=",vid, &
             "  lon_id=",lon_id,"  lat_id=",lat_id,"  time_id=",time_id
-        call flush(6)
+        flush(6)
       endif
 
     end subroutine history_add_var
@@ -1682,11 +1684,11 @@ call flush(6)
         tmp_vinfo%regrid%norm_opt = 'fracarea'
         tmp_vinfo%regrid%masked   = .false.
         !--- Add this variable defintion
-        call add_cpl_var(tmp_vinfo, exists=0)
+        call add_cpl_var(tmp_vinfo, exists=0,verbosity=cpl_verbosity)
         nullify( tmp_vinfo )
 
         !--- Add the OCN mask to internal storage
-        call store_AppendRecord("Mask_ocn", ocn_gid, mask_ocn, create=.true.)
+        call store_AppendRecord("Mask_ocn", ocn_gid, mask_ocn, create=.true.,verbosity=cpl_verbosity)
       endif
 
       !--- Write agcm fractional land mask to the history file
@@ -1756,7 +1758,7 @@ call flush(6)
 
       if ( verbose > -1 ) then
         write(6,'(2a)')"history_open: Create coupler history file ",trim(hist_file)
-        call flush(6)
+        flush(6)
       endif
 
     end subroutine history_open

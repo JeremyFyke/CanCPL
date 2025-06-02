@@ -212,7 +212,7 @@ program cpl_main
     call xit("cpl_main",-1)
   endif
   write(stdout,'(a,i8,a)')"=== cpl_main: Coupler time step is ",cpl_step," seconds"
-  call flush(stdout)
+  flush(stdout)
 
   !--- Assign this to a variable that is available to any routine that uses com_cpl
   cpl_time_step_secs = cpl_step
@@ -240,7 +240,7 @@ program cpl_main
   write(stdout,'(2a)')"=== cpl_main: cpl_start_time: ",trim(time_string)
   call ESMF_TimeGet(cpl_stop_time, timeStringISOFrac=time_string)
   write(stdout,'(2a)')"=== cpl_main:  cpl_stop_time: ",trim(time_string)
-  call flush(stdout)
+  flush(stdout)
 
   !--- Allocate and assign the global alarm array and assign alarms to events
   call set_alarms(cpl_clock, cpl_start_time)
@@ -267,10 +267,10 @@ program cpl_main
   inquire( file=trim(cpl_rs_file_name_in), exist=exists )
   if ( exists ) then
     write(stdout,*)'cpl_main: : ',trim(cpl_rs_file_name_in)," exists"
-    call flush(stdout)
+    flush(stdout)
   else
     write(stderr,*)'cpl_main: : ',trim(cpl_rs_file_name_in)," does not exist"
-    call flush(stderr)
+    flush(stderr)
   endif
   if ( .not. exists .and. &
        env_run_start_year == start_year .and. env_run_start_month == start_month ) then
@@ -290,7 +290,7 @@ program cpl_main
   endif
   call restart_read(cpl_rs_file_name_in, time_string)
   write(stdout,*)'cpl_main: Time stamp found in restart file: ',trim(time_string)
-  call flush(stdout)
+  flush(stdout)
 
   !--- Get the current time on the clock
   call ESMF_ClockGet(cpl_clock, currTime=curr_time, rc=rc_esmf)
@@ -367,7 +367,7 @@ program cpl_main
       ibuf(8) = 1
       write(stdout,*)"=== cpl_main: Stop Time: xbuf = ",xbuf(1:8)
       flush(stdout)
-      call send_data_rec(xbuf, ibuf, atm_master, "MSG", dbg=1)
+      call send_data_rec(xbuf, ibuf, atm_master, "MSG", verbosity=cpl_verbosity)
 
       !--- Exit the time loop
       exit TIME_LOOP

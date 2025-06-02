@@ -654,6 +654,8 @@ module com_cpl
   !! FIXME: NOT YET SUPPORTED
   integer(kind=8), public :: specified_bc_years_in_loop = 0
 
+  integer, public :: cpl_verbosity = 0
+
   ! Options used to reproduce the CMIP6 p2 or p1 variants of CanESM5
   logical, public       :: landfrac_bug = .false. !< If true, retain bug in atmospheric land mask
   character(32) , public :: windstress_remap = 'bilinear' !< Method used to remap stress from atmosphere to ocean
@@ -679,7 +681,8 @@ module com_cpl
   !! module
   public :: comm_coupler_par
   namelist /comm_coupler_par/ specified_bc_type, specified_bc_file, couple_serial, coupler_parallel_type, &
-                    specified_bc_year_offset, specified_bc_years_in_loop, atm_forcing_from_file, use_nemo
+                    specified_bc_year_offset, specified_bc_years_in_loop, atm_forcing_from_file, use_nemo, &
+                    cpl_verbosity
 
   !> size_char_msg is the size of message that will be passed in a
   !! single mpi send or receive when using the MSG array
@@ -1436,7 +1439,7 @@ module com_cpl
       write(6,'(2a)')  'regrid%   method = ',trim(vinfo%regrid%method)
       write(6,'(2a)')  'regrid% norm_opt = ',trim(vinfo%regrid%norm_opt)
       write(6,'(a,l1)')'regrid%   masked = ',vinfo%regrid%masked
-      call flush(6)
+      flush(6)
     end subroutine print_cpl_vinfo_t
 
     !> Define the list of all fields that may be coupled
@@ -2309,7 +2312,7 @@ module com_cpl
               tmp_vinfo%regrid%norm_opt = this_event%regrid_norm_opt
               tmp_vinfo%regrid%masked   = .false.
               !--- Add this variable defintion
-              call add_cpl_var(tmp_vinfo, exists=0)
+              call add_cpl_var(tmp_vinfo, exists=0, verbosity=cpl_verbosity)
               nullify( tmp_vinfo )
             endif
           endif
@@ -2721,7 +2724,7 @@ module com_cpl
         curr_real_type = MPI_REAL
       else
         write(6,*)'com_mpi_init: Unable to determine real type to use with MPI.'
-        call flush(6)
+        flush(6)
         call err_exit("com_mpi_init",-2)
       end if
 
@@ -2943,20 +2946,20 @@ module com_cpl
         if ( verbose > 1 ) then
           write(6,'(4(a,i6))') "cpl_define_global_parameters: rank=",rank, &
           "  cpl_master=",cpl_master,"  atm_master=",atm_master,"  ocn_master=",ocn_master
-          call flush(6)
+          flush(6)
         endif
       endif
 
       if ( verbose > 10 ) then
         write(6,*) "cpl_define_global_parameters: rank=",rank, &
         "  After reading env variables"
-        call flush(6)
+        flush(6)
       endif
 
       if ( verbose > 10 ) then
         write(6,*) "cpl_define_global_parameters: rank=",rank, &
         "  After broadcasting env variables"
-        call flush(6)
+        flush(6)
       endif
 
       if ( use_nemo ) then
@@ -3004,7 +3007,7 @@ module com_cpl
         if ( verbose > 2 ) then
           write(6,*)"cpl_define_global_parameters: nemo_jpiglo,nemo_jpjglo ", &
                     nemo_jpiglo,nemo_jpjglo
-          call flush(6)
+          flush(6)
         endif
         if ( nemo_jpiglo > 0 .and. nemo_jpjglo > 0 ) then
           if ( my_group%id == id_coupler ) then
@@ -3408,7 +3411,7 @@ module com_cpl
         !--- Receive the fractional land mask from the atm
         if ( associated(atm_fland) ) deallocate(atm_fland)
         allocate( atm_fland(size(atm_lmask)) )
-        call recv_data_rec(atm_fland, ibuf, atm_master, "FLND_atm", dbg=1)
+        call recv_data_rec(atm_fland, ibuf, atm_master, "FLND_atm", verbosity=1)
         if ( verbose > 1 ) then
           write(6,*)"cpl_define_global_parameters: atm_fland shape   = ",shape(atm_fland)
           write(6,*)"cpl_define_global_parameters: min/max atm_fland = ", &

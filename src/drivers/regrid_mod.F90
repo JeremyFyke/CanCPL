@@ -771,7 +771,8 @@ contains
     call find_regrid_id(regridID1, src_grid, dst_grid, regrid_method,  &
                         use_src_mask, use_dst_mask, &
                         src_mask_values, dst_mask_values, &
-                        norm_type=this_norm_opt, create=.true.)
+                        norm_type=this_norm_opt, create=.true., &
+                        verbosity=cpl_verbosity)
 
     !--- This call to find_regrid_id will assign the fraction of each source
     !--- and destination grid cell that participates in the regridding to
@@ -793,7 +794,8 @@ contains
     call find_regrid_id(regridID2, dst_grid, src_grid, regrid_method,  &
                         use_src_mask, use_dst_mask, &
                         src_mask_values, dst_mask_values, &
-                        norm_type=this_norm_opt, create=.true.)
+                        norm_type=this_norm_opt, create=.true., &
+                        verbosity=cpl_verbosity)
 
     !--- This call to find_regrid_id will assign the fraction of each source
     !--- and destination grid cell that participates in the regridding to
@@ -913,7 +915,7 @@ contains
     src_vinfo%regrid%norm_opt = trim(this_norm_opt)
     src_vinfo%regrid%masked   = use_src_mask
     !--- Add this variable defintion, overwriting any existing def with the same name
-    call add_cpl_var(src_vinfo, exists=1)
+    call add_cpl_var(src_vinfo, exists=1, verbosity=cpl_verbosity)
 
     allocate(dst_vinfo)
     dst_vinfo%name     = "dst_field"
@@ -930,7 +932,7 @@ contains
     dst_vinfo%regrid%norm_opt = trim(this_norm_opt)
     dst_vinfo%regrid%masked   = use_dst_mask
     !--- Add this variable defintion, overwriting any existing def with the same name
-    call add_cpl_var(dst_vinfo, exists=1)
+    call add_cpl_var(dst_vinfo, exists=1, verbosity=cpl_verbosity)
 
     if ( associated(src_data)  ) deallocate(src_data)
     if ( associated(dst_data)  ) deallocate(dst_data)
@@ -944,14 +946,14 @@ contains
 
     !--- Make this a bilinear regrid operation
     dst_vinfo%regrid%method   = "bilinear"
-    call add_cpl_var(dst_vinfo, exists=1)
+    call add_cpl_var(dst_vinfo, exists=1, verbosity=cpl_verbosity)
 
     call regrid_Field(src_vinfo%name, src_data, dst_vinfo%name, dst_data, &
-                      use_src_mask=.false., use_dst_mask=.true. )
+                      use_src_mask=.false., use_dst_mask=.true., verbosity=cpl_verbosity )
 
     !--- Reset the regrid method in dst_vinfo
     dst_vinfo%regrid%method   = trim(regrid_method)
-    call add_cpl_var(dst_vinfo, exists=1)
+    call add_cpl_var(dst_vinfo, exists=1, verbosity=cpl_verbosity)
 
     ibuf(1:8) = 1
     ibuf(1) = transfer("GRID", 1)
@@ -1174,7 +1176,7 @@ contains
     src_vinfo%regrid%norm_opt = trim(this_norm_opt)
     src_vinfo%regrid%masked   = use_src_mask
     !--- Add this variable defintion, overwriting any existing def with the same name
-    call add_cpl_var(src_vinfo, exists=1)
+    call add_cpl_var(src_vinfo, exists=1, verbosity=cpl_verbosity)
 
     allocate(dst_vinfo)
     dst_vinfo%name     = "dst_field"
@@ -1191,7 +1193,7 @@ contains
     dst_vinfo%regrid%norm_opt = trim(this_norm_opt)
     dst_vinfo%regrid%masked   = use_dst_mask
     !--- Add this variable defintion, overwriting any existing def with the same name
-    call add_cpl_var(dst_vinfo, exists=1)
+    call add_cpl_var(dst_vinfo, exists=1, verbosity=cpl_verbosity)
 
     !--- Assign source data values
     if ( nx_src == 3 .and. ny_src == 3 ) then
@@ -1583,7 +1585,7 @@ contains
                         method=regrid_method, norm_type=this_norm_opt, line_type="cartesian", &
                         use_src_mask=use_src_mask, use_dst_mask=use_dst_mask, &
                         src_mask_values=src_mask_values, dst_mask_values=dst_mask_values, &
-                        missing_value=0.0_8, renormalize_destarea=renorm_destarea )
+                        missing_value=0.0_8, renormalize_destarea=renorm_destarea, verbosity=cpl_verbosity )
 
       !--- Reformat destination data as a 2D array
       dst_data2d = reshape(dst_data, (/nx_dst,ny_dst/))
@@ -1607,7 +1609,7 @@ contains
                         method=regrid_method, norm_type=this_norm_opt, line_type="cartesian", &
                         use_src_mask=use_dst_mask, use_dst_mask=use_src_mask, &
                         src_mask_values=dst_mask_values, dst_mask_values=src_mask_values, &
-                        missing_value=0.0_8, renormalize_destarea=renorm_destarea )
+                        missing_value=0.0_8, renormalize_destarea=renorm_destarea, verbosity=cpl_verbosity )
 
       !--- Reformat the resulting data as a 2D array
       if ( associated(err2_data) ) deallocate(err2_data)
