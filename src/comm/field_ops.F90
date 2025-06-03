@@ -2840,17 +2840,6 @@ module field_ops
                                     create = .true., &
                                     verbosity = cpl_verbosity)
 
-                ! -- execute River Grid -> OCN
-                work_buff(:) = 0
-                ! divise by the ocean_fraction_mask to now be in m² of ocean (fout is in m² of grid cell).
-                where (river_grid_flno_mask.ne.0.) output_ocean_flux=output_ocean_flux/river_grid_flno_mask
-                work_buff(1:size_rvr_grid) = reshape(output_ocean_flux, (/size_rvr_grid/))
-                call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
-                                        src_olap = 0, dst_olap = olap_o, missing_value = 0.0_dp, &
-                                        verbosity = cpl_verbosity)
-
-
-
                 ! -----------------------------------------
                 ! save the riv fields in the history file
                 ! 
@@ -2864,6 +2853,14 @@ module field_ops
                     call ncdf_close(fid)
                 endif
 
+                ! -- execute River Grid -> OCN
+                work_buff(:) = 0
+                ! divise by the ocean_fraction_mask to now be in m² of ocean (fout is in m² of grid cell).
+                where (river_grid_flno_mask.ne.0.) output_ocean_flux=output_ocean_flux/river_grid_flno_mask
+                work_buff(1:size_rvr_grid) = reshape(output_ocean_flux, (/size_rvr_grid/))
+                call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
+                                        src_olap = 0, dst_olap = olap_o, missing_value = 0.0_dp, &
+                                        verbosity = cpl_verbosity)
 
                 ! Store in wrk2 to be stored below
                 allocate(wrk2(size_ocn_grid))
