@@ -703,7 +703,7 @@ module com_cpl
         sim_stop_year, sim_stop_month, sim_stop_day,  sim_stop_hour, sim_stop_min, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, balance_hc_watermass, &
         cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, write_history, &
-        yyg_correction_type, cpl_river_route, write_history_river, use_routehandle_files, cpl_river_route, &
+        yyg_correction_type, cpl_river_route, write_history_river, use_routehandle_files, &
         use_runoff_spreading
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
@@ -2907,7 +2907,7 @@ module com_cpl
       !         are!
       implicit none
       integer(kind=impi) :: rank, ierr
-      integer :: verbose = 2
+      integer :: verbose = 1   ! replace with cpl_verbosity (namelist var)
       integer(kind=8) :: ibuf(8)
 
       !--- Local
@@ -2919,6 +2919,7 @@ module com_cpl
       ! Communicate Ocean Variables
       !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
       if ( use_nemo ) then
+        !--- Variables initially defined on the ocean master task
         call bcastGroup(nemo_nn_ice,           ocn_master, model_communicator)
         call bcastGroup(nemo_ncat,             ocn_master, model_communicator)
         call bcastGroup(nemo_rn_rdt,           ocn_master, model_communicator)
@@ -2930,9 +2931,15 @@ module com_cpl
 
         call bcastGroup(nemo_jpiglo,     ocn_master, model_communicator)
         call bcastGroup(nemo_jpjglo,     ocn_master, model_communicator)
+        if ( verbose > 2 ) then
+          write(6,*)"cpl_define_global_parameters: nemo_jpiglo,nemo_jpjglo ", &
+                    nemo_jpiglo,nemo_jpjglo
+          flush(6)
+        endif
         if ( nemo_jpiglo > 0 .and. nemo_jpjglo > 0 ) then
           if ( my_group%id == id_coupler ) then
             ! Allocate space on coupler nodes
+            !--- NEMO coordinates
             if ( associated(nemo_glamt) ) deallocate(nemo_glamt)
             allocate( nemo_glamt(nemo_jpiglo,nemo_jpjglo) )
             if ( associated(nemo_glamu) ) deallocate(nemo_glamu)
@@ -2950,6 +2957,7 @@ module com_cpl
             if ( associated(nemo_gphif) ) deallocate(nemo_gphif)
             allocate( nemo_gphif(nemo_jpiglo,nemo_jpjglo) )
 
+            !--- NEMO grid scale lengths
             if ( associated(nemo_e1t) ) deallocate(nemo_e1t)
             allocate( nemo_e1t(nemo_jpiglo,nemo_jpjglo) )
             if ( associated(nemo_e1u) ) deallocate(nemo_e1u)
@@ -2967,6 +2975,7 @@ module com_cpl
             if ( associated(nemo_e2f) ) deallocate(nemo_e2f)
             allocate( nemo_e2f(nemo_jpiglo,nemo_jpjglo) )
 
+            !--- NEMO masks
             if ( associated(nemo_tmask) ) deallocate(nemo_tmask)
             allocate( nemo_tmask(nemo_jpiglo,nemo_jpjglo) )
             if ( associated(nemo_umask) ) deallocate(nemo_umask)
@@ -2977,6 +2986,7 @@ module com_cpl
             allocate( nemo_fmask(nemo_jpiglo,nemo_jpjglo) )
           endif
           if ( rank == ocn_master .or. my_group%id == id_coupler ) then
+            !--- This is a coupler node or the ocean master
 
             ! Broadcast grid info from ocean root to all coupler tasks
             call bcast_inter(nemo_glamt, ocn_master, "cpl")
@@ -2987,6 +2997,8 @@ module com_cpl
             call bcast_inter(nemo_gphiu, ocn_master, "cpl")
             call bcast_inter(nemo_gphiv, ocn_master, "cpl")
             call bcast_inter(nemo_gphif, ocn_master, "cpl")
+
+            !--- Coupler receives NEMO grid cell scale lengths from ocean
             call bcast_inter(nemo_e1t, ocn_master, "cpl")
             call bcast_inter(nemo_e1u, ocn_master, "cpl")
             call bcast_inter(nemo_e1v, ocn_master, "cpl")
@@ -2995,6 +3007,8 @@ module com_cpl
             call bcast_inter(nemo_e2u, ocn_master, "cpl")
             call bcast_inter(nemo_e2v, ocn_master, "cpl")
             call bcast_inter(nemo_e2f, ocn_master, "cpl")
+      
+            !--- Coupler receives NEMO masks from ocean
             call bcast_inter(nemo_tmask, ocn_master, "cpl")
             call bcast_inter(nemo_umask, ocn_master, "cpl")
             call bcast_inter(nemo_vmask, ocn_master, "cpl")
