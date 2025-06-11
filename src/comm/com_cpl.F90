@@ -1514,7 +1514,7 @@ module com_cpl
 
         namelist /variable_lists/ atm_var_list, ocn_var_list, msg_list
 
-        method = "define_cpl_var_list"
+        method = "define_cpl_var_lists"
         write(stdout,*) method, ": Defining variables lists...."
         tmp_varname_list(:) = ""
 
@@ -1608,7 +1608,7 @@ module com_cpl
         nemo_n_send_var = 0 ! num vars that the ocean will send to the coupler
         atm_n_recv_var  = 0 ! num vars that the atm will receive from the coupler
         atm_n_send_var  = 0 ! num vars that the atm will send to the coupler
-        mpi_tag = 99        ! will be the uniqe mpi tag (first tag will be 100)
+        mpi_tag = 99        ! will be the unique mpi tag (first tag will be 100)
         var_count = 0
 
         ! Atm variables

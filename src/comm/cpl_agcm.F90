@@ -350,13 +350,13 @@ module cpl_agcm
       !******************************************************************
       subroutine coupler_out ( &
           ufspal,vfspal,ufsopal,vfsopal,ufsipal,vfsipal, &
-          rofopal, rofpal, rivogrd, &
+          rofopal,rofpal,rivogrd, &
           gtpal,sicpak,sicnpak,snopako,ofsgpal,fsgopal,fsgipal, &
-          pmslpal,swapal,co2srfpal,slimpal, &
+          pmslpal,swapal,xsrfpal,slimpal, &
           SLIMPlw,SLIMPsh,SLIMPlh,GTPAX, &
           hseapal,begopal,begipal,rainspal,snowspal,bwgopal,bwgipal, &
           ntrac,ijpak,lon1,ilat,nlat,nlatx, &
-          mynode,khem,k, ico2 &
+          mynode,khem,k,ico2 &
       )
 
       implicit none
@@ -366,7 +366,7 @@ module cpl_agcm
       !--- Tiled components of wind stress
       real, dimension (ijpak) :: ufsopal,vfsopal,ufsipal,vfsipal
 
-      real, dimension (ijpak)      :: co2srfpal
+      real, dimension (ijpak)      :: xsrfpal
       real, dimension (ijpak)      :: ufspal,vfspal, &
                                       rofopal,pmslpal,swapal, &
                                       rofpal
@@ -380,7 +380,7 @@ module cpl_agcm
 
       !--- Array sizes etc
       integer   :: ntrac,ijpak,lon1,ilat,nlat,nlatx
-      integer   :: khem,k, ico2
+      integer   :: khem,k,ico2
       integer*4 :: mynode
 
       !--- Local
@@ -442,7 +442,7 @@ module cpl_agcm
               ROFOPAL = 0.0
 
             case ("ROF_atm")
-              !--- Total runoff (including drainage through the base of the soil model) 
+              !--- Total Runoff (over&under land)
               CALL MPI_PUTGGB2(ROFPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               ROFPAL = 0.0
 
@@ -454,7 +454,7 @@ module cpl_agcm
               if ( mynode == atm_master ) then
                 !--- This field is only defined on the AGCM master task so
                 !--- it does not require a gather prior to transmission
-                call send_data_rec(real(rivogrd, kind=8), cpl_master, "RIVO_atm")
+                call send_data_rec(rivogrd, cpl_master, "RIVO_atm", verbosity=cpl_verbosity)
                 RIVOGRD = 0.0
               endif
 
@@ -560,8 +560,8 @@ module cpl_agcm
 
             case ("CO2_atm")
               !--- Lowest atmospheric level CO2
-              CALL MPI_PUTGGB2(CO2SRFPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
-              CO2SRFPAL = 0.0
+              CALL MPI_PUTGGB2(XSRFPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
+              XSRFPAL = 0.0
 
             case default
               write(6,'(2a)')'coupler_out: Unknown variable name ', &
@@ -590,7 +590,7 @@ module cpl_agcm
       gtpax    = 0.0
       pmslpal  = 0.0
       swapal   = 0.0
-      co2srfpal= 0.0
+      xsrfpal  = 0.0
       slimpal  = 0.0
       SLIMPlw  = 0.0
       SLIMPsh  = 0.0

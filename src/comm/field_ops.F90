@@ -2608,14 +2608,14 @@ module field_ops
 
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("SLIM_atm", wrk1, "O_dQnsdT", wrk2, src_fld_name, & 
-                src_dynmask_value=local_src_dynmask_value,dst_dynmask_value=local_dst_dynmask_value )
+                src_dynmask_value=local_src_dynmask_value, dst_dynmask_value=local_dst_dynmask_value )
 
             if ( store_GetIndex("SLIMlw_atm", anygid) > 0 ) then
               !--- Also interpolate component terms of O_dQnsdT that are passed from the atm
               nwrds = store_readRecord("SLIMlw_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
                 call local_regrid_Field("SLIMlw_atm", wrk1, "O_dQlwdT", wrk3, src_fld_name, & 
-                src_dynmask_value=local_src_dynmask_value,dst_dynmask_value=local_dst_dynmask_value  )
+                src_dynmask_value=local_src_dynmask_value, dst_dynmask_value=local_dst_dynmask_value  )
                 gid = filter_group_ID("O_dQlwdT", atm_gid)
                 call store_AppendRecord("O_dQlwdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
               endif
@@ -2625,7 +2625,7 @@ module field_ops
               nwrds = store_readRecord("SLIMsh_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
                 call local_regrid_Field("SLIMsh_atm", wrk1, "O_dQshdT", wrk3, src_fld_name, &
-                src_dynmask_value=local_src_dynmask_value,dst_dynmask_value=local_dst_dynmask_value  )
+                src_dynmask_value=local_src_dynmask_value, dst_dynmask_value=local_dst_dynmask_value  )
                 gid = filter_group_ID("O_dQshdT", atm_gid)
                 call store_AppendRecord("O_dQshdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
               endif
@@ -2635,7 +2635,7 @@ module field_ops
               nwrds = store_readRecord("SLIMlh_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
                 call local_regrid_Field("SLIMlh_atm", wrk1, "O_dQlhdT", wrk3, src_fld_name, & 
-                src_dynmask_value=local_src_dynmask_value,dst_dynmask_value=local_dst_dynmask_value  )
+                src_dynmask_value=local_src_dynmask_value, dst_dynmask_value=local_dst_dynmask_value  )
                 gid = filter_group_ID("O_dQlhdT", atm_gid)
                 call store_AppendRecord("O_dQlhdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
               endif
