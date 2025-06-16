@@ -590,7 +590,7 @@ module store
       logical, intent(in), optional :: create
 
       !--- Verbosity switch from nl_coupler_par
-      integer, intent(in) :: verbosity
+      integer(kind=8), intent(in) :: verbosity
 
       !--- Local
       real(kind=8), pointer :: fdata_r8(:)
@@ -635,7 +635,7 @@ module store
       logical, intent(in), optional :: create
 
       !--- Verbosity switch from nl_coupler_par
-      integer, intent(in) :: verbosity
+      integer(kind=8), intent(in) :: verbosity
 
       !--- Local
       real(kind=8), pointer :: fdata_r8(:)
@@ -682,7 +682,7 @@ module store
       logical, intent(in), optional :: create
 
       !--- Verbosity switch from nl_coupler_par
-      integer, intent(in) :: verbosity
+      integer(kind=8), intent(in) :: verbosity
 
       !--- Local
       real(kind=8), pointer :: fdata_r8(:)
@@ -727,7 +727,7 @@ module store
       logical, intent(in), optional :: create
 
       !--- Verbosity switch from nl_coupler_par
-      integer, intent(in) :: verbosity
+      integer(kind=8), intent(in) :: verbosity
 
       !--- Local
       real(kind=8), pointer :: fdata_r8(:)
@@ -774,7 +774,7 @@ module store
       logical, intent(in), optional :: create
 
       !--- Verbosity switch from nl_coupler_par
-      integer, intent(in) :: verbosity
+      integer(kind=8), intent(in) :: verbosity
  
       !--- Local
       real(kind=8), pointer :: fdata_r8(:)
@@ -819,7 +819,7 @@ module store
       logical, intent(in), optional :: create
 
       !--- Verbosity switch from nl_coupler_par
-      integer, intent(in) :: verbosity
+      integer(kind=8), intent(in) :: verbosity
 
       !--- Local
       real(kind=8), pointer :: fdata_r8(:)
@@ -866,7 +866,7 @@ module store
       logical, intent(in), optional :: create
 
       !--- Verbosity switch from nl_coupler_par
-      integer, intent(in) :: verbosity
+      integer(kind=8), intent(in) :: verbosity
 
       !--- Local
       real(kind=8), pointer :: fdata_r8(:)
@@ -916,7 +916,7 @@ module store
       logical, intent(in), optional :: create
 
       !--- Verbosity switch from nl_coupler_par
-      integer, intent(in) :: verbosity
+      integer(kind=8), intent(in) :: verbosity
 
       !--- Local
       integer(kind=8) :: ibuf(8)
@@ -982,7 +982,7 @@ module store
       logical, intent(in), optional :: create
 
       !--- Verbosity switch from nl_coupler_par
-      integer, intent(in) :: verbosity
+      integer(kind=8), intent(in) :: verbosity
 
       !--- Local
       type(store_record_t), pointer :: curr_ptr, prev_ptr, next_ptr, last_ptr
