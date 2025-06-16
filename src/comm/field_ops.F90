@@ -113,7 +113,7 @@ module field_ops
     !--- Initialize cpl2atm_name, cpl2ocn_name, atm2cpl_name, ocn2cpl_name
     !***************************************************************************
     subroutine field_ops_init(verbosity)
-      integer, intent(in) :: verbosity
+      integer(kind=8), intent(in) :: verbosity
 
       integer :: idx1, idx2, idx3
       character(32) :: tmp_names(200)

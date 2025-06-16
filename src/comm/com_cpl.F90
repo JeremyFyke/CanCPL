@@ -654,7 +654,7 @@ module com_cpl
   !! FIXME: NOT YET SUPPORTED
   integer(kind=8), public :: specified_bc_years_in_loop = 0
 
-  integer, public :: cpl_verbosity = 0
+  integer(kind=8), public :: cpl_verbosity = 0
 
   ! Options used to reproduce the CMIP6 p2 or p1 variants of CanESM5
   logical, public       :: landfrac_bug = .false. !< If true, retain bug in atmospheric land mask
@@ -786,6 +786,7 @@ module com_cpl
       call bcastGroup(coupler_parallel_type, cpl_master, model_communicator)
       call bcastGroup(specified_bc_year_offset, cpl_master, model_communicator)
       call bcastGroup(specified_bc_years_in_loop, cpl_master, model_communicator)
+      call bcastGroup(cpl_verbosity, cpl_master, model_communicator)
 
       !===============
       ! verify values
@@ -1825,7 +1826,7 @@ module com_cpl
       !! by the user (exists=1) or the program aborts when there
       !! is a name conflict (exists=2)
       integer, intent(in), optional :: exists
-      integer, intent(in) :: verbosity
+      integer(kind=8), intent(in) :: verbosity
 
       !--- Local
       type(cpl_vinfo_t), pointer :: tmp_list(:)
@@ -3411,7 +3412,7 @@ module com_cpl
         !--- Receive the fractional land mask from the atm
         if ( associated(atm_fland) ) deallocate(atm_fland)
         allocate( atm_fland(size(atm_lmask)) )
-        call recv_data_rec(atm_fland, ibuf, atm_master, "FLND_atm", verbosity=1)
+        call recv_data_rec(atm_fland, ibuf, atm_master, "FLND_atm", verbosity=1_8)
         if ( verbose > 1 ) then
           write(6,*)"cpl_define_global_parameters: atm_fland shape   = ",shape(atm_fland)
           write(6,*)"cpl_define_global_parameters: min/max atm_fland = ", &
@@ -3583,7 +3584,7 @@ module com_cpl
       integer(kind=8),     intent(out) :: ibuf(:)   !< An integer array with information about the data array
       integer (kind=impi), intent(in)  :: origin    !< The communicator ID of the incoming component
       character(*),        intent(in)  :: rec_name  !< Name of the field
-      integer,             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
+      integer(kind=8),             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
 
       !--- Local
       type(cpl_vinfo_t)         :: cpl_vinfo
@@ -3612,7 +3613,7 @@ module com_cpl
       integer(kind=8),     intent(out) :: i_data(:) !< Data received (1D integer)
       integer (kind=impi), intent(in)  :: origin    !< The communicator ID of the incoming component
       character(*),        intent(in)  :: rec_name  !< Name of the field
-      integer,             intent(in)  :: verbosity !< verbosity level from nl_coupler_par  
+      integer(kind=8),             intent(in)  :: verbosity !< verbosity level from nl_coupler_par  
       
       !--- Local
       integer(kind=8)           :: ibuf(8)
@@ -3665,7 +3666,7 @@ module com_cpl
       integer(kind=8),     intent(out) :: ibuf(:)     !< Integer array containing metadata
       integer (kind=impi), intent(in)  :: origin      !< Originating communicator id
       character(*),        intent(in)  :: rec_name    !< Name of the field to receive
-      integer,             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
+      integer(kind=8),             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
 
       !--- Local
       type(cpl_vinfo_t) :: cpl_vinfo
@@ -3698,7 +3699,7 @@ module com_cpl
       integer(kind=8),     intent(out) :: ibuf(:)
       integer (kind=impi), intent(in)  :: origin
       character(*),        intent(in)  :: rec_name
-      integer,             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
+      integer(kind=8),             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
    
       !--- Local
       type(cpl_vinfo_t) :: cpl_vinfo
@@ -3729,7 +3730,7 @@ module com_cpl
       integer(kind=8),     intent(in) :: ibuf(:)   !< Metadata array
       integer (kind=impi), intent(in) :: dest      !< Receiving communicator ID
       character(*),        intent(in) :: rec_name  !< Name of the record
-      integer,             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
+      integer(kind=8),             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
 
       !--- Local
       type(cpl_vinfo_t) :: cpl_vinfo
@@ -3759,7 +3760,7 @@ module com_cpl
       integer(kind=8),     intent(in) :: i_data(:) !< Data array to be sent
       integer (kind=impi), intent(in) :: dest      !< Receiving communicator ID
       character(*),        intent(in) :: rec_name  !< Name of the field
-      integer,             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
+      integer(kind=8),             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
       
       !--- Local
       integer(kind=8)   :: ibuf(8)
@@ -3812,7 +3813,7 @@ module com_cpl
       integer(kind=8),     intent(in) :: ibuf(:)     !< Array metadata
       integer (kind=impi), intent(in) :: dest        !< Receiving communicator ID
       character(*),        intent(in) :: rec_name    !< Field name
-      integer,             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
+      integer(kind=8),             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
 
       !--- Local
       type(cpl_vinfo_t) :: cpl_vinfo
@@ -3843,7 +3844,7 @@ module com_cpl
       real(kind=8),        intent(in) :: r_data(:,:)
       integer (kind=impi), intent(in) :: dest
       character(*),        intent(in) :: rec_name
-      integer,             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
+      integer(kind=8),             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
       
       !--- Local
       integer(kind=8)   :: ibuf(8)
@@ -3900,7 +3901,7 @@ module com_cpl
       integer(kind=8),     intent(in) :: ibuf(:)
       integer (kind=impi), intent(in) :: dest
       character(*),        intent(in) :: rec_name
-      integer,             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
+      integer(kind=8),             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
 
       !--- Local
       type(cpl_vinfo_t) :: curr_vinfo
@@ -3942,7 +3943,7 @@ module com_cpl
       character(*), intent(in) :: rec_name
 
       !--- Verbosity control from nl_coupler_par
-      integer, intent(in) :: verbosity
+      integer(kind=8), intent(in) :: verbosity
 
       !--- Local
       integer :: rdata_size
@@ -4043,7 +4044,7 @@ module com_cpl
       character(*), intent(in) :: rec_name
 
       !< verbosity level from nl_coupler_par
-      integer,             intent(in)  :: verbosity 
+      integer(kind=8),             intent(in)  :: verbosity 
 
       !--- Local
       integer(kind=8)   :: ibuf(8)
@@ -4098,7 +4099,7 @@ module com_cpl
       character(*), intent(in) :: rec_name
 
       !< verbosity level from nl_coupler_par
-      integer,             intent(in)  :: verbosity 
+      integer(kind=8),             intent(in)  :: verbosity 
 
       !--- Local
       integer :: rdata_size

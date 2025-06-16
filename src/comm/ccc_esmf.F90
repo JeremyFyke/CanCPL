@@ -1775,7 +1775,7 @@ module ccc_esmf
       character(*), intent(in), optional :: norm_type       ! if conservative regrid, the normalization method to use ('destarea' or 'fracarea')
       character(*), intent(in), optional :: line_type       ! defines 'the path of the line which connects two points on the surface of a sphere' (typically 'spherical' but can be 'cartesian' see define_regrid for additional details)
       logical,      intent(in), optional :: create          ! if true, creates a new regird operation
-      integer,      intent(in)  :: verbosity
+      integer(kind=8),      intent(in)  :: verbosity
 
       !~~~~~~~
       ! Local
@@ -2022,7 +2022,7 @@ module ccc_esmf
     !> Evaluate source and destination global areas for this regrid operation
     subroutine check_remap_global_sum(regridID, verbosity)
       integer, intent(in) :: regridID
-      integer, intent(in) :: verbosity
+      integer(kind=8), intent(in) :: verbosity
 
       !--- Local
       integer :: nxa, nya, src_grid_id, dst_grid_id
@@ -2163,7 +2163,7 @@ module ccc_esmf
       logical, intent(in), optional :: use_src_mask
       logical, intent(in), optional :: use_dst_mask
       logical, intent(in), optional :: ignore_unmapped
-      integer, intent(in) :: verbosity
+      integer(kind=8), intent(in) :: verbosity
 
       !--- Local
       integer :: id_src_grid, id_dst_grid
@@ -3348,7 +3348,7 @@ module ccc_esmf
       real(kind=8), intent(in) :: src_data(:)
       real(kind=8), intent(out), pointer :: dst_data(:)
       character(*), intent(in), optional :: alt_name
-      integer, intent(in)      :: verbosity
+      integer(kind=8), intent(in)      :: verbosity
 
       !--- Local
       character(128) :: src_grid, dst_grid
@@ -3431,7 +3431,7 @@ module ccc_esmf
       real(kind=8), intent(in)  :: src_data(:)
       character(*), intent(in)  :: dst_name
       real(kind=8), intent(out), pointer :: dst_data(:)
-      integer,      intent(in) :: verbosity
+      integer(kind=8),      intent(in) :: verbosity
       integer,      intent(out), optional :: regridID
       real(ESMF_KIND_R8), intent(out), optional :: src_gavg
       real(ESMF_KIND_R8), intent(out), optional :: dst_gavg
@@ -3760,7 +3760,7 @@ module ccc_esmf
       real(ESMF_KIND_R8), intent(out), optional :: dst_gavg
       real(ESMF_KIND_R8), intent(in), optional :: src_dynmask_value
       real(ESMF_KIND_R8), intent(in), optional :: dst_dynmask_value
-      integer, intent(in)  :: verbosity
+      integer(kind=8), intent(in)  :: verbosity
 
       !--- Local
       type(ESMF_Field) :: src_field, dst_field
@@ -4172,7 +4172,7 @@ module ccc_esmf
       !---   mode == 1 ...calculate and return gsum and gavg
       integer, intent(in)          :: mode
 
-      integer, intent(in)          :: verbosity
+      integer(kind=8), intent(in)          :: verbosity
 
       !--- Return the global integral as gsum
       real(ESMF_KIND_R8) :: gsum
@@ -4450,7 +4450,7 @@ module ccc_esmf
     subroutine init_grids(verbosity)
 
       !--- Input
-      integer, intent(in)  :: verbosity
+      integer(kind=8), intent(in)  :: verbosity
 
       !--- Local
       integer(ESMF_KIND_I) :: rc
