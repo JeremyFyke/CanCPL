@@ -2591,16 +2591,16 @@ module field_ops
             ! Use or not the dynamic mask 
             ! Using INDEX as a way to detect the substring 'dyn_ice_mask' in ocean_regrid_methods%ice_sens
             ! (could be 'binilear_dyn_ice_mask, conservative_dyn_ice_mask, etc)
-            IF (INDEX(ocean_regrid_methods%ice_sens,'dyn_ice_mask').ne.0) then 
+            ! IF (INDEX(ocean_regrid_methods%ice_sens,'dyn_ice_mask').ne.0) then 
                 ! 0.0_8 is used as the masked value for O_dQnsdT because the non-Solar sensitivity
                 ! cannot physically be zeros (SLIM is proportionnal to the air density). 
                 local_src_dynmask_value=0.0_8
                 local_dst_dynmask_value=0.0_8
-            ELSE
-                ! huge() mean dynamic mask disabled
-                local_src_dynmask_value=huge(local_src_dynmask_value) 
-                local_dst_dynmask_value=huge(local_dst_dynmask_value)
-            ENDIF
+            ! ELSE
+            !     ! huge() mean dynamic mask disabled
+            !     local_src_dynmask_value=huge(local_src_dynmask_value) 
+            !     local_dst_dynmask_value=huge(local_dst_dynmask_value)
+            ! ENDIF
 
             !--- Get field data from internal storage
             nwrds = store_readRecord("SLIM_atm", atm_gid, wrk1, idx=-1)
@@ -2774,7 +2774,7 @@ module field_ops
                                     dst_grid_name = "CPL River Route Grid", &
                                     regrid_method = "conservative", &
                                     use_src_mask = .false., &
-                                    use_dst_mask = .true., &
+                                    use_dst_mask = .false., &
                                     src_mask_values = (/0/), &
                                     dst_mask_values = (/1/), &
                                     src_grid_id = id_atm_grid, &
