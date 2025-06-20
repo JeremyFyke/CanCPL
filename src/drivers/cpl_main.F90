@@ -84,7 +84,7 @@ program cpl_main
 
   !--- Define run start and stop times from year/month data
   !--- present in the namelist main_coupler_par
-  if ( env_run_start_year > -1 .and. env_run_start_month > -1 ) then
+  if ( sim_start_year > -1 .and. sim_start_month > -1 ) then
     !--- Note that yy, mm, dd, h, m, s must be assigned integer*4 values in this call
     start_year  = sim_start_year
     start_month = sim_start_month
@@ -105,7 +105,7 @@ program cpl_main
     call err_exit("cpl_main",-1)
   endif
 
-  if ( env_run_stop_year > -1 .and. env_run_stop_month > -1 ) then
+  if ( sim_stop_year > -1 .and. sim_stop_month > -1 ) then
     !--- Note that yy, mm, dd, h, m, s must be assigned integer*4 values in this call
     start_year  = sim_stop_year
     start_month = sim_stop_month
@@ -289,7 +289,7 @@ program cpl_main
     flush(stderr)
   endif
   if ( .not. exists .and. &
-       env_run_start_year == start_year .and. env_run_start_month == start_month ) then
+       sim_start_year == start_year .and. sim_start_month == start_month ) then
     !--- If a coupler restart file does not exist then attempt to create one in certain cases
     !--- Do this only at the start of a run
     if ( cpl_use_initial_conditions ) then
