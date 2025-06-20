@@ -4598,51 +4598,128 @@ module ccc_esmf
         endif
       endif
 
-      !--- Remap nemo_tmask onto spectral grid for verification purposes
-      ! Begin the regrid process on ocn -> spc
-      call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ORCA1 T Grid", dst_grid_name = "AGCM Grid", &
-                          regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
-                          src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
-                          src_grid_id = id_ocn_grid, dst_grid_id = id_atm_grid,                                   &
-                          create = .true., verbosity=verbosity)
 
-      ! allocate space for the input/output buffer of the regrid
-      allocate(wrk_array(max(size_atm_grid, size(nemo_tmask))))
+      !--- Remap nemo_tmask onto atmosphere for verification purposes
+      if ( use_gem ) then 
+        ! Begin the regrid process on ocn -> Yin
+        call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ocn", dst_grid_name = "atm_yin", &
+                            regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
+                            src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
+                            src_grid_id = id_ocn_grid, dst_grid_id = id_atm_yin_grid,                                   &
+                            create = .true., verbosity=verbosity)
 
-      ! fill input buffer with source field (nemo binary mask)
-      wrk_array(1:nemo_jpiglo*nemo_jpjglo) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
+        ! allocate space for the input/output buffer of the regrid
+        allocate(wrk_array(max(size_atm_grid, size(nemo_tmask))))
 
-      ! execute the regrid
-      ! note that we do not want the overlap on the atm grid! prob can remove the olap_o as well
-      call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
-                              src_olap = olap_o, dst_olap = 0, missing_value = 0.0_8, verbosity=verbosity)
-      
-      ! reshape and send it to global namespace
-      nemo_tmask_spc(:,:) = reshape(wrk_array(1:nlon_a*nlat_a), (/nlon_a, nlat_a/))
+        ! fill input buffer with source field (nemo binary mask)
+        wrk_array(1:nemo_jpiglo*nemo_jpjglo) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
 
-      ! ensure the bounds don't go beyond [0, 1]
-      where(nemo_tmask_spc < 0)
-        nemo_tmask_spc = 0
-      endwhere
-      
-      where(nemo_tmask_spc > 1)
-        nemo_tmask_spc = 1
-      endwhere
+        ! execute the regrid
+        call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
+                               src_olap = olap_o, dst_olap = olap_a, missing_value = 0.0_8, verbosity=verbosity)
+        
+        ! reshape and send it to global namespace
+        nemo_tmask_yin(:,:) = reshape(wrk_array(1:atm_nlon*atm_nlat), (/atm_nlon, atm_nlat/))
 
-      deallocate(wrk_array)
+        ! ensure the bounds don't go beyond [0, 1]
+        where(nemo_tmask_yin < 0)
+          nemo_tmask_yin = 0
+        endwhere
+        
+        where(nemo_tmask_yin > 1)
+          nemo_tmask_yin = 1
+        endwhere
 
-      !--- Reformat atm_fland as a 2D array with the overlap longitude removed
-      allocate( wrk2d(nlon_a_with_olap, nlat_a) )
-      wrk2d = reshape(atm_fland, (/nlon_a_with_olap, nlat_a/))
-      atm_flno_2d(:,:) = wrk2d(1:nlon_a, :)
-      deallocate(wrk2d)
+        ! not sure if this is necessary as yin and yang are the same size, but dealloc to be careful
+        deallocate(wrk_array)
 
-      !--- compute difference in each model's land mask
-      call diff_land_fraction(atm_flno_2d, nemo_tmask_spc, diff_flno_spc, rc)
-      if ( rc /= 0 ) then
-          call err_exit("init_grids: diff land fraction failed on spectral grid", -1)
-      end if
+        !--- compute difference in each model's land mask
+        call diff_land_fraction(atm_fland_yin, nemo_tmask_yin, diff_flno_yin, rc)
+        if ( rc /= 0 ) then
+            call err_exit("init_grids: diff land fraction failed on yin grid", -1)
+        end if
+                
+        ! Begin the regrid process on ocn -> Yang
+        call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ocn", dst_grid_name = "atm_yang", &
+                            regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
+                            src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
+                            src_grid_id = id_ocn_grid, dst_grid_id = id_atm_yang_grid,                                  &
+                            create = .true., verbosity=verbosity)
 
+        ! allocate space for the input/output buffer of the regrid
+        allocate(wrk_array(max(size_atm_grid, size(nemo_tmask))))
+
+        ! fill input buffer with source field (nemo binary mask)
+        wrk_array(1:nemo_jpiglo*nemo_jpjglo) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
+
+        ! execute the regrid
+        call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
+                               src_olap = olap_o, dst_olap = olap_a, missing_value = 0.0_8, verbosity=verbosity)
+        
+        ! reshape and send it to global namespace
+        nemo_tmask_yang(:,:) = reshape(wrk_array(1:atm_nlon*atm_nlat), (/atm_nlon, atm_nlat/))
+
+        ! ensure the bounds don't go beyond [0, 1]
+        where(nemo_tmask_yang < 0)
+          nemo_tmask_yang = 0
+        endwhere
+        
+        where(nemo_tmask_yang > 1)
+          nemo_tmask_yang = 1
+        endwhere
+
+        deallocate(wrk_array)
+
+        !--- compute difference in each model's land mask
+        call diff_land_fraction(atm_fland_yang, nemo_tmask_yang, diff_flno_yang, rc)
+        if ( rc /= 0 ) then
+            call err_exit("init_grids:  diff land fraction failed on yang grid", -1)
+        end if
+      else  
+        ! Begin the regrid process on ocn -> spectral 
+        call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ORCA1 T Grid", dst_grid_name = "AGCM Grid", &
+                            regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
+                            src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
+                            src_grid_id = id_ocn_grid, dst_grid_id = id_atm_grid,                                   &
+                            create = .true., verbosity=verbosity)
+
+        ! allocate space for the input/output buffer of the regrid
+        allocate(wrk_array(max(size_atm_grid, size(nemo_tmask))))
+
+        ! fill input buffer with source field (nemo binary mask)
+        wrk_array(1:nemo_jpiglo*nemo_jpjglo) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
+
+        ! execute the regrid
+        ! note that we do not want the overlap on the atm grid! prob can remove the olap_o as well
+        call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
+                                src_olap = olap_o, dst_olap = 0, missing_value = 0.0_8, verbosity=verbosity)
+        
+        ! reshape and send it to global namespace
+        nemo_tmask_spc(:,:) = reshape(wrk_array(1:nlon_a*nlat_a), (/nlon_a, nlat_a/))
+
+        ! ensure the bounds don't go beyond [0, 1]
+        where(nemo_tmask_spc < 0)
+          nemo_tmask_spc = 0
+        endwhere
+        
+        where(nemo_tmask_spc > 1)
+          nemo_tmask_spc = 1
+        endwhere
+
+        deallocate(wrk_array)
+
+        !--- Reformat atm_fland as a 2D array with the overlap longitude removed
+        allocate( wrk2d(nlon_a_with_olap, nlat_a) )
+        wrk2d = reshape(atm_fland, (/nlon_a_with_olap, nlat_a/))
+        atm_flno_2d(:,:) = wrk2d(1:nlon_a, :)
+        deallocate(wrk2d)
+
+        !--- compute difference in each model's land mask
+        call diff_land_fraction(atm_flno_2d, nemo_tmask_spc, diff_flno_spc, rc)
+        if ( rc /= 0 ) then
+            call err_exit("init_grids: diff land fraction failed on spectral grid", -1)
+        end if
+      endif
       !--- Initiate river routing grid if necessary
       id_river_grid = -1
       if ( cpl_river_route ) then
@@ -7235,6 +7312,37 @@ module ccc_esmf
         endif
         flush(stdout)
     end subroutine validate_fland
+
+    subroutine validate_land_fractions_yin_yang()
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Given a difference in land fraction (atm - ocn) on the yin-yang grid,
+        ! check for inconsistencies. Overlays validate_fland for yin and yang.
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        use com_cpl, only : diff_flno_yin, diff_flno_yang
+        implicit none
+
+        !~~~~~~~~~
+        ! Locals
+        !~~~~~~~~~
+        integer(isp) :: rc
+        logical :: enforce_land_mask_match = .true.
+
+        call validate_fland(diff_flno_yin, rc)
+        !--- check the error code      
+        if ( enforce_land_mask_match ) then
+            if ( rc /= 0 ) then
+                call err_exit("validate_land_fractions_yin_yang: mismatch between atmos land mask and ocean tmask on yin grid", -1)
+            endif
+        endif
+
+        call validate_fland(diff_flno_yin, rc)
+        !--- check the error code      
+        if ( enforce_land_mask_match ) then
+            if ( rc /= 0 ) then
+                call err_exit("validate_land_fractions_yin_yang: mismatch between atmos land mask and ocean tmask on yin grid", -1)
+            endif
+        endif
+    end subroutine validate_land_fractions_yin_yang
 
     subroutine validate_land_fraction_spectral()
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
