@@ -66,9 +66,8 @@ CONTAINS
 
       runoff_modified = runoff_in
 
-
       ! Verify this is ORCA1 or eORCA1 grid.
-      ! WRITE (6,*) "runoff_in shape = ", SHAPE(runoff_in)
+      WRITE (6,*) "runoff_in shape = ", SHAPE(runoff_in)
 
       IF ((SIZE(runoff_in,1) == 362) .AND. (SIZE(runoff_in,2) == 292)) THEN
         ! ### ORCA1 (362X292) ###
@@ -136,7 +135,7 @@ CONTAINS
       ELSE
         write(6,*) "runoff_spreading: O_Runoff NOT ORCA or eORCA1 shaped. Exiting"
         STOP 1
-      ENDIF
+      ENDIF        
       ! Compute and print the global runoff integrals before and after spreading.
       glob_runoff_in = SUM(runoff_in(iming:imaxg,jming:jmaxg) * ocean_areas(iming:imaxg,jming:jmaxg) * tmask(iming:imaxg,jming:jmaxg))
       glob_runoff_out = SUM(runoff_modified(iming:imaxg,jming:jmaxg) * ocean_areas(iming:imaxg,jming:jmaxg) * tmask(iming:imaxg,jming:jmaxg))
