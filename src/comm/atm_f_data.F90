@@ -407,7 +407,7 @@ module atm_f_data
       if ( cpl_var_name_exists("SNO_atm") ) then
           wrk1(1:lon*lat) = reshape( sno, (/lon*lat/) )
           gid = filter_group_ID("SNO_atm", atm_gid)
-          call store_AppendRecord("SNO_atm", gid, wrk1, create=.true., verbosity=cpl_verbosity
+          call store_AppendRecord("SNO_atm", gid, wrk1, create=.true., verbosity=cpl_verbosity)
       endif
 
       if (verbose.gt.10) then
