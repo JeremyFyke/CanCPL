@@ -3,9 +3,6 @@
 module com_cpl
 
   use mpi
-  use, intrinsic :: iso_fortran_env, only : stdin => input_unit, &
-                                            stdout => output_unit, &
-                                            stderr => error_unit
   use mpi_types_mod, only : group_info_t, id_coupler, id_ocean, id_atmosphere
   use, intrinsic :: iso_fortran_env, only : REAL64, INT64, REAL32, INT32, &
                                             stdin  => input_unit,         &
