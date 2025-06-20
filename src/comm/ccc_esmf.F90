@@ -6348,7 +6348,14 @@ module ccc_esmf
         !--- NEMO coords are not defined, likely because NEMO is not coupled for this run
         !--- In this case populate NEMO grid infomation arrays with data read from a file
         !--- This file is part of the coupler restart and so should be available at run time
-        call read_ocn_grid_file("cplrs_ocn_grid.nc")
+        inquire(file = "cplrs_ocn_grid.nc", exist = exists)
+        if ( exists ) then
+            call read_ocn_grid_file("cplrs_ocn_grid.nc")
+        else
+            write(6,*) "define_grid_from_nemo_coords: trying to read ocn grid info from"
+            write(6,*) "    cplrs_ocn_grid.nc, but it doesn't exist!"
+            call xit("define_grid_from_nemo_coords", -1)
+        endif
         if ( .not. nemo_coords_available() ) then
           write(6,*)"define_grid_from_nemo_coords: NEMO coordinate information is not available"
           call xit("define_grid_from_nemo_coords",-1)
