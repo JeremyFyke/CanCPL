@@ -363,6 +363,13 @@ module com_cpl
   !> The current coupler day of the year
   integer(4), public, save :: cpl_day_of_year = 1
 
+  !> Switch to say if we are using GEM or the spectral model
+  logical, public :: use_gem = .false.
+
+  !> When using a yyg, define the type of correction method:
+  !     yyg_correction_type = "goddard_weighting"
+  character(32), public :: yyg_correction_type = "goddard_weighting"
+
   !> Switch to tell the coupler that nemo is being used
   logical, public :: use_nemo = .true.
 
@@ -460,6 +467,12 @@ module com_cpl
   real(kind=8), pointer, public :: nemo_vmask(:,:) !< Ocean/land mask on the V grid
   real(kind=8), pointer, public :: nemo_fmask(:,:) !< Ocean/land mask on the F grid
 
+  !--- nemo_tmask remapped to yin and yang for verification
+  real(kind=8), pointer, public :: nemo_tmask_yin(:,:)  !< Ocean/land mask on the yin grid
+  real(kind=8), pointer, public :: nemo_tmask_yang(:,:) !< Ocean/land mask on the yang grid
+  real(kind=8), pointer, public :: diff_flno_yin(:,:)   !< land mask diff (atm - ocn) on the yin grid
+  real(kind=8), pointer, public :: diff_flno_yang(:,:)  !< land mask diff (atm - ocn) the yang grid
+
  !--- nemo_tmask remapped to spectral for verification
   real(kind=8), pointer, public :: nemo_tmask_spc(:,:)  !< Ocean/land mask on the spectral grid
   real(kind=8), pointer, public :: diff_flno_spc(:,:)   !< land mask diff (atm - ocn) on the spectral grid
@@ -490,9 +503,6 @@ module com_cpl
   !> Ocean grid cell area
   real(kind=8), pointer, public :: ocn_grid_cell_area(:,:)
 
-  !> Atmosphere grid cell area
-  real(kind=8), pointer, public :: atm_grid_cell_area(:,:)
-
   !> The radius of the earth (meters) according to the agcm
   real(kind=8), public :: atm_earth_radius = -1.0_8
 
@@ -504,14 +514,29 @@ module com_cpl
   !! atm_nlat must be identical to nlat_a defined above
   integer(kind=8), public :: atm_nlat = -1
 
-  !> atm longitudes (degrees east)
-  real(kind=8), pointer, public :: atm_lon(:)
+  !! Spectral atm model specific grid params
+  real(kind=8), pointer, public :: atm_lon(:)               !> atm longitudes (degrees east)
+  real(kind=8), pointer, public :: atm_lat(:)               !> atm latitudes (degrees north)
+  real(kind=8), pointer, public :: atm_gwt(:)               !> atm Gaussian weights
+  real(kind=8), pointer, public :: atm_grid_cell_area(:,:)  !> Atmosphere grid cell area
 
-  !> atm latitudes (degrees north)
-  real(kind=8), pointer, public :: atm_lat(:)
-
-  !> atm Gaussian weights
-  real(kind=8), pointer, public :: atm_gwt(:)
+  !! Yin-Yang atm model specific grid params
+  real(kind=8), allocatable, dimension(:,:), public :: atm_center_lats_yin
+  real(kind=8), allocatable, dimension(:,:), public :: atm_center_lons_yin
+  real(kind=8), allocatable, dimension(:,:), public :: atm_corner_lats_yin
+  real(kind=8), allocatable, dimension(:,:), public :: atm_corner_lons_yin
+  real(kind=8), allocatable, dimension(:,:), public :: atm_cell_areas_yin
+  real(kind=8), allocatable, dimension(:,:), public :: atm_panel_weights_yin ! gives the fraction of a cell that isn't in the overlap region
+  real(kind=8), allocatable, dimension(:)  , public :: atm_panel_weights_yin_1d
+  real(kind=8), allocatable, dimension(:,:), public :: atm_fland_yin
+  real(kind=8), allocatable, dimension(:,:), public :: atm_center_lats_yang
+  real(kind=8), allocatable, dimension(:,:), public :: atm_center_lons_yang
+  real(kind=8), allocatable, dimension(:,:), public :: atm_corner_lats_yang
+  real(kind=8), allocatable, dimension(:,:), public :: atm_corner_lons_yang
+  real(kind=8), allocatable, dimension(:,:), public :: atm_cell_areas_yang
+  real(kind=8), allocatable, dimension(:,:), public :: atm_panel_weights_yang ! gives the fraction of a cell that isn't in the overlap region
+  real(kind=8), allocatable, dimension(:)  , public :: atm_panel_weights_yang_1d
+  real(kind=8), allocatable, dimension(:,:), public :: atm_fland_yang
 
   !> atm_kount is the time step index used in the AGCM
   integer(kind=8), public :: atm_kount = -1
@@ -681,23 +706,24 @@ module com_cpl
         cpl_use_initial_conditions, env_model, env_start, env_runid, &
         sim_start_year, sim_start_month, sim_start_day, sim_start_hour, sim_start_min, &
         sim_stop_year, sim_stop_month, sim_stop_day,  sim_stop_hour, sim_stop_min, &
-        cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, &
-        use_runoff_spreading, balance_hc_watermass, &
-        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, use_routehandle_files, cpl_river_route
+        cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, balance_hc_watermass, &
+        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, write_history, &
+        yyg_correction_type, cpl_river_route, write_history_river, use_routehandle_files, &
+        use_runoff_spreading
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module
   public :: comm_coupler_par
   namelist /comm_coupler_par/ specified_bc_type, specified_bc_file, couple_serial, coupler_parallel_type, &
                     specified_bc_year_offset, specified_bc_years_in_loop, atm_forcing_from_file, use_nemo, &
-                    cpl_verbosity
+                    use_gem, cpl_verbosity
 
   !> size_char_msg is the size of message that will be passed in a
   !! single mpi send or receive when using the MSG array
   integer(kind=4), parameter :: size_char_msg = 8
 
   ! horizontal dimension sizes
-  integer(kind=4), save :: olap_a           = 1     !< Number of points that overlap in the zonal direction for the atmosphere
+  integer(kind=4), save :: olap_a           = 0     !< Number of points that overlap in the zonal direction for the atmosphere
   integer(kind=4), save :: nlon_a           = 128   !< Number of points in the zonal direction for the atmosphere
   integer(kind=4), save :: nlon_a_with_olap         !< Number of points in the zonal direction for the atm. including overlap points
   integer(kind=4), save :: nlat_a           = 64    !< Number of points in the meridional direction for the atmosphere
@@ -724,8 +750,6 @@ module com_cpl
   !--- member is defined here for compatability with the old recv_fld and send_fld
   !--- which should be avoided in preference for the new recv_data_rec and send_data_rec
   character(len=8) :: member(0:1000)
-
-  integer(kind=MPI_INTEGER_KIND), parameter :: mpi_int_one = 1
 
   contains
 
@@ -903,7 +927,7 @@ module com_cpl
 #ifdef use_mpi
         n4=n
         call system('sleep 3')
-        call mpi_abort(model_group_comm,n4,ierr)
+        call mpi_abort(model_communicator,n4,ierr)
 #endif
         call abort
       endif
