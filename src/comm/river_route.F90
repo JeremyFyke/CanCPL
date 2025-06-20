@@ -21,6 +21,7 @@ module river_route
     public :: river_grid_flno_mask
     public :: river_grid_land_mask
     public :: river_grid_areas
+    public :: conserv_test
     public :: total_runoff
     public :: overland_runoff
     public :: output_ocean_flux
@@ -47,6 +48,7 @@ module river_route
     real(kind=dp), dimension(nlons,nlats) :: river_grid_areas
 
     ! Define fields that will store input/output arrays from the river-routing routine
+    real(kind=dp), dimension(nlons,nlats) :: conserv_test       ! total runoff per unit grid cell area (kg/m2/s)
     real(kind=dp), dimension(nlons,nlats) :: total_runoff       ! total runoff per unit grid cell area (kg/m2/s)
     real(kind=dp), dimension(nlons,nlats) :: overland_runoff    ! overland runoff per unit grid cell area (kg/m2/s)
     real(kind=dp), dimension(nlons,nlats) :: output_ocean_flux  ! output ocean flux at (kg/m2/s)
@@ -464,7 +466,7 @@ contains
     !      * input ocean_fraction_mask - fraction of ocean in each grid cell at 0.5 degree resolution
     !      * output fout flux in kg/m^2.s, at the mouth of rivers all along
     !      * the continental edges and over inland water bodies.
-    !       (per unit grid cell area, NOT per unit land area) at 0.5 degree resolution (kg/m2.s)    
+    !       (per unit grid cell area, NOT per unit land area) at 0.5 degree resolution (kg/m2.s)
     !
     !      * fout_land - output flux in  m^3/s over land, using this we
     !      * can see what does the river discharge looks like at any point within
