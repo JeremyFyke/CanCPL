@@ -20,8 +20,8 @@ module cancpl_gem
 
 contains
 
-    subroutine cpl_cancpl_init( number_of_longitudes, number_of_latitudes, yinyang_center_lats, &
-                                yinyang_center_lons, yinyang_corner_lats, yinyang_corner_lons,  &
+    subroutine cpl_cancpl_init( num_lon, num_lat, yinyang_center_lats, yinyang_center_lons,     &
+                                yinyang_corner_lats, yinyang_corner_lons,                       &
                                 yinyang_cell_areas, earths_radius, agcm_timestep,               &
                                 number_of_steps_between_coupling, with_biogeochem, model_comm,  &
                                 agcm_root, send_sequence, recv_sequence)
@@ -39,6 +39,8 @@ contains
         use com_cpl, only: model_communicator, atm_master, cpl_master
         use com_cpl, only: atm_delt, atm_ksteps
         use com_cpl, only: atm_send_var, atm_recv_var
+        use com_cpl, only: atm_nlon, atm_nlat
+        use com_cpl, only: atm_earth_radius
         use com_cpl, only: cpl_time_string
 
         ! SUBROUTINE/FUNCTION IMPORT
@@ -47,17 +49,17 @@ contains
         implicit none
 
         ! ARGS
-        integer,                                  intent(in   ) :: number_of_longitudes, number_of_latitudes
-        integer,                                  intent(in   ) :: number_of_steps_between_coupling
-        real,                                     intent(in   ) :: earths_radius, agcm_timestep
-        logical,                                  intent(in   ) :: with_biogeochem
-        integer,                                  intent(  out) :: model_comm
-        integer,                                  intent(  out) :: agcm_root
-        character(32), allocatable, dimension(:), intent(  out) :: send_sequence
-        character(32), allocatable, dimension(:), intent(  out) :: recv_sequence
-        real(kind = sp), dimension(:,:),          intent(in   ) :: yinyang_center_lons, yinyang_center_lats
-        real(kind = sp), dimension(:,:),          intent(in   ) :: yinyang_corner_lons, yinyang_corner_lats
-        real(kind = sp), dimension(:,:),          intent(in   ) :: yinyang_cell_areas
+        integer,                                             intent(in ) :: num_lon, num_lat
+        integer,                                             intent(in ) :: number_of_steps_between_coupling
+        real,                                                intent(in ) :: earths_radius, agcm_timestep
+        logical,                                             intent(in ) :: with_biogeochem
+        integer,                                             intent(out) :: model_comm
+        integer,                                             intent(out) :: agcm_root
+        character(32), allocatable, dimension(:),            intent(out) :: send_sequence
+        character(32), allocatable, dimension(:),            intent(out) :: recv_sequence
+        real(kind = dp), dimension(num_lon,num_lat*2),       intent(in ) :: yinyang_center_lons, yinyang_center_lats
+        real(kind = dp), dimension(num_lon+1,(num_lat+1)*2), intent(in ) :: yinyang_corner_lons, yinyang_corner_lats
+        real(kind = dp), dimension(num_lon,num_lat*2),       intent(in ) :: yinyang_cell_areas
 
         ! LOCAL
         integer :: myrank, ierror, i, j, indx
@@ -97,14 +99,17 @@ contains
         !~~~~~~~~~~~~~~~~~~
         !   - only done of the root task
         if ( myrank == atm_master) then
-            call cpl_init_yinyang_grid_coords(  yinyang_center_lons = yinyang_center_lons, &
-                                                yinyang_center_lats = yinyang_center_lats, &
-                                                yinyang_corner_lons = yinyang_corner_lons, &
-                                                yinyang_corner_lats = yinyang_corner_lats, &
-                                                yinyang_cell_areas  = yinyang_cell_areas,  &
-                                                num_lats_per_grid   = number_of_latitudes, &
-                                                num_lons_per_grid   = number_of_longitudes,&
-                                                earths_radius       = earths_radius)
+
+           ! Set trivial scalars
+            atm_earth_radius = earths_radius
+            atm_nlon = num_lon
+            atm_nlat = num_lat
+
+            call cpl_init_yinyang_grid_coords(  yinyang_center_lons   = yinyang_center_lons, &
+                                                yinyang_center_lats   = yinyang_center_lats, &
+                                                yinyang_corner_lons   = yinyang_corner_lons, &
+                                                yinyang_corner_lats   = yinyang_corner_lats, &
+                                                yinyang_cell_areas    = yinyang_cell_areas)
         end if
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -139,9 +144,8 @@ contains
         write(stdout,*) "Coupling initialization complete - coupling start time: ", cpl_time_string
     end subroutine
 
-    subroutine cpl_init_yinyang_grid_coords(yinyang_center_lons, yinyang_center_lats, yinyang_corner_lons,  &
-                                                yinyang_corner_lats, yinyang_cell_areas, num_lats_per_grid, &
-                                                num_lons_per_grid, earths_radius)
+    subroutine cpl_init_yinyang_grid_coords(yinyang_center_lons, yinyang_center_lats, yinyang_corner_lons, &
+                                                yinyang_corner_lats, yinyang_cell_areas)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         !> @author
         !> Clint Seinen
@@ -168,85 +172,41 @@ contains
         use com_cpl, only: atm_center_lats_yin, atm_center_lons_yin, atm_center_lats_yang, atm_center_lons_yang
         use com_cpl, only: atm_cell_areas_yin, atm_cell_areas_yang
         use com_cpl, only: atm_nlon, atm_nlat
-        use com_cpl, only: atm_earth_radius
 
         ! ROUTINE IMPORT
         use com_cpl, only: err_exit
         implicit none
 
         ! ARGS
-        real(kind = sp), dimension(:,:), intent(in) :: yinyang_center_lons, yinyang_center_lats
-        real(kind = sp), dimension(:,:), intent(in) :: yinyang_corner_lons, yinyang_corner_lats
-        real(kind = sp), dimension(:,:), intent(in) :: yinyang_cell_areas
-        real,                            intent(in) :: earths_radius
-        integer(kind = isp),             intent(in) :: num_lons_per_grid, num_lats_per_grid ! within each local area model(LAM)
-
-        ! LOCAL
-        character(32) :: method
-        method = "cpl_init_yinyang_grid_coords"
-
-        ! Set trivial scalars
-        atm_earth_radius = earths_radius
-        atm_nlon = num_lons_per_grid
-        atm_nlat = num_lats_per_grid
-
-        ! verify that we have right, stacked, lat/lon array sizes
-        if ( size(yinyang_center_lons,1) /= atm_nlon .or. size(yinyang_center_lons,2) /= 2*atm_nlat ) then
-            write(stderr,*) "size mismatch!"
-            write(stderr,*) "   expected yinyang center lons as ", atm_nlon, "x", 2*atm_nlat
-            write(stderr,*) "                           but got ", size(yinyang_center_lons,1), "x", size(yinyang_center_lons,2)
-            call err_exit(method, -1)
-        endif
-        if ( size(yinyang_center_lats,1) /= atm_nlon .or. size(yinyang_center_lats,2) /= 2*atm_nlat ) then
-            write(stderr,*) "Size mismatch!"
-            write(stderr,*) "   Expected yinyang center lats as ", atm_nlon, "x", 2*atm_nlat
-            write(stderr,*) "                           but got ", size(yinyang_center_lats,1), "x", size(yinyang_center_lats,2)
-            call err_exit(method, -2)
-        endif
-        if ( size(yinyang_corner_lons,1) /= atm_nlon+1 .or. size(yinyang_corner_lons,2) /= 2*(atm_nlat+1) ) then
-            write(stderr,*) "size mismatch!"
-            write(stderr,*) "   expected yinyang corner lons as ", atm_nlon+1, "x", 2*(atm_nlat+1)
-            write(stderr,*) "                           but got ", size(yinyang_corner_lons,1), "x", size(yinyang_corner_lons,2)
-            call err_exit(method, -3)
-        endif
-        if ( size(yinyang_corner_lats,1) /= atm_nlon+1 .or. size(yinyang_corner_lats,2) /= 2*(atm_nlat+1) ) then
-            write(stderr,*) "size mismatch!"
-            write(stderr,*) "   expected yinyang corner lats as ", atm_nlon+1, "x", 2*(atm_nlat+1)
-            write(stderr,*) "                           but got ", size(yinyang_corner_lats,1), "x", size(yinyang_corner_lats,2)
-            call err_exit(method, -4)
-        endif
-        if ( size(yinyang_cell_areas,1) /= atm_nlon .or. size(yinyang_cell_areas,2) /= 2*atm_nlat ) then
-            write(stderr,*) "size mismatch!"
-            write(stderr,*) "   expected yinyang cell areas as ", atm_nlon, "x", 2*atm_nlat
-            write(stderr,*) "                          but got ", size(yinyang_cell_areas,1), "x", size(yinyang_cell_areas,2)
-            call err_exit(method, -5)
-        endif
+        real(kind = dp), dimension(:,:), intent(in) :: yinyang_center_lons, yinyang_center_lats
+        real(kind = dp), dimension(:,:), intent(in) :: yinyang_corner_lons, yinyang_corner_lats
+        real(kind = dp), dimension(:,:), intent(in) :: yinyang_cell_areas
 
         ! allocate the yin/yang grid arrays
-        allocate(atm_center_lats_yin(atm_nlon  ,atm_nlat  ), &
-                 atm_center_lons_yin(atm_nlon  ,atm_nlat  ), &
-                 atm_corner_lats_yin(atm_nlon+1,atm_nlat+1), &
-                 atm_corner_lons_yin(atm_nlon+1,atm_nlat+1), &
-                 atm_cell_areas_yin (atm_nlon  ,atm_nlat  ))
+        allocate(atm_center_lats_yin  (atm_nlon  ,atm_nlat  ), &
+                 atm_center_lons_yin  (atm_nlon  ,atm_nlat  ), &
+                 atm_corner_lats_yin  (atm_nlon+1,atm_nlat+1), &
+                 atm_corner_lons_yin  (atm_nlon+1,atm_nlat+1), &
+                 atm_cell_areas_yin   (atm_nlon  ,atm_nlat  ))
 
-        allocate(atm_center_lats_yang(atm_nlon  ,atm_nlat  ), &
-                 atm_center_lons_yang(atm_nlon  ,atm_nlat  ), &
-                 atm_corner_lats_yang(atm_nlon+1,atm_nlat+1), &
-                 atm_corner_lons_yang(atm_nlon+1,atm_nlat+1), &
-                 atm_cell_areas_yang (atm_nlon  ,atm_nlat  ))
+        allocate(atm_center_lats_yang  (atm_nlon  ,atm_nlat  ), &
+                 atm_center_lons_yang  (atm_nlon  ,atm_nlat  ), &
+                 atm_corner_lats_yang  (atm_nlon+1,atm_nlat+1), &
+                 atm_corner_lons_yang  (atm_nlon+1,atm_nlat+1), &
+                 atm_cell_areas_yang   (atm_nlon  ,atm_nlat  ))
 
         ! set values!
-        atm_center_lats_yin = yinyang_center_lats(:,1:atm_nlat  )
-        atm_center_lons_yin = yinyang_center_lons(:,1:atm_nlat  )
-        atm_corner_lats_yin = yinyang_corner_lats(:,1:atm_nlat+1)
-        atm_corner_lons_yin = yinyang_corner_lons(:,1:atm_nlat+1)
-        atm_cell_areas_yin  = yinyang_cell_areas (:,1:atm_nlat  )
+        atm_center_lats_yin   = yinyang_center_lats  (:,1:atm_nlat  )
+        atm_center_lons_yin   = yinyang_center_lons  (:,1:atm_nlat  )
+        atm_corner_lats_yin   = yinyang_corner_lats  (:,1:atm_nlat+1)
+        atm_corner_lons_yin   = yinyang_corner_lons  (:,1:atm_nlat+1)
+        atm_cell_areas_yin    = yinyang_cell_areas   (:,1:atm_nlat  )
 
-        atm_center_lats_yang = yinyang_center_lats(:,atm_nlat+1:2* atm_nlat   )
-        atm_center_lons_yang = yinyang_center_lons(:,atm_nlat+1:2* atm_nlat   )
-        atm_corner_lats_yang = yinyang_corner_lats(:,atm_nlat+2:2*(atm_nlat+1))
-        atm_corner_lons_yang = yinyang_corner_lons(:,atm_nlat+2:2*(atm_nlat+1))
-        atm_cell_areas_yang  = yinyang_cell_areas (:,atm_nlat+1:2* atm_nlat   )
+        atm_center_lats_yang   = yinyang_center_lats  (:,atm_nlat+1:2* atm_nlat   )
+        atm_center_lons_yang   = yinyang_center_lons  (:,atm_nlat+1:2* atm_nlat   )
+        atm_corner_lats_yang   = yinyang_corner_lats  (:,atm_nlat+2:2*(atm_nlat+1))
+        atm_corner_lons_yang   = yinyang_corner_lons  (:,atm_nlat+2:2*(atm_nlat+1))
+        atm_cell_areas_yang    = yinyang_cell_areas   (:,atm_nlat+1:2* atm_nlat   )
     end subroutine cpl_init_yinyang_grid_coords
 
     subroutine create_gem_send_recv_seq( gem_send_seq, gem_recv_seq, cancpl_expected_send_seq, &
@@ -430,20 +390,21 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! VARIABLE IMPORT
         use com_cpl, only: cpl_master
+        use com_cpl, only: atm_nlon, atm_nlat
+        use com_cpl, only: cpl_verbosity
 
         ! SUBROUTINE IMPORT
         use com_cpl, only: send_data_rec
         implicit none
 
         ! INPUTS
-        real, dimension(:,:), intent(in) :: fld
+        real(kind = dp), dimension(:,:), intent(in) :: fld
         character(*),         intent(in) :: fld_basename
 
         ! LOCAL
-        character(:), allocatable :: method
-        integer :: size_i, size_j
-        real(kind = dp), allocatable, dimension(:,:) :: yin_fld
-        real(kind = dp), allocatable, dimension(:,:) :: yang_fld
+        character(len=19) :: method
+        real(kind = dp), dimension(atm_nlon,atm_nlat) :: yin_fld
+        real(kind = dp), dimension(atm_nlon,atm_nlat) :: yang_fld
 
         method = "cpl_cancpl_send_fld"
 
@@ -451,33 +412,26 @@ contains
         ! Determine size of grids and make sure the input field
         !   matches our expectations
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        if ( mod(size(fld,dim=2),2) /= 0 ) then
-            write(stderr,*) method, ": expects that the input field contains both the yin and yang fields"
-            write(stderr,*) "   stacked in the second dimension and that they are the same size, but the"
-            write(stderr,*) "   second dimension isn't divisible by 2!"
-            call err_exit(method,-1)
-        end if
-        size_i = size(fld,dim=1)
-        size_j = size(fld,dim=2)/2
+        if ( size(fld,dim=1) /= atm_nlon .or. size(fld,dim=2) /= 2*atm_nlat ) then
+            write(stderr,*) "size mismatch!"
+            write(stderr,*) "   expected yinyang input field as ", atm_nlon, "x", 2*atm_nlat
+            write(stderr,*) "                           but got ", size(fld,dim=1), "x", size(fld,dim=2)
+            call err_exit(method, -1)
+        endif
 
         !~~~~~~~~~~~~~~~~~~~~~~~~
         ! Create separate fields
         !~~~~~~~~~~~~~~~~~~~~~~~~
-        allocate(yin_fld(size_i, size_j), yang_fld(size_i, size_j))
-        yin_fld(:,:)  = fld(1:size_i, 1:size_j)             ! first half is the yin field
-        yang_fld(:,:) = fld(1:size_i, size_j+1:2*size_j)    ! second half is the yang field
+        yin_fld(:,:)  = fld(1:atm_nlon, 1:atm_nlat)             ! first half is the yin field
+        yang_fld(:,:) = fld(1:atm_nlon, atm_nlat+1:2* atm_nlat) ! second half is the yang field
 
         !~~~~~~
         ! Send
         !~~~~~~
-        call send_data_rec(r_data = yin_fld,  dest = cpl_master, rec_name = fld_basename//"_atm_yin")
-        call send_data_rec(r_data = yang_fld, dest = cpl_master, rec_name = fld_basename//"_atm_yang")
+        call send_data_rec(r_data = yin_fld,  dest = cpl_master, rec_name = fld_basename//"_atm_yin", verbosity=cpl_verbosity)
+        call send_data_rec(r_data = yang_fld, dest = cpl_master, rec_name = fld_basename//"_atm_yang", verbosity=cpl_verbosity)
 
-        !~~~~~~~~~
-        ! Cleanup
-        !~~~~~~~~~
-        deallocate(method, yin_fld, yang_fld)
-
+        return
     end subroutine cpl_cancpl_send_fld
 
     subroutine cpl_cancpl_recv_fld(fld, fld_basename)
@@ -509,6 +463,7 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! VARIABLE IMPORT
         use com_cpl, only: cpl_master, atm_nlon, atm_nlat
+        use com_cpl, only: cpl_verbosity
 
         ! SUBROUTINE IMPORT
         use com_cpl, only: recv_data_rec
@@ -532,9 +487,9 @@ contains
         ! Receive fields
         !~~~~~~~~~~~~~~~~
         call recv_data_rec(r_data = yin_fld, ibuf = ibuf, origin = cpl_master, &
-                            rec_name = trim(fld_basename)//"_atm_yin")
+                            rec_name = trim(fld_basename)//"_atm_yin", verbosity=cpl_verbosity)
         call recv_data_rec(r_data = yang_fld, ibuf = ibuf, origin = cpl_master, &
-                            rec_name = trim(fld_basename)//"_atm_yang")
+                            rec_name = trim(fld_basename)//"_atm_yang", verbosity=cpl_verbosity)
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Create the global, stacked field
@@ -576,6 +531,7 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! VARIABLE IMPORT
         use com_cpl, only: atm_master, cpl_master
+        use com_cpl, only: cpl_verbosity
 
         ! SUBROUTINE IMPORT
         use com_cpl, only: send_data_rec
@@ -590,7 +546,7 @@ contains
 
         if ( rank == atm_master ) then
             msg(:) = 1
-            call send_data_rec(msg, cpl_master, "MSG")
+            call send_data_rec(msg, cpl_master, "MSG", verbosity=cpl_verbosity)
         end if
     end subroutine cpl_cancpl_terminate_send
 
@@ -605,13 +561,17 @@ contains
         !   broadcast its timestring and elasped time to component
         !   models before sending the fields.
         !
-        !   While this info is useful in theory, it doesn't appear
-        !   to need to be used on the AGCM side, so we should likely
-        !   refactor this
+        !   Note that we temporarily update the time string here,
+        !   before receiving it via the 'bcast_inter' call. This is
+        !   because 'recv_data_rec' outputs the current value to
+        !   stdout, and it will be the time value for the end of
+        !   the PREVIOUS coupling interval. As such, we give it a
+        !   temporary value to avoid confusion.
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! VARIABLE IMPORT
         use com_cpl, only: cpl_master, cpl_time_string, cpl_elapsed_time_secs
         use com_cpl, only: atm_master
+        use com_cpl, only: cpl_verbosity
 
         ! SUBROUTINE IMPORT
         use com_cpl, only: bcast_inter, recv_data_rec
@@ -624,11 +584,16 @@ contains
         ! LOCAL
         integer(idp), dimension(8) :: msg ! not used but needed to satisfy the recv_data_rec interface
 
+        ! Assign temporary time string
+        cpl_time_string = "INITIATE RECEIVE"
+
         if ( rank == atm_master ) then
-            call recv_data_rec(msg, cpl_master, "MSG")
+            call recv_data_rec(msg, cpl_master, "MSG", verbosity=cpl_verbosity)
         end if
 
+        ! Get true new values of the time string and elapsed time
         call bcast_inter(cpl_time_string,       cpl_master, "atm")
         call bcast_inter(cpl_elapsed_time_secs, cpl_master, "atm")
+
     end subroutine cpl_cancpl_initiate_recv
 end module cancpl_gem
