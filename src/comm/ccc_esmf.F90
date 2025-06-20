@@ -4598,7 +4598,7 @@ module ccc_esmf
         endif
       endif
 
-
+      
       !--- Remap nemo_tmask onto atmosphere for verification purposes
       if ( use_gem ) then 
         ! Begin the regrid process on ocn -> Yin
@@ -4675,6 +4675,7 @@ module ccc_esmf
         if ( rc /= 0 ) then
             call err_exit("init_grids:  diff land fraction failed on yang grid", -1)
         end if
+
       else  
         ! Begin the regrid process on ocn -> spectral 
         call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ORCA1 T Grid", dst_grid_name = "AGCM Grid", &
@@ -5657,7 +5658,7 @@ module ccc_esmf
         ! LOCAL
         !~~~~~~~
         integer                            :: file_id_max, file_id, i, j
-        integer(ESMF_KIND_I)               :: num_lats, num_lons, esmf_one, esmf_two
+        integer(ESMF_KIND_I)               :: num_lats, num_lons
         integer(ESMF_KIND_I)               :: esmf_rc
         character(128)                     :: strng, sfx, method
         integer(ESMF_KIND_I), dimension(2) :: domain_decomp, upper_padding, lower_padding
@@ -5676,8 +5677,6 @@ module ccc_esmf
         real(ESMF_KIND_R8), pointer, dimension(:,:) ::pt_derived_area_at_grid_centers => null()
 
         method = "define_esmf_grid"
-        esmf_one = 1
-        esmf_two = 2
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Determine size and verify dimension sizes
@@ -5800,7 +5799,7 @@ module ccc_esmf
         ! Assign values to grid
         !~~~~~~~~~~~~~~~~~~~~~~~
         ! LONGITUDE AT CENTERS
-        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=esmf_one, staggerloc = ESMF_STAGGERLOC_CENTER, &
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=1_ESMF_KIND_I, staggerloc = ESMF_STAGGERLOC_CENTER, &
                                 farrayPtr = pt_lons_at_grid_centers, rc = esmf_rc)
         if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
         write(stdout,*) "Cell center longitude size (lon,lat) = ", &
@@ -5808,7 +5807,7 @@ module ccc_esmf
         pt_lons_at_grid_centers = center_longitudes(:,:)
 
         ! LATITUDE AT CENTERS
-        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=esmf_two, staggerloc = ESMF_STAGGERLOC_CENTER, &
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=2_ESMF_KIND_I, staggerloc = ESMF_STAGGERLOC_CENTER, &
                                 farrayPtr = pt_lats_at_grid_centers, rc = esmf_rc)
         if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
         write(stdout,*) "Cell center latitude size (lon,lat) = ", &
@@ -5816,7 +5815,7 @@ module ccc_esmf
         pt_lats_at_grid_centers = center_latitudes(:,:)
 
         ! LONGITUDE AT CORNERS
-        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=esmf_one, staggerloc = ESMF_STAGGERLOC_CORNER, &
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=1_ESMF_KIND_I, staggerloc = ESMF_STAGGERLOC_CORNER, &
                                 farrayPtr = pt_lons_at_grid_corners, rc = esmf_rc)
         if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
         write(stdout,*) "Cell corner longitude size (lon,lat) = ", &
@@ -5824,7 +5823,7 @@ module ccc_esmf
         pt_lons_at_grid_corners = corner_longitudes(:,:)
 
         ! LATITUDE AT CORNERS
-        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=esmf_two, staggerloc = ESMF_STAGGERLOC_CORNER, &
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=2_ESMF_KIND_I, staggerloc = ESMF_STAGGERLOC_CORNER, &
                                 farrayPtr = pt_lats_at_grid_corners, rc = esmf_rc)
         if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
         write(stdout,*) "Cell corner latitude size (lon,lat) = ", &
