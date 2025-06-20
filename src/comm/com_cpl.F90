@@ -173,8 +173,6 @@ module com_cpl
     character(32) ::        put_model = " "
     character(32) ::          get_var = " "
     character(32) ::          put_var = " "
-    character(32) ::    regrid_method = " "
-    character(32) ::  regrid_norm_opt = " "
     character(64) ::           action = " "
     integer       ::        freq = -1
     integer       ::         tag = -1
@@ -1339,8 +1337,6 @@ module com_cpl
       to%put_model       = from%put_model
       to%get_var         = from%get_var
       to%put_var         = from%put_var
-      to%regrid_method   = from%regrid_method
-      to%regrid_norm_opt = from%regrid_norm_opt
       to%action          = from%action
       to%freq            = from%freq
       to%tag             = from%tag
@@ -1359,8 +1355,6 @@ module com_cpl
       write(6,'(2a)')  '       put_model = ',trim(event%put_model)
       write(6,'(2a)')  '         get_var = ',trim(event%get_var)
       write(6,'(2a)')  '         get_var = ',trim(event%put_var)
-      write(6,'(2a)')  ' regrid_method   = ',trim(event%regrid_method)
-      write(6,'(2a)')  ' regrid_norm_opt = ',trim(event%regrid_norm_opt)
       write(6,'(2a)')  '          action = ',trim(event%action)
       write(6,'(a,i8)')'        freq = ',event%freq
       write(6,'(a,i8)')'         tag = ',event%tag
@@ -2013,8 +2007,6 @@ module com_cpl
         !--- Set defaults for certain elements (some may be reset below)
         this_event%get_model = "cpl"
         this_event%put_model = "ocn"
-        this_event%regrid_method = "conservative"
-        this_event%regrid_norm_opt = "fracarea"
         this_event%is_msg = .false.
         this_event%action = " "
         this_event%freq = cpl_ocn_freq  !--- cpl_ocn_freq is defined above
@@ -2072,8 +2064,6 @@ module com_cpl
         !--- Set defaults for certain elements (some may be reset below)
         this_event%get_model = "cpl"
         this_event%put_model = "atm"
-        this_event%regrid_method   = "conservative"
-        this_event%regrid_norm_opt = "fracarea"
         this_event%is_msg = .false.
         this_event%action = " "
         this_event%freq = cpl_atm_freq  !--- cpl_atm_freq is defined above
@@ -2141,8 +2131,6 @@ module com_cpl
         !--- Set defaults for certain elements (some may be reset below)
         this_event%get_model = "ocn"
         this_event%put_model = "cpl"
-        this_event%regrid_method = "conservative"
-        this_event%regrid_norm_opt = "fracarea"
         this_event%is_msg = .false.
         this_event%action = " "
         this_event%freq = cpl_ocn_freq  !--- cpl_ocn_freq is defined above
@@ -2204,8 +2192,6 @@ module com_cpl
         !--- Set defaults for certain elements (some may be reset below)
         this_event%get_model = "atm"
         this_event%put_model = "cpl"
-        this_event%regrid_method   = "conservative"
-        this_event%regrid_norm_opt = "fracarea"
         this_event%is_msg = .false.
         this_event%action = " "
         this_event%freq = cpl_atm_freq  !--- cpl_atm_freq is defined above
@@ -2409,10 +2395,6 @@ module com_cpl
         !--- Set the MPI tag used with put_var (the same tag must be used with get_var)
         cpl_var_list(indx)%tag =  tag
 
-        !--- Set the regrid method and normalization type for put_var in the master list
-        cpl_var_list(indx)%regrid%method   = tmp_event(iev)%regrid_method
-        cpl_var_list(indx)%regrid%norm_opt = tmp_event(iev)%regrid_norm_opt
-
         !--- Assign ncopy from get_var
         tmp_event(iev)%ncopy  = get_vinfo % ncopy
 
@@ -2524,7 +2506,6 @@ module com_cpl
       vinfo%regrid%norm_opt = " "
       vinfo%regrid%use_src_mask = .false.
       vinfo%regrid%use_dst_mask = .false.
-
       indx = -1
       if ( present(list_index) ) list_index=-1
 
