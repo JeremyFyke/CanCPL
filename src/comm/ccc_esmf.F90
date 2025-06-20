@@ -81,7 +81,7 @@ module ccc_esmf
   integer :: id_atm_yang_grid   = -1    !< grid identifier for the atm yang grid
   integer :: id_ocn_grid        = -1    !< grid identifier for NEMO
   integer :: id_ice_grid        = -1    !< grid identifier for the ice model
-  integer, save :: id_river_grid=-1  !< Default grid identifier for river grid (rerouting scheme)
+  integer :: id_river_grid      = -1  !< Default grid identifier for river grid (rerouting scheme)
 
   !> Hold all values needed to define a transformation from one grid to another
   type regrid_t
@@ -1198,6 +1198,11 @@ module ccc_esmf
 
     !> Error handling for ESMF routines
     subroutine handle_ESMF_err(rc, txt, line, method)
+
+      ! TODO: refactor out the need for line to be input as ESMF_KIND_I.. we can
+      !     do any necessary type casting IN THIS routine. Instead of defining
+      !     lnum as a ESMF_KIND_I, and putting lnum = __LINE__ before EVERY call
+      !     to this routine.
 
       integer(ESMF_KIND_I), intent(in) :: rc
       character(*),         intent(in) :: txt
@@ -4110,11 +4115,15 @@ module ccc_esmf
 
     subroutine simpleDynMaskProc(dynMaskList, dynamicSrcMaskValue, &
                                  dynamicDstMaskValue, rc)
-      ! This subroutine is executed over the entire source field cells (dynMaskList). 
+      ! This subroutine is executed over the entire source field cells (dynMaskList) when performing 
+      ! the operation ESMF_FieldRegrid if the dynamics mask feature is enabled.
       ! Every cells of the source field that has the value "dynamicSrcMaskValue" will be effectivelly 
       ! removed from the remapping operation. The cells on the destination field that does not have 
       ! any source cell left for the remapping get the value "dynamicDstMaskValue". Both 
       ! "dynamicSrcMaskValue" and "dynamicDstMaskValue" often are 0. but doesn't have to be. 
+      ! see ESMF Fortran doc, section 36.2.5
+      !   https://earthsystemmodeling.org/docs/release/ESMF_8_1_1/ESMF_refdoc.pdf#36.2.5
+
       type(ESMF_DynamicMaskElementR8R8R8), pointer :: dynMaskList(:)
       real(ESMF_KIND_R8), intent(in), optional :: dynamicSrcMaskValue
       real(ESMF_KIND_R8), intent(in), optional :: dynamicDstMaskValue
@@ -4124,7 +4133,7 @@ module ccc_esmf
       real(ESMF_KIND_R8) :: renorm
       if ( verbose > 1 ) then
          write(6,*)"In simpleDynMaskProc:", dynamicSrcMaskValue,dynamicDstMaskValue
-         call flush(6)
+         flush(6)
       endif
       if (associated(dynMaskList)) then
           max_val_all = 0.
@@ -4541,7 +4550,7 @@ module ccc_esmf
         else
             id_atm_grid = 1
             call define_grid_from_agcm_coords(id_atm_grid)
-            if (verbose > 0) then
+            if (verbosity > 0) then
               write(stdout,'(2a)')'init_grids: Initialized atm grid from coord info passed from the AGCM'
               flush(stdout)
             endif
@@ -6426,7 +6435,7 @@ module ccc_esmf
           !--- Remove overlap longitudes  (do nothing if (olap_o.eq.0) )
           call resize_nemo_field(area)
 
-          !--- Since overlap longitudes were removed we must reset nx for use below
+          !--- Since overlap longitudes were removed we must reset nx for use below (works when olap_o=0)
           nx=nx-olap_o
 
           if ( verbose > 10 ) then
