@@ -767,20 +767,27 @@ module com_cpl
     subroutine init_common_coupler_parameters()
       implicit none
       logical :: namelist_found
+      character(len=256) :: pwd
+      character(:), allocatable :: namelist_file
 
       write(stdout,*) "Initializing common coupler parameters"
+
+      ! get the full path to the namelist, which should be in the
+      !     dir where the model was launched
+      call get_environment_variable('PWD',pwd)
+      namelist_file = trim(pwd)//'/nl_coupler_par'
 
       !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
       ! read in dimensions and coupler configuration namelists
       !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
       ! check if the namelist exists and bail out if not, else open it
-      inquire(file='nl_coupler_par', exist=namelist_found)
+      inquire(file=namelist_file, exist=namelist_found)
       if ( .not. namelist_found ) then
-        write(stderr,'(a)')'=== init_common_coupler_parameters: Namelist file nl_coupler_par is missing.'
+        write(stderr,*)' init_common_coupler_parameters: failed to find ', namelist_file
         flush(stderr)
         call err_exit("init_common_coupler_parameters",-1)
       endif
-      open(96,file='nl_coupler_par',form='formatted')
+      open(96,file=namelist_file,form='formatted')
 
       ! read in the horizontal dimensions
       read(96,comm_coupler_horz_dims)
@@ -790,30 +797,13 @@ module com_cpl
       read(96,comm_coupler_par)
       close(96)
 
-      !~~~~~~~~~~~~~~~
-      ! verify values
-      !~~~~~~~~~~~~~~~
-      select case (nlon_a)
-        case (64, 96, 128, 256)
-          !--- These are expected values
-        case default
-          write(stderr,'(a,i8,a,i4)') &
-            'init_common_coupler_parameters: Invalid number of longitudes nlon_a = ',nlon_a, &
-            '  on rank ', current_rank
-          flush(stderr)
-          call err_exit("init_common_coupler_parameters",-2)
-      end select
 
-      select case (nlat_a)
-        case (32, 48, 64, 128)
-          !--- These are expected values
-        case default
-          write(stderr,'(a,i8,a,i4)') &
-            'init_common_coupler_parameters: Invalid number of latitudes nlat_a = ',nlat_a, &
-            '  on rank ', current_rank
-          flush(stderr)
-          call err_exit("init_common_coupler_parameters",-3)
-      end select
+      if ( ( .not. use_nemo ) .and. ( .not. atm_forcing_from_file )) then
+        write(stderr,*) "init_common_coupler_parameters: use_nemo AND atm_forcing_from_file is false!"
+        write(stderr,*) "One needs to be true!"
+        flush(stderr)
+        call err_exit("init_common_coupler_parameters", -6)
+      end if
 
       select case (nlon_o)
         case ( 360,1440)
