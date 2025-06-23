@@ -3097,6 +3097,15 @@ module com_cpl
               allocate( atm_lat(atm_nlat) )
               if ( associated(atm_gwt) ) deallocate(atm_gwt)
               allocate( atm_gwt(atm_nlat) )
+
+              if ( use_nemo ) then
+                if ( associated(nemo_tmask_spc) ) deallocate(nemo_tmask_spc)
+                allocate( nemo_tmask_spc( nlon_a,  nlat_a ) )
+                if ( associated(diff_flno_spc) ) deallocate(diff_flno_spc)
+                allocate( diff_flno_spc( nlon_a,  nlat_a ) )
+                if ( associated(atm_flno_2d) ) deallocate(atm_flno_2d)
+                allocate( atm_flno_2d( nlon_a,  nlat_a ) )
+              endif
           endif
         endif
 
