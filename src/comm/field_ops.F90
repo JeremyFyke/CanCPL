@@ -1774,8 +1774,8 @@ module field_ops
         real(kind = dp), pointer, dimension(:) :: yin_target_fld        => null()
         real(kind = dp), pointer, dimension(:) :: yang_target_fld       => null()
         real(kind = dp), pointer, dimension(:) :: nemo_src_fld          => null()
-        real(kind = dp), pointer, dimension(:) :: intermediate_src_field1 => null()
-        real(kind = dp), pointer, dimension(:) :: intermediate_src_field2 => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_src_fld1 => null()
+        real(kind = dp), pointer, dimension(:) :: tmp_src_fld2 => null()
 
         curr_method = "prepare_yy_grid_agcm_fields_from_nemo"
         store_time_seconds  = cpl_elapsed_time_secs
@@ -1883,14 +1883,14 @@ module field_ops
                             !   i.e. (frac_ice*height_snow*snow_dens) but atmosphere wants height
                             !   OVER ICE. Divide out ice frac.
                             src_field_name = "OSnwTck divby OIceFrc"
-                            rec_size = store_readRecord(name = "OSnwTck", gid = ocn_gid, fdata = intermediate_src_field1, &
+                            rec_size = store_readRecord(name = "OSnwTck", gid = ocn_gid, fdata = tmp_src_fld1, &
                                                             time = store_time_seconds)
-                            rec_size = store_readRecord(name = "OIceFrc", gid = ocn_gid, fdata = intermediate_src_field2, &
+                            rec_size = store_readRecord(name = "OIceFrc", gid = ocn_gid, fdata = tmp_src_fld2, &
                                                             time = store_time_seconds)
                             allocate(nemo_src_fld(rec_size))
                             do j = 1, rec_size
-                                if ( intermediate_src_field2(j) > 0 ) then
-                                    nemo_src_fld(j) = intermediate_src_field1(j)/intermediate_src_field2(j)
+                                if ( tmp_src_fld2(j) > 0 ) then
+                                    nemo_src_fld(j) = tmp_src_fld1(j)/tmp_src_fld2(j)
                                 else
                                     nemo_src_fld(j) = 0
                                 end if
