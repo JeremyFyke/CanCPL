@@ -2942,35 +2942,12 @@ module com_cpl
         call bcastGroup(nemo_nn_date0,         ocn_master, model_communicator)
         call bcastGroup(nemo_namsbc_cpl_cldes, ocn_master, model_communicator)
 
-        ! LISTS DEFINING WHAT NEMO WILL SEND AND RECEIVE
-        ! (for some reason we give this to all mpi tasks)
-        ! - send list
-        call bcastGroup(nemo_n_send_var, ocn_master, model_communicator)
-        if ( nemo_n_send_var > 0 ) then
-          if ( my_group%id /= id_ocean ) then
-            if ( associated(nemo_send_var) ) deallocate(nemo_send_var)
-            allocate( nemo_send_var(nemo_n_send_var) )
-          endif
-          call bcastGroup(nemo_send_var, ocn_master, model_communicator)
-        endif
-
-        ! - recv list
-        call bcastGroup(nemo_n_recv_var, ocn_master, model_communicator)
-        if ( nemo_n_recv_var > 0 ) then
-          if ( my_group%id /= id_ocean ) then
-            ! allocate space on non ocean tasks
-            if ( associated(nemo_recv_var) ) deallocate(nemo_recv_var)
-            allocate( nemo_recv_var(nemo_n_recv_var) )
-          endif
-          call bcastGroup(nemo_recv_var, ocn_master, model_communicator)
-        endif
-
-        ! GRID INFORMATION
         call bcastGroup(nemo_jpiglo,     ocn_master, model_communicator)
         call bcastGroup(nemo_jpjglo,     ocn_master, model_communicator)
         if ( nemo_jpiglo > 0 .and. nemo_jpjglo > 0 ) then
           if ( my_group%id == id_coupler ) then
             ! Allocate space on coupler nodes
+            !--- NEMO coordinates
             if ( associated(nemo_glamt) ) deallocate(nemo_glamt)
             allocate( nemo_glamt(nemo_jpiglo,nemo_jpjglo) )
             if ( associated(nemo_glamu) ) deallocate(nemo_glamu)
@@ -2988,6 +2965,7 @@ module com_cpl
             if ( associated(nemo_gphif) ) deallocate(nemo_gphif)
             allocate( nemo_gphif(nemo_jpiglo,nemo_jpjglo) )
 
+            !--- NEMO grid scale lengths
             if ( associated(nemo_e1t) ) deallocate(nemo_e1t)
             allocate( nemo_e1t(nemo_jpiglo,nemo_jpjglo) )
             if ( associated(nemo_e1u) ) deallocate(nemo_e1u)
@@ -3005,6 +2983,7 @@ module com_cpl
             if ( associated(nemo_e2f) ) deallocate(nemo_e2f)
             allocate( nemo_e2f(nemo_jpiglo,nemo_jpjglo) )
 
+            !--- NEMO masks
             if ( associated(nemo_tmask) ) deallocate(nemo_tmask)
             allocate( nemo_tmask(nemo_jpiglo,nemo_jpjglo) )
             if ( associated(nemo_umask) ) deallocate(nemo_umask)
@@ -3015,6 +2994,7 @@ module com_cpl
             allocate( nemo_fmask(nemo_jpiglo,nemo_jpjglo) )
           endif
           if ( rank == ocn_master .or. my_group%id == id_coupler ) then
+            !--- This is a coupler node or the ocean master
 
             ! Broadcast grid info from ocean root to all coupler tasks
             call bcast_inter(nemo_glamt, ocn_master, "cpl")
@@ -3025,6 +3005,8 @@ module com_cpl
             call bcast_inter(nemo_gphiu, ocn_master, "cpl")
             call bcast_inter(nemo_gphiv, ocn_master, "cpl")
             call bcast_inter(nemo_gphif, ocn_master, "cpl")
+
+            !--- Coupler receives NEMO grid cell scale lengths from ocean
             call bcast_inter(nemo_e1t, ocn_master, "cpl")
             call bcast_inter(nemo_e1u, ocn_master, "cpl")
             call bcast_inter(nemo_e1v, ocn_master, "cpl")
@@ -3033,41 +3015,13 @@ module com_cpl
             call bcast_inter(nemo_e2u, ocn_master, "cpl")
             call bcast_inter(nemo_e2v, ocn_master, "cpl")
             call bcast_inter(nemo_e2f, ocn_master, "cpl")
+      
+            !--- Coupler receives NEMO masks from ocean
             call bcast_inter(nemo_tmask, ocn_master, "cpl")
             call bcast_inter(nemo_umask, ocn_master, "cpl")
             call bcast_inter(nemo_vmask, ocn_master, "cpl")
             call bcast_inter(nemo_fmask, ocn_master, "cpl")
           endif
-        endif
-      else
-        if ( atm_forcing_from_file ) then
-          !--- Hard code nemo_recv_var when reading AGCM boundary conditions from a file
-          !--- and not using nemo so that these variables will be created in 
-          !--- the coupler and are saved to the coupler history file
-          if ( my_group%id == id_coupler ) then
-            nemo_n_recv_var = 15
-            if ( associated(nemo_recv_var) ) deallocate(nemo_recv_var)
-            allocate( nemo_recv_var(nemo_n_recv_var) )
-            nemo_recv_var = (/ "O_OTaux1                        ", &
-                               "O_OTauy1                        ", &
-                               "O_ITaux1                        ", &
-                               "O_ITauy1                        ", &
-                               "O_QsrOce                        ", &
-                               "O_QsrIce                        ", &
-                               "O_QnsOce                        ", &
-                               "O_QnsIce                        ", &
-                               "OIceEvap                        ", &
-                               "OSubMPre                        ", &
-                               "OISubMSn                        ", &
-                               "OOEvaMPr                        ", &
-                               "O_Wind10                        ", &
-                               "O_dQnsdT                        ", &
-                               "O_MSLP                          ", &
-                               "O_Runoff                        " /)
-          endif
-        else
-            write(6,*)"cpl_define_global_parameters: use_nemo = false, but atm_forcing_from_file is ALSO false!"
-            call err_exit("cpl_define_global_parameters",-1)
         endif
       endif
 
@@ -3075,10 +3029,12 @@ module com_cpl
       ! Communicate AGCM variables
       !~~~~~~~~~~~~~~~~~~~~~~~~~~~~
       call bcastGroup(atm_delt,    atm_master, model_communicator)
-      call bcastGroup(atm_kstart,  atm_master, model_communicator)
       call bcastGroup(atm_ksteps,  atm_master, model_communicator)
-      call bcastGroup(atm_kfinal,  atm_master, model_communicator)
-      call bcastGroup(atm_kount,   atm_master, model_communicator)
+      if ( .not. use_gem ) then
+          call bcastGroup(atm_kstart,  atm_master, model_communicator)
+          call bcastGroup(atm_kfinal,  atm_master, model_communicator)
+          call bcastGroup(atm_kount,   atm_master, model_communicator)
+      endif
 
       if ( rank == atm_master .or. my_group%id == id_coupler ) then
 
@@ -3105,39 +3061,46 @@ module com_cpl
 
         if ( my_group%id == id_coupler ) then
           ! Allocate space on coupler tasks
-          if ( associated(atm_grid_cell_area) ) deallocate(atm_grid_cell_area)
-          allocate( atm_grid_cell_area(atm_nlon,atm_nlat) )
-          if ( associated(atm_lon) ) deallocate(atm_lon)
-          allocate( atm_lon(atm_nlon) )
-          if ( associated(atm_lat) ) deallocate(atm_lat)
-          allocate( atm_lat(atm_nlat) )
-
-          ! TODO: move above pointer allocation to here once we start using
-          !     the GEM grid
           if ( use_gem ) then
-            allocate(atm_cell_areas_yin  (atm_nlon  ,atm_nlat  ), &
-                     atm_cell_areas_yang (atm_nlon  ,atm_nlat  ), &
-                     atm_center_lats_yin (atm_nlon  ,atm_nlat  ), &
-                     atm_center_lons_yin (atm_nlon  ,atm_nlat  ), &
-                     atm_corner_lats_yin (atm_nlon+1,atm_nlat+1), &
-                     atm_corner_lons_yin (atm_nlon+1,atm_nlat+1), &
-                     atm_center_lats_yang(atm_nlon  ,atm_nlat  ), &
-                     atm_center_lons_yang(atm_nlon  ,atm_nlat  ), &
-                     atm_corner_lats_yang(atm_nlon+1,atm_nlat+1), &
-                     atm_corner_lons_yang(atm_nlon+1,atm_nlat+1))
+            allocate(atm_cell_areas_yin    (atm_nlon  ,atm_nlat  ), &
+                     atm_cell_areas_yang   (atm_nlon  ,atm_nlat  ), &
+                     atm_panel_weights_yin (atm_nlon  ,atm_nlat  ), &
+                     atm_panel_weights_yang(atm_nlon  ,atm_nlat  ), &
+                     atm_center_lats_yin   (atm_nlon  ,atm_nlat  ), &
+                     atm_center_lons_yin   (atm_nlon  ,atm_nlat  ), &
+                     atm_corner_lats_yin   (atm_nlon+1,atm_nlat+1), &
+                     atm_corner_lons_yin   (atm_nlon+1,atm_nlat+1), &
+                     atm_center_lats_yang  (atm_nlon  ,atm_nlat  ), &
+                     atm_center_lons_yang  (atm_nlon  ,atm_nlat  ), &
+                     atm_corner_lats_yang  (atm_nlon+1,atm_nlat+1), &
+                     atm_corner_lons_yang  (atm_nlon+1,atm_nlat+1), &
+                     atm_fland_yin         (atm_nlon,  atm_nlat  ), &
+                     atm_fland_yang        (atm_nlon,  atm_nlat  ))
+            allocate(atm_panel_weights_yin_1d (atm_nlon*atm_nlat), &
+                     atm_panel_weights_yang_1d(atm_nlon*atm_nlat))
+            if ( use_nemo ) then
+              if ( associated(nemo_tmask_yin) ) deallocate(nemo_tmask_yin)
+              allocate( nemo_tmask_yin( atm_nlon,  atm_nlat ) )
+              if ( associated(nemo_tmask_yang) ) deallocate(nemo_tmask_yang)
+              allocate( nemo_tmask_yang( atm_nlon,  atm_nlat ) )
+              if ( associated(diff_flno_yin) ) deallocate(diff_flno_yin)
+              allocate( diff_flno_yin( atm_nlon,  atm_nlat ) )
+              if ( associated(diff_flno_yang) ) deallocate(diff_flno_yang)
+              allocate( diff_flno_yang( atm_nlon,  atm_nlat ) )
+            endif
           else
+              if ( associated(atm_grid_cell_area) ) deallocate(atm_grid_cell_area)
+              allocate( atm_grid_cell_area(atm_nlon,atm_nlat) )
+              if ( associated(atm_lon) ) deallocate(atm_lon)
+              allocate( atm_lon(atm_nlon) )
+              if ( associated(atm_lat) ) deallocate(atm_lat)
+              allocate( atm_lat(atm_nlat) )
               if ( associated(atm_gwt) ) deallocate(atm_gwt)
               allocate( atm_gwt(atm_nlat) )
           endif
         endif
 
         ! Communicate arrays from AGCM root to all coupler tasks
-        call bcast_inter(atm_grid_cell_area, atm_master, "cpl")
-        call bcast_inter(atm_lon, atm_master, "cpl")
-        call bcast_inter(atm_lat, atm_master, "cpl")
-
-        ! TODO: move the above communication into the branching once we
-        !     start using the GEM grid
         if ( use_gem ) then
           call bcast_inter(atm_cell_areas_yin, atm_master, "cpl")
           call bcast_inter(atm_cell_areas_yang, atm_master, "cpl")
@@ -3150,49 +3113,44 @@ module com_cpl
           call bcast_inter(atm_corner_lats_yang, atm_master, "cpl")
           call bcast_inter(atm_corner_lons_yang, atm_master, "cpl")
         else
+          call bcast_inter(atm_grid_cell_area, atm_master, "cpl")
+          call bcast_inter(atm_lon, atm_master, "cpl")
+          call bcast_inter(atm_lat, atm_master, "cpl")
           call bcast_inter(atm_gwt, atm_master, "cpl")
         endif
       endif
 
-      ! LISTS DEFINING WHAT THE AGCM WILL SEND AND RECEIVE
-      ! (for some reason we give this to all mpi tasks)
-      ! - send list
-      call bcastGroup(atm_n_send_var, atm_master, model_communicator)
-      if ( atm_n_send_var > 0 ) then
-        if ( my_group%id /= id_atmosphere ) then
-          !--- These field names are defined in the agcm so only allocate
-          !--- when we are not in the agcm
-          if ( associated(atm_send_var) ) deallocate(atm_send_var)
-          allocate( atm_send_var(atm_n_send_var) )
-        endif
-
-      endif
-
       !--- Land mask from the AGCM
-      ! TEMPORARILY REMOVE THE THE FLND COMMUNICATION FOR GEM
-      if ( ( rank == cpl_master ) .and. ( .not. use_gem ) ) then
-        !--- Only the coupler gets the atm land mask
+      if ( rank == cpl_master ) then
+        !--- Only the coupler gets the atm land mask and panel weights
+        if ( use_gem ) then
+            call recv_data_rec(atm_fland_yin,  ibuf, atm_master, "FLND_atm_yin", verbosity=cpl_verbosity)
+            call recv_data_rec(atm_fland_yang, ibuf, atm_master, "FLND_atm_yang", verbosity=cpl_verbosity)
+            call recv_data_rec(atm_panel_weights_yin,  ibuf, atm_master, "GMSK_atm_yin", verbosity=cpl_verbosity)
+            call recv_data_rec(atm_panel_weights_yang, ibuf, atm_master, "GMSK_atm_yang", verbosity=cpl_verbosity)
+            atm_panel_weights_yin_1d  = reshape(atm_panel_weights_yin (1:atm_nlon, 1:atm_nlat), (/atm_nlon*atm_nlat/))
+            atm_panel_weights_yang_1d = reshape(atm_panel_weights_yang(1:atm_nlon, 1:atm_nlat), (/atm_nlon*atm_nlat/))
+        else
+            if ( associated(atm_lmask) ) deallocate(atm_lmask)
+            allocate( atm_lmask((nlon_a+olap_a)*nlat_a) )
 
-        if ( associated(atm_lmask) ) deallocate(atm_lmask)
-        allocate( atm_lmask((nlon_a+olap_a)*nlat_a) )
+            !--- Receive the fractional land mask from the atm
+            if ( associated(atm_fland) ) deallocate(atm_fland)
+            allocate( atm_fland(size(atm_lmask)) )
+            call recv_data_rec(atm_fland, ibuf, atm_master, "FLND_atm", verbosity=1_8)
 
-        !--- Receive the fractional land mask from the atm
-        if ( associated(atm_fland) ) deallocate(atm_fland)
-        allocate( atm_fland(size(atm_lmask)) )
-        call recv_data_rec(atm_fland, ibuf, atm_master, "FLND_atm", dbg=1)
+            !--- atm_lmask is zero in grid cells where there is no land
+            !--- and one in grid cells where there is some land
+            atm_lmask = 1.0_8
+            where (atm_fland <= 0.0_8) atm_lmask = 0.0_8
 
-        !--- atm_lmask is zero in grid cells where there is no land
-        !--- and one in grid cells where there is some land
-        atm_lmask = 1.0_8
-        where (atm_fland <= 0.0_8) atm_lmask = 0.0_8
-
-        !--- Assign atm_cv_lmask based on the fractional land mask recieved from the atm
-        if ( associated(atm_cv_lmask) ) deallocate(atm_cv_lmask)
-        allocate( atm_cv_lmask(size(atm_lmask)) )
-        atm_cv_lmask = 0
-        where ( atm_fland >= 1.0_8 ) atm_cv_lmask = 2
-
-      endif
+            !--- Assign atm_cv_lmask based on the fractional land mask recieved from the atm
+            if ( associated(atm_cv_lmask) ) deallocate(atm_cv_lmask)
+            allocate( atm_cv_lmask(size(atm_lmask)) )
+            atm_cv_lmask = 0
+            where ( atm_fland >= 1.0_8 ) atm_cv_lmask = 2
+        end if
+      end if
     end subroutine cpl_define_global_parameters
 
     !> Determine data record size and tag, given the record name
