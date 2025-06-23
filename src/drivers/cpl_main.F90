@@ -7,6 +7,9 @@ program cpl_main
 
   implicit none
 
+  integer :: seconds_per_day = 86400
+  real(kind=dp)             :: fractional_days
+
   !===============================================================================
   !===============================================================================
 
@@ -314,7 +317,11 @@ program cpl_main
 
   !--- Write variables read from the coupler restart to the history file
   cpl_elapsed_time_secs = 0
-  call history_write(cpl_hist_file_name, cpl_clock)
+  call history_write(cpl_hist_file_name, &
+                      days_since_sim_start = 0.0_dp, &
+                      date_of_sim_start = time_string, &
+                      write_variable_correction = .false., &
+                      write_srcdst_frac = .false. )
   if ( use_nemo ) then
     call validate_land_fraction_spectral()
   endif
@@ -444,7 +451,13 @@ program cpl_main
 
     if ( write_cpl_output ) then
        call wall_time("write history", reset=.true.)
-       call history_write(cpl_hist_file_name, cpl_clock)
+       !call history_write(cpl_hist_file_name, cpl_clock)
+       fractional_days = real(cpl_elapsed_time_secs,dp)/real(seconds_per_day,dp)
+       call history_write(cpl_hist_file_name, &
+                          days_since_sim_start = fractional_days, &
+                          write_variable_correction = .false. , &
+                          write_srcdst_frac = .false. )
+
        call wall_time("write history", verbose=0)
        call wall_time("cpl time step", verbose=0)
     endif
