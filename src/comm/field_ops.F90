@@ -1097,7 +1097,7 @@ module field_ops
                                               & 'hc_global_deltat=',hc_global_deltat,                            &
                                               & ' ,qns_global_sum[org/corr] =',sum(area_data*tmp_target_field3)/sum(area_data),      &
                                               & sum(area_data*nemo_target_field)/sum(area_data)
-                call flush(6)
+                flush(6)
             endif
       
             !Store O_QnsMix again (Pop last record to not have double the data )
@@ -1226,7 +1226,8 @@ module field_ops
                                   use_dst_mask  = mono_dest_var_info%regrid%use_dst_mask, &
                                   missing_value = 0.0_8, & 
                                   src_dynmask_value=src_dynmask_local, &
-                                  dst_dynmask_value=dst_dynmask_local)
+                                  dst_dynmask_value=dst_dynmask_local, &
+                                  verbosity = cpl_verbosity)
 
                 !~~~~~~~~~~~~~~~~~~~~~
                 ! Regrid Yang -> Orca
@@ -1242,7 +1243,8 @@ module field_ops
                                   use_dst_mask  = mono_dest_var_info%regrid%use_dst_mask, &
                                   missing_value = 0.0_8, & 
                                   src_dynmask_value=src_dynmask_local, &
-                                  dst_dynmask_value=dst_dynmask_local)
+                                  dst_dynmask_value=dst_dynmask_local, &
+                                  verbosity = cpl_verbosity)
 
                 !~~~~~~~~~~~~~~~~~~~~~~~
                 ! Get/derive correction
@@ -1250,7 +1252,7 @@ module field_ops
                 call get_yyg_seam_correction(dst_var_info   = mono_dest_var_info, &
                                              yin_src_var    = yin_src_info_var, &
                                              yang_src_var   = yang_src_info_var, &
-                                             ocn_size       = mono_fld_size, &
+                                             dst_size       = mono_fld_size, &
                                              atm_size       = atm_fld_size, &
                                              correction     = seam_correction, &
                                              yyg_crctn_type = yyg_crctn_type)
@@ -1273,7 +1275,7 @@ module field_ops
                 !~~~~~~~~~~
                 deallocate(mono_yin_contribution)
                 deallocate(mono_yang_contribution)
-                deallocate(monm_correction)
+                deallocate(seam_correction)
             end subroutine local_yinyang2monogrid
 
             subroutine preprocess_yyg_fields( inp_yin_fld, inp_yang_fld, pp_yin_fld, pp_yang_fld, arr_size, &
@@ -1370,7 +1372,7 @@ module field_ops
                     crctn_var_info%long_name = ""
                     crctn_var_info%units     = ""
                     crctn_var_info%tag       = cpl_var_new_tag(100)
-                    call add_cpl_var(crctn_var_info, exists = 2) ! abort if name exists
+                    call add_cpl_var(crctn_var_info, exists = 2, verbosity=cpl_verbosity) ! abort if name exists
                 end if
 
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1407,7 +1409,8 @@ module field_ops
                                               norm_type     = crctn_var_info%regrid%norm_opt, &
                                               use_src_mask  = crctn_var_info%regrid%use_src_mask, &
                                               use_dst_mask  = crctn_var_info%regrid%use_dst_mask, &
-                                              missing_value = 0.0_8)
+                                              missing_value = 0.0_8, &
+                                              verbosity = cpl_verbosity)
 
                             ! --- Yan portion
                             call regrid_Field(src_name      = "GMSK_atm_yang", &
@@ -1420,7 +1423,8 @@ module field_ops
                                               norm_type     = crctn_var_info%regrid%norm_opt, &
                                               use_src_mask  = crctn_var_info%regrid%use_src_mask, &
                                               use_dst_mask  = crctn_var_info%regrid%use_dst_mask, &
-                                              missing_value = 0.0_8)
+                                              missing_value = 0.0_8, &
+                                              verbosity = cpl_verbosity)
                         case("full_seam_ones")
                             ! Remap a field of ones to get the seam correction
                             !   Note that we need to use registered source vars
@@ -1439,7 +1443,8 @@ module field_ops
                                               norm_type     = crctn_var_info%regrid%norm_opt, &
                                               use_src_mask  = crctn_var_info%regrid%use_src_mask, &
                                               use_dst_mask  = crctn_var_info%regrid%use_dst_mask, &
-                                              missing_value = 0.0_8)
+                                              missing_value = 0.0_8, &
+                                              verbosity = cpl_verbosity)
 
                             ! --- Yan portion
                             call regrid_Field(src_name      = yang_src_var, &
@@ -1452,7 +1457,8 @@ module field_ops
                                               norm_type     = crctn_var_info%regrid%norm_opt, &
                                               use_src_mask  = crctn_var_info%regrid%use_src_mask, &
                                               use_dst_mask  = crctn_var_info%regrid%use_dst_mask, &
-                                              missing_value = 0.0_8)
+                                              missing_value = 0.0_8, &
+                                              verbosity = cpl_verbosity)
 
 
                         case default
@@ -1590,14 +1596,16 @@ module field_ops
                                   dst_mask_values = (/0/), &
                                   src_grid_id = id_river_grid, &
                                   dst_grid_id = id_ocn_grid, &
-                                  create = .true.)
+                                  create = .true., &
+                                  verbosity = cpl_verbosity)
 
               ! -- execute River Grid -> OCN
               allocate( tmp_target_field3(max(size_rvr_grid,size_ocn_grid)) )
               tmp_target_field3(:) = 0
               tmp_target_field3(1:size_rvr_grid) = reshape(output_ocean_flux, (/size_rvr_grid/))
               call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = tmp_target_field3, &
-                                      src_olap = 0, dst_olap = olap_o, missing_value = 0.0_dp)
+                                      src_olap = 0, dst_olap = olap_o, missing_value = 0.0_dp, &
+                                      verbosity = cpl_verbosity)
 
               ! Store in wrk2 to be stored below
               allocate( nemo_field(size_ocn_grid) )
@@ -1768,7 +1776,7 @@ module field_ops
         store_time_seconds  = cpl_elapsed_time_secs
 
         ! Loop over all coupler to atmosphere variables, producing fields
-        !   on each grid.
+        !   on each grid, and putting them into storage
         do i = 1, n_cpl2atm
             if ( is_yang_field(cpl2atm_name(i)) ) then
                 ! skip yang fields, as they get prepped alongside yin fields
@@ -1885,10 +1893,10 @@ module field_ops
             !   but work should be done to assess the need
             call local_orca2yinyang(src_info_var     = src_info_varname,  &
                                     src_fld_name     = src_field_name,    &
-                                    src_fld          = nemo_src_fld,    &
-                                    yin_fld          = yin_target_fld,  &
+                                    src_fld          = nemo_src_fld,      &
+                                    yin_fld          = yin_target_fld,    &
                                     yin_fld_name     = yin_output_name,   &
-                                    yang_fld         = yang_target_fld, &
+                                    yang_fld         = yang_target_fld,   &
                                     yang_fld_name    = yang_output_name,  &
                                     correct_neg2zero = correct_negative_to_zero, & 
                                     src_dynmask_value = src_dynmask_local, &
@@ -1980,11 +1988,15 @@ module field_ops
                     dst_dynmask_local=HUGE(dst_dynmask_local) 
                 endif
 
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Get destination variable information to set the regrid options
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 yin_dest_var_info   = find_cpl_vinfo(name = trim(yin_fld_name))
                 yang_dest_var_info  = find_cpl_vinfo(name = trim(yang_fld_name))
 
+                !~~~~~~~~~~~~~~~~~~~~
                 ! Regrid to Yin grid
+                !~~~~~~~~~~~~~~~~~~~~
                 call regrid_Field(src_name = src_info_var, src_data = src_fld, src_fld_name = src_fld_name, &
                                   dst_name = yin_fld_name, dst_data = yin_fld, &
                                   method        = yin_dest_var_info%regrid%method, &
@@ -1993,9 +2005,12 @@ module field_ops
                                   use_dst_mask  = yin_dest_var_info%regrid%use_dst_mask, &
                                   missing_value = 0.0_8, & 
                                   src_dynmask_value=src_dynmask_local, &
-                                  dst_dynmask_value=dst_dynmask_local)
+                                  dst_dynmask_value=dst_dynmask_local, &
+                                  verbosity = cpl_verbosity)
 
+                !~~~~~~~~~~~~~~~~~~~~
                 ! Regrid to Yang grid
+                !~~~~~~~~~~~~~~~~~~~~
                 call regrid_Field(src_name = src_info_var, src_data = src_fld, src_fld_name = src_fld_name, &
                                   dst_name = yang_fld_name, dst_data = yang_fld, &
                                   method        = yang_dest_var_info%regrid%method, &
@@ -2004,7 +2019,8 @@ module field_ops
                                   use_dst_mask  = yang_dest_var_info%regrid%use_dst_mask, &
                                   missing_value = 0.0_8, & 
                                   src_dynmask_value=src_dynmask_local, &
-                                  dst_dynmask_value=dst_dynmask_local)
+                                  dst_dynmask_value=dst_dynmask_local, &
+                                  verbosity = cpl_verbosity)
 
 
                 ! If desired, correct negative values to 0
@@ -2727,6 +2743,8 @@ module field_ops
                   call ncdf_close(fid)
                   nrec=1
                 endif
+
+
                 ! Regrid agcm runoff values to river routing grid
                 ! -- get arrays of runoff over land
                 nwrds = store_readRecord("ROFO_atm", atm_gid, wrk1, idx=-1)
@@ -2839,6 +2857,7 @@ module field_ops
 
                 !--- Interpolate this onto the OCN grid
                 call local_regrid_Field("RIVO_atm", wrk1, "O_Runoff", wrk2, src_fld_name)
+
             end if
 
             if ( size(wrk2) /= nemo_jpiglo*nemo_jpjglo ) then
@@ -2860,7 +2879,8 @@ module field_ops
             rnf_tmask = nemo_tmask
             rnf_area  = nemo_e1t * nemo_e2t
 
-            write(stdout,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
+            write(stdout,'(2(a,g18.8))')"O_Runoff: Before runoff_spreading min=", &
+                    minval(wrk2),"  max=",maxval(wrk2)
 
             rnf_in = reshape(wrk2, (/nemo_jpiglo,nemo_jpjglo/) )
             if ( use_runoff_spreading ) then
@@ -2870,7 +2890,8 @@ module field_ops
             endif
             wrk2 = reshape(rnf_out, (/nemo_jpiglo*nemo_jpjglo/) )
 
-            write(stdout,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=",minval(wrk2),"  max=",maxval(wrk2)
+            write(stdout,'(2(a,g18.8))')"O_Runoff:  After runoff_spreading min=", &
+                    minval(wrk2),"  max=",maxval(wrk2)
             flush(stdout)
 
             !--- Clean up
@@ -3024,7 +3045,7 @@ module field_ops
             write(stderr,'(3a)') &
               curr_method, ': Unknown field name --> ',trim(cpl2ocn_name(idx1)),' <--'
             flush(stderr)
-            call xit(curr_method,-1)
+            call err_exit(curr_method,-1)
         end select
 
         if ( verbose > 5 ) then
@@ -3095,7 +3116,7 @@ module field_ops
          if ( verbose > 0 ) then
            write(6,'(3(a,g18.8),g18.8)')'prepare_nemo_fields: hc_global_sum =', hc_global_sum/sum(area_data), & 
             & 'hc_global_deltat=',hc_global_deltat,'qns_global_sum[org/corr] = ',sum(area_data*wrk3)/sum(area_data), sum(area_data*wrk4)/sum(area_data)
-           call flush(6)
+           flush(6)
          endif
 
          !Store O_QnsMix again (Pop last record to not have double the data )
@@ -3534,7 +3555,8 @@ module field_ops
                               src_fld_name    = trim(local_src_fld_name),     &
                               missing_value   = 0.0_8,                        &
                               src_dynmask_value=src_dynmask_local,            &
-                              dst_dynmask_value=dst_dynmask_local)
+                              dst_dynmask_value=dst_dynmask_local,            &
+                              verbosity = cpl_verbosity)
     end subroutine local_regrid_field
 
     subroutine replace_field(name, nt, wrk)
