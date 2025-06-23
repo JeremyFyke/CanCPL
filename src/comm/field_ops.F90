@@ -2857,17 +2857,6 @@ module field_ops
                                     create = .true., &
                                     verbosity = cpl_verbosity)
 
-                ! -- execute River Grid -> OCN
-                work_buff(:) = 0
-                ! divise by the ocean_fraction_mask to now be in m² of ocean (fout is in m² of grid cell).
-                where (river_grid_flno_mask.ne.0.) output_ocean_flux=output_ocean_flux/river_grid_flno_mask
-                work_buff(1:size_rvr_grid) = reshape(output_ocean_flux, (/size_rvr_grid/))
-                call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = work_buff, &
-                                        src_olap = 0, dst_olap = olap_o, missing_value = 0.0_dp,
-                                        verbosity = cpl_verbosity)
-
-
-
                 ! -----------------------------------------
                 ! save the riv fields in the history file
                 ! 
@@ -2989,7 +2978,6 @@ module field_ops
               src_fld_name = "sqrt(OUFS_atm^2+OVFS_atm^2)"
 
             else
-              write(stderr,*) curr_method, ": Unable to process O_TauMod."
               write(stderr,*) curr_method, ": Neither UFSO_atm nor OUFS_atm exist in storage."
               call xit(curr_method,-2)
             endif
