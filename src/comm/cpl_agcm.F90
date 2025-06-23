@@ -254,7 +254,7 @@ module cpl_agcm
         flnd_info = find_cpl_vinfo( name = "FLND_atm" )
         flnd_tag_array(1) = flnd_info%tag
         flnd_tag_array(2) = flnd_info%tag
-        flnd_tag_array(2) = flnd_info%size
+        flnd_tag_array(3) = flnd_info%size
 
         ! send
         CALL MPI_PUTGGB2(FLNDPAK,atm_nlon+1,ILAT,0,0,1,0, &
