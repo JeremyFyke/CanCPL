@@ -1338,7 +1338,7 @@ module field_ops
                 type(cpl_vinfo_t), intent(in) :: dst_var_info
                 character(*),      intent(in) :: yin_src_var
                 character(*),      intent(in) :: yang_src_var
-                integer,           intent(in) :: dst_size
+                integer(kind=4),   intent(in) :: dst_size
                 integer,           intent(in) :: atm_size
                 character(*),      intent(in) :: yyg_crctn_type
 
@@ -2604,20 +2604,6 @@ module field_ops
           case ("O_dQnsdT")
             !--- non-Solar sensitivity over ice (jpr_dqnsdt=27)
             !--- Interpolated from AGCM variable SLIM_atm
-
-            ! Use or not the dynamic mask 
-            ! Using INDEX as a way to detect the substring 'dyn_ice_mask' in ocean_regrid_methods%ice_sens
-            ! (could be 'binilear_dyn_ice_mask, conservative_dyn_ice_mask, etc)
-            IF (INDEX(ocean_regrid_methods%ice_sens,'dyn_ice_mask').ne.0) then 
-                ! 0.0_8 is used as the masked value for O_dQnsdT because the non-Solar sensitivity
-                ! cannot physically be zeros (SLIM is proportionnal to the air density). 
-                local_src_dynmask_value=0.0_8
-                local_dst_dynmask_value=0.0_8
-            ELSE
-                ! huge() mean dynamic mask disabled
-                local_src_dynmask_value=huge(local_src_dynmask_value) 
-                local_dst_dynmask_value=huge(local_dst_dynmask_value)
-            ENDIF
 
             !--- Get field data from internal storage
             nwrds = store_readRecord("SLIM_atm", atm_gid, wrk1, idx=-1)

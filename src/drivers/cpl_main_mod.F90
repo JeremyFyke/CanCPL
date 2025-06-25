@@ -22,7 +22,8 @@ module cpl_main_mod
   use com_cpl,  only : nlon_i, nlat_i, olap_i
   use com_cpl,  only : init_common_coupler_parameters
   use com_cpl,  only : stdout, stdin, stderr
-  use com_cpl,  only : cpl_verbosity
+  use com_cpl,  only : dp, sp, idp, isp
+  use com_cpl,  only : cpl_verbosity, err_exit
 
   ! TODO: assess placement of these various things and see if we can better organize things
   use com_cpl,      only : cpl_river_route

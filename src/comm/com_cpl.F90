@@ -256,7 +256,7 @@ module com_cpl
     integer :: nlat
 
     !> The number of overlapping longitudes
-    integer :: olap
+    integer(kind=4) :: olap
 
     !> The number of instances of this field to be passed sequentially
     integer :: ncopy
@@ -686,6 +686,8 @@ module com_cpl
   !! FIXME: NOT YET SUPPORTED
   integer(kind=8), public :: specified_bc_years_in_loop = 0
 
+  logical, public :: write_history = .false.
+  logical, public :: write_history_river = .false.
   integer(kind=8), public :: cpl_verbosity = 0
 
   ! Options used to reproduce the CMIP6 p2 or p1 variants of CanESM5

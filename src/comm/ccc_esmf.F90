@@ -3752,8 +3752,8 @@ module ccc_esmf
                                 src_gavg, dst_gavg, verbosity)
       implicit none
       integer, intent(in)  :: id_regrid
-      integer, intent(in)  :: src_olap
-      integer, intent(in)  :: dst_olap
+      integer(kind=4), intent(in)  :: src_olap
+      integer(kind=4), intent(in)  :: dst_olap
       real(ESMF_KIND_R8), intent(inout)  :: wrk(:)
       real(ESMF_KIND_R8), intent(in), optional :: missing_value
       logical, intent(in), optional :: renormalize_destarea
