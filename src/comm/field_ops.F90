@@ -2086,7 +2086,6 @@ module field_ops
       real(kind=8), dimension(:,:), pointer :: rnf_out   => null()
       real(kind=8), dimension(:,:), pointer :: rnf_tmask => null()
       real(kind=8), dimension(:,:), pointer :: rnf_area  => null()
-      real(ESMF_KIND_R8) :: local_src_dynmask_value,local_dst_dynmask_value
       real(kind=8), dimension(:)  , pointer :: area_data => null()
       real(kind=8), allocatable, dimension(:,:) :: glo_tmask 
       real hc_global_sum, hc_global_deltat
@@ -2588,34 +2587,20 @@ module field_ops
             !--- non-Solar sensitivity over ice (jpr_dqnsdt=27)
             !--- Interpolated from AGCM variable SLIM_atm
 
-            ! Use or not the dynamic mask 
-            ! Using INDEX as a way to detect the substring 'dyn_ice_mask' in ocean_regrid_methods%ice_sens
-            ! (could be 'binilear_dyn_ice_mask, conservative_dyn_ice_mask, etc)
-            ! IF (INDEX(ocean_regrid_methods%ice_sens,'dyn_ice_mask').ne.0) then 
-                ! 0.0_8 is used as the masked value for O_dQnsdT because the non-Solar sensitivity
-                ! cannot physically be zeros (SLIM is proportionnal to the air density). 
-                local_src_dynmask_value=0.0_8
-                local_dst_dynmask_value=0.0_8
-            ! ELSE
-            !     ! huge() mean dynamic mask disabled
-            !     local_src_dynmask_value=huge(local_src_dynmask_value) 
-            !     local_dst_dynmask_value=huge(local_dst_dynmask_value)
-            ! ENDIF
-
             !--- Get field data from internal storage
             nwrds = store_readRecord("SLIM_atm", atm_gid, wrk1, idx=-1)
             call  ReadRecord_nemo_err("SLIM_atm", -1)
 
             !--- Interpolate this onto the OCN grid
             call local_regrid_Field("SLIM_atm", wrk1, "O_dQnsdT", wrk2, src_fld_name, & 
-                src_dynmask_value=local_src_dynmask_value, dst_dynmask_value=local_dst_dynmask_value )
+                src_dynmask_value=0.0_8, dst_dynmask_value=0.0_8 )
 
             if ( store_GetIndex("SLIMlw_atm", anygid) > 0 ) then
               !--- Also interpolate component terms of O_dQnsdT that are passed from the atm
               nwrds = store_readRecord("SLIMlw_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
                 call local_regrid_Field("SLIMlw_atm", wrk1, "O_dQlwdT", wrk3, src_fld_name, & 
-                src_dynmask_value=local_src_dynmask_value, dst_dynmask_value=local_dst_dynmask_value  )
+                src_dynmask_value=0.0_8, dst_dynmask_value=0.0_8  )
                 gid = filter_group_ID("O_dQlwdT", atm_gid)
                 call store_AppendRecord("O_dQlwdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
               endif
@@ -2625,7 +2610,7 @@ module field_ops
               nwrds = store_readRecord("SLIMsh_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
                 call local_regrid_Field("SLIMsh_atm", wrk1, "O_dQshdT", wrk3, src_fld_name, &
-                src_dynmask_value=local_src_dynmask_value, dst_dynmask_value=local_dst_dynmask_value  )
+                src_dynmask_value=0.0_8, dst_dynmask_value=0.0_8  )
                 gid = filter_group_ID("O_dQshdT", atm_gid)
                 call store_AppendRecord("O_dQshdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
               endif
@@ -2635,7 +2620,7 @@ module field_ops
               nwrds = store_readRecord("SLIMlh_atm", atm_gid, wrk1, idx=-1)
               if ( nwrds > 0 ) then
                 call local_regrid_Field("SLIMlh_atm", wrk1, "O_dQlhdT", wrk3, src_fld_name, & 
-                src_dynmask_value=local_src_dynmask_value, dst_dynmask_value=local_dst_dynmask_value  )
+                src_dynmask_value=0.0_8, dst_dynmask_value=0.0_8  )
                 gid = filter_group_ID("O_dQlhdT", atm_gid)
                 call store_AppendRecord("O_dQlhdT", gid, wrk3, create=.true., verbosity=cpl_verbosity)
               endif
