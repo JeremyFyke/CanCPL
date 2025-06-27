@@ -246,9 +246,6 @@ module cpl_agcm
         !--- Initialize coupler variables, broadcast atm variables
         call cpl_initialize_events()
 
-        !--- Temporary space for the following transfer
-        allocate( gll((atm_nlon+1)*ilat) )
-
         !--- Send the AGCM fractional land mask to the coupler
         ! First define the tag array for legacy communication routine
         flnd_info = find_cpl_vinfo( name = "FLND_atm" )
@@ -256,12 +253,8 @@ module cpl_agcm
         flnd_tag_array(2) = flnd_info%tag
         flnd_tag_array(3) = flnd_info%size
 
-        ! send
-        CALL MPI_PUTGGB2(FLNDPAK,atm_nlon+1,ILAT,0,0,1,0, &
-                         NC4TO8("FLND"),1,GLL,WRKS, &
-                         flnd_tag_array)
-
-        deallocate( gll )
+       !--- Send the AGCM fractional land mask to the coupler
+        CALL MPI_PUTGGB2(FLNDPAK,atm_nlon+1,ilat,nlatx,0,1,1,flnd_tag_array)
 
         !--- Broadcast the initial date and time from the coupler to all tasks
         call bcastGroup(cpl_time_string, cpl_master, model_communicator)
