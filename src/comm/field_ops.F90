@@ -1083,12 +1083,13 @@ module field_ops
 
             ! Calculate temperature change, Delta t, such that increasing Rain by Delta t
             ! and decreasing Evap by Delta t would cause zero heat fluxes due to E-P-R.
-            hc_global_deltat = (hc_global_sum / rcp) / sum(area_data*(tmp_target_field1+tmp_target_field2))
+            tmp_target_field1=tmp_target_field1+tmp_target_field2 ! P+E total heat content
+            hc_global_deltat = (hc_global_sum / rcp) / sum(area_data*tmp_target_field1)
 
             ! Change O_QnsMix by the heat of Rain at +Delta t and Evap at -Delta t,
             ! so Rain enters SST + Delta t and Evap removes at SST - Delta t.
             rec_size = store_readRecord("O_QnsMix", atm_gid, tmp_target_field3, idx=-1)
-            nemo_target_field = tmp_target_field3 + ( hc_global_deltat * rcp * (tmp_target_field2 + tmp_target_field1) )
+            nemo_target_field = tmp_target_field3 + ( hc_global_deltat * rcp * tmp_target_field1 )
 
             if ( verbose > 0 ) then
                 write(6,'(a,3(a,g18.8),g18.8)') curr_method,': hc_global_sum =', hc_global_sum/sum(area_data),   &
@@ -1101,6 +1102,12 @@ module field_ops
             !Store O_QnsMix again (Pop last record to not have double the data )
             call store_PopRecord('O_QnsMix', atm_gid)
             call store_AppendRecord('O_QnsMix', atm_gid, nemo_target_field, verbosity=cpl_verbosity)
+            !Correct O_QnsIce using OIceFrc
+            rec_size = store_readRecord("O_QnsIce", atm_gid, tmp_target_field3, idx=-1)
+            rec_size = store_readRecord("OIceFrc", ocn_gid, tmp_target_field2, idx=-1)
+            nemo_target_field = tmp_target_field3 + ( hc_global_deltat * rcp * tmp_target_field1 ) * tmp_target_field2
+            call store_PopRecord('O_QnsIce', atm_gid)
+            call store_AppendRecord('O_QnsIce', atm_gid, nemo_target_field, verbosity=cpl_verbosity)
             !--- Clean up
             if ( associated(tmp_target_field1) ) deallocate(tmp_target_field1)
             if ( associated(tmp_target_field2) ) deallocate(tmp_target_field2)
