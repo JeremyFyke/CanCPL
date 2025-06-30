@@ -3,7 +3,12 @@ program cpl_main
   !--- Driver for the CCCma climate model coupler
   !****************************************************************
   use cpl_main_mod
+  use ccc_esmf, only : validate_land_fraction_spectral
+
   implicit none
+
+  integer :: seconds_per_day = 86400
+  real(kind=dp)             :: fractional_days
 
   !===============================================================================
   !===============================================================================
@@ -312,7 +317,14 @@ program cpl_main
 
   !--- Write variables read from the coupler restart to the history file
   cpl_elapsed_time_secs = 0
-  call history_write(cpl_hist_file_name, cpl_clock)
+  call history_write(cpl_hist_file_name, &
+                      days_since_sim_start = 0.0_dp, &
+                      date_of_sim_start = time_string, &
+                      write_variable_correction = .false., &
+                      write_srcdst_frac = .false. )
+  if ( use_nemo ) then
+    call validate_land_fraction_spectral()
+  endif
 
   call wall_time("start-up")
 
@@ -378,7 +390,7 @@ program cpl_main
       ibuf(8) = 1
       write(stdout,*)"=== cpl_main: Stop Time: xbuf = ",xbuf(1:8)
       flush(stdout)
-      call send_data_rec(xbuf, ibuf, atm_master, "MSG", dbg=1)
+      call send_data_rec(xbuf, ibuf, atm_master, "MSG", verbosity=cpl_verbosity)
 
       !--- Exit the time loop
       exit TIME_LOOP
@@ -439,7 +451,13 @@ program cpl_main
 
     if ( write_history ) then
        call wall_time("write history", reset=.true.)
-       call history_write(cpl_hist_file_name, cpl_clock)
+       !call history_write(cpl_hist_file_name, cpl_clock)
+       fractional_days = real(cpl_elapsed_time_secs,dp)/real(seconds_per_day,dp)
+       call history_write(cpl_hist_file_name, &
+                          days_since_sim_start = fractional_days, &
+                          write_variable_correction = .false. , &
+                          write_srcdst_frac = .false. )
+
        call wall_time("write history", verbose=0)
        call wall_time("cpl time step", verbose=0)
     endif

@@ -256,7 +256,7 @@ module com_cpl
     integer :: nlat
 
     !> The number of overlapping longitudes
-    integer :: olap
+    integer(kind=4) :: olap
 
     !> The number of instances of this field to be passed sequentially
     integer :: ncopy
@@ -473,6 +473,10 @@ module com_cpl
   real(kind=8), pointer, public :: diff_flno_yin(:,:)   !< land mask diff (atm - ocn) on the yin grid
   real(kind=8), pointer, public :: diff_flno_yang(:,:)  !< land mask diff (atm - ocn) the yang grid
 
+ !--- nemo_tmask remapped to spectral for verification
+  real(kind=8), pointer, public :: nemo_tmask_spc(:,:)  !< Ocean/land mask on the spectral grid
+  real(kind=8), pointer, public :: diff_flno_spc(:,:)   !< land mask diff (atm - ocn) on the spectral grid
+
   integer(kind=4), save, public :: nemo_n_send_var=0
   character(32),   pointer, public :: nemo_send_var(:) !< A list of variable names sent from NEMO to the coupler
                                                        !! This list is defined at run time in nemo subroutine
@@ -562,6 +566,9 @@ module com_cpl
 
   !> atm_fland is the fractional land mask that is used in the agcm (0..1)
   real(kind=8), pointer, public :: atm_fland(:)
+  
+  !> 2d field used for consistency check of land mask
+  real(kind=8), pointer, public :: atm_flno_2d(:,:)
 
   !> atm_cv_lmask is a "conservative" land mask the is 0 over cells that are
   !! all or partial water and 2 over cells that are land only, determined
@@ -679,6 +686,8 @@ module com_cpl
   !! FIXME: NOT YET SUPPORTED
   integer(kind=8), public :: specified_bc_years_in_loop = 0
 
+  logical, public :: write_history = .false.
+  logical, public :: write_history_river = .false.
   integer(kind=8), public :: cpl_verbosity = 0
 
   ! Options used to reproduce the CMIP6 p2 or p1 variants of CanESM5
@@ -802,10 +811,10 @@ module com_cpl
         case ( 360,1440)
           !--- These are expected values
         case default
-          write(6,'(a,i8,a,i4)') &
+          write(stderr,'(a,i8,a,i4)') &
             'init_common_coupler_parameters: Invalid number of longitudes nlon_o = ',nlon_o, &
             '  on rank ', current_rank
-          flush(6)
+          flush(stderr)
           call err_exit("init_common_coupler_parameters",-4)
       end select
 
@@ -813,10 +822,10 @@ module com_cpl
         case ( 331, 1206)
           !--- These are expected values
         case default
-          write(6,'(a,i8,a,i4)') &
+          write(stderr,'(a,i8,a,i4)') &
             'init_common_coupler_parameters: Invalid number of latitudes nlat_o = ',nlat_o, &
             '  on rank ', current_rank
-          flush(6)
+          flush(stderr)
           call err_exit("init_common_coupler_parameters",-5)
       end select
 
@@ -3087,6 +3096,15 @@ module com_cpl
               allocate( atm_lat(atm_nlat) )
               if ( associated(atm_gwt) ) deallocate(atm_gwt)
               allocate( atm_gwt(atm_nlat) )
+
+              if ( use_nemo ) then
+                if ( associated(nemo_tmask_spc) ) deallocate(nemo_tmask_spc)
+                allocate( nemo_tmask_spc( nlon_a,  nlat_a ) )
+                if ( associated(diff_flno_spc) ) deallocate(diff_flno_spc)
+                allocate( diff_flno_spc( nlon_a,  nlat_a ) )
+                if ( associated(atm_flno_2d) ) deallocate(atm_flno_2d)
+                allocate( atm_flno_2d( nlon_a,  nlat_a ) )
+              endif
           endif
         endif
 
