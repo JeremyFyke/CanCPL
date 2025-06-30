@@ -710,7 +710,7 @@ module com_cpl
         sim_stop_year, sim_stop_month, sim_stop_day,  sim_stop_hour, sim_stop_min, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, balance_hc_watermass, &
         cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, write_history, &
-        yyg_correction_type, cpl_river_route, write_history_river, use_routehandle_files, cpl_river_route, &
+        yyg_correction_type, cpl_river_route, write_history_river, use_routehandle_files, &
         use_runoff_spreading
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
