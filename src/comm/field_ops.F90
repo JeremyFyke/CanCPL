@@ -1108,6 +1108,14 @@ module field_ops
             nemo_target_field = tmp_target_field3 + ( hc_global_deltat * rcp * tmp_target_field1 ) * tmp_target_field2
             call store_PopRecord('O_QnsIce', atm_gid)
             call store_AppendRecord('O_QnsIce', atm_gid, nemo_target_field, verbosity=cpl_verbosity)
+            if ( verbose > 0 ) then
+                write(6,'(a,a,g18.8,g18.8)') curr_method, &
+                                              & ': qns_ice_sum[org/corr] =',sum(area_data*tmp_target_field3 * tmp_target_field2) &
+                                              & /sum(area_data * tmp_target_field2),      &
+                                              & sum(area_data*nemo_target_field * tmp_target_field2) & 
+                                              & /sum(area_data * tmp_target_field2)
+                call flush(6)
+            endif
             !--- Clean up
             if ( associated(tmp_target_field1) ) deallocate(tmp_target_field1)
             if ( associated(tmp_target_field2) ) deallocate(tmp_target_field2)
