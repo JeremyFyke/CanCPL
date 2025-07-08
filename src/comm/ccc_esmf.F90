@@ -5,7 +5,9 @@ module ccc_esmf
 
 
   use ESMF
-
+  use, intrinsic :: iso_fortran_env, only : stdin => input_unit, &
+                                            stdout => output_unit,&
+                                            stderr => error_unit
   use com_cpl
   use grid_comm
   use strings,      only : lowerc, upperc, split_on_delim
@@ -834,7 +836,7 @@ module ccc_esmf
       call ncdf_add_dim(fid, dimid(2), "nlat", nlat)
       call ncdf_add_dim(fid, dimid(3), "nlon_corn", nlon_corn)
       call ncdf_add_dim(fid, dimid(4), "nlat_corn", nlat_corn)
-      call ncdf_add_dim(fid, dimid(5), "ccrecl", (nlon+1)*nlat)
+      call ncdf_add_dim(fid, dimid(5), "ccrecl", (nlon+olap_a)*nlat)
 
       !--- Define the earth radius (according to the AGCM) as a global attribute
       call ncdf_add_att(fid, NF90_GLOBAL, "AGCM_earth_radius_in_meters", atm_earth_radius)
@@ -867,17 +869,17 @@ module ccc_esmf
 
       if ( associated(atm_fland) )then
         !--- Define and assign fractional land mask
-        if ( size(atm_fland) /= (nlon+1)*nlat ) then
+        if ( size(atm_fland) /= (nlon+olap_a)*nlat ) then
           write(6,*)"create_atm_grid_file: Unexpected size of atm_fland"
-          write(6,*)"    expected ",(nlon+1)*nlat
+          write(6,*)"    expected ",(nlon+olap_a)*nlat
           write(6,*)"      found ",size(atm_fland)
           call xit("create_atm_grid_file",-1)
         endif
 
         !--- Reformat atm_fland as a 2D array with the overlap longitude removed
         if ( associated(wrk2d) ) deallocate(wrk2d)
-        allocate( wrk2d(nlon+1,nlat) )
-        wrk2d = reshape(atm_fland, (/nlon+1,nlat/))
+        allocate( wrk2d(nlon+olap_a,nlat) )
+        wrk2d = reshape(atm_fland, (/nlon+olap_a,nlat/))
         if ( associated(fland) ) deallocate(fland)
         allocate( fland(nlon,nlat) )
         fland(:,:) = wrk2d(1:nlon,:)
@@ -1295,7 +1297,7 @@ module ccc_esmf
     subroutine init_esmf(mpi_group, logname)
 
       !--- The mpi communicator assigned to the group of the invoking routine
-      integer, intent(in) :: mpi_group
+      integer(impi), intent(in) :: mpi_group
 
       !--- The name of the default log file to be created
       character(*), intent(in) :: logname
@@ -1751,7 +1753,7 @@ module ccc_esmf
     !! ID if an existing regrid ID is not found
     subroutine find_regrid_id(id, src_grid_name, dst_grid_name, regrid_method, &
                  use_src_mask, use_dst_mask, src_mask_values, dst_mask_values, &
-                 src_grid_id, dst_grid_id, norm_type, line_type, create)
+                 src_grid_id, dst_grid_id, norm_type, line_type, create, verbosity)
 
       !~~~~~~~~
       ! Outputs
@@ -1773,11 +1775,12 @@ module ccc_esmf
       character(*), intent(in), optional :: norm_type       ! if conservative regrid, the normalization method to use ('destarea' or 'fracarea')
       character(*), intent(in), optional :: line_type       ! defines 'the path of the line which connects two points on the surface of a sphere' (typically 'spherical' but can be 'cartesian' see define_regrid for additional details)
       logical,      intent(in), optional :: create          ! if true, creates a new regird operation
+      integer(kind=8),      intent(in)  :: verbosity
 
       !~~~~~~~
       ! Local
       !~~~~~~~
-      integer :: idx1, idx2, verbose=0
+      integer :: idx1, idx2
       logical :: found, local_ignore_unmapped
       type(regrid_t), pointer :: new_regrid => null()
 
@@ -1982,7 +1985,7 @@ module ccc_esmf
             call xit("find_regrid_id",-5)
           endif
 
-          if ( verbose > 2 ) then
+          if ( verbosity > 1 ) then
             write(6,*)"find_regrid_id: New regrid ID=",id
             call print_regrid_t( regrid_list(id) )
             flush(6)
@@ -1991,9 +1994,10 @@ module ccc_esmf
           local_ignore_unmapped = .true.
 
           !--- Define the new regrid operation
-          call define_regrid(id, ignore_unmapped=local_ignore_unmapped )
+          call define_regrid(id, ignore_unmapped=local_ignore_unmapped, &
+                              verbosity=verbosity )
 
-          if ( verbose > 1 ) then
+          if ( verbosity > 1 ) then
             write(6,'(7a,i3)') &
                 "find_regrid_id: New regrid operation is defined for a ", &
                 trim(regrid_method),' remap from grid ', &
@@ -2002,11 +2006,11 @@ module ccc_esmf
           endif
 
           !--- Check certain features of this remap
-          call check_remap_global_sum(id)
+          call check_remap_global_sum(id, verbosity=verbosity)
         endif
       endif
 
-      if ( id == 0 .and. verbose > 0 ) then
+      if ( id == 0 .and. verbosity > 1 ) then
         write(6,'(6a)')" **WW** find_regrid_id: No regridding operation is defined for a ", &
             trim(regrid_method),' remap from grid ', &
             trim(src_grid_name)," to grid ",trim(dst_grid_name)
@@ -2016,8 +2020,9 @@ module ccc_esmf
     end subroutine find_regrid_id
 
     !> Evaluate source and destination global areas for this regrid operation
-    subroutine check_remap_global_sum(regridID)
+    subroutine check_remap_global_sum(regridID, verbosity)
       integer, intent(in) :: regridID
+      integer(kind=8), intent(in) :: verbosity
 
       !--- Local
       integer :: nxa, nya, src_grid_id, dst_grid_id
@@ -2039,18 +2044,24 @@ module ccc_esmf
 
       if ( regrid_list(regridID)%src_grid_id == id_atm_grid .and. &
            regrid_list(regridID)%dst_grid_id == id_ocn_grid ) then
-        write(6,*)"check_remap_global_sum: Remap from AGCM grid to NEMO grid"
+        if ( verbosity > 1 ) then
+          write(6,*)"check_remap_global_sum: Remap from AGCM grid to NEMO grid"
+        endif
         src_grid_name = "AGCM"
         dst_grid_name = "NEMO"
       else if ( regrid_list(regridID)%src_grid_id == id_ocn_grid .and. &
                 regrid_list(regridID)%dst_grid_id == id_atm_grid ) then
-        write(6,*)"check_remap_global_sum: Remap from NEMO grid to AGCM grid"
+        if ( verbosity > 1 ) then
+          write(6,*)"check_remap_global_sum: Remap from NEMO grid to AGCM grid"
+        endif
         src_grid_name = "NEMO"
         dst_grid_name = "AGCM"
       else
-        write(6,*)"check_remap_global_sum: Remap from ", &
-            trim(regrid_list(regridID)%src_grid_name)," grid to ", &
-            trim(regrid_list(regridID)%dst_grid_name)," grid"
+        if ( verbosity > 1 ) then
+          write(6,*)"check_remap_global_sum: Remap from ", &
+              trim(regrid_list(regridID)%src_grid_name)," grid to ", &
+              trim(regrid_list(regridID)%dst_grid_name)," grid"
+        endif
         src_grid_name = trim(regrid_list(regridID)%src_grid_name)
         dst_grid_name = trim(regrid_list(regridID)%dst_grid_name)
       endif
@@ -2064,8 +2075,10 @@ module ccc_esmf
         src_frac = regrid_list(regridID)%src_frac
         src_area = regrid_list(regridID)%src_area
       else
-        write(6,*)"check_remap_global_sum: src_frac or src_area is missing"
-        flush(6)
+        if ( verbosity > 1 ) then
+          write(6,*)"check_remap_global_sum: src_frac or src_area is missing"
+          flush(6)
+        endif
         return
       endif
 
@@ -2078,8 +2091,10 @@ module ccc_esmf
         dst_frac = regrid_list(regridID)%dst_frac
         dst_area = regrid_list(regridID)%dst_area
       else
-        write(6,*)"check_remap_global_sum: dst_frac or dst_area is missing"
-        flush(6)
+        if ( verbosity > 1 ) then
+          write(6,*)"check_remap_global_sum: dst_frac or dst_area is missing"
+          flush(6)
+        endif
         return
       endif
 
@@ -2097,31 +2112,37 @@ module ccc_esmf
 
       !--- If the data field is identically 1 then the source and destination
       !--- global integrals are as follows
-      write(6,*)"check_remap_global_sum: Global integral of unit function on ",trim(src_grid_name)," grid (frac*area)"
-      write(6,*)"check_remap_global_sum:     with areas that are used in remap                = ",sum(src_frac*src_area)
-      write(6,*)"check_remap_global_sum:     with areas calculated by ESMF_FieldRegridGetArea = ",sum(src_frac*src_area_esmf)
-      write(6,*)"check_remap_global_sum: Global integral of unit function on ",trim(dst_grid_name)," grid (frac*area)"
-      write(6,*)"check_remap_global_sum:     with areas that are used in remap                = ",sum(dst_frac*dst_area)
-      write(6,*)"check_remap_global_sum:     with areas calculated by ESMF_FieldRegridGetArea = ",sum(dst_frac*dst_area_esmf)
+      if ( verbosity > 1 ) then
+        write(6,*)"check_remap_global_sum: Global integral of unit function on ",trim(src_grid_name)," grid (frac*area)"
+        write(6,*)"check_remap_global_sum:     with areas that are used in remap                = ",sum(src_frac*src_area)
+        write(6,*)"check_remap_global_sum:     with areas calculated by ESMF_FieldRegridGetArea = ",sum(src_frac*src_area_esmf)
+        write(6,*)"check_remap_global_sum: Global integral of unit function on ",trim(dst_grid_name)," grid (frac*area)"
+        write(6,*)"check_remap_global_sum:     with areas that are used in remap                = ",sum(dst_frac*dst_area)
+        write(6,*)"check_remap_global_sum:     with areas calculated by ESMF_FieldRegridGetArea = ",sum(dst_frac*dst_area_esmf)
 
-      write(6,*)"check_remap_global_sum: global integral of src mask*area  = ",sum(src_mask*src_area)
-      write(6,*)"check_remap_global_sum: global integral of dst mask*area  = ",sum(dst_mask*dst_area)
-      write(6,*)"check_remap_global_sum:              area of unit sphere  = ",pi4
+        write(6,*)"check_remap_global_sum: global integral of src mask*area  = ",sum(src_mask*src_area)
+        write(6,*)"check_remap_global_sum: global integral of dst mask*area  = ",sum(dst_mask*dst_area)
+        write(6,*)"check_remap_global_sum:              area of unit sphere  = ",pi4
+      endif
 
       if ( associated(awrk2d) ) deallocate(awrk2d)
       allocate( awrk2d(size(src_mask,dim=1),size(src_mask,dim=2)) )
       awrk2d = src_mask-src_frac
-      write(6,*)"check_remap_global_sum: min(src_mask-src_frac)  = ",minval(awrk2d)
-      write(6,*)"check_remap_global_sum: max(src_mask-src_frac)  = ",maxval(awrk2d)
-      write(6,*)"check_remap_global_sum: avg(src_mask-src_frac)  = ",sum(awrk2d)/real(size(awrk2d),kind=8)
+      if ( verbosity > 1 ) then
+        write(6,*)"check_remap_global_sum: min(src_mask-src_frac)  = ",minval(awrk2d)
+        write(6,*)"check_remap_global_sum: max(src_mask-src_frac)  = ",maxval(awrk2d)
+        write(6,*)"check_remap_global_sum: avg(src_mask-src_frac)  = ",sum(awrk2d)/real(size(awrk2d),kind=8)
+      endif
 
       if ( associated(awrk2d) ) deallocate(awrk2d)
       allocate( awrk2d(size(dst_mask,dim=1),size(dst_mask,dim=2)) )
       awrk2d = dst_mask-dst_frac
-      write(6,*)"check_remap_global_sum: min(dst_mask-dst_frac)  = ",minval(awrk2d)
-      write(6,*)"check_remap_global_sum: max(dst_mask-dst_frac)  = ",maxval(awrk2d)
-      write(6,*)"check_remap_global_sum: avg(dst_mask-dst_frac)  = ",sum(awrk2d)/real(size(awrk2d),kind=8)
-      flush(6)
+      if ( verbosity > 1 ) then
+        write(6,*)"check_remap_global_sum: min(dst_mask-dst_frac)  = ",minval(awrk2d)
+        write(6,*)"check_remap_global_sum: max(dst_mask-dst_frac)  = ",maxval(awrk2d)
+        write(6,*)"check_remap_global_sum: avg(dst_mask-dst_frac)  = ",sum(awrk2d)/real(size(awrk2d),kind=8)
+        flush(6)
+      endif
 
       if ( associated(src_mask) )  deallocate(src_mask)
       if ( associated(dst_mask) )  deallocate(dst_mask)
@@ -2137,11 +2158,12 @@ module ccc_esmf
     !> Create a route handle for a particular regrid operation. This route handle will be associated with the
     !! id_regrid index of the global array regrid_rh_list(:)
     !***************************************************************************
-    subroutine define_regrid(id_regrid, use_src_mask, use_dst_mask, ignore_unmapped)
+    subroutine define_regrid(id_regrid, use_src_mask, use_dst_mask, ignore_unmapped, verbosity)
       integer, intent(in) :: id_regrid
       logical, intent(in), optional :: use_src_mask
       logical, intent(in), optional :: use_dst_mask
       logical, intent(in), optional :: ignore_unmapped
+      integer(kind=8), intent(in) :: verbosity
 
       !--- Local
       integer :: id_src_grid, id_dst_grid
@@ -3102,12 +3124,15 @@ module ccc_esmf
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
           tmp_vinfo%regrid%masked   = local_use_src_mask
           !--- Add this variable defintion
-          call add_cpl_var(tmp_vinfo, exists=0)
+          call add_cpl_var(tmp_vinfo, exists=0, verbosity=verbosity)
           nullify( tmp_vinfo )
 
           !--- The src_area record will be created if it does not exist
-          call store_AppendRecord(trim(strng), other_gid, srcArea_out, create=.true.)
-          call store_ListRecord(trim(strng), other_gid)
+          call store_AppendRecord(trim(strng), other_gid, srcArea_out, &
+                                  create=.true., verbosity = verbosity)
+          if ( verbosity > 1 ) then
+            call store_ListRecord(trim(strng), other_gid)
+          endif
 
         else
           write(*,*)'Failed to get valid cell area pointer from ESMF_FieldGet'
@@ -3156,12 +3181,15 @@ module ccc_esmf
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
           tmp_vinfo%regrid%masked   = local_use_dst_mask
           !--- Add this variable defintion
-          call add_cpl_var(tmp_vinfo, exists=0)
+          call add_cpl_var(tmp_vinfo, exists=0, verbosity=verbosity)
           nullify( tmp_vinfo )
 
           !--- The dst_area record will be created if it does not exist
-          call store_AppendRecord(trim(strng), other_gid, dstArea_out, create=.true.)
-          call store_ListRecord(trim(strng), other_gid)
+          call store_AppendRecord(trim(strng), other_gid, dstArea_out, &
+                                  create=.true., verbosity = verbosity)
+          if ( verbosity > 1 ) then
+            call store_ListRecord(trim(strng), other_gid)
+          endif
 
         else
           write(*,*)'Failed to get valid cell area pointer from ESMF_FieldGet'
@@ -3204,12 +3232,15 @@ module ccc_esmf
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
           tmp_vinfo%regrid%masked   = local_use_src_mask
           !--- Add this variable defintion
-          call add_cpl_var(tmp_vinfo, exists=0)
+          call add_cpl_var(tmp_vinfo, exists=0, verbosity=verbosity)
           nullify( tmp_vinfo )
 
           !--- The src_frac record will be created if it does not exist
-          call store_AppendRecord(trim(strng), other_gid, srcFrac_out, create=.true.)
-          call store_ListRecord(trim(strng), other_gid)
+          call store_AppendRecord(trim(strng), other_gid, srcFrac_out, &
+                                  create=.true., verbosity = verbosity)
+          if ( verbosity > 1 ) then
+            call store_ListRecord(trim(strng), other_gid)
+          endif
 
         else
           write(*,*)'Failed to get valid src_fracfield pointer from ESMF_FieldGet'
@@ -3252,12 +3283,16 @@ module ccc_esmf
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
           tmp_vinfo%regrid%masked   = local_use_dst_mask
           !--- Add this variable defintion
-          call add_cpl_var(tmp_vinfo, exists=0)
+          call add_cpl_var(tmp_vinfo, exists=0, verbosity=verbosity)
           nullify( tmp_vinfo )
 
           !--- The dst_frac record will be created if it does not exist
-          call store_AppendRecord(trim(strng), other_gid, dstFrac_out, create=.true.)
-          call store_ListRecord(trim(strng), other_gid)
+          call store_AppendRecord(trim(strng), other_gid, dstFrac_out, &
+                                  create=.true., verbosity = verbosity)
+          if ( verbosity > 1 ) then
+            call store_ListRecord(trim(strng), other_gid)
+          endif
+
         else
           write(*,*)'Failed to get valid dst_fracfield pointer from ESMF_FieldGet'
           call xit("define_regrid",-1)
@@ -3308,11 +3343,12 @@ module ccc_esmf
     end subroutine define_regrid
 
     !> Wrapper for a conservative, fracarea remap
-    subroutine regrid_field_cv(src_name, src_data, dst_name, dst_data, alt_name)
+    subroutine regrid_field_cv(src_name, src_data, dst_name, dst_data, alt_name, verbosity)
       character(*), intent(in) :: src_name, dst_name
       real(kind=8), intent(in) :: src_data(:)
       real(kind=8), intent(out), pointer :: dst_data(:)
       character(*), intent(in), optional :: alt_name
+      integer(kind=8), intent(in)      :: verbosity
 
       !--- Local
       character(128) :: src_grid, dst_grid
@@ -3360,7 +3396,7 @@ module ccc_esmf
         call regrid_Field(src_name, src_data, dst_name, dst_data, &
                           method="conservative", norm_type="fracarea", &
                           src_fld_name=trim(src_fld_name), &
-                          dst_mask_values=(/0/), missing_value=0.0_8)
+                          dst_mask_values=(/0/), missing_value=0.0_8, verbosity=verbosity)
 
       else if ( trim(adjustl(src_grid)) .eq. "ocn" .and. &
                 trim(adjustl(dst_grid)) .eq. "atm") then
@@ -3369,7 +3405,7 @@ module ccc_esmf
         call regrid_Field(src_name, src_data, dst_name, dst_data, &
                           method="conservative", norm_type="fracarea", &
                           src_fld_name=trim(src_fld_name), &
-                          src_mask_values=(/0/), missing_value=0.0_8)
+                          src_mask_values=(/0/), missing_value=0.0_8, verbosity=verbosity)
 
       else
         !--- The remap is not yet supported
@@ -3390,11 +3426,12 @@ module ccc_esmf
                                   src_fld_name, dst_fld_name, &
                                   method, norm_type, line_type, renormalize_destarea, &
                                   use_src_mask, use_dst_mask, src_dynmask_value, dst_dynmask_value, &
-                                  src_mask_values, dst_mask_values, missing_value)
+                                  src_mask_values, dst_mask_values, missing_value, verbosity)
       character(*), intent(in)  :: src_name
       real(kind=8), intent(in)  :: src_data(:)
       character(*), intent(in)  :: dst_name
       real(kind=8), intent(out), pointer :: dst_data(:)
+      integer(kind=8),      intent(in) :: verbosity
       integer,      intent(out), optional :: regridID
       real(ESMF_KIND_R8), intent(out), optional :: src_gavg
       real(ESMF_KIND_R8), intent(out), optional :: dst_gavg
@@ -3437,8 +3474,8 @@ module ccc_esmf
       if ( present(src_grid_id) ) then
         !--- Verify that the input src grid ID is within the valid range
         if ( src_grid_id < 1 .or. src_grid_id > n_grid_list ) then
-          write(6,*)"regrid_FieldByName: Invalid src_grid_id = ",src_grid_id
-          flush(6)
+          write(stderr,*)"regrid_FieldByName: Invalid src_grid_id = ",src_grid_id
+          flush(stderr)
           call xit("regrid_FieldByName",-1)
         endif
       endif
@@ -3446,8 +3483,8 @@ module ccc_esmf
       if ( present(dst_grid_id) ) then
         !--- Verify that the input dst grid ID is within the valid range
         if ( dst_grid_id < 1 .or. dst_grid_id > n_grid_list ) then
-          write(6,*)"regrid_FieldByName: Invalid dst_grid_id = ",dst_grid_id
-          flush(6)
+          write(stderr,*)"regrid_FieldByName: Invalid dst_grid_id = ",dst_grid_id
+          flush(stderr)
           call xit("regrid_FieldByName",-2)
         endif
       endif
@@ -3621,7 +3658,7 @@ module ccc_esmf
         allocate( dst_data(src_vinfo%size) )
         dst_data(1:src_vinfo%size) = src_data(1:src_vinfo%size)
 
-        if ( verbose > 0 ) then
+        if ( verbosity > 0 ) then
           write(6,'(6a)')'regrid_FieldByName: ',trim(src_name),' and ',trim(dst_name), &
               ' are on the same grid: ',trim(src_vinfo%grid)
           flush(6)
@@ -3643,7 +3680,8 @@ module ccc_esmf
                           dst_grid_id=local_dst_grid_id, &
                           norm_type=local_norm_type,     &
                           line_type=local_line_type,     &
-                          create=.true. )
+                          create=.true., &
+                          verbosity=verbosity )
 
       !--- Allocate space to hold temporary field values
       !--- This must be large enough to hold either src_data or dst_data
@@ -3659,7 +3697,8 @@ module ccc_esmf
                             src_dynmask_value=local_src_dynmask_value,       &
                             dst_dynmask_value=local_dst_dynmask_value,       &
                             src_gavg=local_src_gavg,                         &
-                            dst_gavg=local_dst_gavg)
+                            dst_gavg=local_dst_gavg,                         &
+                            verbosity=verbosity)
 
       !--- Return the regrid ID to the caller, if requested
       if ( present(regridID) ) regridID = id_regrid
@@ -3677,7 +3716,7 @@ module ccc_esmf
       if ( associated(local_src_mask_values) ) deallocate(local_src_mask_values)
       if ( associated(local_dst_mask_values) ) deallocate(local_dst_mask_values)
 
-      if ( verbose > 0) then
+      if ( verbosity > 1) then
         strng1 = " "
         ic = max(len_trim(src_name),len_trim(dst_name))
         ic = max(ic,10)
@@ -3707,7 +3746,7 @@ module ccc_esmf
                                 missing_value, renormalize_destarea, &
                                 src_fld_name, dst_fld_name,   &
                                 src_dynmask_value,dst_dynmask_value, &
-                                src_gavg, dst_gavg)
+                                src_gavg, dst_gavg, verbosity)
       implicit none
       integer, intent(in)  :: id_regrid
       integer, intent(in)  :: src_olap
@@ -3721,6 +3760,7 @@ module ccc_esmf
       real(ESMF_KIND_R8), intent(out), optional :: dst_gavg
       real(ESMF_KIND_R8), intent(in), optional :: src_dynmask_value
       real(ESMF_KIND_R8), intent(in), optional :: dst_dynmask_value
+      integer(kind=8), intent(in)  :: verbosity
 
       !--- Local
       type(ESMF_Field) :: src_field, dst_field
@@ -3805,7 +3845,7 @@ module ccc_esmf
           call xit("regrid_FieldById",-2)
         endif
 
-        if ( verbose > 2 ) then
+        if ( verbosity > 1 ) then
           write(stdout,'(a,3i5,i8)') &
             'regrid_FieldById: Incomming field nx,ny,olap,size = ',nx,ny,src_olap,sz_in
           flush(stdout)
@@ -3879,8 +3919,10 @@ module ccc_esmf
               dynamicMaskRoutine=simpleDynMaskProc, &
               handleAllElements=AllElements, &
               rc=rc)
-          write(6,*)"dynamicMask_Field enabled"
-          flush(6)
+          if ( verbosity > 1 ) then
+            write(6,*)"dynamicMask_Field enabled"
+            flush(6)
+          endif
       else ! this will effectively disable the dynamicMask_Field even if the argument is passed in ESMF_FieldRegrid
           AllElements=.false.
           call ESMF_DynamicMaskSetR8R8R8(dynamicMask_Field, &
@@ -3889,8 +3931,10 @@ module ccc_esmf
               dynamicMaskRoutine=simpleDynMaskProc, &
               handleAllElements=AllElements, &
               rc=rc)
-          write(6,*)"dynamicMask_Field disabled"
-          flush(6)
+          if ( verbosity > 1 ) then    
+            write(6,*)"dynamicMask_Field disabled"
+            flush(6)
+          endif
       endif
 
       !--- zeroregion ---
@@ -3960,16 +4004,20 @@ module ccc_esmf
               write(stdout,*)"    shape(dst_frac) = ",shape(regrid_list(id_regrid)%dst_frac)
               call xit("regrid_FieldById",-6)
             endif
-            write(stdout,*)"regrid_FieldById: Regrid ID=",id_regrid, &
-                      "  Renormalize with destination fraction."
-            flush(stdout)
+            if ( verbosity > 1 ) then
+              write(stdout,*)"regrid_FieldById: Regrid ID=",id_regrid, &
+                        "  Renormalize with destination fraction."
+              flush(stdout)
+            endif
             !--- For each grid cell: if dst fraction is non-zero then divide by dst fraction
             where ( regrid_list(id_regrid)%dst_frac .ne. 0.0 ) &
               a2d_ptr = a2d_ptr/regrid_list(id_regrid)%dst_frac
           else
-            write(stdout,*)"regrid_FieldById: Regrid ID=",id_regrid, &
-                      "  Do not renormalize with destination fraction."
-            flush(stdout)
+            if ( verbosity > 1 ) then
+              write(stdout,*)"regrid_FieldById: Regrid ID=",id_regrid, &
+                        "  Do not renormalize with destination fraction."
+              flush(stdout)
+            endif
           endif
         endif
 
@@ -3979,7 +4027,7 @@ module ccc_esmf
           call xit("regrid_FieldById",-6)
         endif
 
-        if ( verbose > 2 ) then
+        if ( verbosity > 1 ) then
           write(stderr,'(a,3i5,i8)') &
             'regrid_FieldById:  Outgoing field nx,ny,olap,size = ',nx,ny,dst_olap,sz_out
           flush(stderr)
@@ -4028,14 +4076,14 @@ module ccc_esmf
 
       !--- Calculate and print global averages for source and destinstion fields
       if ( present(src_gavg) ) then
-        src_gavg = calc_global_integral(src_field, id_regrid, "src", 2, src_gsum)
+        src_gavg = calc_global_integral(src_field, id_regrid, "src", 1, src_gsum, verbosity=verbosity)
       else
-        local_src_gavg = calc_global_integral(src_field, id_regrid, "src", 2, src_gsum)
+        local_src_gavg = calc_global_integral(src_field, id_regrid, "src", 1, src_gsum, verbosity=verbosity)
       endif
       if ( present(dst_gavg) ) then
-        dst_gavg = calc_global_integral(dst_field, id_regrid, "dst", 2, dst_gsum)
+        dst_gavg = calc_global_integral(dst_field, id_regrid, "dst", 1, dst_gsum, verbosity=verbosity)
       else
-        local_dst_gavg = calc_global_integral(dst_field, id_regrid, "dst", 2, dst_gsum)
+        local_dst_gavg = calc_global_integral(dst_field, id_regrid, "dst", 1, dst_gsum, verbosity=verbosity)
       endif
 
       !--- Release resources used by src_field and dst_field
@@ -4068,7 +4116,7 @@ module ccc_esmf
       real(ESMF_KIND_R8), intent(in), optional :: dynamicDstMaskValue
       integer(ESMF_KIND_I), intent(out) :: rc
       real max_val_all
-      integer :: i, j, verbose=0
+      integer :: i, j, verbose=2
       real(ESMF_KIND_R8) :: renorm
       if ( verbose > 1 ) then
          write(6,*)"In simpleDynMaskProc:", dynamicSrcMaskValue,dynamicDstMaskValue
@@ -4108,7 +4156,7 @@ module ccc_esmf
     !> Calculate the global integral and average for field given the regrid ID Note that ESMF_Field contains a
     !! pointer to an ESMF_FieldType class so that passing an ESMF_Field effectively passes a pointer (ie not data)
     !***************************************************************************
-    function calc_global_integral(field_in, regridID, src_or_dst, mode, gsum) result(gavg)
+    function calc_global_integral(field_in, regridID, src_or_dst, mode, gsum, verbosity) result(gavg)
       !--- A field containing the data for which the global average is required
       type(ESMF_Field), intent(in) :: field_in
 
@@ -4122,8 +4170,9 @@ module ccc_esmf
       !--- mode determines whether or not this routine will calculate the avg
       !---   mode < 1  ...do nothing
       !---   mode == 1 ...calculate and return gsum and gavg
-      !---   mode > 1  ...calculate and return gsum and gavg and print gsum and gavg
       integer, intent(in)          :: mode
+
+      integer(kind=8), intent(in)          :: verbosity
 
       !--- Return the global integral as gsum
       real(ESMF_KIND_R8) :: gsum
@@ -4234,7 +4283,7 @@ module ccc_esmf
       nullify(frac_ptr)
       nullify(area_ptr)
 
-      if ( mode > 1 ) then
+      if ( mode == 1 .and. verbosity > 1 ) then
         !--- Print the average here
         strng = " "
         strng = trim(fld_name)
@@ -4268,17 +4317,17 @@ module ccc_esmf
       select case ( trim(adjustl(grid_name)) )
         case ("atm")
           if ( id_atm_grid < 0 ) then
-            write(6,'(a)')"find_grid_id: Uninitialized atm grid."
-            flush(6)
-            call xit("find_grid_id",-1)
+            write(stderr,*)"find_grid_id: 'atm' grid not initialized!"
+            flush(stderr)
+            call err_exit("find_grid_id", -1)
           endif
           grid_id = id_atm_grid
 
         case ("ocn")
           if ( id_ocn_grid < 0 ) then
-            write(6,'(a)')"find_grid_id: Uninitialized ocn grid."
-            flush(6)
-            call xit("find_grid_id",-2)
+            write(stderr,*)"find_grid_id: 'ocn' gird not initialized!"
+            flush(stderr)
+            call err_exit("find_grid_id", -4)
           endif
           grid_id = id_ocn_grid
 
@@ -4297,9 +4346,9 @@ module ccc_esmf
                 if ( present(imask) ) then
                   if ( .not. associated(cpl_grid(idx)%mask) ) then
                     !--- If the internal mask is not available then accept this match
-                    write(6,*)"find_grid_id: Request to match imask but imask is not" &
+                    write(stderr,*)"find_grid_id: Request to match imask but imask is not" &
                               //" defined for grid ",trim(file_name)
-                    write(6,*)"    Ignoring match request and using grid ", &
+                    write(stderr,*)"    Ignoring match request and using grid ", &
                               trim(file_name)
                     grid_id = idx
                     exit
@@ -4315,9 +4364,9 @@ module ccc_esmf
                   else
                     !--- The shape of imask does not match the
                     !--- shape of the mask in cpl_grid
-                    write(6,*)"find_grid_id: shape mismatch for imask on grid ",trim(file_name)
-                    write(6,*)"    found shape(imask) = ",shape(imask)
-                    write(6,*)" expected shape(imask) = ",shape(cpl_grid(idx)%mask)
+                    write(stderr,*)"find_grid_id: shape mismatch for imask on grid ",trim(file_name)
+                    write(stderr,*)"    found shape(imask) = ",shape(imask)
+                    write(stderr,*)" expected shape(imask) = ",shape(cpl_grid(idx)%mask)
                   endif
                 else
                   !--- Accept this match
@@ -4398,7 +4447,10 @@ module ccc_esmf
     end function grid_desc_file_name
 
     !> Create grid objects from SCRIP format grid description files
-    subroutine init_grids()
+    subroutine init_grids(verbosity)
+
+      !--- Input
+      integer(kind=8), intent(in)  :: verbosity
 
       !--- Local
       integer(ESMF_KIND_I) :: rc
@@ -4432,12 +4484,12 @@ module ccc_esmf
         id_atm_grid = 1
         call define_grid_from_file(id_atm_grid, trim(atm_grid_desc))
 
-        if (verbose > 0) then
+        if (verbosity > 0) then
           write(stdout,'(2a)')'init_grids: Initialized atm grid from file ',trim(atm_grid_desc)
           flush(stdout)
         endif
 
-        if (verbose > 1) then
+        if (verbosity > 1) then
           call print_grid_info( grid_list(id_atm_grid) )
         endif
       else
@@ -4445,7 +4497,7 @@ module ccc_esmf
         id_atm_grid = 1
         call define_grid_from_agcm_coords(id_atm_grid)
 
-        if (verbose > 0) then
+        if (verbosity > 0) then
           write(stdout,'(2a)')'init_grids: Initialized atm grid from coord info passed from the AGCM'
           flush(stdout)
         endif
@@ -4457,12 +4509,12 @@ module ccc_esmf
         id_ocn_grid = 2
         call define_grid_from_file(id_ocn_grid, trim(ocn_grid_desc))
 
-        if (verbose > 0) then
+        if (verbosity > 0) then
           write(stdout,'(2a)')'init_grids: Initialized ocn grid from file ',trim(ocn_grid_desc)
           flush(stdout)
         endif
 
-        if (verbose > 1) then
+        if (verbosity > 1) then
           call print_grid_info( grid_list(id_ocn_grid) )
         endif
       else
@@ -4470,13 +4522,13 @@ module ccc_esmf
         id_ocn_grid = 2
         call define_grid_from_nemo_coords(id_ocn_grid)
 
-        if (verbose > 0) then
+        if (verbosity > 0) then
           write(stdout,'(2a)')'init_grids: Initialized ocean grid from coord info passed from NEMO'
           flush(stdout)
         endif
       endif
 
-      if (verbose > 1) then
+      if (verbosity > 1) then
         call print_grid_info( grid_list(id_atm_grid) )
         call print_grid_info( grid_list(id_ocn_grid) )
       endif
@@ -4487,12 +4539,12 @@ module ccc_esmf
         id_ice_grid = 3
         call define_grid_from_file(id_ice_grid, trim(ice_grid_desc))
 
-        if (verbose > 0) then
+        if (verbosity > 0) then
           write(stdout,'(2a)')'init_grids: Initialized ice grid from file ',trim(ice_grid_desc)
           flush(stdout)
         endif
 
-        if (verbose > 1) then
+        if (verbosity > 1) then
           call print_grid_info( grid_list(id_ice_grid) )
         endif
       endif
@@ -4503,7 +4555,7 @@ module ccc_esmf
                           regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
                           src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
                           src_grid_id = id_ocn_grid, dst_grid_id = id_atm_grid,                                   &
-                          create = .true.)
+                          create = .true., verbosity=verbosity)
 
       ! allocate space for the input/output buffer of the regrid
       allocate(wrk_array(max(size_atm_grid, size(nemo_tmask))))
@@ -4514,7 +4566,7 @@ module ccc_esmf
       ! execute the regrid
       ! note that we do not want the overlap on the atm grid! prob can remove the olap_o as well
       call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
-                              src_olap = olap_o, dst_olap = 0, missing_value = 0.0_8)
+                              src_olap = olap_o, dst_olap = 0, missing_value = 0.0_8, verbosity=verbosity)
       
       ! reshape and send it to global namespace
       nemo_tmask_spc(:,:) = reshape(wrk_array(1:nlon_a*nlat_a), (/nlon_a, nlat_a/))
@@ -4566,7 +4618,7 @@ module ccc_esmf
                             regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
                             src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
                             src_grid_id = id_ocn_grid, dst_grid_id = id_river_grid,                                     &
-                            create = .true.)
+                            create = .true., verbosity=verbosity)
 
         ! allocate space for the input/output buffer of the regrid
         allocate(wrk_array(max(size_rvr_grid, size(nemo_tmask))))
@@ -4576,7 +4628,7 @@ module ccc_esmf
 
         ! execute the regrid
         call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
-                               src_olap = olap_o, dst_olap = 0, missing_value = 0.0_8)
+                               src_olap = olap_o, dst_olap = 0, missing_value = 0.0_8, verbosity=verbosity)
 
         ! populate the river grid mask array, populate a binary mask and clean up
         river_grid_nx = size(river_grid_flno_mask,1)
@@ -7113,12 +7165,11 @@ module ccc_esmf
         ndiff = count(diff_fland_abs > tol_fland)
         write(stdout,*)"validate_fland: Max of abs(atm_land_frac-(1-ocean_tmask)) is ",maxval(diff_fland_abs)
         
-        flush(stdout)
         if ( ndiff > 0 ) then
             !--- If any AGCM cells have a different fland value between that which
             !--- is passed from the AGCM and that which is calculated in the coupler
             !--- then flag as a fatal error
-            write(stdout,*) "validae_fland: **EE** ",ndiff," FLAND values are inconsistent with NEMO tmask"
+            write(stdout,*) "validate_fland: **EE** ",ndiff," FLAND values are inconsistent with NEMO tmask"
             write(stdout,*)"    FLAND maximum difference  ",maxval(diff_fland_abs)
     
             do idx1=1,nlon
@@ -7130,10 +7181,10 @@ module ccc_esmf
                     endif
                 enddo
             enddo
-            flush(stdout)
         else 
             return_code = 0
         endif
+        flush(stdout)
     end subroutine validate_fland
 
     subroutine validate_land_fraction_spectral()

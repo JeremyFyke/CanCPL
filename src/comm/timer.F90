@@ -86,7 +86,7 @@ module timer
         !--- Initialize the new timer
         if ( wordy > 0 ) then
           write(6,*)"wall_time: Initialize ",trim(timers(tindex)%name)," with index ",tindex
-          call flush(6)
+          flush(6)
         endif
         call reset_timer(tindex, wordy)
         reset_called = .true.
@@ -114,7 +114,7 @@ module timer
           !--- Initialize the new timer
           if ( wordy > 0 ) then
             write(6,*)"wall_time: Initialize ",trim(timers(tindex)%name)," with index ",tindex
-            call flush(6)
+            flush(6)
           endif
           call reset_timer(tindex, wordy)
           reset_called = .true.
@@ -134,7 +134,7 @@ module timer
         else
           !--- If reset is present but false then do nothing
           write(6,*)"wall_time: User supplied reset=.false. Nothing will be done."
-          call flush(6)
+          flush(6)
         endif
         return
       endif
@@ -185,7 +185,7 @@ module timer
                              " elapsed: ",wall_elapsed, &
                              "  net: ",timers(tindex)%net, &
                              "  average: ",timers(tindex)%avg
-        call flush(6)
+        flush(6)
       endif
 
     end subroutine wall_time
@@ -238,7 +238,7 @@ module timer
       endif
       close(173)
       write(6,*)"wall_time_stats: Wrote stats to file ",trim(local_name)
-      call flush(6)
+      flush(6)
 
       if ( save_to_dpath ) then
         !--- Also save this file to DATAPATH/RUNPATH
@@ -253,7 +253,7 @@ module timer
         endif
         call cc_save(local_name,saved_name,.false.,.true.,.true.,0)
         write(6,*)"wall_time_stats: Saved stats file as ",trim(saved_name)
-        call flush(6)
+        flush(6)
       endif
 
     end subroutine wall_time_stats
@@ -283,7 +283,7 @@ module timer
         !--- Replace the letter T between the date and time with a blank
         wall_string(11:11) = " "
         write(6,'(4a)')"wall_time: Reset ",trim(timers(tindex)%name)," reference time to ",trim(wall_string)
-        call flush(6)
+        flush(6)
       endif
 
     end subroutine reset_timer

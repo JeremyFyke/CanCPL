@@ -21,6 +21,7 @@ module cpl_main_mod
   use com_cpl,  only : nlon_i, nlat_i, olap_i
   use com_cpl,  only : init_common_coupler_parameters
   use com_cpl,  only : stdout, stdin, stderr
+  use com_cpl,  only : cpl_verbosity
 
   ! TODO: assess placement of these various things and see if we can better organize things
   use com_cpl,      only : cpl_river_route
@@ -290,7 +291,7 @@ contains
   end function get_cpl_step
 
   subroutine read_namelists_and_define_var_list()
-    !===========================================
+    !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     !> @author
     !> Clint Seinen
     !> Read namelists and define list of (potentially) transfered variables
@@ -299,7 +300,7 @@ contains
     !!   Below, in 'init_common_coupler_parameters' (which is called by all components)
     !!   read in coupler namelists used across components, as well as define
     !!   coupler variable list (see define_cpl_var_list)
-    !===========================================
+    !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     implicit none
     character(len=24) :: momentum_flux, &
                          water_flux,    &
@@ -340,8 +341,8 @@ contains
     !--- This must be done prior to the call to define_group
     inquire(file='nl_coupler_par', exist=found)
     if ( .not. found ) then
-      write(6,'(a)')'=== cpl_main: Namelist file nl_coupler_par is missing.'
-      call flush(6)
+      write(stderr,'(a)')'=== cpl_main: Namelist file nl_coupler_par is missing.'
+      flush(stderr)
       call xit("read_namelists_and_define_var_list",-1)
     endif
     open(95,file='nl_coupler_par',form='formatted')
@@ -370,8 +371,8 @@ contains
     ice_grid_desc = " "
 
     if ( verbose > -10 ) then
-      write(6,main_coupler_par)
-      write(6,ocean_regrid)
+      write(stdout,main_coupler_par)
+      flush(stdout)
     endif
 
   end subroutine read_namelists_and_define_var_list
@@ -416,9 +417,9 @@ contains
 
     if ( verbose > 1 ) then
       time_string = get_time_string(cpl_clock)
-      write(6,'(a,i3,5a,i3)') "cpl_event ",event_id," at ",trim(time_string), &
+      write(stdout,'(a,i3,5a,i3)') "cpl_event ",event_id," at ",trim(time_string), &
         " :: ",trim(event(event_id)%action),'  copies = ',ncopy
-      call flush(6)
+      flush(stdout)
     endif
 
     !--- Process and return if this event is a special op
@@ -442,10 +443,10 @@ contains
       if ( is_msg ) then
         !--- This is a message transfer
         if ( verbose > 10 ) then
-          write(6,'(a,i3,a,i3,5a,3(i3,a))')"cpl_event ",event_id," copy ",idx1, &
+          write(stdout,'(a,i3,a,i3,5a,3(i3,a))')"cpl_event ",event_id," copy ",idx1, &
             "  transfer_data(",trim(get_name),", ",trim(put_name),", ", &
             get_master,", ", put_master,", ",regrid_id,", xbuf)"
-          call flush(6)
+          flush(stdout)
         endif
         !--- For the time being use the name "MSG" for all message transfers
         !--- This is because the tag associated with MSG is hard coded into
@@ -472,8 +473,8 @@ contains
               !--- Therefore the coupler should stop
               !--- This needs to be rethought at some point but we stick with
               !--- the status quo for now
-              write(6,'(a)')'execute_event: OCN signals DONE.'
-              call flush(6)
+              write(stdout,'(a)')'execute_event: OCN signals DONE.'
+              flush(stdout)
               !--- Tell the main program to exit TIME_LOOP
               evrc = 1
             endif
@@ -487,19 +488,19 @@ contains
             !--- xbuf(5) = timestep (KSTART)
             !--- xbuf(6) = DELT
             !--- xbuf(7) = KOUNT
-            write(6,'(a,8i12)')"execute_event: xbuf=",xbuf(1:8)
-            call flush(6)
+            write(stdout,'(a,8i12)')"execute_event: xbuf=",xbuf(1:8)
+            flush(stdout)
             if ( transfer(xbuf(4),"XXXX") .eq. "DONE" ) then
-              write(6,'(a)')'execute_event: ATM signals DONE.'
+              write(stdout,'(a)')'execute_event: ATM signals DONE.'
             endif
-            call flush(6)
+            flush(stdout)
 
           case ('MSG', 'MSG_ice')
             !--- These are valid message names
 
           case default
-            write(6,'(2a)')'execute_event: ** WW ** Unknown message type ',trim(get_name)
-            call flush(6)
+            write(stdout,'(2a)')'execute_event: ** WW ** Unknown message type ',trim(get_name)
+            flush(stdout)
 
         end select
 
@@ -507,10 +508,10 @@ contains
 
         !--- This is a normal data transfer
         if ( verbose > 10 ) then
-          write(6,'(a,i3,5a,3(i3,a))')"execute_event: ",idx1, &
+          write(stdout,'(a,i3,5a,3(i3,a))')"execute_event: ",idx1, &
             " transfer_data(",trim(get_name),", ",trim(put_name),", ", &
             get_master,", ", put_master,", ",regrid_id,")"
-          call flush(6)
+          flush(stdout)
         endif
         trans = transfer_data(trim(get_name), trim(put_name), get_master, put_master, &
                               regrid_id)
@@ -521,7 +522,7 @@ contains
     !--- Assign a time for this event
     call wall_time(trim(event(event_id)%action), verbose=0)
 
-    call flush(6)
+    flush(stdout)
 
   end subroutine execute_event
 
@@ -596,7 +597,7 @@ contains
       get_prog = "ICE"
     else
       write(6,'(a,i8)')'transfer_data: Invalid get_master = ',get_master
-      call flush(6)
+      flush(6)
       call xit("transfer_data",-1)
     endif
 
@@ -611,20 +612,20 @@ contains
       put_prog = "ICE"
     else
       write(6,'(a,i8)')'transfer_data: Invalid put_master = ',put_master
-      call flush(6)
+      flush(6)
       call xit("transfer_data",-2)
     endif
 
     if ( get_master == put_master ) then
       write(6,'(2a)')'transfer_data: Send and receive is from the same program ',trim(get_prog)
-      call flush(6)
+      flush(6)
       call xit("transfer_data",-3)
     endif
 
     if ( verbose > 10 ) then
       write(6,'(2a,2x,a,i8)')'transfer_data: get_name,put_name,freq ', &
                          trim(get_name), trim(put_name), get_vinfo%freq
-      call flush(6)
+      flush(6)
     endif
 
     !--- Determine whether or not the current transfer is a "msg" transfer
@@ -638,7 +639,7 @@ contains
 
       if ( .not. present(xbuf) ) then
         write(6,'(a)')'transfer_data: xbuf is required for MSG records.'
-        call flush(6)
+        flush(6)
         call xit("transfer_data",-4)
       endif
 
@@ -656,12 +657,14 @@ contains
           ibuf(8) = 1
           rbuf(:) = 1
           !--- and append it to storage
-          call store_appendRecord(put_name, msg_gid, rbuf, ibuf)
+          call store_appendRecord(put_name, msg_gid, rbuf, ibuf, verbosity=cpl_verbosity)
         endif
         nwrds = store_readRecord(put_name, msg_gid, data_ptr, ibuf_ptr, idx=-1)
         !--- Retain a maximum of 2 records in the MSG list
         call store_ShiftRecord(put_name, msg_gid, max_size=2)
-        call store_listRecord(put_name, msg_gid)
+        if ( cpl_verbosity > 1 ) then
+          call store_listRecord(put_name, msg_gid)
+        endif
         if ( nwrds <= 1 ) then
           write(6,'(3a)')'transfer_data: Unable to read ',trim(put_name),' from storage.'
           call xit("transfer_data",-5)
@@ -673,11 +676,11 @@ contains
         if ( verbose > 10 ) then
           write(6,'(4a)')"transfer_data: Read ",trim(put_name)," from storage: ", &
             trim(format_ibuf(ibuf))
-          call flush(6)
+          flush(6)
         endif
       else
         !--- Receive MSG as an integer array (xbuf) from get_master
-        call recv_data_rec(xbuf, ibuf, get_master, trim(get_name), dbg=ldbg)
+        call recv_data_rec(xbuf, ibuf, get_master, trim(get_name), verbosity=cpl_verbosity)
         if ( get_master == atm_master ) then
           !--- This is a message from the atm
           !--- xbuf(1) = day of year
@@ -691,18 +694,18 @@ contains
           atm_kstartc = xbuf(5)
           atm_kount2  = xbuf(7)
           write(6,'(a,8i12)')"transfer_data: xbuf=",xbuf(1:8)
-          call flush(6)
+          flush(6)
           if ( transfer(xbuf(4),"XXXX") .eq. "DONE" ) then
             write(6,'(a)')'transfer_data: ATM signals DONE.'
           endif
-          call flush(6)
+          flush(6)
         endif
       endif
 
       if ( ldbg > 0 ) then
         write(6,'(5a,$)') '=== cpl_main: ',trim(get_name),' from ',trim(get_prog),' = '
         write(6,'(8i12)')xbuf(1:8)
-        call flush(6)
+        flush(6)
       endif
 
       if ( put_master == cpl_master ) then
@@ -710,21 +713,23 @@ contains
         if ( verbose > 10 ) then
           write(6,'(2a)')"transfer_data: call store_appendRecord(name, xbuf, ibuf)  ibuf: ", &
               trim(format_ibuf(ibuf))
-          call flush(6)
+          flush(6)
         endif
         rbuf(:) = xbuf(:)
-        call store_appendRecord(put_name, msg_gid, rbuf, ibuf)
+        call store_appendRecord(put_name, msg_gid, rbuf, ibuf, verbosity=cpl_verbosity)
         !--- Retain a maximum of 2 records in the MSG list
         call store_ShiftRecord(put_name, msg_gid, max_size=2)
-        call store_listRecord(put_name, msg_gid)
+        if ( cpl_verbosity > 1 ) then
+          call store_listRecord(put_name, msg_gid)
+        endif
       else
         !--- Send MSG as an integer array (xbuf) to put_master
         if ( verbose > 10 ) then
           write(6,'(2a,2x,3a)')"transfer_data: send to ", &
               trim(put_prog),trim(put_name),": ",trim(format_ibuf(ibuf))
-          call flush(6)
+          flush(6)
         endif
-        call send_data_rec(xbuf, ibuf, put_master, trim(put_name), dbg=ldbg)
+        call send_data_rec(xbuf, ibuf, put_master, trim(put_name), verbosity=cpl_verbosity)
       endif
 
     else
@@ -759,15 +764,15 @@ contains
         if ( verbose > 10 ) then
           write(6,'(4a)')"transfer_data: Read ",trim(put_name)," from storage: ", &
             trim(format_ibuf(ibuf))
-          call flush(6)
+          flush(6)
         endif
       else
         !--- Receive data from the program associated with get_master
         if ( verbose > 10 ) then
           write(6,'(4a)')"transfer_data: Receiving ",trim(get_name)," from ",trim(get_prog)
-          call flush(6)
+          flush(6)
         endif
-        call recv_data_rec(wrk, ibuf, get_master, trim(get_name), dbg=ldbg)
+        call recv_data_rec(wrk, ibuf, get_master, trim(get_name), verbosity=cpl_verbosity)
 
         if ( dump_send_and_recv_fields ) then
           !--- Dump the field to a disk file immediately after recieving (use for debugging)
@@ -782,7 +787,7 @@ contains
         if ( nan_count > 0 ) then
           write(6,*)"transfer_data: CPL receiving ",trim(get_name)," from ",trim(get_prog), &
                     "  found ",nan_count," Nans"
-          call flush(6)
+          flush(6)
           call xit("transfer_data",-90)
         endif
 
@@ -824,7 +829,7 @@ contains
           close(iudbg)
         endif
 
-        call regrid_field(regrid_id, get_vinfo%olap, put_vinfo%olap, tmp_wrk)
+        call regrid_field(regrid_id, get_vinfo%olap, put_vinfo%olap, tmp_wrk, verbosity = cpl_verbosity)
         tmp_ibuf(5) = put_vinfo%nlon + put_vinfo%olap
         tmp_ibuf(6) = put_vinfo%nlat
         write(6,'(2a)')'transfer_data: regrid ibuf out ',trim( format_ibuf(tmp_ibuf) )
@@ -844,7 +849,7 @@ contains
           write(6,'(a)')"transfer_data: ** WW ** No regrid done but get_name and put_name differ."
           write(6,'(2a)')"transfer_data: ** WW ** get_name is ",trim(get_name)
           write(6,'(2a)')"transfer_data: ** WW ** put_name is ",trim(put_name)
-          call flush(6)
+          flush(6)
           !xxx call xit("transfer_data",-3)
         endif
       endif
@@ -868,18 +873,20 @@ contains
         if ( verbose > 10 ) then
           write(6,'(2a)')"transfer_data: call store_appendRecord(name, wrk, ibuf)  ibuf: ", &
               trim(format_ibuf(ibuf))
-          call flush(6)
+          flush(6)
         endif
         !--- Store wrk and ibuf in coupler memory or on disk
-        call store_appendRecord(local_put_name, gid, wrk, ibuf)
-        call store_listRecord(local_put_name, gid)
+        call store_appendRecord(local_put_name, gid, wrk, ibuf, verbosity=cpl_verbosity)
+        if ( cpl_verbosity > 1 ) then
+          call store_listRecord(local_put_name, gid)
+        endif
 
       else
         !--- Send data to the program associated with put_master
         if ( verbose > 10 ) then
           write(6,'(2a,2x,3a)')"transfer_data: send to ", &
               trim(put_prog),trim(local_put_name),": ",trim(format_ibuf(ibuf))
-          call flush(6)
+          flush(6)
         endif
 
         if ( dump_send_and_recv_fields ) then
@@ -895,18 +902,18 @@ contains
         if ( nan_count > 0 ) then
           write(6,*)"transfer_data: CPL sending ",trim(local_put_name)," to ",trim(put_prog), &
                     "  found ",nan_count," Nans"
-          call flush(6)
+          flush(6)
           call xit("transfer_data",-91)
         endif
 
-        call send_data_rec(wrk, ibuf, put_master, trim(local_put_name), dbg=ldbg)
+        call send_data_rec(wrk, ibuf, put_master, trim(local_put_name), verbosity=cpl_verbosity)
       endif
     endif
 
     if ( verbose > 10 ) then
       write(6,'(3a,i8)')'transfer_data: Transferred ', &
                          trim(local_put_name),"  freq=",get_vinfo%freq
-      call flush(6)
+      flush(6)
     endif
 
   end function transfer_data

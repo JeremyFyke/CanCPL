@@ -101,7 +101,7 @@ program data_atm
 
   if (verbose>0) then
     write(6,'(a,i4,a)')'data_atm:  Node ',mynode,' is DONE.'
-    call flush(6)
+    flush(6)
   endif
 
   !--- Stop MPI

@@ -128,7 +128,7 @@ module restart
           write(6,'(a,i3)')'restart_init: nvar_ocn = ',nvar_ocn
           if ( nvar_ocn > 0 ) write(6,'(8(2x,a12," gid=",i2))') &
              (cpl_rs_var_name_ocn(idx1),cpl_rs_var_gid_ocn(idx1),idx1=1,nvar_ocn)
-          call flush(6)
+          flush(6)
         endif
 
       endif
@@ -217,7 +217,7 @@ module restart
           write(6,'(a,i3)')'restart_init: nvar_atm = ',nvar_atm
           if ( nvar_atm > 0 ) write(6,'(8(2x,a12," gid=",i2))') &
              (cpl_rs_var_name_atm(idx1),cpl_rs_var_gid_atm(idx1),idx1=1,nvar_atm)
-          call flush(6)
+          flush(6)
         endif
 
       endif
@@ -325,7 +325,7 @@ module restart
 
           !--- Add this field to internal storage
           call store_AppendRecord(cpl_rs_var_name_atm(idx1), cpl_rs_var_gid_atm(idx1), &
-                                  vals, create=.true.)
+                                  vals, create=.true., verbosity=cpl_verbosity)
 
         enddo
         if ( associated(vals)   ) deallocate( vals )
@@ -378,7 +378,7 @@ module restart
 
           !--- Add this field to internal storage
           call store_AppendRecord(cpl_rs_var_name_ocn(idx1), cpl_rs_var_gid_ocn(idx1), &
-                                  vals, create=.true.)
+                                  vals, create=.true.,verbosity=cpl_verbosity)
 
         enddo
         if ( associated(vals)   ) deallocate( vals )
@@ -457,7 +457,7 @@ module restart
 
           write(6,'(3a,i10,2a)')"restart_write: Wrote ",trim(cpl_rs_var_name_atm(idx1)), &
                          " at time ",time_out," to ",trim(rs_file)
-          call flush(6)
+          flush(6)
         enddo
         if ( associated(vals)   ) deallocate( vals )
         if ( associated(vals2d) ) deallocate( vals2d )
@@ -498,7 +498,7 @@ module restart
 
           write(6,'(3a,i10,2a)')"restart_write: Wrote ",trim(cpl_rs_var_name_ocn(idx1)), &
                          " at time ",time_out," to ",trim(rs_file)
-          call flush(6)
+          flush(6)
         enddo
         if ( associated(vals)   ) deallocate( vals )
         if ( associated(vals2d) ) deallocate( vals2d )
@@ -904,7 +904,7 @@ module restart
           call nc_add_var_meta_data(var_name, rs_fid, vid)
 
           write(6,'(4a)')"restart_create: ",trim(cpl_rs_var_name_atm(idx1))," defined in ",trim(rs_file)
-          call flush(6)
+          flush(6)
         enddo
       endif
 
@@ -920,7 +920,7 @@ module restart
           call nc_add_var_meta_data(var_name, rs_fid, vid)
 
           write(6,'(4a)')"restart_create: ",trim(cpl_rs_var_name_ocn(idx1))," defined in ",trim(rs_file)
-          call flush(6)
+          flush(6)
         enddo
       endif
 
@@ -1028,13 +1028,13 @@ module restart
             !--- Add this field to internal storage
             if ( trim(adjustl(name)) .eq. "GT_atm" ) then
               !--- Interpolate tn, read from the NEMO restart file, onto the agcm grid
-              call regrid_field_cv("O_SSTSST", src_data, "GT_atm", dst_data)
+              call regrid_field_cv("O_SSTSST", src_data, "GT_atm", dst_data, verbosity=cpl_verbosity)
 
               !--- Store the interpolated field
-              call store_AppendRecord("GT_atm", gid, dst_data, create=.true.)
+              call store_AppendRecord("GT_atm", gid, dst_data, create=.true.,verbosity=cpl_verbosity)
             else
               !--- Store tn, as it was read from the NEMO restart file
-              call store_AppendRecord("O_SSTSST", gid, src_data, create=.true.)
+              call store_AppendRecord("O_SSTSST", gid, src_data, create=.true.,verbosity=cpl_verbosity)
             endif
 
             found = .true.
@@ -1068,7 +1068,7 @@ module restart
 
             !--- Add this field to internal storage
             !--- Store sist, as it was read from the NEMO restart file
-            call store_AppendRecord("O_TepIce", gid, src_data, create=.true.)
+            call store_AppendRecord("O_TepIce", gid, src_data, create=.true.,verbosity=cpl_verbosity)
 
             found = .true.
           else
@@ -1105,17 +1105,17 @@ module restart
             !--- Add this field to internal storage
             if ( trim(adjustl(name)) .eq. "SICN_atm" ) then
               !--- Interpolate 1-frld, read from the NEMO restart file, onto the agcm grid
-              call regrid_field_cv("OIceFrc", src_data, "SICN_atm", dst_data)
+              call regrid_field_cv("OIceFrc", src_data, "SICN_atm", dst_data, verbosity=cpl_verbosity)
 
               !--- The interpolation can result in values outside the range 0-1
               where (dst_data<0.0_8) dst_data = 0.0_8
               where (dst_data>1.0_8) dst_data = 1.0_8
 
               !--- Store the interpolated field
-              call store_AppendRecord("SICN_atm", gid, dst_data, create=.true.)
+              call store_AppendRecord("SICN_atm", gid, dst_data, create=.true.,verbosity=cpl_verbosity)
             else
               !--- Store 1-frld, as it was read from the NEMO restart file
-              call store_AppendRecord("OIceFrc", gid, src_data, create=.true.)
+              call store_AppendRecord("OIceFrc", gid, src_data, create=.true.,verbosity=cpl_verbosity)
             endif
 
             found = .true.
@@ -1164,13 +1164,13 @@ module restart
             !--- Add this field to internal storage
             if ( trim(adjustl(name)) .eq. "SIC_atm" ) then
               !--- Interpolate 1-frld, read from the NEMO restart file, onto the agcm grid
-              call regrid_field_cv("OIceTck", src_data, "SIC_atm", dst_data)
+              call regrid_field_cv("OIceTck", src_data, "SIC_atm", dst_data, verbosity=cpl_verbosity)
 
               !--- Store the interpolated field
-              call store_AppendRecord("SIC_atm", gid, dst_data, create=.true.)
+              call store_AppendRecord("SIC_atm", gid, dst_data, create=.true.,verbosity=cpl_verbosity)
             else
               !--- Store 1-frld, as it was read from the NEMO restart file
-              call store_AppendRecord("OIceTck", gid, src_data, create=.true.)
+              call store_AppendRecord("OIceTck", gid, src_data, create=.true.,verbosity=cpl_verbosity)
             endif
 
             found = .true.
@@ -1219,13 +1219,13 @@ module restart
             !--- Add this field to internal storage
             if ( trim(adjustl(name)) .eq. "SNO_atm" ) then
               !--- Interpolate data read from the NEMO restart file, onto the agcm grid
-              call regrid_field_cv("OSnwTck", src_data, "SNO_atm", dst_data)
+              call regrid_field_cv("OSnwTck", src_data, "SNO_atm", dst_data, verbosity=cpl_verbosity)
 
               !--- Store the interpolated field
-              call store_AppendRecord("SNO_atm", gid, dst_data, create=.true.)
+              call store_AppendRecord("SNO_atm", gid, dst_data, create=.true.,verbosity=cpl_verbosity)
             else
               !--- Store data read from the NEMO restart file on the NEMO grid
-              call store_AppendRecord("OSnwTck", gid, src_data, create=.true.)
+              call store_AppendRecord("OSnwTck", gid, src_data, create=.true.,verbosity=cpl_verbosity)
             endif
 
             found = .true.

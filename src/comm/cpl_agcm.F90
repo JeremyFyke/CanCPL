@@ -11,6 +11,7 @@ module cpl_agcm
   use com_cpl, only : cpl_elapsed_time_secs, find_cpl_vinfo, atm_master, cpl_vinfo_t
   use com_cpl, only : define_group, send_data_rec, recv_data_rec, bcastGroup, bcast_inter
   use com_cpl, only : init_common_coupler_parameters
+  use com_cpl, only : cpl_verbosity
 
   implicit none
 
@@ -78,7 +79,7 @@ module cpl_agcm
         if ( verbose > 0 ) then
           write(6,*)"define_atm_recv_var: atm_n_recv_var=",atm_n_recv_var
           write(6,'(5(2x,a))')atm_recv_var(1:atm_n_recv_var)
-          call flush(6)
+          flush(6)
         endif
 
       end subroutine define_atm_recv_var
@@ -188,7 +189,7 @@ module cpl_agcm
         if ( verbose > 0 ) then
           write(6,*)"define_atm_send_var: atm_n_send_var=",atm_n_send_var
           write(6,'(5(2x,a))')atm_send_var(1:atm_n_send_var)
-          call flush(6)
+          flush(6)
         endif
 
       end subroutine define_atm_send_var
@@ -622,7 +623,7 @@ module cpl_agcm
               if ( mynode == atm_master ) then
                 !--- This field is only defined on the AGCM master task so
                 !--- it does not require a gather prior to transmission
-                call send_data_rec(rivogrd, cpl_master, "RIVO_atm")
+                call send_data_rec(rivogrd, cpl_master, "RIVO_atm", verbosity=cpl_verbosity)
                 RIVOGRD = 0.0
               endif
 

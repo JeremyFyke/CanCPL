@@ -82,7 +82,7 @@ program data_ice
         !--- Send to coupler
         if (verbose>1) then
           write(6,'(3a)')'data_ice: SEND ',trim(name),' to coupler.'
-          call flush(6)
+          flush(6)
         endif
         call send_data_rec(wrk, ibuf, cpl_master, curr_size, curr_tag)
       enddo
@@ -98,7 +98,7 @@ program data_ice
         !--- Receive from coupler
         if (verbose>1) then
           write(6,'(3a)')'data_ice: RECV ',trim(name),' from coupler.'
-          call flush(6)
+          flush(6)
         endif
         call recv_data_rec(wrk, ibuf, cpl_master, curr_size, curr_tag)
       enddo
@@ -117,7 +117,7 @@ program data_ice
 
   if (verbose>0) then
     write(6,'(a,i4,a)')'data_ice:  Node ',mynode,' is DONE.'
-    call flush(6)
+    flush(6)
   endif
 
   !--- Stop MPI

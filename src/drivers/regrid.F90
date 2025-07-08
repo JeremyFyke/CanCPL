@@ -396,7 +396,7 @@ program regrid
 !xxx  write(6,*)"sum(src_area_data) = ",sum(src_area_data)
 !xxx
 !xxxwrite(6,*)"regrid: src grid_edges = ",src_grid_edges
-!xxxcall flush(6)
+!xxxflush(6)
 
   !--- Add a definition for the destination grid (internal to ccc_esmf)
   call add_grid(id_dst_grid, dst_grid, &
@@ -460,7 +460,7 @@ program regrid
 !xxx  write(6,*)"sum(dst_area_data) = ",sum(dst_area_data)
 !xxx
 !xxxwrite(6,*)"regrid: dst grid_edges = ",dst_grid_edges
-!xxxcall flush(6)
+!xxxflush(6)
 
   !--- Determine which grid masks are to be used
   use_src_mask=.true.
@@ -478,7 +478,7 @@ program regrid
   call find_regrid_id(regrid_id, src_grid, dst_grid, regrid_method,  &
                       use_src_mask, use_dst_mask, &
                       src_mask_values, dst_mask_values, &
-                      norm_type=this_norm_opt, create=.true.)
+                      norm_type=this_norm_opt, create=.true., verbosity=cpl_verbosity)
 
   if ( .false. .and. trim(adjustl(regrid_method)) .eq. "conservative" ) then
     !--- This is a conservative remap
@@ -539,7 +539,7 @@ endif
   src_vinfo%regrid%norm_opt = trim(this_norm_opt)
   src_vinfo%regrid%masked   = use_src_mask
   !--- Add this variable defintion, overwriting any existing def with the same name
-  call add_cpl_var(src_vinfo, exists=1)
+  call add_cpl_var(src_vinfo, exists=1, verbosity=cpl_verbosity)
 
   allocate(dst_vinfo)
   dst_vinfo%name     = "dst_field"
@@ -556,7 +556,7 @@ endif
   dst_vinfo%regrid%norm_opt = trim(this_norm_opt)
   dst_vinfo%regrid%masked   = use_dst_mask
   !--- Add this variable defintion, overwriting any existing def with the same name
-  call add_cpl_var(dst_vinfo, exists=1)
+  call add_cpl_var(dst_vinfo, exists=1, verbosity=cpl_verbosity)
 
   !--- Assign dimension sizes using the grid_dims returned from the subroutine add_grid
   nx1 = src_grid_dims(1)
@@ -679,7 +679,8 @@ endif
                         method=trim(regrid_method), norm_type=this_norm_opt, &
                         use_src_mask=use_src_mask, use_dst_mask=use_dst_mask, &
                         src_grid_id=id_src_grid, dst_grid_id=id_dst_grid,   &
-                        src_dynmask_value=273.149993896484_8,dst_dynmask_value=273.149993896484_8 )
+                        src_dynmask_value=273.149993896484_8,dst_dynmask_value=273.149993896484_8, &
+                        verbosity=cpl_verbosity)
 
       if (verbose > -1) then
         write(6,'(a,2g14.6,a,i8)')'source min,max: ', &
@@ -1211,13 +1212,13 @@ contains
 
     if (len_trim(fname) <= 0) then
       write(6,'(a)')'write_nc1: fname is not defined.'
-      call flush(6)
+      flush(6)
       call xit("write_nc1",-1)
     endif
 
     if (len_trim(vname) <= 0) then
       write(6,'(a)')'write_nc1: vname is not defined.'
-      call flush(6)
+      flush(6)
       call xit("write_nc1",-2)
     endif
 
@@ -1232,7 +1233,7 @@ contains
     if ( nx<=0 .or. ny<=0 ) then
       write(6,'(a)')'write_nc1: Invalid dimension sizes.'
       write(6,'(a,2i8)')'  nx, ny = ',nx,ny
-      call flush(6)
+      flush(6)
       call xit("write_nc1",-3)
     endif
 
@@ -1508,7 +1509,7 @@ contains
       write(6,'(a)')'write_nc1: Invalid input array size.'
       write(6,'(a,2i8)')'  nx, ny = ',nx,ny
       write(6,'(a,i8)')'   nwrds = ',nwrds
-      call flush(6)
+      flush(6)
       call xit("write_nc1",-91)
     endif
     ncstat = nf90_put_var( fid, vid, var_tmp, start=(/1_4,1_4,nt/), count=(/nx,ny,1_4/) )
