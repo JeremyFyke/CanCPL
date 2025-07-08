@@ -1065,9 +1065,9 @@ module field_ops
             nemo_target_field = nemo_target_field + rcp*max(0.,tmp_target_field3 - 273.15_8) * (-tmp_target_field1)
         
             ! heat content of water
-            rec_size = store_readRecord("OTotRain", atm_gid, tmp_target_field1, idx=-1)
-            rec_size = store_readRecord("OTotEvap", atm_gid, tmp_target_field2, idx=-1)
-            nemo_target_field = nemo_target_field + rcp*max(0.,tmp_target_field3 - 273.15_8) * (tmp_target_field2-tmp_target_field1)
+            rec_size = store_readRecord("OTotEvap", atm_gid, tmp_target_field1, idx=-1)
+            rec_size = store_readRecord("OTotRain", atm_gid, tmp_target_field2, idx=-1)
+            nemo_target_field = nemo_target_field + rcp*max(0.,tmp_target_field3 - 273.15_8) * (tmp_target_field1-tmp_target_field2)
 
             ! calculate the global integral 
             if ( associated(area_data) ) deallocate(area_data)
@@ -1081,9 +1081,11 @@ module field_ops
             area_data  = reshape (nemo_e1t * nemo_e2t * glo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
             hc_global_sum = sum(area_data*nemo_target_field)
 
-            ! Calculate temperature change, Delta t, such that increasing Rain by Delta t
+            ! Calculate temperature change, Delta t, such that increasing Rain/snow by Delta t
             ! and decreasing Evap by Delta t would cause zero heat fluxes due to E-P-R.
-            tmp_target_field1=tmp_target_field1+tmp_target_field2 ! P+E total heat content
+            tmp_target_field1=tmp_target_field1+tmp_target_field2 ! Evap+Rain
+            rec_size = store_readRecord("OTotSnow", atm_gid, tmp_target_field2, idx=-1)
+            tmp_target_field1=tmp_target_field1+tmp_target_field2 ! Evap+Rain+Snow
             hc_global_deltat = (hc_global_sum / rcp) / sum(area_data*tmp_target_field1)
 
             ! Change O_QnsMix by the heat of Rain at +Delta t and Evap at -Delta t,
@@ -1102,8 +1104,12 @@ module field_ops
             !Store O_QnsMix again (Pop last record to not have double the data )
             call store_PopRecord('O_QnsMix', atm_gid)
             call store_AppendRecord('O_QnsMix', atm_gid, nemo_target_field, verbosity=cpl_verbosity)
-            !Correct O_QnsIce using OIceFrc
+
+            !Correct O_QnsIce using OIceFrc (Snow only)
             rec_size = store_readRecord("O_QnsIce", atm_gid, tmp_target_field3, idx=-1)
+            ! Correction on Snow only
+            rec_size = store_readRecord("OTotSnow", atm_gid, tmp_target_field1, idx=-1)
+            ! Using  OIceFrc for partially covered grid cell 
             rec_size = store_readRecord("OIceFrc", ocn_gid, tmp_target_field2, idx=-1)
             nemo_target_field = tmp_target_field3 + ( hc_global_deltat * rcp * tmp_target_field1 ) * tmp_target_field2
             call store_PopRecord('O_QnsIce', atm_gid)
