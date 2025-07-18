@@ -30,7 +30,7 @@
 ! D. Yang, 15/Dec/2017
 !
 ! Adapt runoff_spreading to eORCA1
-! D. Yang, 28/Nov/2024
+! D. Yang, 26/Nov/2024
 
 
 MODULE spreading
@@ -66,8 +66,9 @@ CONTAINS
 
       runoff_modified = runoff_in
 
+
       ! Verify this is ORCA1 or eORCA1 grid.
-      WRITE (6,*) "runoff_in shape = ", SHAPE(runoff_in)
+      ! WRITE (6,*) "runoff_in shape = ", SHAPE(runoff_in)
 
       IF ((SIZE(runoff_in,1) == 362) .AND. (SIZE(runoff_in,2) == 292)) THEN
         ! ### ORCA1 (362X292) ###
@@ -129,13 +130,13 @@ CONTAINS
         imins=1; imaxs=360; jmins=1; jmaxs=95
         imint=1; imaxt=360; jmint=1; jmaxt=95
         ! global valid grid (i.e., excluding the padded grid points)
-        iming=2; imaxg=360; jming=1; jmaxg=331
+        iming=1; imaxg=360; jming=1; jmaxg=331
         call weighted_spread(runoff_modified, ocean_areas*tmask, (/imins,imaxs,jmins,jmaxs/), &
           & (/imint,imaxt,jmint,jmaxt/), spr_frac, runoff_modified)
       ELSE
         write(6,*) "runoff_spreading: O_Runoff NOT ORCA or eORCA1 shaped. Exiting"
         STOP 1
-      ENDIF        
+      ENDIF
       ! Compute and print the global runoff integrals before and after spreading.
       glob_runoff_in = SUM(runoff_in(iming:imaxg,jming:jmaxg) * ocean_areas(iming:imaxg,jming:jmaxg) * tmask(iming:imaxg,jming:jmaxg))
       glob_runoff_out = SUM(runoff_modified(iming:imaxg,jming:jmaxg) * ocean_areas(iming:imaxg,jming:jmaxg) * tmask(iming:imaxg,jming:jmaxg))
