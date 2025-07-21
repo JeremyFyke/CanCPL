@@ -18,3 +18,4 @@
 ../src/comm/mpi_types.F90
 ../src/drivers/cpl_main.F90
 ../src/drivers/cpl_main_mod.F90
+../src/comm/cpl_timers.F90
