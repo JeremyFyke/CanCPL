@@ -69,6 +69,11 @@ for f in $coupler_namelists; do
   ! is_file $f && cp ${WRK_DIR}/config/namelists/${f} .
 done
 
+# new river routing parameters if desired
+if [[ "$cancpl_river_route" == ".true." ]] && is_defined $cancpl_river_param_file; then
+    access cpl_river_parameters.nc $cancpl_river_param_file
+fi
+
 # only apply the restart option if this is the first run
 if [[ $chunk_start_date == $run_start_date ]] && [[ $cancpl_cpl_use_initial_conditions == ".true." ]]; then
   cpl_use_initial_conditions=$cancpl_cpl_use_initial_conditions
