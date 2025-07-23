@@ -56,6 +56,6 @@ $(CPL_EXE): libdiag.a libAGCMdeps.a $(TARGETS_DEPS)
 $(RGD_EXE): libdiag.a libAGCMdeps.a $(TARGETS_DEPS)
 	$(MKMF) -t mkmf.template -p $(RGD_EXE) -m Makefile.RGD -l "-L./ -ldiag -lAGCMdeps" -o "$(FFLAGS_COUPLER)" path_names_regrid
 	make -j$(JOBS) -f Makefile.RGD COMPILE_32BIT=0 COMPILE_WITH_ESMF=1
-	
+
 clean:
 	rm -f Makefile.RGD Makefile.CPL Makefile.AGCMdeps Makefile.CanDIAG *.o *.mod *.lst *.a CPL *.lst.db
