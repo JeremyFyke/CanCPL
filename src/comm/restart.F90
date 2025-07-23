@@ -247,11 +247,6 @@ module restart
             var_name = trim(restart_vars(i)%var_name)
             group_id = restart_vars(i)%group_id ! used in the storage system (not sure why..)
 
-            ! get variable ID, making sure the variable is present
-            ncstat = nf90_inq_varid(rs_fid, trim(var_name), var_id)
-            call nc_error_handler(rs_fid, ncstat, error_num, "Looking for "//trim(var_name)//" in "//trim(rs_file))
-            error_num = error_num+1
-
             ! make sure our work arrays are the right size
             tmp_vinfo = find_cpl_vinfo(name = trim(var_name))
             nlat  = tmp_vinfo%nlat
@@ -275,9 +270,22 @@ module restart
                 allocate(vals2d((nlon+olap),nlat))
             end if
 
-            ! read in the 2d data
-            ncstat = nf90_get_var(rs_fid, var_id, vals2d)
-            call nc_error_handler(rs_fid, ncstat, error_num, "Reading "//trim(var_name)//" from "//trim(rs_file))
+            ! get variable ID, making sure the variable is present
+            ncstat = nf90_inq_varid(rs_fid, trim(var_name), var_id)
+            if (ncstat /= NF90_NOERR) then  
+                !--- The current variable does not exists in the restart file
+                if ( cpl_rs_abort_if_missing_field ) then
+                    write(6,*)"restart_read: The variable ",trim(var_name), &
+                        " is missing from the coupler restart file: ",trim(rs_file)
+                    call xit("restart_read",-1)
+                endif
+                vals2d(:,:) = 0.0   !variable not in cpl rs file, set to zero 
+            else
+                ! read in the 2d data
+                ncstat = nf90_get_var(rs_fid, var_id, vals2d)
+                call nc_error_handler(rs_fid, ncstat, error_num, "Reading "//trim(var_name)//" from "//trim(rs_file))
+                error_num = error_num+1
+            endif
 
             ! reshape to 1d and put into storage
             vals(1:nwrds) = reshape( vals2d(1:(nlon+olap), 1:nlat), (/nwrds/) )
