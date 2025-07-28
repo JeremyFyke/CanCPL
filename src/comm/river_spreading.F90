@@ -30,7 +30,7 @@
 ! D. Yang, 15/Dec/2017
 !
 ! Adapt runoff_spreading to eORCA1
-! D. Yang, 28/Nov/2024
+! D. Yang, 26/Nov/2024
 
 
 MODULE spreading
@@ -66,8 +66,9 @@ CONTAINS
 
       runoff_modified = runoff_in
 
+
       ! Verify this is ORCA1 or eORCA1 grid.
-      WRITE (6,*) "runoff_in shape = ", SHAPE(runoff_in)
+      ! WRITE (6,*) "runoff_in shape = ", SHAPE(runoff_in)
 
       IF ((SIZE(runoff_in,1) == 362) .AND. (SIZE(runoff_in,2) == 292)) THEN
         ! ### ORCA1 (362X292) ###
@@ -108,7 +109,7 @@ CONTAINS
         ! Case 12. Global spreading of one-half of the runoff north of ~40N
         !pr_frac = 0.25_dp
         !call weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,207,291/), (/1,362,1,292/), spr_frac, runoff_modified)
-      ELSE IF ((SIZE(runoff_in,1) == 360) .AND. (SIZE(runoff_in,2) == 331)) THEN
+      ELSE IF ((SIZE(runoff_in,1) == 362) .AND. (SIZE(runoff_in,2) == 331)) THEN
         ! ### eORCA1 (362X333): 362X333 is from cpl_define_global_parameters ###
         ! Case 1. Antarctica  spreading of one-half of the runoff south of 60S
         WRITE(6,*) "runoff_spreading on the eORCA1 grid."
@@ -120,10 +121,22 @@ CONTAINS
         iming=2; imaxg=361; jming=1; jmaxg=331
         call weighted_spread(runoff_modified, ocean_areas*tmask, (/imins,imaxs,jmins,jmaxs/), &
           & (/imint,imaxt,jmint,jmaxt/), spr_frac, runoff_modified)
+      ELSE IF ((SIZE(runoff_in,1) == 360) .AND. (SIZE(runoff_in,2) == 331)) THEN
+        ! ### eORCA1 no olap (360X333): 360X333 is from cpl_define_global_parameters ###
+        ! Case 1. Antarctica  spreading of one-half of the runoff south of 60S
+        WRITE(6,*) "runoff_spreading on the eORCA1 grid."
+        spr_frac = 0.5_dp
+        ! spread source and target grids
+        imins=1; imaxs=360; jmins=1; jmaxs=95
+        imint=1; imaxt=360; jmint=1; jmaxt=95
+        ! global valid grid (i.e., excluding the padded grid points)
+        iming=1; imaxg=360; jming=1; jmaxg=331
+        call weighted_spread(runoff_modified, ocean_areas*tmask, (/imins,imaxs,jmins,jmaxs/), &
+          & (/imint,imaxt,jmint,jmaxt/), spr_frac, runoff_modified)
       ELSE
         write(6,*) "runoff_spreading: O_Runoff NOT ORCA or eORCA1 shaped. Exiting"
         STOP 1
-      ENDIF        
+      ENDIF
       ! Compute and print the global runoff integrals before and after spreading.
       glob_runoff_in = SUM(runoff_in(iming:imaxg,jming:jmaxg) * ocean_areas(iming:imaxg,jming:jmaxg) * tmask(iming:imaxg,jming:jmaxg))
       glob_runoff_out = SUM(runoff_modified(iming:imaxg,jming:jmaxg) * ocean_areas(iming:imaxg,jming:jmaxg) * tmask(iming:imaxg,jming:jmaxg))
