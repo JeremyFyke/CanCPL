@@ -117,6 +117,7 @@ module restart
                     write(stderr,*) "   unable to determine group id"
                     call err_exit(method,-1)
             end select
+            group_id = filter_group_ID(event(i)%put_var, group_id) !this seems to necessary for amip mode to function correctly
             tmp_restart_vars(num_restart_vars)%group_id = group_id
 
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
