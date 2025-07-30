@@ -8,7 +8,7 @@ enable_language(Fortran)
 
 # Set ESMF locations
 set(ESMF_INCLUDE_DIRS
-    /home/scrd102/site7/ESMF/esmf-8.8.0/mod/modO/Linux.intel.64.intelmpi.default)
+    /home/sts000/hall7/ESMF/esmf-8.8.0/mod/modO/Linux.intel.64.intelmpi.default)
 include_directories(${ESMF_INCLUDE_DIRS})
 set(ESMF_LIBRARY_DIRS
     /home/scrd102/site7/ESMF/esmf-8.8.0/lib/libO/Linux.intel.64.intelmpi.default)
