@@ -129,7 +129,7 @@ CONTAINS
         imins=1; imaxs=360; jmins=1; jmaxs=95
         imint=1; imaxt=360; jmint=1; jmaxt=95
         ! global valid grid (i.e., excluding the padded grid points)
-        iming=2; imaxg=360; jming=1; jmaxg=331
+        iming=1; imaxg=360; jming=1; jmaxg=331
         call weighted_spread(runoff_modified, ocean_areas*tmask, (/imins,imaxs,jmins,jmaxs/), &
           & (/imint,imaxt,jmint,jmaxt/), spr_frac, runoff_modified)
       ELSE
