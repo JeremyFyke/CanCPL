@@ -15,4 +15,5 @@ build/Makefile.AGCMdeps
 build/Makefile.CanDIAG
 build/cancpl.exe
 build/cancpl_regrid.exe
+build/cancpl_gem
 build/include/*
