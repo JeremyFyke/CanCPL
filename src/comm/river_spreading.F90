@@ -31,6 +31,9 @@
 !
 ! Adapt runoff_spreading to eORCA1
 ! D. Yang, 26/Nov/2024
+!
+! Adapt runoff_spreading to eORCA025
+! D. Yang, 25/Jul/2025
 
 
 MODULE spreading
