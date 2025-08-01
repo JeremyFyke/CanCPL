@@ -89,8 +89,6 @@ module restart
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
             ! figure out the group id for this variable
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-            ! NOTE: in the restart_init routine there was some odd filtering done on the group ids, via
-            !   filter_group_ID.. This is skipped for now as its not clear this is necessary.
             select case ( trim(adjustl(event(i)%put_model)) )
                 case("riv")
                     return
@@ -117,6 +115,7 @@ module restart
                     write(stderr,*) "   unable to determine group id"
                     call err_exit(method,-1)
             end select
+            group_id = filter_group_ID(event(i)%put_var, group_id)
             tmp_restart_vars(num_restart_vars)%group_id = group_id
 
             !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
