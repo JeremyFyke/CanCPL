@@ -691,7 +691,6 @@ module com_cpl
   integer(kind=8), public :: cpl_verbosity = 0
 
   ! Options used to reproduce the CMIP6 p2 or p1 variants of CanESM5
-  logical, public       :: landfrac_bug = .false. !< If true, retain bug in atmospheric land mask
   character(32) , public :: windstress_remap = 'bilinear' !< Method used to remap stress from atmosphere to ocean
 
   !> Switch to turn on river-routing calculations in CanCPL
@@ -709,7 +708,7 @@ module com_cpl
         sim_start_year, sim_start_month, sim_start_day, sim_start_hour, sim_start_min, &
         sim_stop_year, sim_stop_month, sim_stop_day,  sim_stop_hour, sim_stop_min, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, balance_hc_watermass, &
-        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, write_history, &
+        cpl_hist_file_name_to_read, windstress_remap, write_history, &
         yyg_correction_type, cpl_river_route, write_history_river, use_routehandle_files, &
         use_runoff_spreading
 
