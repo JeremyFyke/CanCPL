@@ -752,6 +752,8 @@ module com_cpl
   !--- which should be avoided in preference for the new recv_data_rec and send_data_rec
   character(len=8) :: member(0:1000)
 
+  integer(kind=MPI_INTEGER_KIND), parameter :: mpi_int_one = 1
+
   contains
 
     !==================================================
