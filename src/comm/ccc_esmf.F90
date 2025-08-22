@@ -4631,7 +4631,7 @@ module ccc_esmf
         allocate(wrk_array(max(size_rvr_grid, size(nemo_tmask))))
 
         ! fill input buffer with source field (nemo binary mask)
-        wrk_array(:) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
+        wrk_array(1:nemo_jpiglo*nemo_jpjglo) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
 
         ! execute the regrid
         call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
