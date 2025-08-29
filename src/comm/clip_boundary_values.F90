@@ -13,6 +13,13 @@ contains
 !> Linearly interpolate ground temperature, sea-ice mass, and sea-ice concentration
 subroutine time_interp_gt_sic_sicn(gtrow, gtrol, gtrom, sicrow, sicrol, sicrom, sicnrow, sicnrol, sicnrom, flnd, &
   mday, delt, gmt, iday, ilg, il1, il2)
+  integer,              intent(in   ) :: mday     !< Date of next mid-month physics.
+  real,                 intent(in   ) :: delt     !< Model timestep in seconds.
+  real,                 intent(in   ) :: gmt      !< Number of seconds in current day.
+  integer,              intent(in   ) :: iday     !< Current julian day.
+  integer,              intent(in   ) :: ilg      !< size of longitude slice.
+  integer,              intent(in   ) :: il1      !< start of longitude slice.
+  integer,              intent(in   ) :: il2      !< end of longitude slice.
   real, dimension(ilg), intent(inout) :: gtrow    !< Ground temperature at current timestep.
   real, dimension(ilg), intent(in   ) :: gtrol    !< Ground temperature at next physics time.
   real, dimension(ilg), intent(in   ) :: gtrom    !< Ground temperature at previous physics time.
@@ -23,13 +30,6 @@ subroutine time_interp_gt_sic_sicn(gtrow, gtrol, gtrom, sicrow, sicrol, sicrom, 
   real, dimension(ilg), intent(in   ) :: sicnrol  !< Sea-ice concentration at next physics time.
   real, dimension(ilg), intent(in   ) :: sicnrom  !< Sea-ice concentration at previous physics time
   real, dimension(ilg), intent(in   ) :: flnd     !< Fractional land mask
-  integer,              intent(in   ) :: mday     !< Date of next mid-month physics.
-  real,                 intent(in   ) :: delt     !< Model timestep in seconds.
-  real,                 intent(in   ) :: gmt      !< Number of seconds in current day.
-  integer,              intent(in   ) :: iday     !< Current julian day.
-  integer,              intent(in   ) :: ilg      !< size of longitude slice.
-  integer,              intent(in   ) :: il1      !< start of longitude slice.
-  integer,              intent(in   ) :: il2      !< end of longitude slice.
 
   integer :: i, m, n, mm1, mdaym
   real :: dt1, dt2, dt3, day
@@ -71,14 +71,14 @@ end subroutine time_interp_gt_sic_sicn
 
 !> Limit the values of ground temperature, sea-ice mass, and sea-ice concentration
 subroutine apply_clipping_gt_sic_sicn(gtrow, gtano, sicrow, sicnrow, flnd, ilg, il1, il2, sic_min, t_freeze)
+  integer,              intent(in   ) :: ilg      !< size of longitude slice.
+  integer,              intent(in   ) :: il1      !< start of longitude slice.
+  integer,              intent(in   ) :: il2      !< end of longitude slice.
   real, dimension(ilg), intent(inout) :: gtrow    !< Ground temperature at previous timestep.
   real, dimension(ilg), intent(in   ) :: gtano    !< Anomaly added onto the ground temperatures
   real, dimension(ilg), intent(inout) :: sicrow   !< Sea-ice mass for previous timestep
   real, dimension(ilg), intent(inout) :: sicnrow  !< Sea-ice concentration for previous timestep
   real, dimension(ilg), intent(in   ) :: flnd     !< Fractional land mask
-  integer,              intent(in   ) :: ilg      !< size of longitude slice.
-  integer,              intent(in   ) :: il1      !< start of longitude slice.
-  integer,              intent(in   ) :: il2      !< end of longitude slice.
   real, optional,       intent(in   ) :: sic_min  !< Minimum of sea-ice mass above which a
                                                   !! point is considered to be ice-covered (default: 45 kg)
   real, optional,       intent(in   ) :: t_freeze !< Freezing point of seawater (default: 271.2 Kelvin)
