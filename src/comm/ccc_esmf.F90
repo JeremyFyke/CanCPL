@@ -3910,31 +3910,38 @@ module ccc_esmf
 
 
       ! Defining the DynamicMask object in ESMF term
-      if ( present(src_dynmask_value).and. present(dst_dynmask_value).and. &
-          src_dynmask_value.ne.huge(src_dynmask_value).and.dst_dynmask_value.ne.huge(dst_dynmask_value)) then
+      if ( present(src_dynmask_value).and. present(dst_dynmask_value) ) then
+        if (src_dynmask_value.ne.huge(src_dynmask_value).and.dst_dynmask_value.ne.huge(dst_dynmask_value)) then
           AllElements=.true.
-          call ESMF_DynamicMaskSetR8R8R8(dynamicMask_Field, &
+        else
+          AllElements=.false.
+        endif
+      else ! this will effectively disable the dynamicMask_Field even if the argument is passed in ESMF_FieldRegrid
+          AllElements=.false.
+      endif
+
+      if ( AllElements .eq. .true. ) then    !not sure if AllElements is the best condition here
+        call ESMF_DynamicMaskSetR8R8R8(dynamicMask_Field, &
               dynamicSrcMaskValue=src_dynmask_value, &
               dynamicDstMaskValue=dst_dynmask_value, & 
               dynamicMaskRoutine=simpleDynMaskProc, &
               handleAllElements=AllElements, &
               rc=rc)
-          if ( verbosity > 1 ) then
+        if ( verbosity > 1 ) then
             write(6,*)"dynamicMask_Field enabled"
             flush(6)
-          endif
-      else ! this will effectively disable the dynamicMask_Field even if the argument is passed in ESMF_FieldRegrid
-          AllElements=.false.
-          call ESMF_DynamicMaskSetR8R8R8(dynamicMask_Field, &
+        endif
+      else
+        call ESMF_DynamicMaskSetR8R8R8(dynamicMask_Field, &
               dynamicSrcMaskValue=huge(src_dynmask_value), &
               dynamicDstMaskValue=huge(dst_dynmask_value), & 
               dynamicMaskRoutine=simpleDynMaskProc, &
               handleAllElements=AllElements, &
               rc=rc)
-          if ( verbosity > 1 ) then    
+        if ( verbosity > 1 ) then    
             write(6,*)"dynamicMask_Field disabled"
             flush(6)
-          endif
+        endif
       endif
 
       !--- zeroregion ---
@@ -4624,7 +4631,7 @@ module ccc_esmf
         allocate(wrk_array(max(size_rvr_grid, size(nemo_tmask))))
 
         ! fill input buffer with source field (nemo binary mask)
-        wrk_array(:) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
+        wrk_array(1:nemo_jpiglo*nemo_jpjglo) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
 
         ! execute the regrid
         call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
