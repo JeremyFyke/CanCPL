@@ -1636,6 +1636,23 @@ module field_ops
          !Store O_QnsMix again (Pop last record to not have double the data )
          call store_PopRecord('O_QnsMix', atm_gid)
          call store_AppendRecord('O_QnsMix', atm_gid, wrk4, verbosity=cpl_verbosity)
+
+         !Correct O_QnsIce using OIceFrc (Snow only)
+         nwrds = store_readRecord("O_QnsIce", atm_gid, wrk3, idx=-1)
+         ! Correction on Snow only
+         nwrds = store_readRecord("OTotSnow", atm_gid, wrk1, idx=-1)
+         ! Using  OIceFrc for partially covered grid cell 
+         nwrds = store_readRecord("OIceFrc", ocn_gid, wrk2, idx=-1)
+         wrk4 = wrk3 + ( hc_global_deltat * rcp * wrk1 ) * wrk2
+         call store_PopRecord('O_QnsIce', atm_gid)
+         call store_AppendRecord('O_QnsIce', atm_gid, wrk4, verbosity=cpl_verbosity)
+         if ( verbose > 0 ) then
+             write(6,'(a,a,g18.8,g18.8)') curr_method, &
+              & ': qns_ice_sum[org/corr] =',sum(area_data*wrk3 * wrk2) /sum(area_data * wrk2),      &
+                                          & sum(area_data*wrk4 * wrk2) /sum(area_data * wrk2)
+             call flush(6)
+         endif
+
          !--- Clean up
          if ( associated(wrk1) ) deallocate(wrk1)
          if ( associated(wrk2) ) deallocate(wrk2)
