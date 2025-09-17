@@ -74,41 +74,41 @@ CONTAINS
         ! ### ORCA1 (362X292) ###
         ! Trouble grid-points for runoff
         ! Case 1. ORCA1 Arctic: i=305:313, j=291 - > i=300:304, j=286:291
-        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/305,313,291,291/), (/300,304,287,291/), spr_frac, runoff_modified)
+        !call weighted_spread(runoff_modified, ocean_areas, tmask, (/305,313,291,291/), (/300,304,287,291/), spr_frac, runoff_modified)
   
         ! Case 2. ORCA1 Arctic (north fold mirror): i=50:58,, j=291 -> i=59:63, j=287:291
-        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/50,58,291,291/), (/59,63,287,291/), spr_frac, runoff_modified)
+        !call weighted_spread(runoff_modified, ocean_areas, tmask, (/50,58,291,291/), (/59,63,287,291/), spr_frac, runoff_modified)
   
         ! Case 3. Global spreading
-        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,1,292/), (/1,362,1,292/), runoff_modified)
+        !call weighted_spread(runoff_modified, ocean_areas, tmask, (/1,362,1,292/), (/1,362,1,292/), runoff_modified)
   
         ! Case 4. Global spreading of runoff in subpolar North Atlantic (north of 39.9278N and 100.5W~20.5E)
-        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/188,309,207,291/), (/1,362,1,292/), runoff_modified)
+        !call weighted_spread(runoff_modified, ocean_areas, tmask, (/188,309,207,291/), (/1,362,1,292/), runoff_modified)
   
         ! Case 5. Global spreading of runoff in western subpolar North Atlantic (north of 39.9278N and 100.5W~14.5W)
-        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/188,274,207,291/), (/1,362,1,292/), runoff_modified)
+        !call weighted_spread(runoff_modified, ocean_areas, tmask, (/188,274,207,291/), (/1,362,1,292/), runoff_modified)
   
         ! Case 6. Global spreading of runoff in Hudson Bay and adjacent area
-        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/190,235,213,266/), (/1,362,1,292/), runoff_modified)
+        !call weighted_spread(runoff_modified, ocean_areas, tmask, (/190,235,213,266/), (/1,362,1,292/), runoff_modified)
   
         ! Case 7. Global spreading of runoff north of ~40N
-        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,207,291/), (/1,362,1,292/), runoff_modified)
+        !call weighted_spread(runoff_modified, ocean_areas, tmask, (/1,362,207,291/), (/1,362,1,292/), runoff_modified)
   
         ! Case 8. Global spreading of runoff south of ~40N
-        !all weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,1,206/), (/1,362,1,292/), runoff_modified)
+        !call weighted_spread(runoff_modified, ocean_areas, tmask, (/1,362,1,206/), (/1,362,1,292/), runoff_modified)
   
         ! Case 9. Global spreading of runoff in subpolar North Pacific
-        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/33,172,207,245/), (/1,362,1,292/), runoff_modified)
+        !call weighted_spread(runoff_modified, ocean_areas, tmask, (/33,172,207,245/), (/1,362,1,292/), runoff_modified)
   
         ! Case 10. Global spreading of runoff in most of Arctic Ocean
-        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/33,172,246,291/), (/1,362,1,292/), runoff_modified)
+        !call weighted_spread(runoff_modified, ocean_areas, tmask, (/33,172,246,291/), (/1,362,1,292/), runoff_modified)
   
         ! Case 11. Global spreading of runoff in part of Arctic Ocean, Black and part of Caspian Seas
-        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/310,362,207,291/), (/1,362,1,292/), runoff_modified)
+        !call weighted_spread(runoff_modified, ocean_areas, tmask, (/310,362,207,291/), (/1,362,1,292/), runoff_modified)
   
         ! Case 12. Global spreading of one-half of the runoff north of ~40N
         !pr_frac = 0.25_dp
-        !call weighted_spread(runoff_modified, ocean_areas*tmask, (/1,362,207,291/), (/1,362,1,292/), spr_frac, runoff_modified)
+        !call weighted_spread(runoff_modified, ocean_areas, tmask, (/1,362,207,291/), (/1,362,1,292/), spr_frac, runoff_modified)
       ELSE IF ((SIZE(runoff_in,1) == 362) .AND. (SIZE(runoff_in,2) == 331)) THEN
         ! ### eORCA1 (362X333): 362X333 is from cpl_define_global_parameters ###
         ! Case 1. Antarctica  spreading of one-half of the runoff south of 60S
@@ -119,7 +119,7 @@ CONTAINS
         imint=2; imaxt=361; jmint=1; jmaxt=96
         ! global valid grid (i.e., excluding the padded grid points)
         iming=2; imaxg=361; jming=1; jmaxg=331
-        call weighted_spread(runoff_modified, ocean_areas*tmask, (/imins,imaxs,jmins,jmaxs/), &
+        call weighted_spread(runoff_modified, ocean_areas, tmask, (/imins,imaxs,jmins,jmaxs/), &
           & (/imint,imaxt,jmint,jmaxt/), spr_frac, runoff_modified)
       ELSE IF ((SIZE(runoff_in,1) == 360) .AND. (SIZE(runoff_in,2) == 331)) THEN
         ! ### eORCA1 no olap (360X333): 360X333 is from cpl_define_global_parameters ###
@@ -131,20 +131,21 @@ CONTAINS
         imint=1; imaxt=360; jmint=1; jmaxt=95
         ! global valid grid (i.e., excluding the padded grid points)
         iming=1; imaxg=360; jming=1; jmaxg=331
-        call weighted_spread(runoff_modified, ocean_areas*tmask, (/imins,imaxs,jmins,jmaxs/), &
+        call weighted_spread(runoff_modified, ocean_areas, tmask, (/imins,imaxs,jmins,jmaxs/), &
           & (/imint,imaxt,jmint,jmaxt/), spr_frac, runoff_modified)
       ELSE
         write(6,*) "runoff_spreading: O_Runoff NOT ORCA or eORCA1 shaped. Exiting"
         STOP 1
       ENDIF
       ! Compute and print the global runoff integrals before and after spreading.
-      glob_runoff_in = SUM(runoff_in(iming:imaxg,jming:jmaxg) * ocean_areas(iming:imaxg,jming:jmaxg) * tmask(iming:imaxg,jming:jmaxg))
-      glob_runoff_out = SUM(runoff_modified(iming:imaxg,jming:jmaxg) * ocean_areas(iming:imaxg,jming:jmaxg) * tmask(iming:imaxg,jming:jmaxg))
-      write(6,*)'runoff_spreading: Input runoff (1e9 kg/s):', glob_runoff_in/1e9_dp
-      write(6,*)'runoff_spreading: Out runoff (1e9 kg/s)  :', glob_runoff_out/1e9_dp
+      ! Note that both runoff_in and runoff_modified are masked fields
+      glob_runoff_in = SUM(runoff_in(iming:imaxg,jming:jmaxg) * ocean_areas(iming:imaxg,jming:jmaxg))
+      glob_runoff_out = SUM(runoff_modified(iming:imaxg,jming:jmaxg) * ocean_areas(iming:imaxg,jming:jmaxg))
+      write(6,*)'runoff_spreading: Input runoff (1e9 kg/s) no mask:', glob_runoff_in/1e9_dp
+      write(6,*)'runoff_spreading: Out runoff (1e9 kg/s) no mask :', glob_runoff_out/1e9_dp
   end subroutine runoff_spreading
 
-  subroutine weighted_spread(field, weights, sidx, tidx, spr_frac, field_out)
+  subroutine weighted_spread(field, areas, mask, sidx, tidx, spr_frac, field_out)
       !
       ! Do a weighted spread, or redistribution, of a field from a source to target
       ! region.
@@ -152,13 +153,15 @@ CONTAINS
       ! Weights are equivalent to grid-cell areas (that have been masked as appropriate)
       !
       IMPLICIT NONE
-      REAL(dp), INTENT(IN), DIMENSION(:,:)   :: field, weights
+      REAL(dp), INTENT(IN), DIMENSION(:,:)   :: field, areas, mask
       REAL(dp), INTENT(OUT), DIMENSION(:,:)  :: field_out
+      REAL(dp) :: weights(SIZE(field,1), SIZE(field,2))
       INTEGER, DIMENSION(4)                  :: sidx, tidx  ! Format is:
                                                             ! (imin,imax,jmin,jmax)
       REAL(dp) :: source_integral, spreading_area, target_additive
       REAL(dp) :: spr_frac
 
+      weights = areas * mask
       source_integral = spr_frac * SUM(field(sidx(1):sidx(2), sidx(3):sidx(4))*weights(sidx(1):sidx(2), sidx(3):sidx(4)))
       spreading_area = SUM(weights(tidx(1):tidx(2), tidx(3):tidx(4)))
       target_additive = source_integral / spreading_area
@@ -167,7 +170,9 @@ CONTAINS
       field_out(sidx(1):sidx(2), sidx(3):sidx(4)) = field_out(sidx(1):sidx(2), sidx(3):sidx(4))  &
       &                                           - spr_frac * field(sidx(1):sidx(2), sidx(3):sidx(4))
       ! Add to the target region
-      field_out(tidx(1):tidx(2), tidx(3):tidx(4)) = field_out(tidx(1):tidx(2), tidx(3):tidx(4)) + target_additive
+      field_out(tidx(1):tidx(2), tidx(3):tidx(4)) = field_out(tidx(1):tidx(2), tidx(3):tidx(4)) + &
+              & target_additive * mask(tidx(1):tidx(2), tidx(3):tidx(4))
+
   end subroutine
 
 END MODULE spreading
