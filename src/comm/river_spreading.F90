@@ -146,7 +146,7 @@ CONTAINS
         imint=1; imaxt=1440; jmint=1; jmaxt=382
         ! global valid grid (i.e., excluding the padded grid points)
         iming=1; imaxg=1440; jming=1; jmaxg=1206
-        call weighted_spread(runoff_modified, ocean_areas*tmask, (/imins,imaxs,jmins,jmaxs/), &
+        call weighted_spread(runoff_modified, ocean_areas, tmask, (/imins,imaxs,jmins,jmaxs/), &
           & (/imint,imaxt,jmint,jmaxt/), spr_frac, runoff_modified)        
       ELSE
         write(6,*) "runoff_spreading: O_Runoff NOT ORCA1 or eORCA1 or eORCA025 shaped. Exiting"
