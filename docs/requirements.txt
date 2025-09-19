@@ -12,3 +12,4 @@ sphinx-rtd-theme==1.2.2
 sphinxcontrib-autodoc_doxygen
 six
 sphinx_datatables
+sphinx-fortran
