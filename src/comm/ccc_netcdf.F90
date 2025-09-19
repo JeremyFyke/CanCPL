@@ -1055,7 +1055,7 @@ call xit("read_NEMO_mesh_mask_file",-99)
       do j=2,ny
         jc = j + offset(2) - 1
         !--- First (west/left) column
-        corn_lon(1,j) = clon(nx-olap_o,jc)
+        corn_lon(1,j) = clon(nx-olap_o,jc)  !if we always pass from NEMO without overlap, safe to remove olap_o?
 
         !--- Last (east/right) column
         corn_lon(nx+1,j) = clon(nx,jc)

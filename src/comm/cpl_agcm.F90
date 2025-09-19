@@ -1,7 +1,8 @@
 module cpl_agcm
 
   use mpi
-  use com_cpl, only : model_communicator
+  use com_cpl, only : model_communicator, stdout, stderr
+  use com_cpl, only : dp, sp, idp, isp
   use com_cpl, only : atm_n_recv_var, atm_recv_var
   use com_cpl, only : atm_n_send_var, atm_send_var
   use com_cpl, only : atm_delt, atm_earth_radius, atm_grid_cell_area, atm_gwt, atm_kfinal
@@ -10,6 +11,7 @@ module cpl_agcm
   use com_cpl, only : cpl_elapsed_time_secs, find_cpl_vinfo, atm_master, cpl_vinfo_t
   use com_cpl, only : define_group, send_data_rec, recv_data_rec, bcastGroup, bcast_inter
   use com_cpl, only : init_common_coupler_parameters
+  use com_cpl, only : cpl_verbosity
 
   implicit none
 
@@ -21,6 +23,7 @@ module cpl_agcm
   !--- These flags are set by the AGCM through the call to coupler_atm_init
   logical, save, private :: cpl_carbon = .false.
   logical, save, private :: cpl_river_runoff = .false.
+  logical, save, private :: use_ocn_tep_ice = .false.
 
   contains
 
@@ -141,7 +144,6 @@ module cpl_agcm
 
       end subroutine coupler_atm_coords
 
-
       !******************************************************************
       !--- Initialize atm specific coupler elements and define the list
       !--- of variables that are transfered (sent or received) between
@@ -150,25 +152,37 @@ module cpl_agcm
       subroutine coupler_atm_init(nlon,nlat,ilat,nlatx,ijpak,kstart,ksteps, &
                   kount,kfinal,delt,flndpak,earth_radius, &
                   lon_coord,lat_coord,gauss_wgt,cell_area, &
-                  cpl_river_runoff_in)
+                  cpl_carbon_in, cpl_river_runoff_in, use_ocn_tep_ice_in )
 
         integer(kind=8), intent(in) :: nlon,nlat,ilat,nlatx,ijpak
         integer(kind=8), intent(in) :: kstart,ksteps,kount,kfinal
         real(kind=8),    intent(in) :: delt
-        real(kind=8)             :: flndpak(ijpak)
+        real(kind=8) :: flndpak(ijpak)
         real(kind=8), intent(in) :: earth_radius
         real(kind=8), intent(in) :: lon_coord(:)
         real(kind=8), intent(in) :: lat_coord(:)
         real(kind=8), intent(in) :: gauss_wgt(:)
         real(kind=8), intent(in) :: cell_area(:,:)
-        logical,      intent(in) :: cpl_river_runoff_in
-
+        logical(kind=4), intent(in) :: cpl_carbon_in
+        logical(kind=4), intent(in) :: cpl_river_runoff_in
+        logical(kind=4), intent(in) :: use_ocn_tep_ice_in
+        
         !--- Local
+        !--- wrks is required in the calls to MPI_PUTGGB2 but is not used
+        !--- by MPI_PUTGGB2. MPI_PUTGGB2 should be modified for this and
+        !--- other reasons (e.g. other input parameters are also not used)
+        !--- and transfer via send_fld done in MPI_PUTGGB2 is deprecated.
+        real :: wrks(1)
+        real, pointer :: gll(:)
+        integer :: nc4to8
         type(cpl_vinfo_t)       :: flnd_info
         integer, dimension(3)   :: flnd_tag_array
 
-        !--- is river runoff being passed through the coupler?
+        !--- Define switches that determine if carbon and/or river runoff
+        !--- fields are to be passed through the coupler
+        cpl_carbon = cpl_carbon_in
         cpl_river_runoff = cpl_river_runoff_in
+        use_ocn_tep_ice = use_ocn_tep_ice_in
 
         !--- These variables will be broadcast to all mpi tasks
         !--- in the following call to cpl_initialize_events
@@ -308,23 +322,23 @@ module cpl_agcm
           select case ( trim(adjustl(atm_recv_var(idx))) )
             case ("GT_atm")
               !--- Ground temperature
-              call mpi_getcpl2(gtpal, lon1, nlat, 1, atag)
+              call mpi_getcpl2(gtpal, lon1, nlat,ilat, 1, atag)
 
             case ("SIC_atm")
               !--- Sea ice thickness (IWE)
-              call mpi_getcpl2(sicpak, lon1, nlat, 1, atag)
+              call mpi_getcpl2(sicpak, lon1, nlat,ilat, 1, atag)
 
             case ("SICN_atm")
               !--- Sea ice fraction
-              call mpi_getcpl2(sicnpak, lon1, nlat, 1, atag)
+              call mpi_getcpl2(sicnpak, lon1, nlat,ilat, 1, atag)
 
             case ("SNO_atm")
               !--- Snow mass per unit area over the sea ice fraction of the grid cell
-              call mpi_getcpl2(snopat_iosic, lon1, nlat, 1, atag)
+              call mpi_getcpl2(snopat_iosic, lon1, nlat,ilat, 1, atag)
 
             case ("CO2flx_atm")
               !--- CO2 flux from the ocean
-              call mpi_getcpl2(fcoopak, lon1, nlat, 1, atag)
+              call mpi_getcpl2(fcoopak, lon1, nlat,ilat, 1, atag)
 
             case ("GTIO_atm")
               !--- Ground temperature OVER ICE, from the ocean
@@ -350,13 +364,13 @@ module cpl_agcm
       !******************************************************************
       subroutine coupler_out ( &
           ufspal,vfspal,ufsopal,vfsopal,ufsipal,vfsipal, &
-          rofopal, rofpal, rivogrd, &
+          rofopal,rofpal,rivogrd, &
           gtpal,sicpak,sicnpak,snopako,ofsgpal,fsgopal,fsgipal, &
-          pmslpal,swapal,co2srfpal,slimpal, &
+          pmslpal,swapal,xsrfpal,slimpal, &
           SLIMPlw,SLIMPsh,SLIMPlh,GTPAX, &
           hseapal,begopal,begipal,rainspal,snowspal,bwgopal,bwgipal, &
           ntrac,ijpak,lon1,ilat,nlat,nlatx, &
-          mynode,khem,k, ico2 &
+          mynode,khem,k,ico2 &
       )
 
       implicit none
@@ -366,7 +380,7 @@ module cpl_agcm
       !--- Tiled components of wind stress
       real, dimension (ijpak) :: ufsopal,vfsopal,ufsipal,vfsipal
 
-      real, dimension (ijpak)      :: co2srfpal
+      real, dimension (ijpak)      :: xsrfpal
       real, dimension (ijpak)      :: ufspal,vfspal, &
                                       rofopal,pmslpal,swapal, &
                                       rofpal
@@ -380,7 +394,7 @@ module cpl_agcm
 
       !--- Array sizes etc
       integer   :: ntrac,ijpak,lon1,ilat,nlat,nlatx
-      integer   :: khem,k, ico2
+      integer   :: khem,k,ico2
       integer*4 :: mynode
 
       !--- Local
@@ -442,7 +456,7 @@ module cpl_agcm
               ROFOPAL = 0.0
 
             case ("ROF_atm")
-              !--- Total runoff (including drainage through the base of the soil model) 
+              !--- Total Runoff (over&under land)
               CALL MPI_PUTGGB2(ROFPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               ROFPAL = 0.0
 
@@ -454,7 +468,7 @@ module cpl_agcm
               if ( mynode == atm_master ) then
                 !--- This field is only defined on the AGCM master task so
                 !--- it does not require a gather prior to transmission
-                call send_data_rec(real(rivogrd, kind=8), cpl_master, "RIVO_atm")
+                call send_data_rec(rivogrd, cpl_master, "RIVO_atm", verbosity=cpl_verbosity)
                 RIVOGRD = 0.0
               endif
 
@@ -560,8 +574,8 @@ module cpl_agcm
 
             case ("CO2_atm")
               !--- Lowest atmospheric level CO2
-              CALL MPI_PUTGGB2(CO2SRFPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
-              CO2SRFPAL = 0.0
+              CALL MPI_PUTGGB2(XSRFPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
+              XSRFPAL = 0.0
 
             case default
               write(6,'(2a)')'coupler_out: Unknown variable name ', &
@@ -590,7 +604,7 @@ module cpl_agcm
       gtpax    = 0.0
       pmslpal  = 0.0
       swapal   = 0.0
-      co2srfpal= 0.0
+      xsrfpal  = 0.0
       slimpal  = 0.0
       SLIMPlw  = 0.0
       SLIMPsh  = 0.0

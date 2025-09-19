@@ -256,7 +256,7 @@ module com_cpl
     integer :: nlat
 
     !> The number of overlapping longitudes
-    integer :: olap
+    integer(kind=4) :: olap
 
     !> The number of instances of this field to be passed sequentially
     integer :: ncopy
@@ -473,6 +473,10 @@ module com_cpl
   real(kind=8), pointer, public :: diff_flno_yin(:,:)   !< land mask diff (atm - ocn) on the yin grid
   real(kind=8), pointer, public :: diff_flno_yang(:,:)  !< land mask diff (atm - ocn) the yang grid
 
+ !--- nemo_tmask remapped to spectral for verification
+  real(kind=8), pointer, public :: nemo_tmask_spc(:,:)  !< Ocean/land mask on the spectral grid
+  real(kind=8), pointer, public :: diff_flno_spc(:,:)   !< land mask diff (atm - ocn) on the spectral grid
+
   integer(kind=4), save, public :: nemo_n_send_var=0
   character(32),   pointer, public :: nemo_send_var(:) !< A list of variable names sent from NEMO to the coupler
                                                        !! This list is defined at run time in nemo subroutine
@@ -562,6 +566,9 @@ module com_cpl
 
   !> atm_fland is the fractional land mask that is used in the agcm (0..1)
   real(kind=8), pointer, public :: atm_fland(:)
+  
+  !> 2d field used for consistency check of land mask
+  real(kind=8), pointer, public :: atm_flno_2d(:,:)
 
   !> atm_cv_lmask is a "conservative" land mask the is 0 over cells that are
   !! all or partial water and 2 over cells that are land only, determined
@@ -681,9 +688,9 @@ module com_cpl
 
   logical, public :: write_history = .false.
   logical, public :: write_history_river = .false.
+  integer(kind=8), public :: cpl_verbosity = 0
 
   ! Options used to reproduce the CMIP6 p2 or p1 variants of CanESM5
-  logical, public       :: landfrac_bug = .false. !< If true, retain bug in atmospheric land mask
   character(32) , public :: windstress_remap = 'bilinear' !< Method used to remap stress from atmosphere to ocean
 
   !> Switch to turn on river-routing calculations in CanCPL
@@ -701,15 +708,16 @@ module com_cpl
         sim_start_year, sim_start_month, sim_start_day, sim_start_hour, sim_start_min, &
         sim_stop_year, sim_stop_month, sim_stop_day,  sim_stop_hour, sim_stop_min, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, balance_hc_watermass, &
-        cpl_hist_file_name_to_read, landfrac_bug, windstress_remap, write_history, &
-        yyg_correction_type, cpl_river_route, write_history_river, use_routehandle_files, cpl_river_route, &
+        cpl_hist_file_name_to_read, windstress_remap, write_history, &
+        yyg_correction_type, cpl_river_route, write_history_river, use_routehandle_files, &
         use_runoff_spreading
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module
   public :: comm_coupler_par
   namelist /comm_coupler_par/ specified_bc_type, specified_bc_file, couple_serial, coupler_parallel_type, &
-                    specified_bc_year_offset, specified_bc_years_in_loop, atm_forcing_from_file, use_nemo, use_gem
+                    specified_bc_year_offset, specified_bc_years_in_loop, atm_forcing_from_file, use_nemo, &
+                    use_gem, cpl_verbosity
 
   !> size_char_msg is the size of message that will be passed in a
   !! single mpi send or receive when using the MSG array
@@ -743,6 +751,8 @@ module com_cpl
   !--- member is defined here for compatability with the old recv_fld and send_fld
   !--- which should be avoided in preference for the new recv_data_rec and send_data_rec
   character(len=8) :: member(0:1000)
+
+  integer(kind=MPI_INTEGER_KIND), parameter :: mpi_int_one = 1
 
   contains
 
@@ -802,10 +812,10 @@ module com_cpl
         case ( 360,1440)
           !--- These are expected values
         case default
-          write(6,'(a,i8,a,i4)') &
+          write(stderr,'(a,i8,a,i4)') &
             'init_common_coupler_parameters: Invalid number of longitudes nlon_o = ',nlon_o, &
             '  on rank ', current_rank
-          flush(6)
+          flush(stderr)
           call err_exit("init_common_coupler_parameters",-4)
       end select
 
@@ -813,10 +823,10 @@ module com_cpl
         case ( 331, 1206)
           !--- These are expected values
         case default
-          write(6,'(a,i8,a,i4)') &
+          write(stderr,'(a,i8,a,i4)') &
             'init_common_coupler_parameters: Invalid number of latitudes nlat_o = ',nlat_o, &
             '  on rank ', current_rank
-          flush(6)
+          flush(stderr)
           call err_exit("init_common_coupler_parameters",-5)
       end select
 
@@ -1512,7 +1522,7 @@ module com_cpl
 
         namelist /variable_lists/ atm_var_list, ocn_var_list, msg_list
 
-        method = "define_cpl_var_list"
+        method = "define_cpl_var_lists"
         write(stdout,*) method, ": Defining variables lists...."
         tmp_varname_list(:) = ""
 
@@ -1606,7 +1616,7 @@ module com_cpl
         nemo_n_send_var = 0 ! num vars that the ocean will send to the coupler
         atm_n_recv_var  = 0 ! num vars that the atm will receive from the coupler
         atm_n_send_var  = 0 ! num vars that the atm will send to the coupler
-        mpi_tag = 99        ! will be the uniqe mpi tag (first tag will be 100)
+        mpi_tag = 99        ! will be the unique mpi tag (first tag will be 100)
         var_count = 0
 
         ! Atm variables
@@ -1805,7 +1815,7 @@ module com_cpl
     end subroutine define_cpl_var_lists
 
     !> Add an new entry to cpl_var_list
-    subroutine add_cpl_var(new_var, exists)
+    subroutine add_cpl_var(new_var, exists, verbosity)
 
       !> The new variable to be added; must be completely defined by the user
       type(cpl_vinfo_t), pointer, intent(in) :: new_var
@@ -1815,12 +1825,12 @@ module com_cpl
       !! by the user (exists=1) or the program aborts when there
       !! is a name conflict (exists=2)
       integer, intent(in), optional :: exists
+      integer(kind=8), intent(in) :: verbosity
 
       !--- Local
       type(cpl_vinfo_t), pointer :: tmp_list(:)
       integer :: idx, n_curr
       logical :: abort_when_exists, overwrite_when_exists, found
-      integer :: verbose=1
 
       if ( .not. associated(new_var) ) then
         write(6,*)'add_cpl_var: Disassociated new_var pointer in parameter list.'
@@ -1856,7 +1866,7 @@ module com_cpl
         !--- Allocate cpl_var_list with size 1 and copy the new variable info
         allocate( cpl_var_list(1) )
         call copy_cpl_vinfo_t( new_var, cpl_var_list(1) )
-        if ( verbose > 0 ) then
+        if ( verbosity > 0 ) then
           write(6,*)"add_cpl_var: New variable definition."
           call print_cpl_vinfo_t(new_var)
           flush(6)
@@ -1874,25 +1884,28 @@ module com_cpl
         if ( trim(adjustl(new_var%name)) .eq. &
              trim(adjustl(cpl_var_list(idx)%name)) ) then
           !--- This name exists in cpl_var_list but all names must be unique
-          write(6,*)'add_cpl_var: The name --> ',trim(new_var%name),' <--- already exists.'
+          if ( verbosity > 0 .or. abort_when_exists ) then
+            write(6,*)'add_cpl_var: The name --> ',trim(new_var%name),' <--- already exists.'
+            flush(6)
+          endif
           if ( abort_when_exists ) then
             !--- Abort when an existing name is found
-            flush(6)
             call err_exit("add_cpl_var",-2)
           else
             !--- Issue a warning but continue
             if ( overwrite_when_exists ) then
-              write(6,*)'add_cpl_var: Overwritting variable definition for ',trim(new_var%name)
               call copy_cpl_vinfo_t( new_var, cpl_var_list(idx) )
-              if ( verbose > 0 ) then
-                !xxx write(6,*)"add_cpl_var: New variable definition."
+              if ( verbosity > 0 ) then
+                write(6,*)'add_cpl_var: Overwriting variable definition for ',trim(new_var%name)
                 call print_cpl_vinfo_t(new_var)
                 flush(6)
               endif
             else
-              write(6,*)'add_cpl_var: Using existing variable definition for ',trim(new_var%name)
+              if ( verbosity > 0 ) then
+                write(6,*)'add_cpl_var: Using existing variable definition for ',trim(new_var%name)
+                flush(6)
+              endif
             endif
-            flush(6)
             found = .true.
             !--- Do not exit the loop here so that all tags may be checked
           endif
@@ -1929,7 +1942,7 @@ module com_cpl
       !--- Clean up
       nullify( tmp_list )
 
-      if ( verbose > 0 ) then
+      if ( verbosity > 0 ) then
         write(6,*)"add_cpl_var: New variable definition added to cpl_var_list."
         call print_cpl_vinfo_t(new_var)
         flush(6)
@@ -2031,7 +2044,7 @@ module com_cpl
           tmp_vinfo%regrid%use_src_mask = .false.
           tmp_vinfo%regrid%use_dst_mask = .false.
           !--- Add this variable defintion
-          call add_cpl_var(tmp_vinfo, exists=0)
+          call add_cpl_var(tmp_vinfo, exists=0, verbosity=cpl_verbosity)
         case ("ocn")
           tmp_vinfo%name     = trim(adjustl(name))
           tmp_vinfo%grid     = trim(adjustl(grid))
@@ -2048,7 +2061,7 @@ module com_cpl
           tmp_vinfo%regrid%use_src_mask = .false.
           tmp_vinfo%regrid%use_dst_mask = .false.
           !--- Add this variable defintion
-          call add_cpl_var(tmp_vinfo, exists=0)
+          call add_cpl_var(tmp_vinfo, exists=0, verbosity=cpl_verbosity)
         case ("riv")
           tmp_vinfo%name     = trim(adjustl(name))
           tmp_vinfo%grid     = trim(adjustl(grid))
@@ -2065,7 +2078,7 @@ module com_cpl
           tmp_vinfo%regrid%use_src_mask = .false.
           tmp_vinfo%regrid%use_dst_mask = .false.
           !--- Add this variable defintion
-          call add_cpl_var(tmp_vinfo, exists=0)
+          call add_cpl_var(tmp_vinfo, exists=0, verbosity=cpl_verbosity)
         case default
           write(6,*)"define_cpl_var_by_name: Unknown grid ",trim(grid)
           call err_exit("define_cpl_var_by_name",-1)
@@ -2590,7 +2603,6 @@ module com_cpl
       vinfo%regrid%norm_opt = " "
       vinfo%regrid%use_src_mask = .false.
       vinfo%regrid%use_dst_mask = .false.
-
       indx = -1
       if ( present(list_index) ) list_index=-1
 
@@ -2903,7 +2915,7 @@ module com_cpl
       !         are!
       implicit none
       integer(kind=impi) :: rank, ierr
-      integer :: verbose = 2
+      integer :: verbose = 1   ! replace with cpl_verbosity (namelist var)
       integer(kind=8) :: ibuf(8)
 
       !--- Local
@@ -2915,6 +2927,7 @@ module com_cpl
       ! Communicate Ocean Variables
       !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
       if ( use_nemo ) then
+        !--- Variables initially defined on the ocean master task
         call bcastGroup(nemo_nn_ice,           ocn_master, model_communicator)
         call bcastGroup(nemo_ncat,             ocn_master, model_communicator)
         call bcastGroup(nemo_rn_rdt,           ocn_master, model_communicator)
@@ -2926,9 +2939,15 @@ module com_cpl
 
         call bcastGroup(nemo_jpiglo,     ocn_master, model_communicator)
         call bcastGroup(nemo_jpjglo,     ocn_master, model_communicator)
+        if ( verbose > 2 ) then
+          write(6,*)"cpl_define_global_parameters: nemo_jpiglo,nemo_jpjglo ", &
+                    nemo_jpiglo,nemo_jpjglo
+          flush(6)
+        endif
         if ( nemo_jpiglo > 0 .and. nemo_jpjglo > 0 ) then
           if ( my_group%id == id_coupler ) then
             ! Allocate space on coupler nodes
+            !--- NEMO coordinates
             if ( associated(nemo_glamt) ) deallocate(nemo_glamt)
             allocate( nemo_glamt(nemo_jpiglo,nemo_jpjglo) )
             if ( associated(nemo_glamu) ) deallocate(nemo_glamu)
@@ -2946,6 +2965,7 @@ module com_cpl
             if ( associated(nemo_gphif) ) deallocate(nemo_gphif)
             allocate( nemo_gphif(nemo_jpiglo,nemo_jpjglo) )
 
+            !--- NEMO grid scale lengths
             if ( associated(nemo_e1t) ) deallocate(nemo_e1t)
             allocate( nemo_e1t(nemo_jpiglo,nemo_jpjglo) )
             if ( associated(nemo_e1u) ) deallocate(nemo_e1u)
@@ -2963,6 +2983,7 @@ module com_cpl
             if ( associated(nemo_e2f) ) deallocate(nemo_e2f)
             allocate( nemo_e2f(nemo_jpiglo,nemo_jpjglo) )
 
+            !--- NEMO masks
             if ( associated(nemo_tmask) ) deallocate(nemo_tmask)
             allocate( nemo_tmask(nemo_jpiglo,nemo_jpjglo) )
             if ( associated(nemo_umask) ) deallocate(nemo_umask)
@@ -2973,6 +2994,7 @@ module com_cpl
             allocate( nemo_fmask(nemo_jpiglo,nemo_jpjglo) )
           endif
           if ( rank == ocn_master .or. my_group%id == id_coupler ) then
+            !--- This is a coupler node or the ocean master
 
             ! Broadcast grid info from ocean root to all coupler tasks
             call bcast_inter(nemo_glamt, ocn_master, "cpl")
@@ -2983,6 +3005,8 @@ module com_cpl
             call bcast_inter(nemo_gphiu, ocn_master, "cpl")
             call bcast_inter(nemo_gphiv, ocn_master, "cpl")
             call bcast_inter(nemo_gphif, ocn_master, "cpl")
+
+            !--- Coupler receives NEMO grid cell scale lengths from ocean
             call bcast_inter(nemo_e1t, ocn_master, "cpl")
             call bcast_inter(nemo_e1u, ocn_master, "cpl")
             call bcast_inter(nemo_e1v, ocn_master, "cpl")
@@ -2991,6 +3015,8 @@ module com_cpl
             call bcast_inter(nemo_e2u, ocn_master, "cpl")
             call bcast_inter(nemo_e2v, ocn_master, "cpl")
             call bcast_inter(nemo_e2f, ocn_master, "cpl")
+      
+            !--- Coupler receives NEMO masks from ocean
             call bcast_inter(nemo_tmask, ocn_master, "cpl")
             call bcast_inter(nemo_umask, ocn_master, "cpl")
             call bcast_inter(nemo_vmask, ocn_master, "cpl")
@@ -3071,6 +3097,15 @@ module com_cpl
               allocate( atm_lat(atm_nlat) )
               if ( associated(atm_gwt) ) deallocate(atm_gwt)
               allocate( atm_gwt(atm_nlat) )
+
+              if ( use_nemo ) then
+                if ( associated(nemo_tmask_spc) ) deallocate(nemo_tmask_spc)
+                allocate( nemo_tmask_spc( nlon_a,  nlat_a ) )
+                if ( associated(diff_flno_spc) ) deallocate(diff_flno_spc)
+                allocate( diff_flno_spc( nlon_a,  nlat_a ) )
+                if ( associated(atm_flno_2d) ) deallocate(atm_flno_2d)
+                allocate( atm_flno_2d( nlon_a,  nlat_a ) )
+              endif
           endif
         endif
 
@@ -3098,10 +3133,10 @@ module com_cpl
       if ( rank == cpl_master ) then
         !--- Only the coupler gets the atm land mask and panel weights
         if ( use_gem ) then
-            call recv_data_rec(atm_fland_yin,  ibuf, atm_master, "FLND_atm_yin")
-            call recv_data_rec(atm_fland_yang, ibuf, atm_master, "FLND_atm_yang")
-            call recv_data_rec(atm_panel_weights_yin,  ibuf, atm_master, "GMSK_atm_yin")
-            call recv_data_rec(atm_panel_weights_yang, ibuf, atm_master, "GMSK_atm_yang")
+            call recv_data_rec(atm_fland_yin,  ibuf, atm_master, "FLND_atm_yin", verbosity=cpl_verbosity)
+            call recv_data_rec(atm_fland_yang, ibuf, atm_master, "FLND_atm_yang", verbosity=cpl_verbosity)
+            call recv_data_rec(atm_panel_weights_yin,  ibuf, atm_master, "GMSK_atm_yin", verbosity=cpl_verbosity)
+            call recv_data_rec(atm_panel_weights_yang, ibuf, atm_master, "GMSK_atm_yang", verbosity=cpl_verbosity)
             atm_panel_weights_yin_1d  = reshape(atm_panel_weights_yin (1:atm_nlon, 1:atm_nlat), (/atm_nlon*atm_nlat/))
             atm_panel_weights_yang_1d = reshape(atm_panel_weights_yang(1:atm_nlon, 1:atm_nlat), (/atm_nlon*atm_nlat/))
         else
@@ -3111,7 +3146,7 @@ module com_cpl
             !--- Receive the fractional land mask from the atm
             if ( associated(atm_fland) ) deallocate(atm_fland)
             allocate( atm_fland(size(atm_lmask)) )
-            call recv_data_rec(atm_fland, ibuf, atm_master, "FLND_atm", dbg=1)
+            call recv_data_rec(atm_fland, ibuf, atm_master, "FLND_atm", verbosity=1_8)
 
             !--- atm_lmask is zero in grid cells where there is no land
             !--- and one in grid cells where there is some land
@@ -3245,12 +3280,13 @@ module com_cpl
     !! array as real and call recv_data_rec_r1d or send_data_rec_r1d
 
     !> Receive 1D integer data array
-    subroutine recv_data_rec_i1d (i_data, ibuf, origin, rec_name, dbg)
+    subroutine recv_data_rec_i1d (i_data, ibuf, origin, rec_name, verbosity)
       integer(kind=8),     intent(out) :: i_data(:) !< Data received (1D integer)
       integer(kind=8),     intent(out) :: ibuf(:)   !< An integer array with information about the data array
       integer (kind=impi), intent(in)  :: origin    !< The communicator ID of the incoming component
       character(*),        intent(in)  :: rec_name  !< Name of the field
-      integer,             intent(in), optional :: dbg !< Set the debugging level
+      integer(kind=8),             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
+
       !--- Local
       type(cpl_vinfo_t)         :: cpl_vinfo
       integer                   :: curr_size
@@ -3266,22 +3302,20 @@ module com_cpl
         call err_exit("RECV_DATA_REC_I1D",-1)
       endif
       allocate( wrk(curr_size) )
-      if ( present(dbg) ) then
-        call recv_data_rec_r1d(wrk, ibuf, origin, rec_name, dbg=dbg)
-      else
-        call recv_data_rec_r1d(wrk, ibuf, origin, rec_name)
-      endif
+
+      call recv_data_rec_r1d(wrk, ibuf, origin, rec_name, verbosity=verbosity)
       i_data(1:curr_size) = wrk(1:curr_size)
       deallocate( wrk )
     end subroutine recv_data_rec_i1d
 
     !> Receive 1D integer data array without an informational buffer
-    subroutine recv_data_rec_i1d_noibuf (i_data, origin, rec_name, dbg)
+    subroutine recv_data_rec_i1d_noibuf (i_data, origin, rec_name, verbosity)
 
       integer(kind=8),     intent(out) :: i_data(:) !< Data received (1D integer)
       integer (kind=impi), intent(in)  :: origin    !< The communicator ID of the incoming component
       character(*),        intent(in)  :: rec_name  !< Name of the field
-      integer,             intent(in), optional :: dbg !< Set the debugging level
+      integer(kind=8),             intent(in)  :: verbosity !< verbosity level from nl_coupler_par  
+      
       !--- Local
       integer(kind=8)           :: ibuf(8)
       type(cpl_vinfo_t)         :: cpl_vinfo
@@ -3321,23 +3355,20 @@ module com_cpl
       ibuf(8) = 1
 
       allocate( wrk(curr_size) )
-      if ( present(dbg) ) then
-        call recv_data_rec_r1d(wrk, ibuf, origin, rec_name, dbg=dbg)
-      else
-        call recv_data_rec_r1d(wrk, ibuf, origin, rec_name)
-      endif
+      call recv_data_rec_r1d(wrk, ibuf, origin, rec_name, verbosity=verbosity)
       i_data(1:curr_size) = wrk(1:curr_size)
       deallocate( wrk )
 
     end subroutine recv_data_rec_i1d_noibuf
 
     !> Receive 2D real data array with an informational buffer
-    subroutine recv_data_rec_r2d (r_data, ibuf, origin, rec_name, dbg)
+    subroutine recv_data_rec_r2d (r_data, ibuf, origin, rec_name, verbosity)
       real(kind=8),        intent(out) :: r_data(:,:) !< Data array to be received (real)
       integer(kind=8),     intent(out) :: ibuf(:)     !< Integer array containing metadata
       integer (kind=impi), intent(in)  :: origin      !< Originating communicator id
       character(*),        intent(in)  :: rec_name    !< Name of the field to receive
-      integer,             intent(in), optional :: dbg
+      integer(kind=8),             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
+
       !--- Local
       type(cpl_vinfo_t) :: cpl_vinfo
       integer           :: curr_size, dims(2)
@@ -3354,18 +3385,14 @@ module com_cpl
         call err_exit("RECV_DATA_REC_R2D",-1)
       endif
       allocate( wrk(curr_size) )
-      if ( present(dbg) ) then
-        call recv_data_rec_r1d(wrk, ibuf, origin, rec_name, dbg=dbg)
-      else
-        call recv_data_rec_r1d(wrk, ibuf, origin, rec_name)
-      endif
+      call recv_data_rec_r1d(wrk, ibuf, origin, rec_name, verbosity=verbosity)
       r_data(1:dims(1),1:dims(2)) = &
         reshape( wrk(1:dims(1)*dims(2)), (/dims(1),dims(2)/) )
       deallocate( wrk )
     end subroutine recv_data_rec_r2d
 
     !> Receive a 3D real data array, not used currently
-    subroutine recv_data_rec_r3d (r_data, ibuf, origin, rec_name, dbg)
+    subroutine recv_data_rec_r3d (r_data, ibuf, origin, rec_name, verbosity)
       !-------------------------------------------------------------------------
       !--- Receive 3D real data array
       !-------------------------------------------------------------------------
@@ -3373,7 +3400,8 @@ module com_cpl
       integer(kind=8),     intent(out) :: ibuf(:)
       integer (kind=impi), intent(in)  :: origin
       character(*),        intent(in)  :: rec_name
-      integer,             intent(in), optional :: dbg
+      integer(kind=8),             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
+   
       !--- Local
       type(cpl_vinfo_t) :: cpl_vinfo
       integer           :: curr_size, dims(3)
@@ -3390,11 +3418,7 @@ module com_cpl
         call err_exit("RECV_DATA_REC_R3D",-1)
       endif
       allocate( wrk(curr_size) )
-      if ( present(dbg) ) then
-        call recv_data_rec_r1d(wrk, ibuf, origin, rec_name, dbg=dbg)
-      else
-        call recv_data_rec_r1d(wrk, ibuf, origin, rec_name)
-      endif
+      call recv_data_rec_r1d(wrk, ibuf, origin, rec_name, verbosity=verbosity)
       r_data(1:dims(1),1:dims(2),1:dims(3)) = &
         reshape( wrk(1:dims(1)*dims(2)*dims(3)), (/dims(1),dims(2),dims(3)/) )
       deallocate( wrk )
@@ -3402,12 +3426,13 @@ module com_cpl
 
 
     !> Send 1D integer data array
-    subroutine send_data_rec_i1d (i_data, ibuf, dest, rec_name, dbg)
+    subroutine send_data_rec_i1d (i_data, ibuf, dest, rec_name, verbosity)
       integer(kind=8),     intent(in) :: i_data(:) !< Data array to be sent
       integer(kind=8),     intent(in) :: ibuf(:)   !< Metadata array
       integer (kind=impi), intent(in) :: dest      !< Receiving communicator ID
       character(*),        intent(in) :: rec_name  !< Name of the record
-      integer,             intent(in), optional :: dbg !< Debugging level
+      integer(kind=8),             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
+
       !--- Local
       type(cpl_vinfo_t) :: cpl_vinfo
       integer           :: curr_size
@@ -3424,23 +3449,20 @@ module com_cpl
       endif
       allocate( wrk(curr_size) )
       wrk(1:curr_size) = i_data(1:curr_size)
-      if ( present(dbg) ) then
-        call send_data_rec_r1d(wrk, ibuf, dest, rec_name, dbg=dbg)
-      else
-        call send_data_rec_r1d(wrk, ibuf, dest, rec_name)
-      endif
+      call send_data_rec_r1d(wrk, ibuf, dest, rec_name, verbosity=verbosity)
       deallocate( wrk )
     end subroutine send_data_rec_i1d
 
     !> Send a 1D integer array and infer the array metadata
-    subroutine send_data_rec_i1d_noibuf (i_data, dest, rec_name, dbg)
+    subroutine send_data_rec_i1d_noibuf (i_data, dest, rec_name, verbosity)
       !-------------------------------------------------------------------------
       !--- Send 1D integer data array --- No user supplied ibuf
       !-------------------------------------------------------------------------
       integer(kind=8),     intent(in) :: i_data(:) !< Data array to be sent
       integer (kind=impi), intent(in) :: dest      !< Receiving communicator ID
       character(*),        intent(in) :: rec_name  !< Name of the field
-      integer,             intent(in), optional :: dbg !< Debugging level
+      integer(kind=8),             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
+      
       !--- Local
       integer(kind=8)   :: ibuf(8)
       type(cpl_vinfo_t) :: curr_vinfo
@@ -3481,21 +3503,19 @@ module com_cpl
       ibuf(7) = 0
       ibuf(8) = 1
 
-      if ( present(dbg) ) then
-        call send_data_rec_r1d(wrk, ibuf, dest, rec_name, dbg=dbg)
-      else
-        call send_data_rec_r1d(wrk, ibuf, dest, rec_name)
-      endif
+
+      call send_data_rec_r1d(wrk, ibuf, dest, rec_name, verbosity=verbosity)
       deallocate( wrk )
     end subroutine send_data_rec_i1d_noibuf
 
     !> Send 2D real data array with the informational metadata
-    subroutine send_data_rec_r2d (r_data, ibuf, dest, rec_name, dbg)
+    subroutine send_data_rec_r2d (r_data, ibuf, dest, rec_name, verbosity)
       real(kind=8),        intent(in) :: r_data(:,:) !< Real data array to send
       integer(kind=8),     intent(in) :: ibuf(:)     !< Array metadata
       integer (kind=impi), intent(in) :: dest        !< Receiving communicator ID
       character(*),        intent(in) :: rec_name    !< Field name
-      integer,             intent(in), optional :: dbg !< Debugging level
+      integer(kind=8),             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
+
       !--- Local
       type(cpl_vinfo_t) :: cpl_vinfo
       integer           :: curr_size, dims(2)
@@ -3514,22 +3534,19 @@ module com_cpl
       allocate( wrk(curr_size) )
       wrk(1:dims(1)*dims(2)) = &
         reshape( r_data(1:dims(1),1:dims(2)), (/dims(1)*dims(2)/) )
-      if ( present(dbg) ) then
-        call send_data_rec_r1d(wrk, ibuf, dest, rec_name, dbg=dbg)
-      else
-        call send_data_rec_r1d(wrk, ibuf, dest, rec_name)
-      endif
+      call send_data_rec_r1d(wrk, ibuf, dest, rec_name, verbosity=verbosity)
       deallocate( wrk )
     end subroutine send_data_rec_r2d
 
-    subroutine send_data_rec_r2d_noibuf (r_data, dest, rec_name, dbg)
+    subroutine send_data_rec_r2d_noibuf (r_data, dest, rec_name, verbosity)
       !-------------------------------------------------------------------------
       !--- Send 2D real data array --- No user supplied ibuf
       !-------------------------------------------------------------------------
       real(kind=8),        intent(in) :: r_data(:,:)
       integer (kind=impi), intent(in) :: dest
       character(*),        intent(in) :: rec_name
-      integer,             intent(in), optional :: dbg
+      integer(kind=8),             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
+      
       !--- Local
       integer(kind=8)   :: ibuf(8)
       type(cpl_vinfo_t) :: curr_vinfo
@@ -3572,15 +3589,11 @@ module com_cpl
       ibuf(7) = 0
       ibuf(8) = 1
 
-      if ( present(dbg) ) then
-        call send_data_rec_r1d(wrk, ibuf, dest, rec_name, dbg=dbg)
-      else
-        call send_data_rec_r1d(wrk, ibuf, dest, rec_name)
-      endif
+      call send_data_rec_r1d(wrk, ibuf, dest, rec_name, verbosity=verbosity)
       deallocate( wrk )
     end subroutine send_data_rec_r2d_noibuf
 
-    subroutine send_data_rec_r3d (r_data, ibuf, dest, rec_name, dbg)
+    subroutine send_data_rec_r3d (r_data, ibuf, dest, rec_name, verbosity)
 !!! send_data_rec_r3d is Untested !!!
       !-------------------------------------------------------------------------
       !--- Send 3D real data array
@@ -3589,7 +3602,8 @@ module com_cpl
       integer(kind=8),     intent(in) :: ibuf(:)
       integer (kind=impi), intent(in) :: dest
       character(*),        intent(in) :: rec_name
-      integer,             intent(in), optional :: dbg
+      integer(kind=8),             intent(in)  :: verbosity !< verbosity level from nl_coupler_par
+
       !--- Local
       type(cpl_vinfo_t) :: curr_vinfo
       integer           :: curr_size, dims(3)
@@ -3608,16 +3622,12 @@ module com_cpl
       allocate( wrk(curr_size) )
       wrk(1:dims(1)*dims(2)*dims(3)) = &
         reshape( r_data(1:dims(1),1:dims(2),1:dims(3)), (/dims(1)*dims(2)*dims(3)/) )
-      if ( present(dbg) ) then
-        call send_data_rec_r1d(wrk, ibuf, dest, rec_name, dbg=dbg)
-      else
-        call send_data_rec_r1d(wrk, ibuf, dest, rec_name)
-      endif
+      call send_data_rec_r1d(wrk, ibuf, dest, rec_name, verbosity=verbosity)
       deallocate( wrk )
     end subroutine send_data_rec_r3d
 
     !> Receive a single logical record (ibuf + data) via MPI
-    subroutine recv_data_rec_r1d (rdata, ibuf, origin, rec_name, dbg)
+    subroutine recv_data_rec_r1d (rdata, ibuf, origin, rec_name, verbosity)
 
       implicit none
 
@@ -3633,9 +3643,8 @@ module com_cpl
       !> The name associated with the record to be received
       character(*), intent(in) :: rec_name
 
-      !> An optional integer flag used to determine the amount
-      !! of diagnostic output written to stdout
-      integer, intent(in), optional :: dbg
+      !--- Verbosity control from nl_coupler_par
+      integer(kind=8), intent(in) :: verbosity
 
       !--- Local
       integer :: rdata_size
@@ -3643,19 +3652,12 @@ module com_cpl
       integer (kind=impi) :: tag_impi
       !--- buffer to contain data that will be received
       real(kind=8), dimension(:), allocatable :: recv_buf
-      integer :: verbose
       character(len=512) :: strnga, strngb
       integer (kind=impi) :: recv_size
       integer (kind=impi) :: status(MPI_status_size)
       character(len=16) :: recvid, sendid
 
       !-----------------------------------------------------------
-
-      if ( present(dbg) ) then
-        verbose = dbg
-      else
-        verbose = 0
-      endif
 
       if ( .not. com_mpi_initialized ) call com_mpi_init()
 
@@ -3689,7 +3691,7 @@ module com_cpl
       recv_size = rdata_size + nbuf
       allocate( recv_buf(recv_size) )
 
-      if ( verbose > 10 ) then
+      if ( verbosity > 0 ) then
         write(6,'(3a,i8,a,i6)')"recv_data_rec_r1d: Receiving ",trim(rec_name), &
                                "  tag=",tag,"  from ",origin
         flush(6)
@@ -3709,7 +3711,7 @@ module com_cpl
       !--- Clean up
       deallocate(recv_buf)
 
-      if ( verbose > -10 ) then
+      if ( verbosity > 0 ) then
         !--- Write diagnostic info to stdout
         strnga = " "
         strngb = " "
@@ -3720,10 +3722,8 @@ module com_cpl
         strngb = sprint_var_stats(rdata, rdata_size, name=rec_name)
         write(6,'(a,2x,a)') trim(strnga),trim(strngb)
 
-        if ( verbose.gt.1 ) then
-          write(6,'(3a,1x,5g14.5)') &
+        write(6,'(3a,1x,5g14.5)') &
             '=== ',trim(adjustl(rec_name)),' data(1:5)=',rdata(1:5)
-        endif
         flush(6)
       endif
 
@@ -3731,7 +3731,7 @@ module com_cpl
 
     !> Send a single logical record via MPI --- No user supplied ibuf
     !! Define ibuf here then call send_data_rec_r1d
-    subroutine send_data_rec_r1d_noibuf (rdata, dest, rec_name, dbg)
+    subroutine send_data_rec_r1d_noibuf (rdata, dest, rec_name, verbosity)
 
       implicit none
 
@@ -3744,9 +3744,8 @@ module com_cpl
       !> The name associated with the record to be received
       character(*), intent(in) :: rec_name
 
-      !> An optional integer flag used to determine the amount
-      !! of diagnostic output written to stdout
-      integer, intent(in), optional :: dbg
+      !< verbosity level from nl_coupler_par
+      integer(kind=8),             intent(in)  :: verbosity 
 
       !--- Local
       integer(kind=8)   :: ibuf(8)
@@ -3779,16 +3778,12 @@ module com_cpl
       ibuf(7) = 0
       ibuf(8) = 1
 
-      if ( present(dbg) ) then
-        call send_data_rec_r1d(rdata, ibuf, dest, rec_name, dbg=dbg)
-      else
-        call send_data_rec_r1d(rdata, ibuf, dest, rec_name)
-      endif
+      call send_data_rec_r1d(rdata, ibuf, dest, rec_name, verbosity=verbosity)
 
     end subroutine send_data_rec_r1d_noibuf
 
     !> Send a single logical record (ibuf + data) via MPI
-    subroutine send_data_rec_r1d (rdata, ibuf, destination, rec_name, dbg)
+    subroutine send_data_rec_r1d (rdata, ibuf, destination, rec_name, verbosity)
 
       implicit none
 
@@ -3804,9 +3799,8 @@ module com_cpl
       !> The name associated with the record to be received
       character(*), intent(in) :: rec_name
 
-      !> An optional integer flag used to determine the amount
-      !! of diagnostic output written to stdout
-      integer, intent(in), optional :: dbg
+      !< verbosity level from nl_coupler_par
+      integer(kind=8),             intent(in)  :: verbosity 
 
       !--- Local
       integer :: rdata_size
@@ -3814,18 +3808,11 @@ module com_cpl
       integer (kind=impi) :: tag_impi
       !--- buffer to contain data that will be sent
       real(kind=8), dimension(:), allocatable :: send_buf
-      integer :: verbose
       character(len=512) :: strnga, strngb
       integer (kind=impi) :: send_size
       character(len=16) :: recvid, sendid
 
       !-----------------------------------------------------------
-
-      if ( present(dbg) ) then
-        verbose = dbg
-      else
-        verbose = 0
-      endif
 
       if ( .not. com_mpi_initialized ) call com_mpi_init()
 
@@ -3865,7 +3852,7 @@ module com_cpl
       !-- Insert the real data into the array that will be sent
       send_buf(nbuf+1:nbuf+rdata_size) = rdata(1:rdata_size)
 
-      if ( verbose > 10 ) then
+      if ( verbosity > 0 ) then
         write(6,'(3a,i8,a,i6)')"send_data_rec_r1d: Sending ",trim(rec_name), &
             "  tag=",tag,"  to ",destination
         flush(6)
@@ -3879,21 +3866,19 @@ module com_cpl
       !--- Clean up
       deallocate(send_buf)
 
-      if ( verbose > -10 ) then
+      if ( verbosity > 0 ) then
         !--- Write diagnostic info to stdout
         strnga = " "
         strngb = " "
         strngb = trim(adjustl(rec_name))
         write(strnga,'(9a,i4)') &
           '=== ',cpl_time_string,' ',trim(sendid),' sends  to  ', &
-          trim(recvid),' --> ', trim(strngb),' <-- tag=',tag
+          trim(recvid),' --> ',trim(strngb),' <-- tag=',tag
         strngb = sprint_var_stats(rdata, rdata_size, name=rec_name)
         write(6,'(a,2x,a)') trim(strnga),trim(strngb)
 
-        if ( verbose.gt.1 ) then
-          write(6,'(3a,1x,5g14.5)') &
+        write(6,'(3a,1x,5g14.5)') &
             '=== ',trim(adjustl(rec_name)),' data(1:5)=',rdata(1:5)
-        endif
         flush(6)
       endif
 
@@ -3925,7 +3910,7 @@ module com_cpl
       cpl_vinfo = find_cpl_vinfo( tag=tag )
       rec_name = trim(cpl_vinfo%name)
 
-      call recv_data_rec_r1d(r_data, ibuf, origin, rec_name)
+      call recv_data_rec_r1d(r_data, ibuf, origin, rec_name, verbosity=cpl_verbosity)
 
     end subroutine recv_fld_r1d
 
@@ -3955,7 +3940,7 @@ module com_cpl
       cpl_vinfo = find_cpl_vinfo( tag=tag )
       rec_name = trim(cpl_vinfo%name)
 
-      call recv_data_rec_r2d(r_data2d, ibuf, origin, rec_name)
+      call recv_data_rec_r2d(r_data2d, ibuf, origin, rec_name, verbosity=cpl_verbosity)
 
     end subroutine recv_fld_r2d
 
@@ -3987,7 +3972,7 @@ module com_cpl
       cpl_vinfo = find_cpl_vinfo( tag=tag )
       rec_name = trim(cpl_vinfo%name)
 
-      call recv_data_rec_i1d(i_data, ibuf, origin, rec_name)
+      call recv_data_rec_i1d(i_data, ibuf, origin, rec_name, verbosity=cpl_verbosity)
 
     end subroutine recv_fld_i1d
 
@@ -4017,7 +4002,7 @@ module com_cpl
       cpl_vinfo = find_cpl_vinfo( tag=tag )
       rec_name = trim(cpl_vinfo%name)
 
-      call send_data_rec_r1d(r_data, ibuf, destid, rec_name)
+      call send_data_rec_r1d(r_data, ibuf, destid, rec_name, verbosity=cpl_verbosity)
 
     end subroutine send_fld_r1d
 
@@ -4047,7 +4032,7 @@ module com_cpl
       cpl_vinfo = find_cpl_vinfo( tag=tag )
       rec_name = trim(cpl_vinfo%name)
 
-      call send_data_rec_r2d(r_data2d, ibuf, destid, rec_name)
+      call send_data_rec_r2d(r_data2d, ibuf, destid, rec_name, verbosity=cpl_verbosity)
 
     end subroutine send_fld_r2d
 
@@ -4078,7 +4063,7 @@ module com_cpl
       rec_name = trim(cpl_vinfo%name)
 
       !--- Send the desired record (as a real array) to destid
-      call send_data_rec_i1d(i_data, ibuf, destid, rec_name)
+      call send_data_rec_i1d(i_data, ibuf, destid, rec_name, verbosity=cpl_verbosity)
 
     end subroutine send_fld_i1d
 

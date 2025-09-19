@@ -481,7 +481,7 @@ contains
         ! close definition state
         !~~~~~~~~~~~~~~~~~~~~~~~~
         ncstat = nf90_enddef(history_file_id)
-        call nc_error_handler(history_file_id, ncstat, error_num, "exitting definition mode")
+        call nc_error_handler(history_file_id, ncstat, error_num, "exiting definition mode")
         error_num = error_num+1
 
         do i = 1, num_grids
@@ -795,6 +795,7 @@ contains
         use com_cpl, only : nemo_tmask, ocn_grid_cell_area, nemo_tmask_yin, nemo_tmask_yang
         use com_cpl, only : atm_cell_areas_yin, atm_panel_weights_yin, atm_fland_yin, diff_flno_yin
         use com_cpl, only : atm_cell_areas_yang, atm_panel_weights_yang, atm_fland_yang, diff_flno_yang
+        use com_cpl, only : atm_grid_cell_area, atm_flno_2d, nemo_tmask_spc, diff_flno_spc
         implicit none
 
         !~~~~~~~~
@@ -832,6 +833,43 @@ contains
                 call add_static_var(vals2d = work_array, varname = "cell_area_ocn", &
                                     file_id = file_id, dimids = (/lons_id, lats_id/), &
                                     long_name = "Cell Areas Ocn", units = "m^2")
+
+            case("atm")
+                ! cell areas
+                call add_overlaps(work_array, atm_grid_cell_area, olap, rc)
+                if ( rc /= 0 ) then
+                    call err_exit(method//": add overlaps for AGCM spectral cell areas", -1)
+                end if
+                call add_static_var(vals2d = work_array, varname = "atm_grid_cell_area", &
+                                    file_id = file_id, dimids = (/lons_id, lats_id/), &
+                                    long_name = "AGCM Spectral Grid Cell Area", units = "m^2")
+
+                ! land fraction (non ocean)
+                call add_overlaps(work_array, atm_flno_2d, olap, rc)
+                if ( rc /= 0 ) then
+                    call err_exit(method//": add overlaps for AGCM spectral land fraction", -1)
+                end if
+                call add_static_var(vals2d = work_array, varname = "fland_atm", &
+                                    file_id = file_id, dimids = (/lons_id, lats_id/), &
+                                    long_name = "AGCM Fractional Land Mask", units = "1" )
+
+                                !--- add nemo_tmask on yin 
+                call add_overlaps(work_array, nemo_tmask_spc, olap, rc)
+                if ( rc /= 0 ) then
+                    call err_exit(method//": add overlaps for spectral nemo tmask", -1)
+                end if
+                call add_static_var(vals2d = work_array, varname = "nemo_tmask_spc", &
+                                    file_id = file_id, dimids = (/lons_id, lats_id/), &
+                                    long_name = "NEMO tmask remapped onto spectral grid", units = "1" )
+
+                !--- add difference in canam/nemo masks on yin
+                call add_overlaps(work_array, diff_flno_spc, olap, rc)
+                if ( rc /= 0 ) then
+                    call err_exit(method//": add overlaps for spectral land fraction difference", -1)
+                end if
+                call add_static_var(vals2d = work_array, varname = "flno_tmask_diff_spc", &
+                                    file_id = file_id, dimids = (/lons_id, lats_id/), &
+                                    long_name = "Diff between atm fland and NEMO tmask remapped onto spectral grid", units = "1" )
 
             case("atm_yin")
                 ! cell areas
@@ -1207,5 +1245,5 @@ contains
         deallocate(method)
 
     end subroutine add_overlaps_dp
-end module history
 
+end module history
