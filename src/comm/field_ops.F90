@@ -3085,8 +3085,7 @@ module field_ops
         if ( associated(wrk5) )     deallocate(wrk5)
         if ( allocated(work_buff) ) deallocate(work_buff)
       enddo
-      deallocate(curr_method)
-
+      
       ! Calculate the the budget of the heat content of [E-P-R] to add it to O_Qnsmix 
       ! to compensate the heat fluxes of (-)[E-P-R] added in NEMO.
       ! This is done after the loop over cpl2ocn_name(idx1) because few different fields are needed. 
@@ -3167,6 +3166,7 @@ module field_ops
          if ( allocated(glo_tmask) )  deallocate(glo_tmask)
       endif
 
+      deallocate(curr_method)
       contains
 
         subroutine ReadRecord_nemo_err(name, err)
