@@ -18,7 +18,14 @@ general knowledge of running CanESM5.
    grid cell.
 
    a. Use python, ncks, etc. to calculate ``1-FLND`` and create a new netCDF file with the variable ``SRCF``
-   b. Use ``nc2ccc`` to convert this file to a CCCma-style file
+
+       $ ncap2 -s "SRCF=1-fland_cpl" cpl_fland_info.nc cpl_srcf.nc
+
+   b. use ``ncks`` to expand the ``lon`` dimension to account for the longitudinal cycle. 
+
+       $ ncks -h -O --msa_usr_rdr -d lon,0,127 -d lon,0 cpl_srcf.nc cpl_srcf.nc
+
+   c. Use ``nc2ccc`` to convert this file to a CCCma-style file
 
        $ nc2ccc var=SRCF cpl_srcf.nc t63_to_eorca1_i_fland_caspian
 
