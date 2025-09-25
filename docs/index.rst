@@ -14,6 +14,7 @@ Contents:
   coupled_fields
   future_developments
   apiref
+  cpl_var_tables
 
 
 Indices and tables
