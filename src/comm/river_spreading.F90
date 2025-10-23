@@ -130,8 +130,8 @@ CONTAINS
         WRITE(6,*) "runoff_spreading on the eORCA1 grid."
         spr_frac = 0.5_dp
         ! spread source and target grids
-        imins=1; imaxs=360; jmins=1; jmaxs=97
-        imint=1; imaxt=360; jmint=1; jmaxt=97
+        imins=1; imaxs=360; jmins=1; jmaxs=95
+        imint=1; imaxt=360; jmint=1; jmaxt=95
         ! global valid grid (i.e., excluding the padded grid points)
         iming=1; imaxg=360; jming=1; jmaxg=331
         call weighted_spread(runoff_modified, ocean_areas, tmask, (/imins,imaxs,jmins,jmaxs/), &
