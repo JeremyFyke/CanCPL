@@ -138,7 +138,12 @@ CONTAINS
           & (/imint,imaxt,jmint,jmaxt/), spr_frac, runoff_modified)
       ELSE IF ((SIZE(runoff_in,1) == 1440) .AND. (SIZE(runoff_in,2) == 1206)) THEN
         ! ### eORCA025 no olap (1440X1206) ###
-        ! Case 1. Antarctica  spreading of one-half of the runoff south of 60S (jmax?=377 corresponds to nav_lat=-60.76297°S)
+        ! Case 1. Antarctica  spreading of one-half of the runoff south of 60S (jmax?=379 corresponds to nav_lat=-60.51783°S)
+        ! Setting jmax?=379 for eORCA025 aligns north boundary of the T-grid area (or V-grid)
+        ! as closely as possible with that in eORCA1, following GS's argument:
+        ! gphiv=-60.45625475°S for eORCA025 and gphiv=-60.51783227°S for eORCA1. 
+        ! Note that this fine index ajustment has a negligible impact on the model results, 
+        ! since the spread runoff is several orders of magnitude smaller than the runoff over the original grid points.
         WRITE(6,*) "runoff_spreading on the eORCA025 grid."
         spr_frac = 0.5_dp
         ! spread source and target grids
