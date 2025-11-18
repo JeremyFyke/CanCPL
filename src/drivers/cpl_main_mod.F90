@@ -5,14 +5,15 @@ module cpl_main_mod
   use ccc_esmf, only : alarm, cpl_petcount, create_atm_grid_file, create_ocn_grid_file, set_alarms
   use ccc_esmf, only : define_events, get_time_string, handle_ESMF_err, init_esmf, init_grids, regrid_field
 
-  use com_cpl,  only : model_communicator
+  use com_cpl,  only : model_communicator, write_history
   use com_cpl,  only : atm_grid_desc, ocn_grid_desc, ice_grid_desc
   use com_cpl,  only : atm_delt, atm_forcing_from_file, atm_kfinal, atm_kount, atm_kount2
   use com_cpl,  only : atm_kstart, atm_ksteps, atm_master, cpl_day_of_year
   use com_cpl,  only : cpl_hist_file_name, cpl_initialize_events, cpl_master, cpl_rs_file_name_in
   use com_cpl,  only : cpl_start_time_secs, cpl_rs_file_name_out, cpl_start_time_secs, cpl_time_step_iter
   use com_cpl,  only : cpl_time_step_secs, cpl_time_string, cpl_use_initial_conditions, cpl_year, define_group
-  use com_cpl,  only : env_model, env_run_start_month, env_run_start_year, env_run_stop_month, env_run_stop_year
+  use com_cpl,  only : env_model, sim_start_month, sim_start_year, sim_start_day
+  use com_cpl,  only : sim_stop_month, sim_stop_year, sim_stop_day
   use com_cpl,  only : env_runid, env_start, event, nemo_nn_date0, nemo_nn_it000, nemo_nn_itend, nemo_rn_rdt, use_nemo
   use com_cpl,  only : nevents, specified_bc_year_offset, atm_gid, atm_kstartc, cpl_elapsed_time_secs, filter_group_ID
   use com_cpl,  only : find_cpl_vinfo, format_ibuf, ice_master, msg_gid, ocn_gid, ocn_master
@@ -21,7 +22,8 @@ module cpl_main_mod
   use com_cpl,  only : nlon_i, nlat_i, olap_i
   use com_cpl,  only : init_common_coupler_parameters
   use com_cpl,  only : stdout, stdin, stderr
-  use com_cpl,  only : cpl_verbosity
+  use com_cpl,  only : dp, sp, idp, isp
+  use com_cpl,  only : cpl_verbosity, err_exit
 
   ! TODO: assess placement of these various things and see if we can better organize things
   use com_cpl,      only : cpl_river_route
@@ -45,7 +47,7 @@ module cpl_main_mod
 
   !--- Varibles used to hold time information
   type(ESMF_Time) :: start_time, cpl_stop_time, curr_time, cpl_start_time, ref_time
-  type(ESMF_Time) :: env_run_start_time, env_run_stop_time, atm_time
+  type(ESMF_Time) :: sim_start_time, sim_stop_time, atm_time
   type(ESMF_TimeInterval) :: sim_time
 
   !--- The minimum coupling interval
@@ -302,39 +304,6 @@ contains
     !!   coupler variable list (see define_cpl_var_list)
     !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     implicit none
-    character(len=24) :: momentum_flux, &
-                         water_flux,    &
-                         heat_flux,     &
-                         solar_flux,     &
-                         windspeed,     &
-                         ice_sens,      &
-                         ice_melt,      &
-                         pressure,      &
-                         tracer
-
-    ! Note that the sequencing cannot currently do type assignments in the namelist
-    ! Otherwise, it would be simpler to just have the namelist by ocean_regrid%momentum_flux, etc.
-    ! TODO: see if this is still the case
-    namelist /ocean_regrid/ momentum_flux, &
-                            water_flux,    &
-                            heat_flux,     &
-                            solar_flux,     &
-                            windspeed,     &
-                            ice_sens,      &
-                            ice_melt,      &
-                            pressure,      &
-                            tracer
-
-    ! Set default options for the ocean regridding options
-    momentum_flux = "bilinear"
-    water_flux    = "conservative"
-    heat_flux     = "conservative"
-    solar_flux    = "conservative"
-    windspeed     = "conservative"
-    ice_sens      = "bilinear"
-    ice_melt      = "conservative"
-    pressure      = "conservative"
-    tracer        = "conservative"
 
     !--- Read the main_coupler_par namelist file.
     !--- The main_coupler_par namelist is defined in com_cpl
@@ -347,20 +316,9 @@ contains
     endif
     open(95,file='nl_coupler_par',form='formatted')
     read(95,main_coupler_par); rewind(95)
-    read(95,ocean_regrid)
     close(95)
 
     call init_common_coupler_parameters()
-
-    ocean_regrid_methods%momentum_flux = momentum_flux
-    ocean_regrid_methods%water_flux    = water_flux
-    ocean_regrid_methods%heat_flux     = heat_flux
-    ocean_regrid_methods%solar_flux    = solar_flux
-    ocean_regrid_methods%windspeed     = windspeed
-    ocean_regrid_methods%ice_sens      = ice_sens
-    ocean_regrid_methods%ice_melt      = ice_melt
-    ocean_regrid_methods%pressure      = pressure
-    ocean_regrid_methods%tracer        = tracer
 
     !--- Overwrite atm_grid_desc or ocn_grid_desc files (from main_coupler_par)
     !--- Reading these files may be required again in the future but for now

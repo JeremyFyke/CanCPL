@@ -73,12 +73,15 @@ module ccc_esmf
   type(ESMF_Grid),  pointer, save :: grid_list(:) => null()
   type(cpl_grid_t), pointer, save :: cpl_grid(:) => null()
 
-  !> The default grid for each component model is assigned an index in this
-  !--- list (currently id_atm_grid, id_ocn_grid, id_ice_grid).
-  integer, save :: id_atm_grid=-1    !< Default grid identifier for the atmosphere
-  integer, save :: id_ocn_grid=-1    !< Default grid identifier for NEMO
-  integer, save :: id_ice_grid=-1    !< Default grid identifier for the ice model
-  integer, save :: id_river_grid=-1  !< Default grid identifier for river grid (rerouting scheme)
+  !> The default grid for each component model is assigned an index grid_list and cpl_grid
+  !     TODO: we're not thrilled about adding hard-coded ids for yin/yang grids, but this currently
+  !             seems necessary in order to easily add multiple grid support without major refactoring
+  integer :: id_atm_grid        = -1    !< grid identifier for the atm grid for single grid models (i.e. spectral)
+  integer :: id_atm_yin_grid    = -1    !< grid identifier for the atm yin grid
+  integer :: id_atm_yang_grid   = -1    !< grid identifier for the atm yang grid
+  integer :: id_ocn_grid        = -1    !< grid identifier for NEMO
+  integer :: id_ice_grid        = -1    !< grid identifier for the ice model
+  integer :: id_river_grid      = -1  !< Default grid identifier for river grid (rerouting scheme)
 
   !> Hold all values needed to define a transformation from one grid to another
   type regrid_t
@@ -1196,6 +1199,11 @@ module ccc_esmf
     !> Error handling for ESMF routines
     subroutine handle_ESMF_err(rc, txt, line, method)
 
+      ! TODO: refactor out the need for line to be input as ESMF_KIND_I.. we can
+      !     do any necessary type casting IN THIS routine. Instead of defining
+      !     lnum as a ESMF_KIND_I, and putting lnum = __LINE__ before EVERY call
+      !     to this routine.
+
       integer(ESMF_KIND_I), intent(in) :: rc
       character(*),         intent(in) :: txt
       integer(ESMF_KIND_I), intent(in), optional :: line
@@ -1408,16 +1416,6 @@ module ccc_esmf
 
         get_vinfo = find_cpl_vinfo( name=trim(adjustl(event(idx1)%get_var)) )
         put_vinfo = find_cpl_vinfo( name=trim(adjustl(event(idx1)%put_var)) )
-
-        !--- Set a default regrid method if not set by the user
-        if ( len_trim(event(idx1)%regrid_method) < 1 ) then
-          event(idx1)%regrid_method = trim(adjustl( put_vinfo%regrid%method ))
-        endif
-
-        !--- Set a default regrid norm type if not set by the user
-        if ( len_trim(event(idx1)%regrid_norm_opt) < 1 ) then
-          event(idx1)%regrid_norm_opt = "fracarea"
-        endif
 
         !--- Initialize the regrid_id to zero
         event(idx1)%regrid_id = 0
@@ -1911,13 +1909,13 @@ module ccc_esmf
           allocate( new_regrid )
 
           if ( present(src_grid_id) ) then
-            new_regrid%src_grid_name = trim(cpl_grid(src_grid_id)%file_name)
+            new_regrid%src_grid_name = trim(cpl_grid(src_grid_id)%title)
           else
             new_regrid%src_grid_name = trim(src_grid_name)
           endif
 
           if ( present(dst_grid_id) ) then
-            new_regrid%dst_grid_name = trim(cpl_grid(dst_grid_id)%file_name)
+            new_regrid%dst_grid_name = trim(cpl_grid(dst_grid_id)%title)
           else
             new_regrid%dst_grid_name = trim(dst_grid_name)
           endif
@@ -3122,7 +3120,8 @@ module ccc_esmf
           tmp_vinfo%ccc_name = "AREA"
           tmp_vinfo%regrid%method   = trim(map_method)
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
-          tmp_vinfo%regrid%masked   = local_use_src_mask
+          tmp_vinfo%regrid%use_src_mask = local_use_src_mask
+          tmp_vinfo%regrid%use_dst_mask = local_use_dst_mask
           !--- Add this variable defintion
           call add_cpl_var(tmp_vinfo, exists=0, verbosity=verbosity)
           nullify( tmp_vinfo )
@@ -3179,7 +3178,8 @@ module ccc_esmf
           tmp_vinfo%ccc_name = "AREA"
           tmp_vinfo%regrid%method   = trim(map_method)
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
-          tmp_vinfo%regrid%masked   = local_use_dst_mask
+          tmp_vinfo%regrid%use_src_mask = local_use_src_mask
+          tmp_vinfo%regrid%use_dst_mask = local_use_dst_mask
           !--- Add this variable defintion
           call add_cpl_var(tmp_vinfo, exists=0, verbosity=verbosity)
           nullify( tmp_vinfo )
@@ -3230,7 +3230,8 @@ module ccc_esmf
           tmp_vinfo%ccc_name = "SFRC"
           tmp_vinfo%regrid%method   = trim(map_method)
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
-          tmp_vinfo%regrid%masked   = local_use_src_mask
+          tmp_vinfo%regrid%use_src_mask = local_use_src_mask
+          tmp_vinfo%regrid%use_dst_mask = local_use_dst_mask
           !--- Add this variable defintion
           call add_cpl_var(tmp_vinfo, exists=0, verbosity=verbosity)
           nullify( tmp_vinfo )
@@ -3281,7 +3282,9 @@ module ccc_esmf
           tmp_vinfo%ccc_name = "DFRC"
           tmp_vinfo%regrid%method   = trim(map_method)
           tmp_vinfo%regrid%norm_opt = trim(this_norm_type)
-          tmp_vinfo%regrid%masked   = local_use_dst_mask
+          tmp_vinfo%regrid%use_src_mask = local_use_src_mask
+          tmp_vinfo%regrid%use_dst_mask = local_use_dst_mask
+
           !--- Add this variable defintion
           call add_cpl_var(tmp_vinfo, exists=0, verbosity=verbosity)
           nullify( tmp_vinfo )
@@ -3749,8 +3752,8 @@ module ccc_esmf
                                 src_gavg, dst_gavg, verbosity)
       implicit none
       integer, intent(in)  :: id_regrid
-      integer, intent(in)  :: src_olap
-      integer, intent(in)  :: dst_olap
+      integer(kind=4), intent(in)  :: src_olap
+      integer(kind=4), intent(in)  :: dst_olap
       real(ESMF_KIND_R8), intent(inout)  :: wrk(:)
       real(ESMF_KIND_R8), intent(in), optional :: missing_value
       logical, intent(in), optional :: renormalize_destarea
@@ -4330,6 +4333,22 @@ module ccc_esmf
           endif
           grid_id = id_atm_grid
 
+        case ("atm_yin")
+          if ( id_atm_yin_grid < 0 ) then
+            write(stderr,*) "find_grid_id: 'atm_yin' grid not initialized!"
+            flush(stderr)
+            call err_exit("find_grid_id", -2)
+          endif
+          grid_id = id_atm_yin_grid
+
+        case ("atm_yang")
+          if ( id_atm_yang_grid < 0 ) then
+            write(stderr,*) "find_grid_id: 'atm_yang' grid not initialized!"
+            flush(stderr)
+            call err_exit("find_grid_id", -3)
+          endif
+          grid_id = id_atm_yang_grid
+
         case ("ocn")
           if ( id_ocn_grid < 0 ) then
             write(stderr,*)"find_grid_id: 'ocn' gird not initialized!"
@@ -4337,6 +4356,14 @@ module ccc_esmf
             call err_exit("find_grid_id", -4)
           endif
           grid_id = id_ocn_grid
+
+        case ("riv")
+          if ( id_river_grid < 0 ) then
+            write(stderr,*)"find_grid_id: 'ocn' gird not initialized!"
+            flush(stderr)
+            call err_exit("find_grid_id", -4)
+          endif
+          grid_id = id_river_grid
 
         case default
           !--- Is this a file name
@@ -4501,13 +4528,30 @@ module ccc_esmf
         endif
       else
         !--- Define the atm grid using coordinate info passed from the AGCM at runtime
-        id_atm_grid = 1
-        call define_grid_from_agcm_coords(id_atm_grid)
-
-        if (verbosity > 0) then
-          write(stdout,'(2a)')'init_grids: Initialized atm grid from coord info passed from the AGCM'
-          flush(stdout)
-        endif
+        !TODO: Think on a better way to branch this
+        if ( use_gem ) then
+            id_atm_yin_grid  = 1
+            call define_esmf_grid(grid_id = id_atm_yin_grid, grid_title = "AGCM_Yin_Grid", grid_type = "noperi", &
+                                        center_latitudes  = atm_center_lats_yin, &
+                                        center_longitudes = atm_center_lons_yin, &
+                                        corner_latitudes  = atm_corner_lats_yin, &
+                                        corner_longitudes = atm_corner_lons_yin, &
+                                        normalized_cell_areas = atm_cell_areas_yin/(atm_earth_radius**2))
+            id_atm_yang_grid = 2
+            call define_esmf_grid(grid_id = id_atm_yang_grid, grid_title = "AGCM_Yang_Grid", grid_type = "noperi", &
+                                        center_latitudes  = atm_center_lats_yang, &
+                                        center_longitudes = atm_center_lons_yang, &
+                                        corner_latitudes  = atm_corner_lats_yang, &
+                                        corner_longitudes = atm_corner_lons_yang, &
+                                        normalized_cell_areas = atm_cell_areas_yang/(atm_earth_radius**2))
+        else
+            id_atm_grid = 1
+            call define_grid_from_agcm_coords(id_atm_grid)
+            if (verbosity > 0) then
+              write(stdout,'(2a)')'init_grids: Initialized atm grid from coord info passed from the AGCM'
+              flush(stdout)
+            endif
+        end if
       endif
 
       !--- Read the default ocean grid description file if present
@@ -4526,7 +4570,7 @@ module ccc_esmf
         endif
       else
         !--- Define the ocean grid using coordinate info passed from NEMO at runtime
-        id_ocn_grid = 2
+        id_ocn_grid = 3
         call define_grid_from_nemo_coords(id_ocn_grid)
 
         if (verbosity > 0) then
@@ -4543,7 +4587,7 @@ module ccc_esmf
       !--- Read the default ice grid desciption file if present
       id_ice_grid = -1
       if ( len_trim(ice_grid_desc) > 0 ) then
-        id_ice_grid = 3
+        id_ice_grid = 5
         call define_grid_from_file(id_ice_grid, trim(ice_grid_desc))
 
         if (verbosity > 0) then
@@ -4556,57 +4600,134 @@ module ccc_esmf
         endif
       endif
 
-      !--- Remap nemo_tmask onto spectral grid for verification purposes
-      ! Begin the regrid process on ocn -> spc
-      call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ORCA1 T Grid", dst_grid_name = "AGCM Grid", &
-                          regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
-                          src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
-                          src_grid_id = id_ocn_grid, dst_grid_id = id_atm_grid,                                   &
-                          create = .true., verbosity=verbosity)
-
-      ! allocate space for the input/output buffer of the regrid
-      allocate(wrk_array(max(size_atm_grid, size(nemo_tmask))))
-
-      ! fill input buffer with source field (nemo binary mask)
-      wrk_array(1:nemo_jpiglo*nemo_jpjglo) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
-
-      ! execute the regrid
-      ! note that we do not want the overlap on the atm grid! prob can remove the olap_o as well
-      call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
-                              src_olap = olap_o, dst_olap = 0, missing_value = 0.0_8, verbosity=verbosity)
       
-      ! reshape and send it to global namespace
-      nemo_tmask_spc(:,:) = reshape(wrk_array(1:nlon_a*nlat_a), (/nlon_a, nlat_a/))
+      !--- Remap nemo_tmask onto atmosphere for verification purposes
+      if ( use_gem ) then 
+        ! Begin the regrid process on ocn -> Yin
+        call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ocn", dst_grid_name = "atm_yin", &
+                            regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
+                            src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
+                            src_grid_id = id_ocn_grid, dst_grid_id = id_atm_yin_grid,                                   &
+                            create = .true., verbosity=verbosity)
 
-      ! ensure the bounds don't go beyond [0, 1]
-      where(nemo_tmask_spc < 0)
-        nemo_tmask_spc = 0
-      endwhere
-      
-      where(nemo_tmask_spc > 1)
-        nemo_tmask_spc = 1
-      endwhere
+        ! allocate space for the input/output buffer of the regrid
+        allocate(wrk_array(max(size_atm_grid, size(nemo_tmask))))
 
-      deallocate(wrk_array)
+        ! fill input buffer with source field (nemo binary mask)
+        wrk_array(1:nemo_jpiglo*nemo_jpjglo) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
 
-      !--- Reformat atm_fland as a 2D array with the overlap longitude removed
-      allocate( wrk2d(nlon_a_with_olap, nlat_a) )
-      wrk2d = reshape(atm_fland, (/nlon_a_with_olap, nlat_a/))
-      atm_flno_2d(:,:) = wrk2d(1:nlon_a, :)
-      deallocate(wrk2d)
+        ! execute the regrid
+        call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
+                               src_olap = olap_o, dst_olap = olap_a, missing_value = 0.0_8, verbosity=verbosity)
+        
+        ! reshape and send it to global namespace
+        nemo_tmask_yin(:,:) = reshape(wrk_array(1:atm_nlon*atm_nlat), (/atm_nlon, atm_nlat/))
 
-      !--- compute difference in each model's land mask
-      call diff_land_fraction(atm_flno_2d, nemo_tmask_spc, diff_flno_spc, rc)
-      if ( rc /= 0 ) then
-          call err_exit("init_grids: diff land fraction failed on spectral grid", -1)
-      end if
+        ! ensure the bounds don't go beyond [0, 1]
+        where(nemo_tmask_yin < 0)
+          nemo_tmask_yin = 0
+        endwhere
+        
+        where(nemo_tmask_yin > 1)
+          nemo_tmask_yin = 1
+        endwhere
 
+        ! not sure if this is necessary as yin and yang are the same size, but dealloc to be careful
+        deallocate(wrk_array)
+
+        !--- compute difference in each model's land mask
+        call diff_land_fraction(atm_fland_yin, nemo_tmask_yin, diff_flno_yin, rc)
+        if ( rc /= 0 ) then
+            call err_exit("init_grids: diff land fraction failed on yin grid", -1)
+        end if
+                
+        ! Begin the regrid process on ocn -> Yang
+        call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ocn", dst_grid_name = "atm_yang", &
+                            regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
+                            src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
+                            src_grid_id = id_ocn_grid, dst_grid_id = id_atm_yang_grid,                                  &
+                            create = .true., verbosity=verbosity)
+
+        ! allocate space for the input/output buffer of the regrid
+        allocate(wrk_array(max(size_atm_grid, size(nemo_tmask))))
+
+        ! fill input buffer with source field (nemo binary mask)
+        wrk_array(1:nemo_jpiglo*nemo_jpjglo) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
+
+        ! execute the regrid
+        call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
+                               src_olap = olap_o, dst_olap = olap_a, missing_value = 0.0_8, verbosity=verbosity)
+        
+        ! reshape and send it to global namespace
+        nemo_tmask_yang(:,:) = reshape(wrk_array(1:atm_nlon*atm_nlat), (/atm_nlon, atm_nlat/))
+
+        ! ensure the bounds don't go beyond [0, 1]
+        where(nemo_tmask_yang < 0)
+          nemo_tmask_yang = 0
+        endwhere
+        
+        where(nemo_tmask_yang > 1)
+          nemo_tmask_yang = 1
+        endwhere
+
+        deallocate(wrk_array)
+
+        !--- compute difference in each model's land mask
+        call diff_land_fraction(atm_fland_yang, nemo_tmask_yang, diff_flno_yang, rc)
+        if ( rc /= 0 ) then
+            call err_exit("init_grids:  diff land fraction failed on yang grid", -1)
+        end if
+
+      else  
+        ! Begin the regrid process on ocn -> spectral 
+        call find_regrid_id(id = tmp_regrid_id, src_grid_name = "ORCA1 T Grid", dst_grid_name = "AGCM Grid", &
+                            regrid_method = "conservative", use_src_mask = .false. , use_dst_mask = .false. ,           &
+                            src_mask_values = (/0/), dst_mask_values = (/0/),                                           &
+                            src_grid_id = id_ocn_grid, dst_grid_id = id_atm_grid,                                   &
+                            create = .true., verbosity=verbosity)
+
+        ! allocate space for the input/output buffer of the regrid
+        allocate(wrk_array(max(size_atm_grid, size(nemo_tmask))))
+
+        ! fill input buffer with source field (nemo binary mask)
+        wrk_array(1:nemo_jpiglo*nemo_jpjglo) = reshape(nemo_tmask(:,:), (/nemo_jpiglo*nemo_jpjglo/))
+
+        ! execute the regrid
+        ! note that we do not want the overlap on the atm grid! prob can remove the olap_o as well
+        call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
+                                src_olap = olap_o, dst_olap = 0, missing_value = 0.0_8, verbosity=verbosity)
+        
+        ! reshape and send it to global namespace
+        nemo_tmask_spc(:,:) = reshape(wrk_array(1:nlon_a*nlat_a), (/nlon_a, nlat_a/))
+
+        ! ensure the bounds don't go beyond [0, 1]
+        where(nemo_tmask_spc < 0)
+          nemo_tmask_spc = 0
+        endwhere
+        
+        where(nemo_tmask_spc > 1)
+          nemo_tmask_spc = 1
+        endwhere
+
+        deallocate(wrk_array)
+
+        !--- Reformat atm_fland as a 2D array with the overlap longitude removed
+        allocate( wrk2d(nlon_a_with_olap, nlat_a) )
+        wrk2d = reshape(atm_fland, (/nlon_a_with_olap, nlat_a/))
+        atm_flno_2d(:,:) = wrk2d(1:nlon_a, :)
+        deallocate(wrk2d)
+
+        !--- compute difference in each model's land mask
+        call diff_land_fraction(atm_flno_2d, nemo_tmask_spc, diff_flno_spc, rc)
+        if ( rc /= 0 ) then
+            call err_exit("init_grids: diff land fraction failed on spectral grid", -1)
+        end if
+      endif
       !--- Initiate river routing grid if necessary
       id_river_grid = -1
       if ( cpl_river_route ) then
         ! TODO: consider making this its own subroutine
         !-- Define Grid
-        size_rvr_grid = size(river_grid_flno_mask)
         id_river_grid = 4
         call define_esmf_grid(grid_id = id_river_grid, grid_title = "CPL_River_Route_Grid", grid_type = "1peri",        &
                                 center_latitudes = river_state%lats,      center_longitudes = river_state%lons,         &
@@ -5538,7 +5659,7 @@ module ccc_esmf
         ! LOCAL
         !~~~~~~~
         integer                            :: file_id_max, file_id, i, j
-        integer(ESMF_KIND_I)               :: num_lats, num_lons, esmf_one, esmf_two
+        integer(ESMF_KIND_I)               :: num_lats, num_lons
         integer(ESMF_KIND_I)               :: esmf_rc
         character(128)                     :: strng, sfx, method
         integer(ESMF_KIND_I), dimension(2) :: domain_decomp, upper_padding, lower_padding
@@ -5557,8 +5678,6 @@ module ccc_esmf
         real(ESMF_KIND_R8), pointer, dimension(:,:) ::pt_derived_area_at_grid_centers => null()
 
         method = "define_esmf_grid"
-        esmf_one = 1
-        esmf_two = 2
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Determine size and verify dimension sizes
@@ -5681,7 +5800,7 @@ module ccc_esmf
         ! Assign values to grid
         !~~~~~~~~~~~~~~~~~~~~~~~
         ! LONGITUDE AT CENTERS
-        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=esmf_one, staggerloc = ESMF_STAGGERLOC_CENTER, &
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=1_ESMF_KIND_I, staggerloc = ESMF_STAGGERLOC_CENTER, &
                                 farrayPtr = pt_lons_at_grid_centers, rc = esmf_rc)
         if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
         write(stdout,*) "Cell center longitude size (lon,lat) = ", &
@@ -5689,7 +5808,7 @@ module ccc_esmf
         pt_lons_at_grid_centers = center_longitudes(:,:)
 
         ! LATITUDE AT CENTERS
-        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=esmf_two, staggerloc = ESMF_STAGGERLOC_CENTER, &
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=2_ESMF_KIND_I, staggerloc = ESMF_STAGGERLOC_CENTER, &
                                 farrayPtr = pt_lats_at_grid_centers, rc = esmf_rc)
         if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
         write(stdout,*) "Cell center latitude size (lon,lat) = ", &
@@ -5697,7 +5816,7 @@ module ccc_esmf
         pt_lats_at_grid_centers = center_latitudes(:,:)
 
         ! LONGITUDE AT CORNERS
-        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=esmf_one, staggerloc = ESMF_STAGGERLOC_CORNER, &
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=1_ESMF_KIND_I, staggerloc = ESMF_STAGGERLOC_CORNER, &
                                 farrayPtr = pt_lons_at_grid_corners, rc = esmf_rc)
         if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
         write(stdout,*) "Cell corner longitude size (lon,lat) = ", &
@@ -5705,7 +5824,7 @@ module ccc_esmf
         pt_lons_at_grid_corners = corner_longitudes(:,:)
 
         ! LATITUDE AT CORNERS
-        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=esmf_two, staggerloc = ESMF_STAGGERLOC_CORNER, &
+        call ESMF_GridGetCoord(grid_list(grid_id), coordDim=2_ESMF_KIND_I, staggerloc = ESMF_STAGGERLOC_CORNER, &
                                 farrayPtr = pt_lats_at_grid_corners, rc = esmf_rc)
         if ( esmf_rc /= ESMF_SUCCESS ) call ESMF_Finalize(endflag=ESMF_END_ABORT)
         write(stdout,*) "Cell corner latitude size (lon,lat) = ", &
@@ -6225,7 +6344,14 @@ module ccc_esmf
         !--- NEMO coords are not defined, likely because NEMO is not coupled for this run
         !--- In this case populate NEMO grid infomation arrays with data read from a file
         !--- This file is part of the coupler restart and so should be available at run time
-        call read_ocn_grid_file("cplrs_ocn_grid.nc")
+        inquire(file = "cplrs_ocn_grid.nc", exist = exists)
+        if ( exists ) then
+            call read_ocn_grid_file("cplrs_ocn_grid.nc")
+        else
+            write(6,*) "define_grid_from_nemo_coords: trying to read ocn grid info from"
+            write(6,*) "    cplrs_ocn_grid.nc, but it doesn't exist!"
+            call xit("define_grid_from_nemo_coords", -1)
+        endif
         if ( .not. nemo_coords_available() ) then
           write(6,*)"define_grid_from_nemo_coords: NEMO coordinate information is not available"
           call xit("define_grid_from_nemo_coords",-1)
@@ -7193,6 +7319,37 @@ module ccc_esmf
         endif
         flush(stdout)
     end subroutine validate_fland
+
+    subroutine validate_land_fractions_yin_yang()
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        ! Given a difference in land fraction (atm - ocn) on the yin-yang grid,
+        ! check for inconsistencies. Overlays validate_fland for yin and yang.
+        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+        use com_cpl, only : diff_flno_yin, diff_flno_yang
+        implicit none
+
+        !~~~~~~~~~
+        ! Locals
+        !~~~~~~~~~
+        integer(isp) :: rc
+        logical :: enforce_land_mask_match = .true.
+
+        call validate_fland(diff_flno_yin, rc)
+        !--- check the error code      
+        if ( enforce_land_mask_match ) then
+            if ( rc /= 0 ) then
+                call err_exit("validate_land_fractions_yin_yang: mismatch between atmos land mask and ocean tmask on yin grid", -1)
+            endif
+        endif
+
+        call validate_fland(diff_flno_yin, rc)
+        !--- check the error code      
+        if ( enforce_land_mask_match ) then
+            if ( rc /= 0 ) then
+                call err_exit("validate_land_fractions_yin_yang: mismatch between atmos land mask and ocean tmask on yin grid", -1)
+            endif
+        endif
+    end subroutine validate_land_fractions_yin_yang
 
     subroutine validate_land_fraction_spectral()
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
