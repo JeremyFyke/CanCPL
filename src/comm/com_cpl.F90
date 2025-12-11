@@ -1547,6 +1547,7 @@ module com_cpl
         default_atm_var%freq = -1
         default_atm_var%initialized_value = 0
         default_atm_var%regrid = default_regrid
+        default_atm_var%save_to_history = .false.
 
         default_ocn_var%name = ""
         default_ocn_var%ccc_name = ""
@@ -1561,6 +1562,7 @@ module com_cpl
         default_ocn_var%freq = -1
         default_ocn_var%initialized_value = 0
         default_ocn_var%regrid = default_regrid
+        default_ocn_var%save_to_history = .false.
 
         default_msg%name = ""
         default_msg%ccc_name = ""
@@ -1575,6 +1577,7 @@ module com_cpl
         default_msg%freq = -1
         default_msg%initialized_value = 0
         default_msg%regrid = default_regrid
+        default_msg%save_to_history = .false.
 
         default_signal%name = ""
         default_signal%long_name = ""
@@ -1589,6 +1592,7 @@ module com_cpl
         default_signal%ncopy = -1
         default_signal%initialized_value = 0
         default_signal%regrid = default_regrid
+        default_signal%save_to_history = .false.
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Check if the namelist is present and open it
@@ -1665,6 +1669,7 @@ module com_cpl
                 tmp_var_list(var_count)%ccc_name          = atm_var_list(i)%ccc_name
                 tmp_var_list(var_count)%grid              = atm_var_list(i)%home_grid
                 tmp_var_list(var_count)%regrid            = atm_var_list(i)%regrid_options
+                tmp_var_list(var_count)%save_to_history   = atm_var_list(i)%save_to_history
                 tmp_var_list(var_count)%long_name         = atm_var_list(i)%long_name
                 tmp_var_list(var_count)%units             = atm_var_list(i)%units
                 tmp_var_list(var_count)%initialized_value = atm_var_list(i)%initialized_value
@@ -1722,6 +1727,7 @@ module com_cpl
                 tmp_var_list(var_count)%ccc_name          = ocn_var_list(i)%ccc_name
                 tmp_var_list(var_count)%grid              = ocn_var_list(i)%home_grid
                 tmp_var_list(var_count)%regrid            = ocn_var_list(i)%regrid_options
+                tmp_var_list(var_count)%save_to_history   = ocn_var_list(i)%save_to_history
                 tmp_var_list(var_count)%long_name         = ocn_var_list(i)%long_name
                 tmp_var_list(var_count)%units             = ocn_var_list(i)%units
                 tmp_var_list(var_count)%initialized_value = ocn_var_list(i)%initialized_value

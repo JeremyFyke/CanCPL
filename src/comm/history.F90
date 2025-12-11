@@ -104,7 +104,7 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Determine what should be written to the history file
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        call determine_history_vars(history_vars_to_write, uniq_short_grid_names)
+        call determine_history_vars(history_vars_to_write, uniq_short_grid_names) !JF dev: implement variable selection in here.
         num_history_vars = size(history_vars_to_write)
         num_uniq_grids   = size(uniq_short_grid_names)
         write(stdout,*) method, ": writing", num_history_vars, "variables to ", trim(history_filename)
@@ -1010,31 +1010,28 @@ contains
         num_uniq_grids   = 0
         num_history_vars = 0
         do i = 1, size(cpl_var_list)
-            ! Check if this is a skipped variable (messages, tmp grid variables that also get included in the var list)
-            if ( is_ignored_variable(cpl_var_list(i)) ) then
-                cycle
-            end if
+            if (cpl_var_list(i)%save_to_history) then 
+                num_history_vars = num_history_vars + 1
 
-            num_history_vars = num_history_vars + 1
+                ! store the name
+                tmp_history_vars(num_history_vars)%var_name = cpl_var_list(i)%name
 
-            ! store the name
-            tmp_history_vars(num_history_vars)%var_name = cpl_var_list(i)%name
+                ! store the grid name its on
+                short_grid_name = cpl_var_list(i)%grid
+                tmp_history_vars(num_history_vars)%short_grid_name = short_grid_name
 
-            ! store the grid name its on
-            short_grid_name = cpl_var_list(i)%grid
-            tmp_history_vars(num_history_vars)%short_grid_name = short_grid_name
-
-            ! check if this is a new unique grid and add it to list of unique grids if it is
-            grid_already_flagged = .false.
-            do j = 1, size(tmp_uniq_short_grid_names)
-                if ( trim(adjustl(short_grid_name)) == trim(adjustl(tmp_uniq_short_grid_names(j))) ) then
+                ! check if this is a new unique grid and add it to list of unique grids if it is
+                grid_already_flagged = .false.
+                do j = 1, size(tmp_uniq_short_grid_names)
+                  if ( trim(adjustl(short_grid_name)) == trim(adjustl(tmp_uniq_short_grid_names(j))) ) then
                     grid_already_flagged = .true.
                     exit
+                  end if
+                end do
+                if ( .not. grid_already_flagged ) then
+                  num_uniq_grids = num_uniq_grids + 1
+                  tmp_uniq_short_grid_names(num_uniq_grids) = tmp_history_vars(num_history_vars)%short_grid_name
                 end if
-            end do
-            if ( .not. grid_already_flagged ) then
-                num_uniq_grids = num_uniq_grids + 1
-                tmp_uniq_short_grid_names(num_uniq_grids) = tmp_history_vars(num_history_vars)%short_grid_name
             end if
         end do
 
@@ -1057,7 +1054,8 @@ contains
         deallocate(method)
 
         contains
-            function is_ignored_variable(var_info)
+
+            function is_retained_variable(var_info) result(is_retained_variable)
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! logical function to flag ignored variables
                 !
@@ -1068,29 +1066,58 @@ contains
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 implicit none
                 type(cpl_vinfo_t), intent(in) :: var_info
-                logical :: is_ignored_variable
+                logical :: is_retained_variable
 
-                is_ignored_variable = .false.
+                is_retained_variable = .true.
 
                 ! check grid
                 select case( trim(var_info%grid) )
                     case ("msg","area_grid","frac_grid")
-                        is_ignored_variable = .true.
+                        is_retained_variable = .false.
                 end select
 
                 ! check for specific names
                 select case( trim(var_info%name) )
                     ! we don't want these defined with a time dimension
                     case ("FLND_atm_yin","FLND_atm_yang","GMSK_atm_yin","GMSK_atm_yang")
-                        is_ignored_variable = .true.
+                        is_retained_variable = .false.
                 end select
 
                 ! check for correction vars (they get added in a different place without time dimensions)
                 if ( index(trim(var_info%name), "_crctn") > 0 ) then
-                    is_ignored_variable = .true.
+                    is_retained_variable = .false.
                 end if
 
-            end function is_ignored_variable
+            end function is_retained_variable
+
+            function is_user_selected_variable(var_info) result(is_user_selected_variable)
+            
+                implicit none
+                type(cpl_vinfo_t), intent(in) :: var_info
+                logical :: is_user_selected_variable
+                integer n_user_selected_variables
+                character(:), allocatable   :: method
+
+                method = "is_user_selected_variable"
+
+                is_user_selected_variable = .false.
+
+                n_user_selected_variables = size(user_selected_variable_list) !JF dev need to define, and read this in
+
+                if (n_user_selected_variables == 1 .and. trim(cpl_var_output_list(1)) == 'all') then
+                  is_user_selected_variable = .true.
+                else
+                  do i = 1, n_user_selected_variables
+                    if trim(user_selected_variable_list(i)) == trim(var_info%name) is_user_selected_variable = .true.
+                  end do
+                  if is_user_selected_variable = .false. then
+                    write(stderr,*) method, ": requested coupler variable for history output does not exist."
+                    call err_exit(method,-1)
+                  end if
+                end if
+
+            end function is_user_selected_variable
+
 
     end subroutine determine_history_vars
 
