@@ -270,6 +270,9 @@ module com_cpl
     !> Infomation about regridding this variable
     type(regrid_info_t) :: regrid
 
+    !> Whether to output variable to history diagnostic file during runtime
+    logical :: save_to_history = .false.
+
   end type cpl_vinfo_t
 
   type(regrid_info_t), pointer, save :: null_regrid => null()
@@ -1475,6 +1478,7 @@ module com_cpl
             character(32)       :: home_grid = ""
             character(32)       :: transfer_info = ""
             type(regrid_info_t) :: regrid_options = regrid_info_t("","",.false.,.false.)
+            logical :: save_to_history = .false.
         end type
 
         ! Type that will define basic message behaviour

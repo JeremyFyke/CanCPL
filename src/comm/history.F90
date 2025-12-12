@@ -110,7 +110,7 @@ contains
         num_uniq_grids   = size(uniq_short_grid_names)
         write(stdout,*) method, ": writing", num_history_vars, "variables to ", trim(history_filename)
 
-        if num_history_vars > 0 then
+        if ( num_history_vars > 0 ) then
 
           !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
           ! Open existing or create new history file
