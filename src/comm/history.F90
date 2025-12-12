@@ -104,205 +104,210 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Determine what should be written to the history file
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        call determine_history_vars(history_vars_to_write, uniq_short_grid_names) !JF dev: implement variable selection in here.
+        call determine_history_vars(history_vars_to_write, uniq_short_grid_names) !JF dev: once working, consider moving this routine contents to here.  Also, can this just be called once?
+
         num_history_vars = size(history_vars_to_write)
         num_uniq_grids   = size(uniq_short_grid_names)
         write(stdout,*) method, ": writing", num_history_vars, "variables to ", trim(history_filename)
 
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ! Open existing or create new history file
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        inquire( file = trim(history_filename), exist = history_file_exists )
-        if ( history_file_exists ) then
-            ncstat = nf90_open(history_filename, NF90_WRITE, history_file_id)
-            call nc_error_handler(history_file_id, ncstat, error_num, "opening "//trim(history_filename))
-            error_num = error_num+1
-        else
-            if ( .not. present(date_of_sim_start) ) then
-                write(stderr,*) method, ": date_of_sim_start must be given if a new history file is to be created!"
-                call err_exit(method,-1)
-            end if
+        if num_history_vars > 0 then
 
-            ! create new history file
-            call history_create(history_filename, history_file_id, date_of_sim_start, &
-                                    variable_list = history_vars_to_write, grid_list = uniq_short_grid_names)
+          !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+          ! Open existing or create new history file
+          !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+          inquire( file = trim(history_filename), exist = history_file_exists )
+          if ( history_file_exists ) then
+              ncstat = nf90_open(history_filename, NF90_WRITE, history_file_id)
+              call nc_error_handler(history_file_id, ncstat, error_num, "opening "//trim(history_filename))
+              error_num = error_num+1
+          else
+              if ( .not. present(date_of_sim_start) ) then
+                  write(stderr,*) method, ": date_of_sim_start must be given if a new history file is to be created!"
+                  call err_exit(method,-1)
+              end if
+
+              ! create new history file
+              call history_create(history_filename, history_file_id, date_of_sim_start, &
+                                      variable_list = history_vars_to_write, grid_list = uniq_short_grid_names)
+          end if
+
+          !~~~~~~~~~~~~~~~~~~~~~~
+          ! Write new time level
+          !~~~~~~~~~~~~~~~~~~~~~~
+          ! figure out how many time levels exist
+          ncstat = nf90_inq_dimid(history_file_id, "time", time_dim_id)
+          call nc_error_handler(history_file_id, ncstat, error_num, &
+                                  "retrieving time dimension id from "//trim(history_filename))
+          error_num = error_num+1
+
+          ncstat = nf90_inquire_dimension(history_file_id, time_dim_id, len = num_time_levels)
+          call nc_error_handler(history_file_id, ncstat, error_num, &
+                                  "determining number of existing time steps in "//trim(history_filename))
+          error_num = error_num+1
+
+          ! write new time value for step being written
+          new_time_level = num_time_levels+1
+          ncstat = nf90_inq_varid(history_file_id, "time", time_var_id)
+          call nc_error_handler(history_file_id, ncstat, error_num, &
+                                  "retrieving time variable id from "//trim(history_filename))
+          error_num = error_num+1
+
+          ncstat = nf90_put_var(history_file_id, time_var_id, values = (/days_since_sim_start/), start = (/new_time_level/))
+          call nc_error_handler(history_file_id, ncstat, error_num, &
+                                  "writing new time level to "//trim(history_filename))
+          error_num = error_num+1
+
+          !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+          ! Convert time since simulation start to seconds
+          !   NOTE: this is needed to pull the exact time level from storage
+          !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+          seconds_since_sim_start = days_since_sim_start*secs_per_day
+
+          !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+          ! Loop over all vars, get data and write it to history file
+          !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+          do i = 1, num_history_vars
+              ! Handle dimensions
+              !-------------------
+              ! figure out the expected size of this variable
+              tmp_vinfo = find_cpl_vinfo(name = trim(history_vars_to_write(i)%var_name))
+              nlat = tmp_vinfo%nlat
+              nlon = tmp_vinfo%nlon
+              olap = tmp_vinfo%olap
+
+              ! make sure we have the appropriate size for the storage space and 0 it out
+              if ( allocated(vals2d) ) then
+                  if ( size(vals2d) /= (nlon+olap)*nlat ) then
+                      ! previous use of workspace for for a different grid, reallocate
+                      deallocate(vals2d)
+                      allocate(vals2d( nlon+olap, nlat ))
+                  endif
+              else
+                  allocate(vals2d( nlon+olap, nlat ))
+              end if
+              vals2d(:,:) = 0
+
+              ! Try get data from storage
+              !--------------------------
+              ! NOTE: we use anygid (from com_cpl) which means that it will return the first
+              !       variable with the matching name.
+              ! TODO: ASSESS THIS. We should really make the routine that determines the var
+              !               be robust enough that it will only get variables we want.
+              !               THEN if they aren't present, it'll mean there is a problem
+              if ( store_GetIndex(history_vars_to_write(i)%var_name, anygid) > 0 ) then
+                  ! only attempt to find records if the variable has been stored!
+                  nwrds = store_readRecord(history_vars_to_write(i)%var_name, anygid, vals, &
+                                                  time = seconds_since_sim_start)
+
+                  if ( nwrds == -1 ) then
+                      write(stderr,*) method, ": no record found for ", trim(history_vars_to_write(i)%var_name)
+                      write(stderr,*) "   at time = ", seconds_since_sim_start
+                      write(stderr,*) "   not including in history file"
+                      flush(stderr)
+                      cycle
+                  end if
+              else
+                  ! no records found - skip it
+                  write(stderr,*) method, ": no record found for ", trim(history_vars_to_write(i)%var_name)
+                  write(stderr,*) "   not including in history file"
+                  flush(stderr)
+                  cycle
+              end if
+
+              ! make sure we get the right size of data
+              if ( nwrds /= (nlon+olap)*nlat ) then
+                  write(stderr,*) method, " Size mismatch when reading ", trim(history_vars_to_write(i)%var_name)
+                  write(stderr,*) "   from storage! Expected ", (nlon+olap)*nlat, " but found", nwrds
+                  flush(stderr)
+                  call err_exit(method, -2)
+              end if
+
+              ! store retrieved 1d values into 2d array
+              vals2d(:,:) = reshape( vals(1:nwrds), (/nlon+olap, nlat/))
+
+              ! Write the data
+              !----------------
+              ! get the variable id
+              ncstat = nf90_inq_varid(history_file_id, trim(history_vars_to_write(i)%var_name), var_id)
+              call nc_error_handler(history_file_id, ncstat, error_num, &
+                                      "finding "//trim(history_vars_to_write(i)%var_name)//" in "//trim(history_filename))
+              error_num = error_num+1
+
+              ! write the variable
+              ncstat = nf90_put_var(history_file_id, var_id, vals2d,             &
+                                      start = (/ 1_isp, 1_isp, new_time_level/), &
+                                      count = (/nlon+olap, nlat, 1_isp/))
+              call nc_error_handler(history_file_id, ncstat, error_num, &
+                                      "writing "//trim(history_vars_to_write(i)%var_name)//" in "//trim(history_filename))
+              error_num = error_num+1
+
+              ! Potentially add a variable correction
+              if ( write_variable_correction ) then
+                  write(stdout,*) method, ": attempting to write variable corrections"
+                  crctn_varname = trim(history_vars_to_write(i)%var_name)//"_crctn"
+
+                  ! Check if the correction variable is already in the file.. if so.. don't do anything
+                  ncstat = nf90_inq_varid(history_file_id, crctn_varname, crctn_id)
+                  if ( ncstat /= NF90_NOERR ) then
+                      ! Correction var isn't in the file, if its in storage, pull it and add to file
+                      if ( store_GetIndex(crctn_varname, anygid) > 0 ) then
+                          vals(:)     = 0
+                          vals2d(:,:) = 0
+                          nwrds       = store_readRecord(crctn_varname, anygid, vals, idx = -1)
+
+                          ! make sure we get the right size of data
+                          if ( nwrds /= (nlon+olap)*nlat ) then
+                              write(stderr,*) method, " Size mismatch when reading the correction for", &
+                                                      trim(history_vars_to_write(i)%var_name)
+                              write(stderr,*) "   from storage! Expected ", (nlon+olap)*nlat, " but found", nwrds
+                              flush(stderr)
+                              call err_exit(method, -3)
+                          end if
+
+                          ! reshape into 2d field
+                          vals2d(:,:) = reshape( vals(1:nwrds), (/nlon+olap, nlat/))
+
+                          ! get the dimension ids for the parent variable
+                          ncstat = nf90_inquire_variable(history_file_id, var_id, dimids = dimids)
+                          call nc_error_handler(history_file_id, ncstat, error_num, &
+                                      "Extracting dim ids for "//trim(history_vars_to_write(i)%var_name)// &
+                                      " in "//trim(history_filename))
+                          error_num = error_num + 1
+
+                          ! add the correction variable!
+                          call add_static_var(vals2d = vals2d, varname = crctn_varname, &
+                                              file_id = history_file_id, dimids = dimids(1:2))
+
+                      else
+                          write(stderr,*) method, ": no correction found for ", trim(history_vars_to_write(i)%var_name)
+                          write(stderr,*) "   not including in history file"
+                          flush(stderr)
+                      end if
+                  end if
+              end if
+          end do
+
+          !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+          ! Potentially write source/destination
+          !   fraction fields (for conservative remaps)
+          !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+          if ( write_srcdst_frac ) then
+              call add_regrid_source_dest_fracs(history_file_id)
+          end if
+
+          !~~~~~~~~~~~~~~~~~~~~
+          ! Close and cleanup
+          !~~~~~~~~~~~~~~~~~~~~
+          ncstat = nf90_close(history_file_id)
+          call nc_error_handler(history_file_id, ncstat, error_num, "closing "//trim(history_filename)//" after writing")
+          if (allocated(crctn_varname)) deallocate(crctn_varname)
+          if (allocated(method)) deallocate(method)
+          if (allocated(history_vars_to_write)) deallocate(history_vars_to_write)
+          if (allocated(uniq_short_grid_names)) deallocate(uniq_short_grid_names)
+          if (allocated(vals2d)) deallocate(vals2d)
+          if (associated(vals)) deallocate(vals)
+
         end if
-
-        !~~~~~~~~~~~~~~~~~~~~~~
-        ! Write new time level
-        !~~~~~~~~~~~~~~~~~~~~~~
-        ! figure out how many time levels exist
-        ncstat = nf90_inq_dimid(history_file_id, "time", time_dim_id)
-        call nc_error_handler(history_file_id, ncstat, error_num, &
-                                "retrieving time dimension id from "//trim(history_filename))
-        error_num = error_num+1
-
-        ncstat = nf90_inquire_dimension(history_file_id, time_dim_id, len = num_time_levels)
-        call nc_error_handler(history_file_id, ncstat, error_num, &
-                                "determining number of existing time steps in "//trim(history_filename))
-        error_num = error_num+1
-
-        ! write new time value for step being written
-        new_time_level = num_time_levels+1
-        ncstat = nf90_inq_varid(history_file_id, "time", time_var_id)
-        call nc_error_handler(history_file_id, ncstat, error_num, &
-                                "retrieving time variable id from "//trim(history_filename))
-        error_num = error_num+1
-
-        ncstat = nf90_put_var(history_file_id, time_var_id, values = (/days_since_sim_start/), start = (/new_time_level/))
-        call nc_error_handler(history_file_id, ncstat, error_num, &
-                                "writing new time level to "//trim(history_filename))
-        error_num = error_num+1
-
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ! Convert time since simulation start to seconds
-        !   NOTE: this is needed to pull the exact time level from storage
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        seconds_since_sim_start = days_since_sim_start*secs_per_day
-
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ! Loop over all vars, get data and write it to history file
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        do i = 1, num_history_vars
-            ! Handle dimensions
-            !-------------------
-            ! figure out the expected size of this variable
-            tmp_vinfo = find_cpl_vinfo(name = trim(history_vars_to_write(i)%var_name))
-            nlat = tmp_vinfo%nlat
-            nlon = tmp_vinfo%nlon
-            olap = tmp_vinfo%olap
-
-            ! make sure we have the appropriate size for the storage space and 0 it out
-            if ( allocated(vals2d) ) then
-                if ( size(vals2d) /= (nlon+olap)*nlat ) then
-                    ! previous use of workspace for for a different grid, reallocate
-                    deallocate(vals2d)
-                    allocate(vals2d( nlon+olap, nlat ))
-                endif
-            else
-                allocate(vals2d( nlon+olap, nlat ))
-            end if
-            vals2d(:,:) = 0
-
-            ! Try get data from storage
-            !--------------------------
-            ! NOTE: we use anygid (from com_cpl) which means that it will return the first
-            !       variable with the matching name.
-            ! TODO: ASSESS THIS. We should really make the routine that determines the var
-            !               be robust enough that it will only get variables we want.
-            !               THEN if they aren't present, it'll mean there is a problem
-            if ( store_GetIndex(history_vars_to_write(i)%var_name, anygid) > 0 ) then
-                ! only attempt to find records if the variable has been stored!
-                nwrds = store_readRecord(history_vars_to_write(i)%var_name, anygid, vals, &
-                                                time = seconds_since_sim_start)
-
-                if ( nwrds == -1 ) then
-                    write(stderr,*) method, ": no record found for ", trim(history_vars_to_write(i)%var_name)
-                    write(stderr,*) "   at time = ", seconds_since_sim_start
-                    write(stderr,*) "   not including in history file"
-                    flush(stderr)
-                    cycle
-                end if
-            else
-                ! no records found - skip it
-                write(stderr,*) method, ": no record found for ", trim(history_vars_to_write(i)%var_name)
-                write(stderr,*) "   not including in history file"
-                flush(stderr)
-                cycle
-            end if
-
-            ! make sure we get the right size of data
-            if ( nwrds /= (nlon+olap)*nlat ) then
-                write(stderr,*) method, " Size mismatch when reading ", trim(history_vars_to_write(i)%var_name)
-                write(stderr,*) "   from storage! Expected ", (nlon+olap)*nlat, " but found", nwrds
-                flush(stderr)
-                call err_exit(method, -2)
-            end if
-
-            ! store retrieved 1d values into 2d array
-            vals2d(:,:) = reshape( vals(1:nwrds), (/nlon+olap, nlat/))
-
-            ! Write the data
-            !----------------
-            ! get the variable id
-            ncstat = nf90_inq_varid(history_file_id, trim(history_vars_to_write(i)%var_name), var_id)
-            call nc_error_handler(history_file_id, ncstat, error_num, &
-                                    "finding "//trim(history_vars_to_write(i)%var_name)//" in "//trim(history_filename))
-            error_num = error_num+1
-
-            ! write the variable
-            ncstat = nf90_put_var(history_file_id, var_id, vals2d,             &
-                                    start = (/ 1_isp, 1_isp, new_time_level/), &
-                                    count = (/nlon+olap, nlat, 1_isp/))
-            call nc_error_handler(history_file_id, ncstat, error_num, &
-                                    "writing "//trim(history_vars_to_write(i)%var_name)//" in "//trim(history_filename))
-            error_num = error_num+1
-
-            ! Potentially add a variable correction
-            if ( write_variable_correction ) then
-                write(stdout,*) method, ": attempting to write variable corrections"
-                crctn_varname = trim(history_vars_to_write(i)%var_name)//"_crctn"
-
-                ! Check if the correction variable is already in the file.. if so.. don't do anything
-                ncstat = nf90_inq_varid(history_file_id, crctn_varname, crctn_id)
-                if ( ncstat /= NF90_NOERR ) then
-                    ! Correction var isn't in the file, if its in storage, pull it and add to file
-                    if ( store_GetIndex(crctn_varname, anygid) > 0 ) then
-                        vals(:)     = 0
-                        vals2d(:,:) = 0
-                        nwrds       = store_readRecord(crctn_varname, anygid, vals, idx = -1)
-
-                        ! make sure we get the right size of data
-                        if ( nwrds /= (nlon+olap)*nlat ) then
-                            write(stderr,*) method, " Size mismatch when reading the correction for", &
-                                                    trim(history_vars_to_write(i)%var_name)
-                            write(stderr,*) "   from storage! Expected ", (nlon+olap)*nlat, " but found", nwrds
-                            flush(stderr)
-                            call err_exit(method, -3)
-                        end if
-
-                        ! reshape into 2d field
-                        vals2d(:,:) = reshape( vals(1:nwrds), (/nlon+olap, nlat/))
-
-                        ! get the dimension ids for the parent variable
-                        ncstat = nf90_inquire_variable(history_file_id, var_id, dimids = dimids)
-                        call nc_error_handler(history_file_id, ncstat, error_num, &
-                                    "Extracting dim ids for "//trim(history_vars_to_write(i)%var_name)// &
-                                    " in "//trim(history_filename))
-                        error_num = error_num + 1
-
-                        ! add the correction variable!
-                        call add_static_var(vals2d = vals2d, varname = crctn_varname, &
-                                            file_id = history_file_id, dimids = dimids(1:2))
-
-                    else
-                        write(stderr,*) method, ": no correction found for ", trim(history_vars_to_write(i)%var_name)
-                        write(stderr,*) "   not including in history file"
-                        flush(stderr)
-                    end if
-                end if
-            end if
-        end do
-
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        ! Potentially write source/destination
-        !   fraction fields (for conservative remaps)
-        !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        if ( write_srcdst_frac ) then
-            call add_regrid_source_dest_fracs(history_file_id)
-        end if
-
-        !~~~~~~~~~~~~~~~~~~~~
-        ! Close and cleanup
-        !~~~~~~~~~~~~~~~~~~~~
-        ncstat = nf90_close(history_file_id)
-        call nc_error_handler(history_file_id, ncstat, error_num, "closing "//trim(history_filename)//" after writing")
-        if (allocated(crctn_varname)) deallocate(crctn_varname)
-        if (allocated(method)) deallocate(method)
-        if (allocated(history_vars_to_write)) deallocate(history_vars_to_write)
-        if (allocated(uniq_short_grid_names)) deallocate(uniq_short_grid_names)
-        if (allocated(vals2d)) deallocate(vals2d)
-        if (associated(vals)) deallocate(vals)
 
     end subroutine history_write
 
@@ -1052,72 +1057,6 @@ contains
         ! Clean up
         !~~~~~~~~~~
         deallocate(method)
-
-        contains
-
-            function is_retained_variable(var_info) result(is_retained_variable)
-                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                ! logical function to flag ignored variables
-                !
-                ! This is a hack to avoid message variables and temporary variables
-                !   that the coupler infrastructure injects into the variable list.
-                !   We should be wary of making this too complex. A refactor is probably
-                !   necessary to more robustly decide what variables we want to write
-                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-                implicit none
-                type(cpl_vinfo_t), intent(in) :: var_info
-                logical :: is_retained_variable
-
-                is_retained_variable = .true.
-
-                ! check grid
-                select case( trim(var_info%grid) )
-                    case ("msg","area_grid","frac_grid")
-                        is_retained_variable = .false.
-                end select
-
-                ! check for specific names
-                select case( trim(var_info%name) )
-                    ! we don't want these defined with a time dimension
-                    case ("FLND_atm_yin","FLND_atm_yang","GMSK_atm_yin","GMSK_atm_yang")
-                        is_retained_variable = .false.
-                end select
-
-                ! check for correction vars (they get added in a different place without time dimensions)
-                if ( index(trim(var_info%name), "_crctn") > 0 ) then
-                    is_retained_variable = .false.
-                end if
-
-            end function is_retained_variable
-
-            function is_user_selected_variable(var_info) result(is_user_selected_variable)
-            
-                implicit none
-                type(cpl_vinfo_t), intent(in) :: var_info
-                logical :: is_user_selected_variable
-                integer n_user_selected_variables
-                character(:), allocatable   :: method
-
-                method = "is_user_selected_variable"
-
-                is_user_selected_variable = .false.
-
-                n_user_selected_variables = size(user_selected_variable_list) !JF dev need to define, and read this in
-
-                if (n_user_selected_variables == 1 .and. trim(cpl_var_output_list(1)) == 'all') then
-                  is_user_selected_variable = .true.
-                else
-                  do i = 1, n_user_selected_variables
-                    if trim(user_selected_variable_list(i)) == trim(var_info%name) is_user_selected_variable = .true.
-                  end do
-                  if is_user_selected_variable = .false. then
-                    write(stderr,*) method, ": requested coupler variable for history output does not exist."
-                    call err_exit(method,-1)
-                  end if
-                end if
-
-            end function is_user_selected_variable
-
 
     end subroutine determine_history_vars
 
