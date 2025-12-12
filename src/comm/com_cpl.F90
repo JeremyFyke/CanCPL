@@ -1420,6 +1420,7 @@ module com_cpl
       to%regrid%norm_opt     = from%regrid%norm_opt
       to%regrid%use_src_mask = from%regrid%use_src_mask
       to%regrid%use_dst_mask = from%regrid%use_dst_mask
+      to%save_to_history     = from%save_to_history
     end subroutine copy_cpl_vinfo_t
 
 
