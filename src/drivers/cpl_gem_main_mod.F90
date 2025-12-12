@@ -211,7 +211,7 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~
         ! Write to history file
         !~~~~~~~~~~~~~~~~~~~~~~~
-        !if ( write_history ) then
+        if ( write_history ) then
             write(stdout,*) curr_method, ": Writing requested variables - if any - to history file at ", cpl_elapsed_time_secs
             fractional_days = real(cpl_elapsed_time_secs,dp)/real(seconds_per_day,dp)
             call history_write(cpl_hist_file_name, &
@@ -223,7 +223,7 @@ contains
             !   avoid trying to write them again
             write_corrections_to_history_file  = .false.
             write_srcdst_fracs_to_history_file = .false.
-        !end if
+        end if
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Check if this is the last step and update step count
