@@ -166,7 +166,7 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Loop over all vars, get data and write it to history file
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        if num_history_vars > 0 then
+        if (num_history_vars > 0) then !JF dev: this is technically not needed, since a backwards-incrementing Fortran loop lacking explicit -1 indexing will just pass
             do i = 1, num_history_vars
                 ! Handle dimensions
                 !-------------------
@@ -1020,9 +1020,13 @@ contains
         num_uniq_grids   = 0
         num_history_vars = 0
         do i = 1, size(cpl_var_list)
-            ! store the grid name its on
             short_grid_name = cpl_var_list(i)%grid
-            tmp_history_vars(num_history_vars)%short_grid_name = short_grid_name
+            if (cpl_var_list(i)%save_to_history) then 
+                num_history_vars = num_history_vars + 1
+                ! store the name
+                tmp_history_vars(num_history_vars)%var_name = cpl_var_list(i)%name
+                tmp_history_vars(num_history_vars)%short_grid_name = short_grid_name
+            end if
 
             ! check if this is a new unique grid and add it to list of unique grids if it is
             grid_already_flagged = .false.
@@ -1036,12 +1040,7 @@ contains
               num_uniq_grids = num_uniq_grids + 1
               tmp_uniq_short_grid_names(num_uniq_grids) = tmp_history_vars(num_history_vars)%short_grid_name
             end if
-.
-            if (cpl_var_list(i)%save_to_history) then 
-                num_history_vars = num_history_vars + 1
-                ! store the name
-                tmp_history_vars(num_history_vars)%var_name = cpl_var_list(i)%name
-            end if
+
         end do
 
         !~~~~~~~~~~~~~~~~~~~~~~~~
