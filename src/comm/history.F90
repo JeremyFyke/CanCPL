@@ -111,6 +111,7 @@ contains
 
         write(stdout,*) method, ": writing information on", num_uniq_grids, " grids to ", trim(history_filename)
         write(stdout,*) method, ": writing", num_history_vars, "variables to ", trim(history_filename)
+        flush(stdout)
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Open existing or create new history file
@@ -166,7 +167,7 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Loop over all vars, get data and write it to history file
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        if (num_history_vars > 0) then !JF dev: this is technically not needed, since a backwards-incrementing Fortran loop lacking explicit -1 indexing will just pass
+        if (num_history_vars > 0) then
             do i = 1, num_history_vars
                 ! Handle dimensions
                 !-------------------
@@ -388,16 +389,21 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Define each unique grid and store information for writing grid dim arrays
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        
+        write(stdout,*) ' hello1'
+        flush(stdout)
         if (num_grids > 0) then
             allocate(grid_dim_info(num_grids))
+            write(stdout,*) ' hello1.1'
+            flush(stdout)
             do i = 1, num_grids
                 ! access grid params
                 !--------------------
                 ! grid name
                 short_grid_name = grid_list(i)
                 grid_dim_info(i)%short_grid_name = short_grid_name
-
+            write(stdout,*) short_grid_name
+            write(stdout,*) ' hello1.2'
+            flush(stdout)
                 ! expected longitudinal overlap on housed variables
                 !   (we need this because variable fields include overlaps and dimensions need to match)
                 olap = -99
@@ -410,6 +416,8 @@ contains
                         exit
                     end if
                 end do
+            write(stdout,*) ' hello1.3'
+            flush(stdout)
                 if ( olap < 0 ) then
                     write(stderr,*) method, " failed to figure out the number of overlaps used for ", &
                                         trim(short_grid_name)
@@ -421,7 +429,8 @@ contains
                 grid_id = find_grid_id(grid_name = short_grid_name)
                 nlon = cpl_grid(grid_id)%nx + olap
                 nlat = cpl_grid(grid_id)%ny
-
+            write(stdout,*) ' hello1.4'
+            flush(stdout)
                 ! define dimensions
                 !-------------------
                 ! extents
@@ -449,7 +458,8 @@ contains
                 error_num = error_num+1
             end do
         end if
-
+            write(stdout,*) ' hello2'
+            flush(stdout)
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! define each variable on the appropriate grid
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -463,7 +473,8 @@ contains
                         exit
                     end if
                 end do
-
+            write(stdout,*) ' hello2.1'
+            flush(stdout)
                 ! get additional variable info (for meta data)
                 tmp_vinfo = find_cpl_vinfo(name = variable_list(i)%var_name)
 
@@ -483,6 +494,8 @@ contains
                 ncstat = nf90_put_att(history_file_id, var_id, "units", trim(tmp_vinfo%units))
                 call nc_error_handler(history_file_id, ncstat, error_num, "adding units to"//trim(variable_list(i)%var_name))
                 error_num = error_num+1
+            write(stdout,*) ' hello2.2'
+            flush(stdout)
             end do
         end if
         !~~~~~~~~~~~~~~~~~~~~~~~~
@@ -491,7 +504,8 @@ contains
         ncstat = nf90_enddef(history_file_id)
         call nc_error_handler(history_file_id, ncstat, error_num, "exiting definition mode")
         error_num = error_num+1
-
+            write(stdout,*) ' hello3'
+            flush(stdout)
         if (num_grids > 0) then
             do i = 1, num_grids
                 short_grid_name = grid_dim_info(i)%short_grid_name
@@ -507,7 +521,8 @@ contains
                 ! get raw grid arrays
                 call get_grid_coord(grid_lons, grid_id, "center", 1)
                 call get_grid_coord(grid_lats, grid_id, "center", 2)
-
+            write(stdout,*) ' hello3.1'
+            flush(stdout)
                 ! add overlap columns
                 olap = grid_dim_info(i)%expected_lon_overlap
 
@@ -540,13 +555,16 @@ contains
                 ncstat = nf90_put_var(history_file_id, grid_dim_info(i)%lats_id, lats_with_overlap)
                 call nc_error_handler(history_file_id, ncstat, error_num, "assigning lats for "//trim(short_grid_name))
                 error_num = error_num+1
-
+            write(stdout,*) ' hello3.2'
+            flush(stdout)
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Add and write any grid specific fields
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 call add_grid_specific_fields(grid_name = trim(short_grid_name), file_id = history_file_id,             &
                                                 lons_id = grid_dim_info(i)%lons_id, lats_id = grid_dim_info(i)%lats_id, &
                                                 olap = olap)
+            write(stdout,*) ' hello3.3'
+            flush(stdout)
             end do
         end if
 
@@ -1016,33 +1034,39 @@ contains
 
         method = "determine_history_vars"
         tmp_uniq_short_grid_names(:) = ""
-
+        write(stdout,*) method, 'Hello1'
+        flush(stdout)
         num_uniq_grids   = 0
         num_history_vars = 0
         do i = 1, size(cpl_var_list)
-            short_grid_name = cpl_var_list(i)%grid
-            if (cpl_var_list(i)%save_to_history) then 
-                num_history_vars = num_history_vars + 1
-                ! store the name
-                tmp_history_vars(num_history_vars)%var_name = cpl_var_list(i)%name
-                tmp_history_vars(num_history_vars)%short_grid_name = short_grid_name
+            if (.not. is_ignored_variable(cpl_var_list(i))) then
+                short_grid_name = cpl_var_list(i)%grid
+                if (cpl_var_list(i)%save_to_history) then 
+                    num_history_vars = num_history_vars + 1
+                    ! store the name
+                    tmp_history_vars(num_history_vars)%var_name = cpl_var_list(i)%name
+                    tmp_history_vars(num_history_vars)%short_grid_name = short_grid_name
+                end if
+                write(stdout,*) method, 'Hello1.1'
+                flush(stdout)
+                ! check if this is a new unique grid and add it to list of unique grids if it is
+                grid_already_flagged = .false.
+                do j = 1, size(tmp_uniq_short_grid_names)
+                  if ( trim(adjustl(short_grid_name)) == trim(adjustl(tmp_uniq_short_grid_names(j))) ) then
+                    grid_already_flagged = .true.
+                    exit
+                  end if
+                end do
+                if ( .not. grid_already_flagged ) then
+                  num_uniq_grids = num_uniq_grids + 1
+                  tmp_uniq_short_grid_names(num_uniq_grids) = short_grid_name
+                end if
+                write(stdout,*) method, 'Hello1.2'
+                flush(stdout)
             end if
-
-            ! check if this is a new unique grid and add it to list of unique grids if it is
-            grid_already_flagged = .false.
-            do j = 1, size(tmp_uniq_short_grid_names)
-              if ( trim(adjustl(short_grid_name)) == trim(adjustl(tmp_uniq_short_grid_names(j))) ) then
-                grid_already_flagged = .true.
-                exit
-              end if
-            end do
-            if ( .not. grid_already_flagged ) then
-              num_uniq_grids = num_uniq_grids + 1
-              tmp_uniq_short_grid_names(num_uniq_grids) = tmp_history_vars(num_history_vars)%short_grid_name
-            end if
-
         end do
-
+        write(stdout,*) method, 'Hello2'
+        flush(stdout)
         !~~~~~~~~~~~~~~~~~~~~~~~~
         ! Store in output arrays
         !~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1052,17 +1076,62 @@ contains
                 history_vars(i)%var_name        = tmp_history_vars(i)%var_name
                 history_vars(i)%short_grid_name = tmp_history_vars(i)%short_grid_name
             end do
+
+        else
+            if (write_history) then
+                write(stderr,*) method, ": Error: if write_history = .true., please request > 0 coupler variables for output to history file."
+                call err_exit(method,-1)
+            end if
         end if
+
         if  (num_uniq_grids > 0) then
             allocate(uniq_short_grid_names(num_uniq_grids))
             do i = 1, num_uniq_grids
                 uniq_short_grid_names(i) = tmp_uniq_short_grid_names(i)
             end do
         end if
+
         !~~~~~~~~~~
         ! Clean up
         !~~~~~~~~~~
         deallocate(method)
+
+        contains
+            function is_ignored_variable(var_info)
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! logical function to flag ignored variables
+                !
+                ! This is a hack to avoid message variables and temporary variables
+                !   that the coupler infrastructure injects into the variable list.
+                !   We should be wary of making this too complex. A refactor is probably
+                !   necessary to more robustly decide what variables we want to write
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                implicit none
+                type(cpl_vinfo_t), intent(in) :: var_info
+                logical :: is_ignored_variable
+
+                is_ignored_variable = .false.
+
+                ! check grid
+                select case( trim(var_info%grid) )
+                    case ("msg","area_grid","frac_grid")
+                        is_ignored_variable = .true.
+                end select
+
+                ! check for specific names
+                select case( trim(var_info%name) )
+                    ! we don't want these defined with a time dimension
+                    case ("FLND_atm_yin","FLND_atm_yang","GMSK_atm_yin","GMSK_atm_yang")
+                        is_ignored_variable = .true.
+                end select
+
+                ! check for correction vars (they get added in a different place without time dimensions)
+                if ( index(trim(var_info%name), "_crctn") > 0 ) then
+                    is_ignored_variable = .true.
+                end if
+
+            end function is_ignored_variable
+
 
     end subroutine determine_history_vars
 
