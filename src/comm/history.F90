@@ -104,7 +104,9 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Determine what should be written to the history file
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        call determine_history_vars(history_vars_to_write, uniq_short_grid_names) !JF dev: once working, consider moving this routine contents to the 'create_history' file since it probably doesn't need to be called every time.
+        call determine_history_vars(history_vars_to_write, uniq_short_grid_names) 
+!JF dev: once working, consider moving above to the 'create_history' file since it probably doesn't need to be called every time.
+!JF dev: uniq_short_grid_names now gives all grids, not just grids associated with requested save variables.
 
         num_history_vars = size(history_vars_to_write)
         num_uniq_grids   = size(uniq_short_grid_names)
@@ -419,9 +421,9 @@ contains
             write(stdout,*) ' hello1.3'
             flush(stdout)
                 if ( olap < 0 ) then
-                    write(stderr,*) method, " failed to figure out the number of overlaps used for ", &
-                                        trim(short_grid_name)
-                    call err_exit(method,-2)
+                    write(stdout,*) method, ": note: due to lack of variables using  ", &
+                                    trim(short_grid_name), ", overlap not determined - setting to 0."
+                    olap = 0
                 end if
                 grid_dim_info(i)%expected_lon_overlap = olap
 
