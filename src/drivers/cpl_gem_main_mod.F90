@@ -212,7 +212,7 @@ contains
         ! Write to history file
         !~~~~~~~~~~~~~~~~~~~~~~~
         if ( write_history ) then
-            write(stdout,*) curr_method, ": Writing requested variables - if any - to history file at ", cpl_elapsed_time_secs
+            write(stdout,*) curr_method, ": Writing requested variables to history file at ", cpl_elapsed_time_secs
             fractional_days = real(cpl_elapsed_time_secs,dp)/real(seconds_per_day,dp)
             call history_write(cpl_hist_file_name, &
                                 days_since_sim_start = fractional_days, &
@@ -456,10 +456,10 @@ contains
         !   won't exist at this point, so never try to write
         !   them
         call history_write(cpl_hist_file_name, &
-                            days_since_sim_start = 0.0_dp, &
-                            date_of_sim_start = start_date, &
-                            write_variable_correction = .false., &
-                            write_srcdst_frac = .false. )
+                                days_since_sim_start = 0.0_dp, &
+                                date_of_sim_start = start_date, &
+                                write_variable_correction = .false., &
+                                write_srcdst_frac = .false. )
 
         call validate_land_fractions_yin_yang()
 

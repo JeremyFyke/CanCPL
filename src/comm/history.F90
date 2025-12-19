@@ -391,11 +391,9 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Define each unique grid and store information for writing grid dim arrays
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        write(stdout,*) ' hello1'
-        flush(stdout)
+
         if (num_grids > 0) then
             allocate(grid_dim_info(num_grids))
-            write(stdout,*) ' hello1.1'
             flush(stdout)
             do i = 1, num_grids
                 ! access grid params
@@ -403,9 +401,7 @@ contains
                 ! grid name
                 short_grid_name = grid_list(i)
                 grid_dim_info(i)%short_grid_name = short_grid_name
-            write(stdout,*) short_grid_name
-            write(stdout,*) ' hello1.2'
-            flush(stdout)
+
                 ! expected longitudinal overlap on housed variables
                 !   (we need this because variable fields include overlaps and dimensions need to match)
                 olap = -99
@@ -418,12 +414,11 @@ contains
                         exit
                     end if
                 end do
-            write(stdout,*) ' hello1.3'
-            flush(stdout)
                 if ( olap < 0 ) then
                     write(stdout,*) method, ": note: due to lack of variables using  ", &
                                     trim(short_grid_name), ", overlap not determined - setting to 0."
                     olap = 0
+                    flush(stdout)
                 end if
                 grid_dim_info(i)%expected_lon_overlap = olap
 
@@ -431,8 +426,7 @@ contains
                 grid_id = find_grid_id(grid_name = short_grid_name)
                 nlon = cpl_grid(grid_id)%nx + olap
                 nlat = cpl_grid(grid_id)%ny
-            write(stdout,*) ' hello1.4'
-            flush(stdout)
+
                 ! define dimensions
                 !-------------------
                 ! extents
@@ -460,8 +454,7 @@ contains
                 error_num = error_num+1
             end do
         end if
-            write(stdout,*) ' hello2'
-            flush(stdout)
+
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! define each variable on the appropriate grid
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -475,8 +468,6 @@ contains
                         exit
                     end if
                 end do
-            write(stdout,*) ' hello2.1'
-            flush(stdout)
                 ! get additional variable info (for meta data)
                 tmp_vinfo = find_cpl_vinfo(name = variable_list(i)%var_name)
 
@@ -496,8 +487,6 @@ contains
                 ncstat = nf90_put_att(history_file_id, var_id, "units", trim(tmp_vinfo%units))
                 call nc_error_handler(history_file_id, ncstat, error_num, "adding units to"//trim(variable_list(i)%var_name))
                 error_num = error_num+1
-            write(stdout,*) ' hello2.2'
-            flush(stdout)
             end do
         end if
         !~~~~~~~~~~~~~~~~~~~~~~~~
@@ -506,8 +495,6 @@ contains
         ncstat = nf90_enddef(history_file_id)
         call nc_error_handler(history_file_id, ncstat, error_num, "exiting definition mode")
         error_num = error_num+1
-            write(stdout,*) ' hello3'
-            flush(stdout)
         if (num_grids > 0) then
             do i = 1, num_grids
                 short_grid_name = grid_dim_info(i)%short_grid_name
@@ -523,8 +510,6 @@ contains
                 ! get raw grid arrays
                 call get_grid_coord(grid_lons, grid_id, "center", 1)
                 call get_grid_coord(grid_lats, grid_id, "center", 2)
-            write(stdout,*) ' hello3.1'
-            flush(stdout)
                 ! add overlap columns
                 olap = grid_dim_info(i)%expected_lon_overlap
 
@@ -557,16 +542,12 @@ contains
                 ncstat = nf90_put_var(history_file_id, grid_dim_info(i)%lats_id, lats_with_overlap)
                 call nc_error_handler(history_file_id, ncstat, error_num, "assigning lats for "//trim(short_grid_name))
                 error_num = error_num+1
-            write(stdout,*) ' hello3.2'
-            flush(stdout)
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 ! Add and write any grid specific fields
                 !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
                 call add_grid_specific_fields(grid_name = trim(short_grid_name), file_id = history_file_id,             &
                                                 lons_id = grid_dim_info(i)%lons_id, lats_id = grid_dim_info(i)%lats_id, &
                                                 olap = olap)
-            write(stdout,*) ' hello3.3'
-            flush(stdout)
             end do
         end if
 
@@ -1036,8 +1017,7 @@ contains
 
         method = "determine_history_vars"
         tmp_uniq_short_grid_names(:) = ""
-        write(stdout,*) method, 'Hello1'
-        flush(stdout)
+
         num_uniq_grids   = 0
         num_history_vars = 0
         do i = 1, size(cpl_var_list)
@@ -1049,8 +1029,7 @@ contains
                     tmp_history_vars(num_history_vars)%var_name = cpl_var_list(i)%name
                     tmp_history_vars(num_history_vars)%short_grid_name = short_grid_name
                 end if
-                write(stdout,*) method, 'Hello1.1'
-                flush(stdout)
+
                 ! check if this is a new unique grid and add it to list of unique grids if it is
                 grid_already_flagged = .false.
                 do j = 1, size(tmp_uniq_short_grid_names)
@@ -1063,12 +1042,9 @@ contains
                   num_uniq_grids = num_uniq_grids + 1
                   tmp_uniq_short_grid_names(num_uniq_grids) = short_grid_name
                 end if
-                write(stdout,*) method, 'Hello1.2'
-                flush(stdout)
             end if
         end do
-        write(stdout,*) method, 'Hello2'
-        flush(stdout)
+
         !~~~~~~~~~~~~~~~~~~~~~~~~
         ! Store in output arrays
         !~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1081,7 +1057,7 @@ contains
 
         else
             if (write_history) then
-                write(stderr,*) method, ": Error: if write_history = .true., please request > 0 coupler variables for output to history file."
+                write(stderr,*) method, ": Error: write_history = .true..  In this case, please request > 0 coupler variables for output to history file."
                 call err_exit(method,-1)
             end if
         end if
