@@ -83,7 +83,7 @@ integrated over the grid as
  
 We then compute the temperature change needed to zero the heat flux due to :math:`E-P-R`, which is
 
-:math:`\Delta T_{\mathrm{global}}` = :math:`Q_{\mathrm{global}}/C_P` * :math:`\sum` (OTotRain + OTotEvap)
+:math:`\Delta T_{\mathrm{global}}` = :math:`Q_{\mathrm{global}}/C_P` * :math:`\sum` (OTotRain + OTotEvap) * e1t * e2t * tmask. 
 
 Finally the quantity :math:`Q_{\mathrm{corr}}` is added to O_QnsMix:
 
