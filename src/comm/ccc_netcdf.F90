@@ -1055,7 +1055,7 @@ call xit("read_NEMO_mesh_mask_file",-99)
       do j=2,ny
         jc = j + offset(2) - 1
         !--- First (west/left) column
-        corn_lon(1,j) = clon(nx-olap_o,jc)
+        corn_lon(1,j) = clon(nx-olap_o,jc)  !if we always pass from NEMO without overlap, safe to remove olap_o?
 
         !--- Last (east/right) column
         corn_lon(nx+1,j) = clon(nx,jc)
@@ -1352,6 +1352,49 @@ call xit("read_NEMO_mesh_mask_file",-99)
 
           strng = "K"
           ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+        case ("GTICE_atm")
+          !--- Sea Ice Surface temperature on the atm grid
+          strng = "Sea Ice Surface Temperature"
+          ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "K"
+          ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "Defined in the AGCM"
+          ncstat = nf90_put_att( fid, vid, "comment", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+        case ("GTICE_ocn")
+          !--- Sea Ice temperature on the ocn grid interpolated from GTICE_atm
+          strng = "Sea Ice Surface Temperature"
+          ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "K"
+          ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "Interpolated from GTICE_atm"
+          ncstat = nf90_put_att( fid, vid, "comment", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+        case ("O_TepIce_atm")
+          !--- Ocean (LIM or CICE) Sea Ice Surface temperature on the atm grid
+          !--- interpolated from O_TepIce
+          strng = "Sea Ice Surface Temperature"
+          ncstat = nf90_put_att( fid, vid, "long_name", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "K"
+          ncstat = nf90_put_att( fid, vid, "units", trim(strng) )
+          call nc_error_handler(fid, ncstat, 60, trim(strng2))
+
+          strng = "Interpolated from O_TepIce"
+          ncstat = nf90_put_att( fid, vid, "comment", trim(strng) )
           call nc_error_handler(fid, ncstat, 60, trim(strng2))
 
         case ("GC_atm")
