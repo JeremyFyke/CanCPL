@@ -4749,7 +4749,7 @@ module ccc_esmf
 
         ! execute the regrid
         call regrid_FieldById(id_regrid = tmp_regrid_id, wrk = wrk_array, &
-                               src_olap = olap_o, dst_olap = 0, missing_value = 0.0_8, verbosity=verbosity)
+                               src_olap = olap_o, dst_olap = olap_r, missing_value = 0.0_8, verbosity=verbosity)
 
         ! populate the river grid mask array, populate a binary mask and clean up
         river_grid_nx = size(river_grid_flno_mask,1)
