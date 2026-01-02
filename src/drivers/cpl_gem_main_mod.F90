@@ -439,6 +439,7 @@ contains
                 write(stderr,*) "Failed to find a coupler restart file, ", trim(cpl_rs_file_name_in)
                 write(stderr,*) "   but cpl_use_initial_conditions is false!"
                 call err_exit("init_cpl_fields", -1)
+            end if
         end if
 
         !~~~~~~~~~~~~~~~~~~~
