@@ -1,7 +1,7 @@
 CanCPL namelist description
 ===========================
 
-All of CanCPL's namelist options must ultimately be placed in the file ```nl_coupler_par`` at runtime. The description here is valid for CanESM v5.3+. The namelist for v5.1 is broadly similar but does not contain all of the same options.
+All of CanCPL's namelist options must ultimately be placed in the file ``nl_coupler_par`` at runtime. The description here is valid for CanESM v5.3+. The namelist for v5.1 is broadly similar but does not contain all of the same options.
 
 main_coupler_par
 ----------------
