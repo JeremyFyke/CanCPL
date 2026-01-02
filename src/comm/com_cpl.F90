@@ -2696,17 +2696,24 @@ module com_cpl
       !--- Define model communicator
       call MPI_COMM_SPLIT(MPI_COMM_WORLD, 99_impi, 1_impi, model_communicator, ierr)
 
-      !--- Define the mpi real type according to word size on the execution machine
-      if ( kind(0.0) == selected_real_kind(13) ) then
-        !--- default real is MPI double precisison
+      ! This needs testing and review. I am not sure if or when we need to be using MPI_REAL --RD 
+      if ( use_gem ) then 
+        !--- Set the default real type
+        ! We currently assume double precision, regardless of compilation settings
         curr_real_type = MPI_DOUBLE_PRECISION
-      else if ( kind(0.0) == selected_real_kind(6) ) then
-        !--- default real is 32 bits
-        curr_real_type = MPI_REAL
       else
-        write(6,*)'com_mpi_init: Unable to determine real type to use with MPI.'
-        flush(6)
-        call err_exit("com_mpi_init",-2)
+        !--- Define the mpi real type according to word size on the execution machine
+        if ( kind(0.0) == selected_real_kind(13) ) then
+          !--- default real is MPI double precisison
+          curr_real_type = MPI_DOUBLE_PRECISION
+        else if ( kind(0.0) == selected_real_kind(6) ) then
+          !--- default real is 32 bits
+          curr_real_type = MPI_REAL
+        else
+          write(6,*)'com_mpi_init: Unable to determine real type to use with MPI.'
+          flush(6)
+          call err_exit("com_mpi_init",-2)
+        end if
       end if
 
       !--- WARNING ABOUT THE XLF COMPILER AND STRING INITIALIZATION ---
@@ -2922,7 +2929,7 @@ module com_cpl
       !         are!
       implicit none
       integer(kind=impi) :: rank, ierr
-      integer :: verbose = 2
+      integer :: verbose = 1   ! replace with cpl_verbosity (namelist var)
       integer(kind=8) :: ibuf(8)
 
       !--- Local
@@ -2934,6 +2941,7 @@ module com_cpl
       ! Communicate Ocean Variables
       !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
       if ( use_nemo ) then
+        !--- Variables initially defined on the ocean master task
         call bcastGroup(nemo_nn_ice,           ocn_master, model_communicator)
         call bcastGroup(nemo_ncat,             ocn_master, model_communicator)
         call bcastGroup(nemo_rn_rdt,           ocn_master, model_communicator)
@@ -2945,6 +2953,11 @@ module com_cpl
 
         call bcastGroup(nemo_jpiglo,     ocn_master, model_communicator)
         call bcastGroup(nemo_jpjglo,     ocn_master, model_communicator)
+        if ( verbose > 2 ) then
+          write(6,*)"cpl_define_global_parameters: nemo_jpiglo,nemo_jpjglo ", &
+                    nemo_jpiglo,nemo_jpjglo
+          flush(6)
+        endif
         if ( nemo_jpiglo > 0 .and. nemo_jpjglo > 0 ) then
           if ( my_group%id == id_coupler ) then
             ! Allocate space on coupler nodes
