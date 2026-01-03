@@ -2696,25 +2696,9 @@ module com_cpl
       !--- Define model communicator
       call MPI_COMM_SPLIT(MPI_COMM_WORLD, 99_impi, 1_impi, model_communicator, ierr)
 
-      ! This needs testing and review. I am not sure if or when we need to be using MPI_REAL --RD 
-      if ( use_gem ) then 
-        !--- Set the default real type
-        ! We currently assume double precision, regardless of compilation settings
-        curr_real_type = MPI_DOUBLE_PRECISION
-      else
-        !--- Define the mpi real type according to word size on the execution machine
-        if ( kind(0.0) == selected_real_kind(13) ) then
-          !--- default real is MPI double precisison
-          curr_real_type = MPI_DOUBLE_PRECISION
-        else if ( kind(0.0) == selected_real_kind(6) ) then
-          !--- default real is 32 bits
-          curr_real_type = MPI_REAL
-        else
-          write(6,*)'com_mpi_init: Unable to determine real type to use with MPI.'
-          flush(6)
-          call err_exit("com_mpi_init",-2)
-        end if
-      end if
+      !--- Set the default real type
+      ! We currently assume double precision, regardless of compilation settings
+      curr_real_type = MPI_DOUBLE_PRECISION
 
       !--- WARNING ABOUT THE XLF COMPILER AND STRING INITIALIZATION ---
       !--- It seems that the xlf compiler (and perhaps others) cannot initialize character
