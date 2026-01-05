@@ -105,8 +105,6 @@ contains
         ! Determine what should be written to the history file
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         call determine_history_vars(history_vars_to_write, uniq_short_grid_names) 
-!JF dev: once working, consider moving above to the 'create_history' file since it probably doesn't need to be called every time.
-!JF dev: uniq_short_grid_names now gives all grids, not just grids associated with requested save variables.
 
         num_history_vars = size(history_vars_to_write)
         num_uniq_grids   = size(uniq_short_grid_names)
