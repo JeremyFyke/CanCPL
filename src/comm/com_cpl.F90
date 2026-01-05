@@ -1479,7 +1479,7 @@ module com_cpl
             character(32)       :: home_grid = ""
             character(32)       :: transfer_info = ""
             type(regrid_info_t) :: regrid_options = regrid_info_t("","",.false.,.false.)
-            logical :: save_to_history = .false.
+            logical :: save_to_history = .true.
         end type
 
         ! Type that will define basic message behaviour
@@ -1552,7 +1552,7 @@ module com_cpl
         default_atm_var%freq = -1
         default_atm_var%initialized_value = 0
         default_atm_var%regrid = default_regrid
-        default_atm_var%save_to_history = .false.
+        default_atm_var%save_to_history = .true.
 
         default_ocn_var%name = ""
         default_ocn_var%ccc_name = ""
@@ -1567,7 +1567,7 @@ module com_cpl
         default_ocn_var%freq = -1
         default_ocn_var%initialized_value = 0
         default_ocn_var%regrid = default_regrid
-        default_ocn_var%save_to_history = .false.
+        default_ocn_var%save_to_history = .true.
 
         default_msg%name = ""
         default_msg%ccc_name = ""
@@ -1582,7 +1582,7 @@ module com_cpl
         default_msg%freq = -1
         default_msg%initialized_value = 0
         default_msg%regrid = default_regrid
-        default_msg%save_to_history = .false.
+        default_msg%save_to_history = .true.
 
         default_signal%name = ""
         default_signal%long_name = ""
@@ -1597,7 +1597,7 @@ module com_cpl
         default_signal%ncopy = -1
         default_signal%initialized_value = 0
         default_signal%regrid = default_regrid
-        default_signal%save_to_history = .false.
+        default_signal%save_to_history = .true.
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Check if the namelist is present and open it
