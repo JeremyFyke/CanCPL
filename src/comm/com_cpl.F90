@@ -271,7 +271,7 @@ module com_cpl
     type(regrid_info_t) :: regrid
 
     !> Whether to output variable to history diagnostic file during runtime
-    logical :: save_to_history = .false.
+    logical :: save_to_history = .true.
 
   end type cpl_vinfo_t
 
