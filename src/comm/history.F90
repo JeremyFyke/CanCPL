@@ -1054,8 +1054,8 @@ contains
             end do
 
         else
-            if (write_history) then
-                write(stderr,*) method, ": Error: write_history = .true..  In this case, please request > 0 coupler variables for output to history file."
+            if (write_time_dependent_history) then
+                write(stderr,*) method, ": Error: write_time_dependent_history = .true.: in this case, please request > 0 coupler variables for output to history file."
                 call err_exit(method,-1)
             end if
         end if

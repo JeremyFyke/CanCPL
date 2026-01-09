@@ -5,7 +5,7 @@ module cpl_main_mod
   use ccc_esmf, only : alarm, cpl_petcount, create_atm_grid_file, create_ocn_grid_file, set_alarms
   use ccc_esmf, only : define_events, get_time_string, handle_ESMF_err, init_esmf, init_grids, regrid_field
 
-  use com_cpl,  only : model_communicator, write_history
+  use com_cpl,  only : model_communicator, write_time_dependent_history
   use com_cpl,  only : atm_grid_desc, ocn_grid_desc, ice_grid_desc
   use com_cpl,  only : atm_delt, atm_forcing_from_file, atm_kfinal, atm_kount, atm_kount2
   use com_cpl,  only : atm_kstart, atm_ksteps, atm_master, cpl_day_of_year
