@@ -104,7 +104,7 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Determine what should be written to the history file
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        call determine_history_vars(history_vars_to_write, uniq_short_grid_names) 
+        call determine_history_vars(history_vars_to_write, uniq_short_grid_names)
 
         num_history_vars = size(history_vars_to_write)
         num_uniq_grids   = size(uniq_short_grid_names)
@@ -1019,6 +1019,8 @@ contains
         num_uniq_grids   = 0
         num_history_vars = 0
         do i = 1, size(cpl_var_list)
+            ! add variable to output list, if variable is not screened to ignore 
+            ! AND user defines variable-specific save_to_history=.true. (via namelist)
             if (.not. is_ignored_variable(cpl_var_list(i))) then
                 short_grid_name = cpl_var_list(i)%grid
                 if (cpl_var_list(i)%save_to_history) then 
@@ -1055,7 +1057,7 @@ contains
 
         else
             if (write_time_dependent_history) then
-                write(stderr,*) method, ": Error: write_time_dependent_history = .true.: in this case, please request > 0 coupler variables for output to history file."
+                write(stderr,*) method, ": Error: write_time_dependent_history = .true. but 0 variables selected."
                 call err_exit(method,-1)
             end if
         end if
