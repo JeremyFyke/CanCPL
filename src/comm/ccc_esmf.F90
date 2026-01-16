@@ -6334,6 +6334,7 @@ module ccc_esmf
       real(ESMF_KIND_R8) :: garea, rad2
 
       if ( .not. nemo_coords_available() ) then
+        ! TODO: turn the hard coded ocn grid file name below into a namelist option
         !--- NEMO coords are not defined, likely because NEMO is not coupled for this run
         !--- In this case populate NEMO grid infomation arrays with data read from a file
         !--- This file is part of the coupler restart and so should be available at run time
