@@ -93,15 +93,16 @@ if [[ "$cancpl_river_route" == ".true." ]]; then
     mv cpl_river_restart_out.nc cplrs_river_restart.nc
     tarlist="$tarlist cplrs_river_restart.nc"
 
+    route_handle_files=$(ls *.RH || :)
+    if [[ ! -z $route_handle_files ]]; then
+        tarlist="$tarlist $route_handle_files"
+    fi
+
     if ! is_file cpl_river_parameters.nc; then
         bail "No coupler river routing parameter file present!"
     fi
     mv cpl_river_parameters.nc cplrs_river_parameters.nc
     tarlist="$tarlist cplrs_river_parameters.nc"
-fi
-route_handle_files=$(ls *.RH || :)
-if [[ ! -z $route_handle_files ]]; then
-    tarlist="$tarlist $route_handle_files"
 fi
 
 # It is an error to have found no files to put into the archive

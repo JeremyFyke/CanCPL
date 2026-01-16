@@ -171,7 +171,7 @@ module cpl_agcm
         !--- wrks is required in the calls to MPI_PUTGGB2 but is not used
         !--- by MPI_PUTGGB2. MPI_PUTGGB2 should be modified for this and
         !--- other reasons (e.g. other input parameters are also not used)
-        !--- and transfer via send_fld done in MPI_PUTGGB2 is deprecated.
+        !--- and transfer via send_fld done in MPI_PUTGGB2 is depreciated.
         real :: wrks(1)
         real, pointer :: gll(:)
         integer :: nc4to8
@@ -363,14 +363,14 @@ module cpl_agcm
       !--- Send fields from the AGCM to the ocean via the coupler
       !******************************************************************
       subroutine coupler_out ( &
-          ufspal,vfspal,ufsopal,vfsopal,ufsipal,vfsipal, &
-          rofopal,rofpal,rivogrd, &
-          gtpal,sicpak,sicnpak,snopako,ofsgpal,fsgopal,fsgipal, &
-          pmslpal,swapal,xsrfpal,slimpal, &
-          SLIMPlw,SLIMPsh,SLIMPlh,GTPAX, &
-          hseapal,begopal,begipal,rainspal,snowspal,bwgopal,bwgipal, &
-          ntrac,ijpak,lon1,ilat,nlat,nlatx, &
-          mynode,khem,k,ico2 &
+      ufspal,vfspal,ufsopal,vfsopal,ufsipal,vfsipal, &
+      rofopal,rofpal,rivogrd, &
+      gtpal,sicpak,sicnpak,snopako,ofsgpal,fsgopal,fsgipal, &
+      pmslpal,swapal,xsrfpal,slimpal, &
+      SLIMPlw,SLIMPsh,SLIMPlh,GTPAX, &
+      hseapal,begopal,begipal,rainspal,snowspal,bwgopal,bwgipal, &
+      ntrac,ijpak,lon1,ilat,nlat,nlatx, &
+      mynode,khem,k,ico2 &
       )
 
       implicit none
@@ -476,10 +476,6 @@ module cpl_agcm
               !--- Ground temperature
               CALL MPI_PUTGGB2(GTPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
 
-            case ("GTICE_atm")
-              !--- Sea ice temperature
-              CALL MPI_PUTGGB2(GTPAX,LON1,ILAT,NLATX,KHEM,K,1,atag)
-
             case ("SIC_atm")
               !--- Sea ice thickness (IWE)
               CALL MPI_PUTGGB2(SICPAK,LON1,ILAT,NLATX,KHEM,K,1,atag)
@@ -573,7 +569,7 @@ module cpl_agcm
               PMSLPAL = 0.0
 
             case ("CO2_atm")
-              !--- Lowest atmospheric level CO2
+              !--- Atmospheric CO2
               CALL MPI_PUTGGB2(XSRFPAL,LON1,ILAT,NLATX,KHEM,K,1,atag)
               XSRFPAL = 0.0
 
