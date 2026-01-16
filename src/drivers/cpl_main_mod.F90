@@ -108,9 +108,6 @@ module cpl_main_mod
   integer, parameter :: iudbg = 494
   character(len=128) :: dbg_output_name = 'cpl_dbg_output'
 
-  !--- Flag the write output to a file
-  logical :: write_cpl_output = .false.
-
   !--- Integer flag to determine amount of diagnostic output to sdtout
   integer :: verbose=1
 
