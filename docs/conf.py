@@ -45,6 +45,8 @@ if return_code != 0: sys.exit(return_code)
 extensions = [
      'sphinx.ext.mathjax',
      'sphinxcontrib.autodoc_doxygen',
+     'sphinxcontrib.jquery',
+     'sphinx_datatables',
      'sphinxfortran.fortran_domain',
 ]
 
@@ -127,7 +129,7 @@ html_theme = 'sphinx_rtd_theme'
 # Theme options are theme-specific and customize the look and feel of a theme
 # further.  For a list of options available for each theme, see the
 # documentation.
-#html_theme_options = {}
+#html_theme_options = {"body_max_width": "None"}
 
 # Add any paths that contain custom themes here, relative to this directory.
 #html_theme_path = []
@@ -202,6 +204,15 @@ html_theme = 'sphinx_rtd_theme'
 # Output file base name for HTML help builder.
 htmlhelp_basename = 'CanCPL_doc'
 
+# set the version to use for DataTables plugin
+datatables_version = "1.13.4"
+
+# name of the class to use for tables to enable DataTables
+datatables_class = "sphinx-datatable"
+
+# any custom options to pass to the DataTables constructor. Note that any
+# options you set are used for all DataTables.
+datatables_options = {}
 
 # -- Options for LaTeX output ---------------------------------------------
 
