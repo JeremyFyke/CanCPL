@@ -6222,7 +6222,7 @@ module ccc_esmf
 
     !> Determine if all relevant NEMO grid information is available in memory. If NEMO is coupled, this infomation is
     !! passed from NEMO to the coupler at runtime. If it is not then this information is read from a file named
-    !! cplrs_ocn_grid.nc which is saved in the coupler restart. The following required variables are found in the
+    !! cplrs_ocn_grid.nc/cpl_ocn_grid.nc which is saved in the coupler restart. The following required variables are found in the
     !!module cpl_com nemo_glamt, nemo_gphit, nemo_glamf, nemo_gphif, nemo_tmask, nemo_e1t, nemo_e2t
     !***************************************************************************
     function nemo_coords_available() result(valid)
@@ -6334,16 +6334,22 @@ module ccc_esmf
       real(ESMF_KIND_R8) :: garea, rad2
 
       if ( .not. nemo_coords_available() ) then
+        ! TODO: turn the hard coded ocn grid file name below into a namelist option
         !--- NEMO coords are not defined, likely because NEMO is not coupled for this run
         !--- In this case populate NEMO grid infomation arrays with data read from a file
         !--- This file is part of the coupler restart and so should be available at run time
-        inquire(file = "cplrs_ocn_grid.nc", exist = exists)
+        inquire(file = "cpl_ocn_grid.nc", exist = exists)
         if ( exists ) then
-            call read_ocn_grid_file("cplrs_ocn_grid.nc")
+            call read_ocn_grid_file("cpl_ocn_grid.nc")
         else
-            write(6,*) "define_grid_from_nemo_coords: trying to read ocn grid info from"
-            write(6,*) "    cplrs_ocn_grid.nc, but it doesn't exist!"
-            call xit("define_grid_from_nemo_coords", -1)
+            inquire(file = "cplrs_ocn_grid.nc", exist = exists)
+            if ( exists ) then
+                call read_ocn_grid_file("cplrs_ocn_grid.nc")
+            else 
+                write(6,*) "define_grid_from_nemo_coords: trying to read ocn grid info from"
+                write(6,*) "    cpl_ocn_grid.nc or cplrs_ocn_grid.nc, but neither exists!"
+                call xit("define_grid_from_nemo_coords", -1)
+            endif
         endif
         if ( .not. nemo_coords_available() ) then
           write(6,*)"define_grid_from_nemo_coords: NEMO coordinate information is not available"
