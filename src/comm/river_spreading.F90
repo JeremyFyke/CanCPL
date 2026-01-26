@@ -69,9 +69,8 @@ CONTAINS
 
       runoff_modified = runoff_in
 
-
       ! Verify this is ORCA1 or eORCA1 grid.
-      ! WRITE (6,*) "runoff_in shape = ", SHAPE(runoff_in)
+      WRITE (6,*) "runoff_in shape = ", SHAPE(runoff_in)
 
       IF ((SIZE(runoff_in,1) == 362) .AND. (SIZE(runoff_in,2) == 292)) THEN
         ! ### ORCA1 (362X292) ###

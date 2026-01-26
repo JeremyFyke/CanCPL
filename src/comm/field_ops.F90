@@ -2531,7 +2531,7 @@ module field_ops
             !--- RAIN + SNOW - BWGI
             wrk1 = wrk2 + wrk3 - wrk1
             ! set to 0 where there is no ice
-            where ( wrk4 < 1.0E-10 )
+            where ( wrk4 <= 0.0_8 )
                 wrk1 = 0.0_8
             end where
 
@@ -3105,7 +3105,6 @@ module field_ops
         if ( associated(wrk5) )     deallocate(wrk5)
         if ( allocated(work_buff) ) deallocate(work_buff)
       enddo
-      deallocate(curr_method)
 
       ! Calculate the the budget of the heat content of [E-P-R] to add it to O_Qnsmix 
       ! to compensate the heat fluxes of (-)[E-P-R] added in NEMO.
@@ -3160,6 +3159,23 @@ module field_ops
          !Store O_QnsMix again (Pop last record to not have double the data )
          call store_PopRecord('O_QnsMix', atm_gid)
          call store_AppendRecord('O_QnsMix', atm_gid, wrk4, verbosity=cpl_verbosity)
+
+         !Correct O_QnsIce using OIceFrc (Snow only)
+         nwrds = store_readRecord("O_QnsIce", atm_gid, wrk3, idx=-1)
+         ! Correction on Snow only
+         nwrds = store_readRecord("OTotSnow", atm_gid, wrk1, idx=-1)
+         ! Using  OIceFrc for partially covered grid cell 
+         nwrds = store_readRecord("OIceFrc", ocn_gid, wrk2, idx=-1)
+         wrk4 = wrk3 + ( hc_global_deltat * rcp * wrk1 ) * wrk2
+         call store_PopRecord('O_QnsIce', atm_gid)
+         call store_AppendRecord('O_QnsIce', atm_gid, wrk4, verbosity=cpl_verbosity)
+         if ( verbose > 0 ) then
+             write(6,'(a,a,g18.8,g18.8)') curr_method, &
+              & ': qns_ice_sum[org/corr] =',sum(area_data*wrk3 * wrk2) /sum(area_data * wrk2),      &
+                                          & sum(area_data*wrk4 * wrk2) /sum(area_data * wrk2)
+             call flush(6)
+         endif
+
          !--- Clean up
          if ( associated(wrk1) ) deallocate(wrk1)
          if ( associated(wrk2) ) deallocate(wrk2)
@@ -3170,6 +3186,7 @@ module field_ops
          if ( allocated(glo_tmask) )  deallocate(glo_tmask)
       endif
 
+      deallocate(curr_method)
       contains
 
         subroutine ReadRecord_nemo_err(name, err)

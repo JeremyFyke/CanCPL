@@ -6334,16 +6334,22 @@ module ccc_esmf
       real(ESMF_KIND_R8) :: garea, rad2
 
       if ( .not. nemo_coords_available() ) then
+        ! TODO: turn the hard coded ocn grid file name below into a namelist option
         !--- NEMO coords are not defined, likely because NEMO is not coupled for this run
         !--- In this case populate NEMO grid infomation arrays with data read from a file
         !--- This file is part of the coupler restart and so should be available at run time
-        inquire(file = "cplrs_ocn_grid.nc", exist = exists)
+        inquire(file = "cpl_ocn_grid.nc", exist = exists)
         if ( exists ) then
-            call read_ocn_grid_file("cplrs_ocn_grid.nc")
+            call read_ocn_grid_file("cpl_ocn_grid.nc")
         else
-            write(6,*) "define_grid_from_nemo_coords: trying to read ocn grid info from"
-            write(6,*) "    cplrs_ocn_grid.nc, but it doesn't exist!"
-            call xit("define_grid_from_nemo_coords", -1)
+            inquire(file = "cplrs_ocn_grid.nc", exist = exists)
+            if ( exists ) then
+                call read_ocn_grid_file("cplrs_ocn_grid.nc")
+            else 
+                write(6,*) "define_grid_from_nemo_coords: trying to read ocn grid info from"
+                write(6,*) "    cpl_ocn_grid.nc or cplrs_ocn_grid.nc, but neither exists!"
+                call xit("define_grid_from_nemo_coords", -1)
+            endif
         endif
         if ( .not. nemo_coords_available() ) then
           write(6,*)"define_grid_from_nemo_coords: NEMO coordinate information is not available"
