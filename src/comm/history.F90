@@ -105,9 +105,13 @@ contains
         ! Determine what should be written to the history file
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         call determine_history_vars(history_vars_to_write, uniq_short_grid_names)
+
         num_history_vars = size(history_vars_to_write)
         num_uniq_grids   = size(uniq_short_grid_names)
+
+        write(stdout,*) method, ": writing information on", num_uniq_grids, " grids to ", trim(history_filename)
         write(stdout,*) method, ": writing", num_history_vars, "variables to ", trim(history_filename)
+        flush(stdout)
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Open existing or create new history file
@@ -163,127 +167,128 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Loop over all vars, get data and write it to history file
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        do i = 1, num_history_vars
-            ! Handle dimensions
-            !-------------------
-            ! figure out the expected size of this variable
-            tmp_vinfo = find_cpl_vinfo(name = trim(history_vars_to_write(i)%var_name))
-            nlat = tmp_vinfo%nlat
-            nlon = tmp_vinfo%nlon
-            olap = tmp_vinfo%olap
+        if (num_history_vars > 0) then
+            do i = 1, num_history_vars
+                ! Handle dimensions
+                !-------------------
+                ! figure out the expected size of this variable
+                tmp_vinfo = find_cpl_vinfo(name = trim(history_vars_to_write(i)%var_name))
+                nlat = tmp_vinfo%nlat
+                nlon = tmp_vinfo%nlon
+                olap = tmp_vinfo%olap
 
-            ! make sure we have the appropriate size for the storage space and 0 it out
-            if ( allocated(vals2d) ) then
-                if ( size(vals2d) /= (nlon+olap)*nlat ) then
-                    ! previous use of workspace for for a different grid, reallocate
-                    deallocate(vals2d)
+                ! make sure we have the appropriate size for the storage space and 0 it out
+                if ( allocated(vals2d) ) then
+                    if ( size(vals2d) /= (nlon+olap)*nlat ) then
+                        ! previous use of workspace for for a different grid, reallocate
+                        deallocate(vals2d)
+                        allocate(vals2d( nlon+olap, nlat ))
+                    endif
+                else
                     allocate(vals2d( nlon+olap, nlat ))
-                endif
-            else
-                allocate(vals2d( nlon+olap, nlat ))
-            end if
-            vals2d(:,:) = 0
+                end if
+                vals2d(:,:) = 0
 
-            ! Try get data from storage
-            !--------------------------
-            ! NOTE: we use anygid (from com_cpl) which means that it will return the first
-            !       variable with the matching name.
-            ! TODO: ASSESS THIS. We should really make the routine that determines the var
-            !               be robust enough that it will only get variables we want.
-            !               THEN if they aren't present, it'll mean there is a problem
-            if ( store_GetIndex(history_vars_to_write(i)%var_name, anygid) > 0 ) then
-                ! only attempt to find records if the variable has been stored!
-                nwrds = store_readRecord(history_vars_to_write(i)%var_name, anygid, vals, &
-                                                time = seconds_since_sim_start)
+                ! Try get data from storage
+                !--------------------------
+                ! NOTE: we use anygid (from com_cpl) which means that it will return the first
+                !       variable with the matching name.
+                ! TODO: ASSESS THIS. We should really make the routine that determines the var
+                !               be robust enough that it will only get variables we want.
+                !               THEN if they aren't present, it'll mean there is a problem
+                if ( store_GetIndex(history_vars_to_write(i)%var_name, anygid) > 0 ) then
+                    ! only attempt to find records if the variable has been stored!
+                    nwrds = store_readRecord(history_vars_to_write(i)%var_name, anygid, vals, &
+                                                    time = seconds_since_sim_start)
 
-                if ( nwrds == -1 ) then
+                    if ( nwrds == -1 ) then
+                        write(stderr,*) method, ": no record found for ", trim(history_vars_to_write(i)%var_name)
+                        write(stderr,*) "   at time = ", seconds_since_sim_start
+                        write(stderr,*) "   not including in history file"
+                        flush(stderr)
+                        cycle
+                    end if
+                else
+                    ! no records found - skip it
                     write(stderr,*) method, ": no record found for ", trim(history_vars_to_write(i)%var_name)
-                    write(stderr,*) "   at time = ", seconds_since_sim_start
                     write(stderr,*) "   not including in history file"
                     flush(stderr)
                     cycle
                 end if
-            else
-                ! no records found - skip it
-                write(stderr,*) method, ": no record found for ", trim(history_vars_to_write(i)%var_name)
-                write(stderr,*) "   not including in history file"
-                flush(stderr)
-                cycle
-            end if
 
-            ! make sure we get the right size of data
-            if ( nwrds /= (nlon+olap)*nlat ) then
-                write(stderr,*) method, " Size mismatch when reading ", trim(history_vars_to_write(i)%var_name)
-                write(stderr,*) "   from storage! Expected ", (nlon+olap)*nlat, " but found", nwrds
-                flush(stderr)
-                call err_exit(method, -2)
-            end if
+                ! make sure we get the right size of data
+                if ( nwrds /= (nlon+olap)*nlat ) then
+                    write(stderr,*) method, " Size mismatch when reading ", trim(history_vars_to_write(i)%var_name)
+                    write(stderr,*) "   from storage! Expected ", (nlon+olap)*nlat, " but found", nwrds
+                    flush(stderr)
+                    call err_exit(method, -2)
+                end if
 
-            ! store retrieved 1d values into 2d array
-            vals2d(:,:) = reshape( vals(1:nwrds), (/nlon+olap, nlat/))
+                ! store retrieved 1d values into 2d array
+                vals2d(:,:) = reshape( vals(1:nwrds), (/nlon+olap, nlat/))
 
-            ! Write the data
-            !----------------
-            ! get the variable id
-            ncstat = nf90_inq_varid(history_file_id, trim(history_vars_to_write(i)%var_name), var_id)
-            call nc_error_handler(history_file_id, ncstat, error_num, &
-                                    "finding "//trim(history_vars_to_write(i)%var_name)//" in "//trim(history_filename))
-            error_num = error_num+1
+                ! Write the data
+                !----------------
+                ! get the variable id
+                ncstat = nf90_inq_varid(history_file_id, trim(history_vars_to_write(i)%var_name), var_id)
+                call nc_error_handler(history_file_id, ncstat, error_num, &
+                                        "finding "//trim(history_vars_to_write(i)%var_name)//" in "//trim(history_filename))
+                error_num = error_num+1
 
-            ! write the variable
-            ncstat = nf90_put_var(history_file_id, var_id, vals2d,             &
-                                    start = (/ 1_isp, 1_isp, new_time_level/), &
-                                    count = (/nlon+olap, nlat, 1_isp/))
-            call nc_error_handler(history_file_id, ncstat, error_num, &
-                                    "writing "//trim(history_vars_to_write(i)%var_name)//" in "//trim(history_filename))
-            error_num = error_num+1
+                ! write the variable
+                ncstat = nf90_put_var(history_file_id, var_id, vals2d,             &
+                                        start = (/ 1_isp, 1_isp, new_time_level/), &
+                                        count = (/nlon+olap, nlat, 1_isp/))
+                call nc_error_handler(history_file_id, ncstat, error_num, &
+                                        "writing "//trim(history_vars_to_write(i)%var_name)//" in "//trim(history_filename))
+                error_num = error_num+1
 
-            ! Potentially add a variable correction
-            if ( write_variable_correction ) then
-                write(stdout,*) method, ": attempting to write variable corrections"
-                crctn_varname = trim(history_vars_to_write(i)%var_name)//"_crctn"
+                ! Potentially add a variable correction
+                if ( write_variable_correction ) then
+                    write(stdout,*) method, ": attempting to write variable corrections"
+                    crctn_varname = trim(history_vars_to_write(i)%var_name)//"_crctn"
 
-                ! Check if the correction variable is already in the file.. if so.. don't do anything
-                ncstat = nf90_inq_varid(history_file_id, crctn_varname, crctn_id)
-                if ( ncstat /= NF90_NOERR ) then
-                    ! Correction var isn't in the file, if its in storage, pull it and add to file
-                    if ( store_GetIndex(crctn_varname, anygid) > 0 ) then
-                        vals(:)     = 0
-                        vals2d(:,:) = 0
-                        nwrds       = store_readRecord(crctn_varname, anygid, vals, idx = -1)
+                    ! Check if the correction variable is already in the file.. if so.. don't do anything
+                    ncstat = nf90_inq_varid(history_file_id, crctn_varname, crctn_id)
+                    if ( ncstat /= NF90_NOERR ) then
+                        ! Correction var isn't in the file, if its in storage, pull it and add to file
+                        if ( store_GetIndex(crctn_varname, anygid) > 0 ) then
+                            vals(:)     = 0
+                            vals2d(:,:) = 0
+                            nwrds       = store_readRecord(crctn_varname, anygid, vals, idx = -1)
 
-                        ! make sure we get the right size of data
-                        if ( nwrds /= (nlon+olap)*nlat ) then
-                            write(stderr,*) method, " Size mismatch when reading the correction for", &
-                                                    trim(history_vars_to_write(i)%var_name)
-                            write(stderr,*) "   from storage! Expected ", (nlon+olap)*nlat, " but found", nwrds
+                            ! make sure we get the right size of data
+                            if ( nwrds /= (nlon+olap)*nlat ) then
+                                write(stderr,*) method, " Size mismatch when reading the correction for", &
+                                                        trim(history_vars_to_write(i)%var_name)
+                                write(stderr,*) "   from storage! Expected ", (nlon+olap)*nlat, " but found", nwrds
+                                flush(stderr)
+                                call err_exit(method, -3)
+                            end if
+
+                            ! reshape into 2d field
+                            vals2d(:,:) = reshape( vals(1:nwrds), (/nlon+olap, nlat/))
+
+                            ! get the dimension ids for the parent variable
+                            ncstat = nf90_inquire_variable(history_file_id, var_id, dimids = dimids)
+                            call nc_error_handler(history_file_id, ncstat, error_num, &
+                                        "Extracting dim ids for "//trim(history_vars_to_write(i)%var_name)// &
+                                        " in "//trim(history_filename))
+                            error_num = error_num + 1
+
+                            ! add the correction variable!
+                            call add_static_var(vals2d = vals2d, varname = crctn_varname, &
+                                                file_id = history_file_id, dimids = dimids(1:2))
+
+                        else
+                            write(stderr,*) method, ": no correction found for ", trim(history_vars_to_write(i)%var_name)
+                            write(stderr,*) "   not including in history file"
                             flush(stderr)
-                            call err_exit(method, -3)
                         end if
-
-                        ! reshape into 2d field
-                        vals2d(:,:) = reshape( vals(1:nwrds), (/nlon+olap, nlat/))
-
-                        ! get the dimension ids for the parent variable
-                        ncstat = nf90_inquire_variable(history_file_id, var_id, dimids = dimids)
-                        call nc_error_handler(history_file_id, ncstat, error_num, &
-                                    "Extracting dim ids for "//trim(history_vars_to_write(i)%var_name)// &
-                                    " in "//trim(history_filename))
-                        error_num = error_num + 1
-
-                        ! add the correction variable!
-                        call add_static_var(vals2d = vals2d, varname = crctn_varname, &
-                                            file_id = history_file_id, dimids = dimids(1:2))
-
-                    else
-                        write(stderr,*) method, ": no correction found for ", trim(history_vars_to_write(i)%var_name)
-                        write(stderr,*) "   not including in history file"
-                        flush(stderr)
                     end if
                 end if
-            end if
-        end do
-
+            end do
+        end if
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Potentially write source/destination
         !   fraction fields (for conservative remaps)
@@ -384,161 +389,165 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Define each unique grid and store information for writing grid dim arrays
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        allocate(grid_dim_info(num_grids))
-        do i = 1, num_grids
-            ! access grid params
-            !--------------------
-            ! grid name
-            short_grid_name = grid_list(i)
-            grid_dim_info(i)%short_grid_name = short_grid_name
 
-            ! expected longitudinal overlap on housed variables
-            !   (we need this because variable fields include overlaps and dimensions need to match)
-            olap = -99
-            do j = 1, num_vars
-                if ( trim(variable_list(j)%short_grid_name) == trim(short_grid_name) ) then
-                    ! Pull overlap value from first variable on matching grid
-                    ! ASSUMES THAT THE OVERLAP IS CONSISTENT FOR EACH GRID
-                    tmp_vinfo = find_cpl_vinfo(name = variable_list(j)%var_name)
-                    olap = tmp_vinfo%olap
-                    exit
+        if (num_grids > 0) then
+            allocate(grid_dim_info(num_grids))
+            flush(stdout)
+            do i = 1, num_grids
+                ! access grid params
+                !--------------------
+                ! grid name
+                short_grid_name = grid_list(i)
+                grid_dim_info(i)%short_grid_name = short_grid_name
+
+                ! expected longitudinal overlap on housed variables
+                !   (we need this because variable fields include overlaps and dimensions need to match)
+                olap = -99
+                do j = 1, num_vars
+                    if ( trim(variable_list(j)%short_grid_name) == trim(short_grid_name) ) then
+                        ! Pull overlap value from first variable on matching grid
+                        ! ASSUMES THAT THE OVERLAP IS CONSISTENT FOR EACH GRID
+                        tmp_vinfo = find_cpl_vinfo(name = variable_list(j)%var_name)
+                        olap = tmp_vinfo%olap
+                        exit
+                    end if
+                end do
+                if ( olap < 0 ) then
+                    write(stdout,*) method, ": note: due to lack of variables using  ", &
+                                    trim(short_grid_name), ", overlap not determined - setting to 0."
+                    olap = 0
+                    flush(stdout)
                 end if
+                grid_dim_info(i)%expected_lon_overlap = olap
+
+                ! set the lon/lat dims
+                grid_id = find_grid_id(grid_name = short_grid_name)
+                nlon = cpl_grid(grid_id)%nx + olap
+                nlat = cpl_grid(grid_id)%ny
+
+                ! define dimensions
+                !-------------------
+                ! extents
+                dim_var_name = "nlon_"//trim(adjustl(short_grid_name))
+                ncstat = nf90_def_dim(history_file_id, trim(dim_var_name), nlon, nlon_id)
+                call nc_error_handler(history_file_id, ncstat, error_num, "defining "//trim(dim_var_name))
+                error_num = error_num+1
+
+                dim_var_name = "nlat_"//trim(adjustl(short_grid_name))
+                ncstat = nf90_def_dim(history_file_id, trim(dim_var_name), nlat, nlat_id)
+                call nc_error_handler(history_file_id, ncstat, error_num, "defining "//trim(dim_var_name))
+                error_num = error_num+1
+
+                ! coordinate variables
+                dim_var_name = "lon_"//trim(adjustl(short_grid_name))
+                ncstat = nf90_def_var(history_file_id, trim(dim_var_name), NF90_DOUBLE, &
+                                        (/nlon_id, nlat_id/), grid_dim_info(i)%lons_id)
+                call nc_error_handler(history_file_id, ncstat, error_num, "defining "//trim(dim_var_name))
+                error_num = error_num+1
+
+                dim_var_name = "lat_"//trim(adjustl(short_grid_name))
+                ncstat = nf90_def_var(history_file_id, trim(dim_var_name), NF90_DOUBLE, &
+                                        (/nlon_id, nlat_id/), grid_dim_info(i)%lats_id)
+                call nc_error_handler(history_file_id, ncstat, error_num, "defining "//trim(dim_var_name))
+                error_num = error_num+1
             end do
-            if ( olap < 0 ) then
-                write(stderr,*) method, " failed to figure out the number of overlaps used for ", &
-                                    trim(short_grid_name)
-                call err_exit(method,-2)
-            end if
-            grid_dim_info(i)%expected_lon_overlap = olap
-
-            ! set the lon/lat dims
-            grid_id = find_grid_id(grid_name = short_grid_name)
-            nlon = cpl_grid(grid_id)%nx + olap
-            nlat = cpl_grid(grid_id)%ny
-
-            ! define dimensions
-            !-------------------
-            ! extents
-            dim_var_name = "nlon_"//trim(adjustl(short_grid_name))
-            ncstat = nf90_def_dim(history_file_id, trim(dim_var_name), nlon, nlon_id)
-            call nc_error_handler(history_file_id, ncstat, error_num, "defining "//trim(dim_var_name))
-            error_num = error_num+1
-
-            dim_var_name = "nlat_"//trim(adjustl(short_grid_name))
-            ncstat = nf90_def_dim(history_file_id, trim(dim_var_name), nlat, nlat_id)
-            call nc_error_handler(history_file_id, ncstat, error_num, "defining "//trim(dim_var_name))
-            error_num = error_num+1
-
-            ! coordinate variables
-            dim_var_name = "lon_"//trim(adjustl(short_grid_name))
-            ncstat = nf90_def_var(history_file_id, trim(dim_var_name), NF90_DOUBLE, &
-                                    (/nlon_id, nlat_id/), grid_dim_info(i)%lons_id)
-            call nc_error_handler(history_file_id, ncstat, error_num, "defining "//trim(dim_var_name))
-            error_num = error_num+1
-
-            dim_var_name = "lat_"//trim(adjustl(short_grid_name))
-            ncstat = nf90_def_var(history_file_id, trim(dim_var_name), NF90_DOUBLE, &
-                                    (/nlon_id, nlat_id/), grid_dim_info(i)%lats_id)
-            call nc_error_handler(history_file_id, ncstat, error_num, "defining "//trim(dim_var_name))
-            error_num = error_num+1
-        end do
+        end if
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! define each variable on the appropriate grid
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-        do i = 1, num_vars
-            ! get the grid name, and extract the necessary index of the dimension id array
-            short_grid_name = variable_list(i)%short_grid_name
-            do j = 1, num_grids
-                if ( trim(adjustl(short_grid_name)) == trim(adjustl(grid_dim_info(j)%short_grid_name)) ) then
-                    grid_info_ind = j
-                    exit
-                end if
+        if (num_vars > 0) then
+            do i = 1, num_vars
+                ! get the grid name, and extract the necessary index of the dimension id array
+                short_grid_name = variable_list(i)%short_grid_name
+                do j = 1, num_grids
+                    if ( trim(adjustl(short_grid_name)) == trim(adjustl(grid_dim_info(j)%short_grid_name)) ) then
+                        grid_info_ind = j
+                        exit
+                    end if
+                end do
+                ! get additional variable info (for meta data)
+                tmp_vinfo = find_cpl_vinfo(name = variable_list(i)%var_name)
+
+                ! define variable
+                ncstat = nf90_def_var(history_file_id, trim(adjustl(variable_list(i)%var_name)), NF90_DOUBLE, &
+                                      (/grid_dim_info(grid_info_ind)%lons_id, grid_dim_info(grid_info_ind)%lats_id, time_var_id/), &
+                                      var_id)
+                call nc_error_handler(history_file_id, ncstat, error_num, "defining "//trim(variable_list(i)%var_name))
+                error_num = error_num+1
+
+                ! add long name
+                ncstat = nf90_put_att(history_file_id, var_id, "long_name", trim(tmp_vinfo%long_name))
+                call nc_error_handler(history_file_id, ncstat, error_num, "adding long name to"//trim(variable_list(i)%var_name))
+                error_num = error_num+1
+
+                ! add units
+                ncstat = nf90_put_att(history_file_id, var_id, "units", trim(tmp_vinfo%units))
+                call nc_error_handler(history_file_id, ncstat, error_num, "adding units to"//trim(variable_list(i)%var_name))
+                error_num = error_num+1
             end do
-
-            ! get additional variable info (for meta data)
-            tmp_vinfo = find_cpl_vinfo(name = variable_list(i)%var_name)
-
-            ! define variable
-            ncstat = nf90_def_var(history_file_id, trim(adjustl(variable_list(i)%var_name)), NF90_DOUBLE, &
-                                  (/grid_dim_info(grid_info_ind)%lons_id, grid_dim_info(grid_info_ind)%lats_id, time_var_id/), &
-                                  var_id)
-            call nc_error_handler(history_file_id, ncstat, error_num, "defining "//trim(variable_list(i)%var_name))
-            error_num = error_num+1
-
-            ! add long name
-            ncstat = nf90_put_att(history_file_id, var_id, "long_name", trim(tmp_vinfo%long_name))
-            call nc_error_handler(history_file_id, ncstat, error_num, "adding long name to"//trim(variable_list(i)%var_name))
-            error_num = error_num+1
-
-            ! add units
-            ncstat = nf90_put_att(history_file_id, var_id, "units", trim(tmp_vinfo%units))
-            call nc_error_handler(history_file_id, ncstat, error_num, "adding units to"//trim(variable_list(i)%var_name))
-            error_num = error_num+1
-        end do
-
+        end if
         !~~~~~~~~~~~~~~~~~~~~~~~~
         ! close definition state
         !~~~~~~~~~~~~~~~~~~~~~~~~
         ncstat = nf90_enddef(history_file_id)
         call nc_error_handler(history_file_id, ncstat, error_num, "exiting definition mode")
         error_num = error_num+1
+        if (num_grids > 0) then
+            do i = 1, num_grids
+                short_grid_name = grid_dim_info(i)%short_grid_name
+                grid_id = find_grid_id(grid_name = short_grid_name)
+                if (grid_id .eq.0) cycle
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! write lon/lat arrays, accounting for long overlap
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                !   Note: there is a legacy, implicit convention used here
+                !       olap = 1, means one overlap on one side of the lon grid,
+                !       while olap = 2 means one overlap on each side on the lon grid
 
-        do i = 1, num_grids
-            short_grid_name = grid_dim_info(i)%short_grid_name
-            grid_id = find_grid_id(grid_name = short_grid_name)
-            if (grid_id .eq.0) cycle
-            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-            ! write lon/lat arrays, accounting for long overlap
-            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-            !   Note: there is a legacy, implicit convention used here
-            !       olap = 1, means one overlap on one side of the lon grid,
-            !       while olap = 2 means one overlap on each side on the lon grid
+                ! get raw grid arrays
+                call get_grid_coord(grid_lons, grid_id, "center", 1)
+                call get_grid_coord(grid_lats, grid_id, "center", 2)
+                ! add overlap columns
+                olap = grid_dim_info(i)%expected_lon_overlap
 
-            ! get raw grid arrays
-            call get_grid_coord(grid_lons, grid_id, "center", 1)
-            call get_grid_coord(grid_lats, grid_id, "center", 2)
+                !-- lons
+                if ( allocated(lons_with_overlap) ) then
+                    deallocate(lons_with_overlap)
+                end if
+                call add_overlaps(lons_with_overlap, grid_lons, olap, rc)
+                if ( rc /= 0 ) then
+                    write(stderr,*) method, "Failed to produce a grid lon array with overlaps for "//trim(short_grid_name)//"!"
+                    call err_exit(method,-3)
+                end if
 
-            ! add overlap columns
-            olap = grid_dim_info(i)%expected_lon_overlap
+                !-- lats
+                if ( allocated(lats_with_overlap) ) then
+                    deallocate(lats_with_overlap)
+                end if
+                call add_overlaps(lats_with_overlap, grid_lats, olap, rc)
+                if ( rc /= 0 ) then
+                    write(stderr,*) method, "Failed to produce a grid lat array with overlaps for "//trim(short_grid_name)//"!"
+                    call err_exit(method,-4)
+                end if
 
-            !-- lons
-            if ( allocated(lons_with_overlap) ) then
-                deallocate(lons_with_overlap)
-            end if
-            call add_overlaps(lons_with_overlap, grid_lons, olap, rc)
-            if ( rc /= 0 ) then
-                write(stderr,*) method, "Failed to produce a grid lon array with overlaps for "//trim(short_grid_name)//"!"
-                call err_exit(method,-3)
-            end if
+                ! write lons
+                ncstat = nf90_put_var(history_file_id, grid_dim_info(i)%lons_id, lons_with_overlap)
+                call nc_error_handler(history_file_id, ncstat, error_num, "assigning lons for "//trim(short_grid_name))
+                error_num = error_num+1
 
-            !-- lats
-            if ( allocated(lats_with_overlap) ) then
-                deallocate(lats_with_overlap)
-            end if
-            call add_overlaps(lats_with_overlap, grid_lats, olap, rc)
-            if ( rc /= 0 ) then
-                write(stderr,*) method, "Failed to produce a grid lat array with overlaps for "//trim(short_grid_name)//"!"
-                call err_exit(method,-4)
-            end if
-
-            ! write lons
-            ncstat = nf90_put_var(history_file_id, grid_dim_info(i)%lons_id, lons_with_overlap)
-            call nc_error_handler(history_file_id, ncstat, error_num, "assigning lons for "//trim(short_grid_name))
-            error_num = error_num+1
-
-            ! write lats
-            ncstat = nf90_put_var(history_file_id, grid_dim_info(i)%lats_id, lats_with_overlap)
-            call nc_error_handler(history_file_id, ncstat, error_num, "assigning lats for "//trim(short_grid_name))
-            error_num = error_num+1
-
-            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-            ! Add and write any grid specific fields
-            !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-            call add_grid_specific_fields(grid_name = trim(short_grid_name), file_id = history_file_id,             &
-                                            lons_id = grid_dim_info(i)%lons_id, lats_id = grid_dim_info(i)%lats_id, &
-                                            olap = olap)
-        end do
+                ! write lats
+                ncstat = nf90_put_var(history_file_id, grid_dim_info(i)%lats_id, lats_with_overlap)
+                call nc_error_handler(history_file_id, ncstat, error_num, "assigning lats for "//trim(short_grid_name))
+                error_num = error_num+1
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                ! Add and write any grid specific fields
+                !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+                call add_grid_specific_fields(grid_name = trim(short_grid_name), file_id = history_file_id,             &
+                                                lons_id = grid_dim_info(i)%lons_id, lats_id = grid_dim_info(i)%lats_id, &
+                                                olap = olap)
+            end do
+        end if
 
         !~~~~~~~~~~
         ! Clean up
@@ -1010,46 +1019,55 @@ contains
         num_uniq_grids   = 0
         num_history_vars = 0
         do i = 1, size(cpl_var_list)
-            ! Check if this is a skipped variable (messages, tmp grid variables that also get included in the var list)
-            if ( is_ignored_variable(cpl_var_list(i)) ) then
-                cycle
-            end if
+            ! add variable to output list, if variable is not screened to ignore 
+            ! AND user defines variable-specific save_to_history=.true. (via namelist)
+            if (.not. is_ignored_variable(cpl_var_list(i))) then
+                short_grid_name = cpl_var_list(i)%grid
+                if (cpl_var_list(i)%save_to_history) then 
+                    num_history_vars = num_history_vars + 1
+                    ! store the name
+                    tmp_history_vars(num_history_vars)%var_name = cpl_var_list(i)%name
+                    tmp_history_vars(num_history_vars)%short_grid_name = short_grid_name
+                end if
 
-            num_history_vars = num_history_vars + 1
-
-            ! store the name
-            tmp_history_vars(num_history_vars)%var_name = cpl_var_list(i)%name
-
-            ! store the grid name its on
-            short_grid_name = cpl_var_list(i)%grid
-            tmp_history_vars(num_history_vars)%short_grid_name = short_grid_name
-
-            ! check if this is a new unique grid and add it to list of unique grids if it is
-            grid_already_flagged = .false.
-            do j = 1, size(tmp_uniq_short_grid_names)
-                if ( trim(adjustl(short_grid_name)) == trim(adjustl(tmp_uniq_short_grid_names(j))) ) then
+                ! check if this is a new unique grid and add it to list of unique grids if it is
+                grid_already_flagged = .false.
+                do j = 1, size(tmp_uniq_short_grid_names)
+                  if ( trim(adjustl(short_grid_name)) == trim(adjustl(tmp_uniq_short_grid_names(j))) ) then
                     grid_already_flagged = .true.
                     exit
+                  end if
+                end do
+                if ( .not. grid_already_flagged ) then
+                  num_uniq_grids = num_uniq_grids + 1
+                  tmp_uniq_short_grid_names(num_uniq_grids) = short_grid_name
                 end if
-            end do
-            if ( .not. grid_already_flagged ) then
-                num_uniq_grids = num_uniq_grids + 1
-                tmp_uniq_short_grid_names(num_uniq_grids) = tmp_history_vars(num_history_vars)%short_grid_name
             end if
         end do
 
         !~~~~~~~~~~~~~~~~~~~~~~~~
         ! Store in output arrays
         !~~~~~~~~~~~~~~~~~~~~~~~~
-        allocate(history_vars(num_history_vars), uniq_short_grid_names(num_uniq_grids))
-        do i = 1, num_history_vars
-            history_vars(i)%var_name        = tmp_history_vars(i)%var_name
-            history_vars(i)%short_grid_name = tmp_history_vars(i)%short_grid_name
-        end do
-        do i = 1, num_uniq_grids
-            uniq_short_grid_names(i) = tmp_uniq_short_grid_names(i)
-        end do
-        write(stdout,*) uniq_short_grid_names
+        if (num_history_vars > 0) then
+            allocate(history_vars(num_history_vars))
+            do i = 1, num_history_vars
+                history_vars(i)%var_name        = tmp_history_vars(i)%var_name
+                history_vars(i)%short_grid_name = tmp_history_vars(i)%short_grid_name
+            end do
+
+        else
+            if (write_time_dependent_history) then
+                write(stderr,*) method, ": Error: write_time_dependent_history = .true. but 0 variables selected."
+                call err_exit(method,-1)
+            end if
+        end if
+
+        if  (num_uniq_grids > 0) then
+            allocate(uniq_short_grid_names(num_uniq_grids))
+            do i = 1, num_uniq_grids
+                uniq_short_grid_names(i) = tmp_uniq_short_grid_names(i)
+            end do
+        end if
 
         !~~~~~~~~~~
         ! Clean up
@@ -1091,6 +1109,7 @@ contains
                 end if
 
             end function is_ignored_variable
+
 
     end subroutine determine_history_vars
 
