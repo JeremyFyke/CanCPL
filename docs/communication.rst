@@ -1,6 +1,6 @@
 Communicating between components
 ===================================
-CanESM5 runs in a multiple-program, multiple-domain paradigm where each component (atmosphere, ocean, and coupler) run
+CanESM runs in a multiple-program, multiple-domain paradigm where each component (atmosphere, ocean, and coupler) run
 their own executables and communicate using MPI. All MPI tasks exist in the same ``MPI_COMM_WORLD``. CanCPL itself is
 run on a single MPI task (and has no further parallelization within it). This page details how fields are sent
 between components and the transformations that occur. The overall MPI network topology is shown in the following
@@ -8,7 +8,7 @@ figure.
 
 .. figure:: graphics/CanESM5-Communication.PNG
 
-  Demonstration of the MPI network topology used in CanESM5. Each communicator contains the PEs for each task and the
+  Demonstration of the MPI network topology used in CanESM. Each communicator contains the PEs for each task and the
   ``MPI_COMM_WORLD`` encompasses all PEs within the simulation. Communication between communicators only occurs between
   the lead task of the ocean/atmosphere and the coupler.
 
@@ -33,7 +33,7 @@ Ocean
 
 Organization of MPI communications
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-CanESM5 is run in a multi-program, multi-data (MPMD) paradigm where each component of the earth system (CanAM, CanCPL,
+CanESM is run in a multi-program, multi-data (MPMD) paradigm where each component of the earth system (CanAM, CanCPL,
 and NEMO) has its own executable. Every MPI task exists within the default ``MPI_COMM_WORLD`` communicator. The
 parallelization strategies for CanAM and NEMO use MPI internally to exchange data between tasks. The calls are
 necessarily blocking and so the ``MPI_COMM_WORLD`` must be split properly to allow each component to run in parallel.

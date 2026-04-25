@@ -54,7 +54,7 @@ The order in which these four subroutines are called define the overall ordering
 one component (in the current definition, the atmosphere) takes its timestep first and then passes fields to the ocean.
 This is akin to using a forward-backward strategy for the coupling as the second called component (the ocean) receives
 fields from the first component (the atmosphere) at the end of its timestep. In a parallel strategy, both the
-atmosphere and ocean take their timestep simultaneously and then fields are exchanged.  Note CanESM5, uses the parallel
+atmosphere and ocean take their timestep simultaneously and then fields are exchanged.  Note CanESM, uses the parallel
 strategy which may be susceptible to instabilities at high resolutions.
 
 Processing an event
@@ -69,7 +69,7 @@ coupler.
 
 Atmosphere/Ocean/Ice
 ~~~~~~~~~~~~~~~~~~~~
-CanESM5 represents a fully-coupled configuration where the AGCM (land/atmosphere) is fully coupled to NEMO/LIM2
+CanESM represents a fully-coupled configuration where the AGCM (land/atmosphere) is fully coupled to NEMO/LIM2
 (ice/ocean). The AGCM-CanCPL interaction in the fully-coupled configuration is essentially the same as
 atmosphere-only, data ice/ocean configurations (e.g. AMIP). This is not true of data atmosphere, ice-ocean-only
 simulations using NEMO/LIM2 (which does not currently use the coupler).
@@ -80,7 +80,7 @@ atmosphere is driven primarily by instantaneous vlaues of the prognostic state v
 temperature at the end of a coupling call). The primary exception to this is CO\ :sub:`2`-- the atmosphere passes
 the instantaneous, surface CO\ :sub:`2` concentrations and the ocean calculates the ocean/atmosphere flux.
 
-The fluxes are calculated on the atmospheric grid which is coarser than the ocean grid. In CanESM5, the heat and water
+The fluxes are calculated on the atmospheric grid which is coarser than the ocean grid. In CanESM, the heat and water
 fluxes are calculated using a conservative remapping scheme, which can result in 'blocky' structures in various ocean
 quantities. This was particularly evident in the ``p1`` variant of the model in which the sharp transitions between AGCM
 grid cells of wind stress resulted in spurious divergence of oceanic currents. The ``p2`` variant instead used a

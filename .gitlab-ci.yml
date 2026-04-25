@@ -15,7 +15,7 @@ before_script:
   - export CONFIGURATION_REPO=$PIPELINE_CACHE/canesm_configurations
   - UPSTREAM=git@gitlab.science.gc.ca:ras003
   - git pull --no-edit $UPSTREAM/CanCPL develop_canesm
-  - test -d $PIPELINE_CACHE/CanESM5         && export CANESM5_SRC=$PIPELINE_CACHE/CanESM5
+  - test -d $PIPELINE_CACHE/CanESM         && export CANESM5_SRC=$PIPELINE_CACHE/CanESM
   - test -d $PIPELINE_CACHE/canesm_configurations && export CONFIG_DIR=$PIPELINE_CACHE/canesm_configurations
 
 # Clone in or perform any other activities that the rest of the pipeline will need
@@ -24,9 +24,9 @@ setup:clone_dependencies:
   script:
     - mkdir -p $PIPELINE_CACHE
     - cd $PIPELINE_CACHE
-    - rm -rf $PIPELINE_CACHE/CanESM5
+    - rm -rf $PIPELINE_CACHE/CanESM
     - rm -rf $PIPELINE_CACHE/canesm_configurations
-    - git clone --recursive $UPSTREAM/CanESM5.git CanESM5
+    - git clone --recursive $UPSTREAM/CanESM.git CanESM
     - git clone $UPSTREAM/canesm_configurations.git canesm_configurations
 
 # Check whether there are any conflicts with the upstream branches

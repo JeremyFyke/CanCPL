@@ -1,6 +1,6 @@
 NEMO4 Modifications
 ===================
-NEMO4 largely follows the same structure as CanESM5 with the following differences. These notes are based on the
+NEMO4 largely follows the same structure as CanESM with the following differences. These notes are based on the
 NEMO 4.0.3 codebase.
 
 - NEMO4 allows for domains with different shapes. The ``mppgather`` and ``mppscatter`` routines used to collect fields

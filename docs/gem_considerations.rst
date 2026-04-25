@@ -2,11 +2,11 @@ GEM Considerations
 ==================
 
 This section discusses some specific considerations for the forthcoming integration of the GEM dynamical core into
-CanCPL and CanESM5.
+CanCPL and CanESM.
 
-The current communication strategy used in the GEM-NEMO coupled model used at MRD differs from the current CanESM5
+The current communication strategy used in the GEM-NEMO coupled model used at MRD differs from the current CanESM
 coupling. GEM and NEMO exist in their own ``MPI_COMM_WORLDs`` and communicate over TCP/IP using the GOSSIP communication
-layer (as illustrated in the following figure). This differs from the CanESM5 coupling paradigm which splits a single
+layer (as illustrated in the following figure). This differs from the CanESM coupling paradigm which splits a single
 ``MPI_COMM_WORLD`` into communicators for each model component.
 
 .. figure:: graphics/GEM-NEMO-Communication.PNG
@@ -18,7 +18,7 @@ Additionally, GEM uses the ``RPN_COMM_LIBRARY`` which wraps much of the MPI API 
 communications within GEM. This includes the splitting of the ``MPI_COMM_WORLD`` into separate communicators for the Yin
 and Yang submodels which form the global overset grid.
 
-The MPI initialization of GEM will likely need to be modified to conform to the CanESM5 communication paradigm which
+The MPI initialization of GEM will likely need to be modified to conform to the CanESM communication paradigm which
 requires a single ``MPI_COMM_WORLD`` for all components within the coupled model. Two ways forward have been proposed.
 
 1. During the initialization of GEM, GEM is responsible for splitting the ``MPI_COMM_WORLD`` into a GEM and non-GEM set
