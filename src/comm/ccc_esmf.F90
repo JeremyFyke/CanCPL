@@ -5204,7 +5204,7 @@ module ccc_esmf
 
     !> Determine if all relevant AGCM grid information is available in memory. If the AGCM is coupled, this
     !! infomation is passed from the AGCM to the coupler at runtime. If it is not then this information is read from a
-    !! file named cplrs_atm_grid.nc which is saved in the coupler restart. The following required variables are found
+    !! file named cpl_atm_grid.nc which is saved in the coupler restart. The following required variables are found
     !! in the module cpl_com atm_lon, atm_lat, atm_gwt, atm_grid_cell_area, atm_nlon, atm_nlat atm_earth_radius
     !***************************************************************************
     function agcm_coords_available() result(valid)
@@ -5321,7 +5321,7 @@ module ccc_esmf
         !--- AGCM coords are not defined, likely because the AGCM is not coupled
         !--- In this case populate AGCM grid infomation arrays with data read from a file
         !--- This file is part of the coupler restart and so should be available at run time
-        call read_atm_grid_file("cplrs_atm_grid.nc")
+        call read_atm_grid_file("cpl_atm_grid.nc")
         if ( .not. agcm_coords_available() ) then
           write(6,*)"define_grid_from_agcm_coords: AGCM coordinate information is not available"
           call xit("define_grid_from_agcm_coords",-1)
@@ -5613,7 +5613,7 @@ module ccc_esmf
 
     !> Determine if all relevant NEMO grid information is available in memory. If NEMO is coupled, this infomation is
     !! passed from NEMO to the coupler at runtime. If it is not then this information is read from a file named
-    !! cplrs_ocn_grid.nc which is saved in the coupler restart. The following required variables are found in the
+    !! cpl_ocn_grid.nc which is saved in the coupler restart. The following required variables are found in the
     !!module cpl_com nemo_glamt, nemo_gphit, nemo_glamf, nemo_gphif, nemo_tmask, nemo_e1t, nemo_e2t
     !***************************************************************************
     function nemo_coords_available() result(valid)
@@ -5728,7 +5728,7 @@ module ccc_esmf
         !--- NEMO coords are not defined, likely because NEMO is not coupled for this run
         !--- In this case populate NEMO grid infomation arrays with data read from a file
         !--- This file is part of the coupler restart and so should be available at run time
-        call read_ocn_grid_file("cplrs_ocn_grid.nc")
+        call read_ocn_grid_file("cpl_ocn_grid.nc")
         if ( .not. nemo_coords_available() ) then
           write(6,*)"define_grid_from_nemo_coords: NEMO coordinate information is not available"
           call xit("define_grid_from_nemo_coords",-1)
