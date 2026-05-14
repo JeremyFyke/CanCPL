@@ -270,6 +270,9 @@ module com_cpl
     !> Infomation about regridding this variable
     type(regrid_info_t) :: regrid
 
+    !> Whether to output variable to history diagnostic file during runtime
+    logical :: save_to_history = .true.
+
   end type cpl_vinfo_t
 
   type(regrid_info_t), pointer, save :: null_regrid => null()
@@ -686,7 +689,7 @@ module com_cpl
   !! FIXME: NOT YET SUPPORTED
   integer(kind=8), public :: specified_bc_years_in_loop = 0
 
-  logical, public :: write_history = .false.
+  logical, public :: write_time_dependent_history = .false.
   logical, public :: write_history_river = .false.
   integer(kind=8), public :: cpl_verbosity = 0
 
@@ -708,7 +711,7 @@ module com_cpl
         sim_start_year, sim_start_month, sim_start_day, sim_start_hour, sim_start_min, &
         sim_stop_year, sim_stop_month, sim_stop_day,  sim_stop_hour, sim_stop_min, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, balance_hc_watermass, &
-        cpl_hist_file_name_to_read, windstress_remap, write_history, &
+        cpl_hist_file_name_to_read, windstress_remap, write_time_dependent_history, &
         yyg_correction_type, cpl_river_route, write_history_river, use_routehandle_files, &
         use_runoff_spreading
 
@@ -1415,6 +1418,7 @@ module com_cpl
       to%regrid%norm_opt     = from%regrid%norm_opt
       to%regrid%use_src_mask = from%regrid%use_src_mask
       to%regrid%use_dst_mask = from%regrid%use_dst_mask
+      to%save_to_history     = from%save_to_history
     end subroutine copy_cpl_vinfo_t
 
 
@@ -1473,6 +1477,7 @@ module com_cpl
             character(32)       :: home_grid = ""
             character(32)       :: transfer_info = ""
             type(regrid_info_t) :: regrid_options = regrid_info_t("","",.false.,.false.)
+            logical :: save_to_history = .true.
         end type
 
         ! Type that will define basic message behaviour
@@ -1545,6 +1550,7 @@ module com_cpl
         default_atm_var%freq = -1
         default_atm_var%initialized_value = 0
         default_atm_var%regrid = default_regrid
+        default_atm_var%save_to_history = .true.
 
         default_ocn_var%name = ""
         default_ocn_var%ccc_name = ""
@@ -1559,6 +1565,7 @@ module com_cpl
         default_ocn_var%freq = -1
         default_ocn_var%initialized_value = 0
         default_ocn_var%regrid = default_regrid
+        default_ocn_var%save_to_history = .true.
 
         default_msg%name = ""
         default_msg%ccc_name = ""
@@ -1573,6 +1580,7 @@ module com_cpl
         default_msg%freq = -1
         default_msg%initialized_value = 0
         default_msg%regrid = default_regrid
+        default_msg%save_to_history = .true.
 
         default_signal%name = ""
         default_signal%long_name = ""
@@ -1587,6 +1595,7 @@ module com_cpl
         default_signal%ncopy = -1
         default_signal%initialized_value = 0
         default_signal%regrid = default_regrid
+        default_signal%save_to_history = .true.
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! Check if the namelist is present and open it
@@ -1663,6 +1672,7 @@ module com_cpl
                 tmp_var_list(var_count)%ccc_name          = atm_var_list(i)%ccc_name
                 tmp_var_list(var_count)%grid              = atm_var_list(i)%home_grid
                 tmp_var_list(var_count)%regrid            = atm_var_list(i)%regrid_options
+                tmp_var_list(var_count)%save_to_history   = atm_var_list(i)%save_to_history
                 tmp_var_list(var_count)%long_name         = atm_var_list(i)%long_name
                 tmp_var_list(var_count)%units             = atm_var_list(i)%units
                 tmp_var_list(var_count)%initialized_value = atm_var_list(i)%initialized_value
@@ -1720,6 +1730,7 @@ module com_cpl
                 tmp_var_list(var_count)%ccc_name          = ocn_var_list(i)%ccc_name
                 tmp_var_list(var_count)%grid              = ocn_var_list(i)%home_grid
                 tmp_var_list(var_count)%regrid            = ocn_var_list(i)%regrid_options
+                tmp_var_list(var_count)%save_to_history   = ocn_var_list(i)%save_to_history
                 tmp_var_list(var_count)%long_name         = ocn_var_list(i)%long_name
                 tmp_var_list(var_count)%units             = ocn_var_list(i)%units
                 tmp_var_list(var_count)%initialized_value = ocn_var_list(i)%initialized_value

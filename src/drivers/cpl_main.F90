@@ -449,7 +449,7 @@ program cpl_main
         "     atm time: ",trim(time_string), &
         "  atm_kount =",atm_kount2
 
-    if ( write_history ) then
+    if ( write_time_dependent_history ) then
        call wall_time("write history", reset=.true.)
        !call history_write(cpl_hist_file_name, cpl_clock)
        fractional_days = real(cpl_elapsed_time_secs,dp)/real(seconds_per_day,dp)

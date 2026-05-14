@@ -15,8 +15,7 @@ Contents:
   future_developments
   apiref
   cpl_namelist
-  cpl_var_tables_v5-3
-  cpl_var_tables_v6
+  cpl_var_tables
 
 
 Indices and tables

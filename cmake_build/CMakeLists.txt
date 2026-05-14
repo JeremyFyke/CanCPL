@@ -8,11 +8,10 @@ enable_language(Fortran)
 
 # Set ESMF locations
 set(ESMF_INCLUDE_DIRS
-    /home/scrd102/canesm_libs/esmf/ESMF_8_1_1/include 
-    /home/scrd102/canesm_libs/esmf/ESMF_8_1_1/mod)
+    /home/scrd102/site7/ESMF/esmf-8.8.0/mod/modO/Linux.intel.64.intelmpi.default)
 include_directories(${ESMF_INCLUDE_DIRS})
 set(ESMF_LIBRARY_DIRS
-    /home/scrd102/canesm_libs/esmf/ESMF_8_1_1/lib)
+    /home/scrd102/site7/ESMF/esmf-8.8.0/lib/libO/Linux.intel.64.intelmpi.default)
 link_directories(${ESMF_LIBRARY_DIRS})
 
 # Add NETCDF locations 
