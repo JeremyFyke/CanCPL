@@ -24,6 +24,8 @@ module cpl_main_mod
   use com_cpl,  only : stdout, stdin, stderr
   use com_cpl,  only : dp, sp, idp, isp
   use com_cpl,  only : cpl_verbosity, err_exit
+  use cpl_timers,     only : start_timer, stop_timer
+
 
   ! TODO: assess placement of these various things and see if we can better organize things
   use com_cpl,      only : cpl_river_route
@@ -356,6 +358,7 @@ contains
     integer :: regrid_id, ncopy
     logical :: is_msg
     integer :: verbose=1
+    logical :: special_ops_status
 
     evrc = 0
 
@@ -378,7 +381,10 @@ contains
     endif
 
     !--- Process and return if this event is a special op
-    if ( special_ops(event_id) ) return
+    call start_timer("special_ops")
+    special_ops_status = special_ops(event_id)
+    call stop_timer("special_ops")
+    if ( special_ops_status ) return
 
     if ( .not. use_nemo ) then
       !--- Do not transfer any fields destined for the ocean
