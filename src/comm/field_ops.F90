@@ -381,7 +381,7 @@ module field_ops
 
       select case ( trim(get_name) )
         case ('start_cpl2atm')
-          call start_timer("start_cpl2atm")
+          call start_timer("cpl2atm")
           !--- The transfer from the coupler to the AGCM is about to start
           if ( comm_with_atm ) then
             !--- Stop timing ATM stop to ATM start
@@ -403,10 +403,8 @@ module field_ops
             endif
 
           endif
-          call stop_timer("start_cpl2atm")
 
         case ('stop_cpl2atm')
-          call start_timer("stop_cpl2atm")
           !--- The transfer from the coupler to the AGCM has just completed
           if ( comm_with_atm .and. n_cpl2atm > 0 ) then
             !--- Stop timing the transfer from coupler to AGCM
@@ -426,10 +424,10 @@ module field_ops
             !--- Start timing one AGCM coupling step
             call wall_time("ATM coupling step", reset=.true.)
           endif
-          call stop_timer("stop_cpl2atm")
+          call stop_timer("cpl2atm")
 
         case ('start_cpl2ocn')
-          call start_timer("start_cpl2ocn")
+          call start_timer("cpl2ocn")
           !--- The transfer from the coupler to the ocean is about to start
           if ( comm_with_ocn ) then
             !--- Stop timing OCN stop to OCN start
@@ -448,10 +446,8 @@ module field_ops
             endif
 
           endif
-          call stop_timer("start_cpl2ocn")
 
         case ('stop_cpl2ocn')
-          call start_timer("stop_cpl2ocn")
           !--- The transfer from the coupler to the ocean has just completed
           if ( comm_with_ocn .and. n_cpl2ocn > 0 ) then
             !--- Stop timing the transfer from coupler to OCN
@@ -470,10 +466,10 @@ module field_ops
             !--- Start timing one NEMO coupling step
             call wall_time("OCN coupling step", reset=.true.)
           endif
-          call stop_timer("stop_cpl2ocn")
+          call stop_timer("cpl2ocn")
 
         case ('start_atm2cpl')
-          call start_timer("start_atm2cpl")
+          call start_timer("atm2cpl")
           !--- The transfer from the AGCM to the coupler is about to start
           if ( comm_with_atm ) then
             !--- Start timing the transfer from ATM to coupler
@@ -482,10 +478,8 @@ module field_ops
             !--- Start timing the transfer from ATM to coupler + prep ocn
             call wall_time("transfer ATM to CPL and prepare OCN fields", reset=.true.)
           endif
-          call stop_timer("start_atm2cpl")
 
         case ('stop_atm2cpl')
-          call start_timer("stop_atm2cpl")
           !--- The transfer from the AGCM to the coupler has just completed
           if ( comm_with_atm ) then
 
@@ -528,10 +522,10 @@ module field_ops
             !--- Start timing ATM stop to ATM start
             call wall_time("ATM stop to ATM start", reset=.true.)
           endif
-          call stop_timer("stop_atm2cpl")
+          call stop_timer("atm2cpl")
 
         case ('start_ocn2cpl')
-          call start_timer("start_ocn2cpl")
+          call start_timer("ocn2cpl")
           !--- The transfer from the ocean to the coupler is about to start
           if ( comm_with_ocn ) then
             !--- Start timing the transfer from OCN to coupler
@@ -540,10 +534,8 @@ module field_ops
             !--- Start timing the transfer from OCN to coupler + prep atm
             call wall_time("transfer OCN to CPL and prepare ATM fields", reset=.true.)
           endif
-          call stop_timer("start_ocn2cpl")
 
         case ('stop_ocn2cpl')
-          call start_timer("stop_ocn2cpl")
           !--- The transfer from the ocean to the coupler has just completed
           if ( comm_with_ocn ) then
 
@@ -585,7 +577,7 @@ module field_ops
             !--- Start timing OCN stop to OCN start
             call wall_time("OCN stop to OCN start", reset=.true.)
           endif
-          call stop_timer("stop_ocn2cpl")
+          call stop_timer("ocn2cpl")
 
         case default
           found = .false.
