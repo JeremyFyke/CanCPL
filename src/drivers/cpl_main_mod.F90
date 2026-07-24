@@ -351,6 +351,7 @@ contains
     character(32) :: time_string
     character(32) :: get_name, put_name
     character(32) :: get_model, put_model
+    character(32) :: td_string
     logical :: trans
     integer(kind=impi) :: get_master, put_master
     integer(ESMF_KIND_I8) :: xbuf(8)
@@ -475,10 +476,11 @@ contains
           flush(stdout)
         endif
         
-        call start_timer("transfer_data" // "_" // trim(get_name) // "_to_" // trim(put_name) )
+        write(td_string, '("transfer_data_rank", I0, "_to_rank", I0)') get_master, put_master
+        call start_timer(td_string)
         trans = transfer_data(trim(get_name), trim(put_name), get_master, put_master, &
                               regrid_id)
-        call stop_timer("transfer_data" // "_" // trim(get_name) // "_to_" // trim(put_name) )
+        call stop_timer(td_string)
 
       endif
     enddo
