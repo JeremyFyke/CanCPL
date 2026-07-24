@@ -197,19 +197,25 @@ contains
         ! LOCAL
         !~~~~~~~
         integer :: i
+        integer :: file_unit
+        character(32) :: file_name = "cpl.timing"
+
+        open(newunit=file_unit, file=file_name, status="replace", action="write")
 
         if ( num_timers > 0 ) then
-            write(stdout,*) ""
-            write(stdout,*) trim(module_identifier)//": timer stats!"
+            write(file_unit,*) ""
+            write(file_unit,*) trim(module_identifier)//": timer stats!"
             do i = 1, num_timers
                 call print_timer_stats(i)
             end do
         else
-            write(stdout,*) ""
-            write(stdout,*) trim(module_identifier)//": no timers used"
-            write(stdout,*) ""
+            write(file_unit,*) ""
+            write(file_unit,*) trim(module_identifier)//": no timers used"
+            write(file_unit,*) ""
         end if
-        flush(stdout)
+        ! flush(file_unit)
+        close(file_unit)
+        
     end subroutine
 
     subroutine print_timer_stats(timer_index)
