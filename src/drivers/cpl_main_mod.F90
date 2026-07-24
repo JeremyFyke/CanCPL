@@ -474,8 +474,11 @@ contains
             get_master,", ", put_master,", ",regrid_id,")"
           flush(stdout)
         endif
+        
+        call start_timer("transfer_data" // "_" // trim(get_name) // "_to_" // trim(put_name) )
         trans = transfer_data(trim(get_name), trim(put_name), get_master, put_master, &
                               regrid_id)
+        call stop_timer("transfer_data" // "_" // trim(get_name) // "_to_" // trim(put_name) )
 
       endif
     enddo
