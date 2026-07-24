@@ -206,7 +206,7 @@ contains
             write(file_unit,*) ""
             write(file_unit,*) trim(module_identifier)//": timer stats!"
             do i = 1, num_timers
-                call print_timer_stats(i)
+                call print_timer_stats(i, file_unit)
             end do
         else
             write(file_unit,*) ""
@@ -218,22 +218,23 @@ contains
         
     end subroutine
 
-    subroutine print_timer_stats(timer_index)
+    subroutine print_timer_stats(timer_index, timer_log_unit)
         implicit none
 
         !~~~~~~~~
         ! INPUTS
         !~~~~~~~~
         integer, intent(in) :: timer_index
-        write(stdout,*)                 "   "//trim(timer_names(timer_index))
-        write(stdout,'(a,f12.4,a)')     "       average wall time:", timers(timer_index)%avg_wall_time,   " seconds"
-        write(stdout,'(a,f12.4,a)')     "         total wall time:", timers(timer_index)%total_wall_time, " seconds"
-        write(stdout,'(a,f12.4,a,i12)') "           max wall time:", timers(timer_index)%max_wall_time,   " seconds"&
+        integer, intent(in) :: timer_log_unit
+        write(timer_log_unit,*)                 "   "//trim(timer_names(timer_index))
+        write(timer_log_unit,'(a,f12.4,a)')     "       average wall time:", timers(timer_index)%avg_wall_time,   " seconds"
+        write(timer_log_unit,'(a,f12.4,a)')     "         total wall time:", timers(timer_index)%total_wall_time, " seconds"
+        write(timer_log_unit,'(a,f12.4,a,i12)') "           max wall time:", timers(timer_index)%max_wall_time,   " seconds"&
                                              //", at measurement ", timers(timer_index)%max_wall_time_invocation_number
-        write(stdout,'(a,f12.4,a,i12)') "           min wall time:", timers(timer_index)%min_wall_time,   " seconds"&
+        write(timer_log_unit,'(a,f12.4,a,i12)') "           min wall time:", timers(timer_index)%min_wall_time,   " seconds"&
                                              //", at measurement ", timers(timer_index)%min_wall_time_invocation_number
-        write(stdout,'(a,i12)')         "       num. measurements:", timers(timer_index)%num_invocations
-        write(stdout,*) ""
+        write(timer_log_unit,'(a,i12)')         "       num. measurements:", timers(timer_index)%num_invocations
+        write(timer_log_unit,*) ""
     end subroutine
 
     logical function timer_is_running(timer_index) result(is_running)
