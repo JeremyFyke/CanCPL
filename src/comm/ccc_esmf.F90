@@ -4544,6 +4544,11 @@ module ccc_esmf
                                         corner_latitudes  = atm_corner_lats_yang, &
                                         corner_longitudes = atm_corner_lons_yang, &
                                         normalized_cell_areas = atm_cell_areas_yang/(atm_earth_radius**2))
+
+            if (verbosity > 1) then
+              call print_grid_info( grid_list(id_atm_yin_grid) )
+              call print_grid_info( grid_list(id_atm_yang_grid) )
+            endif
         else
             id_atm_grid = 1
             call define_grid_from_agcm_coords(id_atm_grid)
@@ -4551,6 +4556,11 @@ module ccc_esmf
               write(stdout,'(2a)')'init_grids: Initialized atm grid from coord info passed from the AGCM'
               flush(stdout)
             endif
+
+            if (verbosity > 1) then
+              call print_grid_info( grid_list(id_atm_grid) )
+            endif
+
         end if
       endif
 
@@ -4577,11 +4587,10 @@ module ccc_esmf
           write(stdout,'(2a)')'init_grids: Initialized ocean grid from coord info passed from NEMO'
           flush(stdout)
         endif
-      endif
 
-      if (verbosity > 1) then
-        call print_grid_info( grid_list(id_atm_grid) )
-        call print_grid_info( grid_list(id_ocn_grid) )
+        if (verbosity > 1) then
+          call print_grid_info( grid_list(id_ocn_grid) )
+        endif
       endif
 
       !--- Read the default ice grid desciption file if present
