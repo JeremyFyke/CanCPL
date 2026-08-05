@@ -745,7 +745,7 @@ module field_ops
                     rec_size = store_readRecord(name = "FSGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld2, &
                                                     time = store_time_seconds)
                     rec_size = store_readRecord(name = "SICN_atm_yin", gid = ocn_gid, fdata = tmp_yin_src_fld3, &
-                                                    time = store_time_seconds) ! DO WE WANT THE PREVIOUS TIME STEP?
+                                                    idx = -1) ! DO WE WANT THE PREVIOUS TIME STEP?
 
                     ! YANG INPUTS
                     rec_size = store_readRecord(name = "FSGO_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld1, &
@@ -753,7 +753,7 @@ module field_ops
                     rec_size = store_readRecord(name = "FSGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld2, &
                                                     time = store_time_seconds)
                     rec_size = store_readRecord(name = "SICN_atm_yang", gid = ocn_gid, fdata = tmp_yang_src_fld3, &
-                                                    time = store_time_seconds) ! DO WE WANT THE PREVIOUS TIME STEP?
+                                                    idx = -1) ! DO WE WANT THE PREVIOUS TIME STEP?
 
                     ! Allocate space for actual inputs and then calculate them
                     allocate(yin_src_field(size(tmp_yin_src_fld1)), yang_src_field(size(tmp_yang_src_fld1)))
@@ -802,7 +802,7 @@ module field_ops
                     rec_size = store_readRecord(name = "BEGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld4, &
                                                     time = store_time_seconds)
                     rec_size = store_readRecord(name = "SICN_atm_yin", gid = ocn_gid, fdata = tmp_yin_src_fld5, &
-                                                    time = store_time_seconds) ! DO WE WANT THE PREVIOUS TIME STEP?
+                                                    idx = -1) ! DO WE WANT THE PREVIOUS TIME STEP?
 
                     ! YANG INPUTS
                     rec_size = store_readRecord(name = "FSGO_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld1, &
@@ -814,7 +814,7 @@ module field_ops
                     rec_size = store_readRecord(name = "BEGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld4, &
                                                     time = store_time_seconds)
                     rec_size = store_readRecord(name = "SICN_atm_yang", gid = ocn_gid, fdata = tmp_yang_src_fld5, &
-                                                    time = store_time_seconds) ! DO WE WANT THE PREVIOUS TIME STEP?
+                                                    idx = -1) ! DO WE WANT THE PREVIOUS TIME STEP?
 
                     allocate(yin_src_field(size(tmp_yin_src_fld1)), yang_src_field(size(tmp_yang_src_fld1)))
                     yin_src_field = (1 - tmp_yin_src_fld5)*(tmp_yin_src_fld2 - tmp_yin_src_fld1) +&   ! over ocean
@@ -865,7 +865,7 @@ module field_ops
                     rec_size = store_readRecord(name = "BWGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld4, &
                                                     time = store_time_seconds)
                     rec_size = store_readRecord(name = "SICN_atm_yin", gid = ocn_gid, fdata = tmp_yin_src_fld5, &
-                                                    time = store_time_seconds) ! DO WE WANT THE PREVIOUS TIME STEP
+                                                    idx = -1) ! DO WE WANT THE PREVIOUS TIME STEP
 
                     ! YANG INPUTS
                     rec_size = store_readRecord(name = "RAIN_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld1, &
@@ -877,7 +877,7 @@ module field_ops
                     rec_size = store_readRecord(name = "BWGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld4, &
                                                     time = store_time_seconds)
                     rec_size = store_readRecord(name = "SICN_atm_yang", gid = ocn_gid, fdata = tmp_yang_src_fld5, &
-                                                    time = store_time_seconds) ! DO WE WANT THE PREVIOUS TIME STEP
+                                                    idx = -1) ! DO WE WANT THE PREVIOUS TIME STEP
 
                     allocate(yin_src_field(size(tmp_yin_src_fld1)), yang_src_field(size(tmp_yang_src_fld1)))
                     yin_src_field = tmp_yin_src_fld1 + tmp_yin_src_fld2 - &
@@ -900,7 +900,7 @@ module field_ops
                     rec_size = store_readRecord(name = "BWGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld3, &
                                                     time = store_time_seconds)
                     rec_size = store_readRecord(name = "SICN_atm_yin", gid = ocn_gid, fdata = tmp_yin_src_fld4, &
-                                                    time = store_time_seconds)
+                                                    idx = -1)
 
                     ! YANG INPUTS
                     rec_size = store_readRecord(name = "RAIN_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld1, &
@@ -910,7 +910,7 @@ module field_ops
                     rec_size = store_readRecord(name = "BWGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld3, &
                                                     time = store_time_seconds)
                     rec_size = store_readRecord(name = "SICN_atm_yang", gid = ocn_gid, fdata = tmp_yang_src_fld4, &
-                                                    time = store_time_seconds)
+                                                    idx = -1)
 
                     allocate(yin_src_field(size(tmp_yin_src_fld1)), yang_src_field(size(tmp_yang_src_fld1)))
                     yin_src_field = tmp_yin_src_fld1 + tmp_yin_src_fld2 - tmp_yin_src_fld3
