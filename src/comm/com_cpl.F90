@@ -706,14 +706,14 @@ module com_cpl
   !! multiple programs (i.e. coupler, ocean, and agcm)
   public :: main_coupler_par
   namelist /main_coupler_par/ atm_grid_desc, ocn_grid_desc, ice_grid_desc, &
-        nemo_mesh_mask_file, agcm_grid_area_file, &
+        nemo_mesh_mask_file, agcm_grid_area_file, cpl_rs_file_name_in, cpl_rs_file_name_out, &
         cpl_use_initial_conditions, env_model, env_start, env_runid, &
         sim_start_year, sim_start_month, sim_start_day, sim_start_hour, sim_start_min, &
         sim_stop_year, sim_stop_month, sim_stop_day,  sim_stop_hour, sim_stop_min, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, balance_hc_watermass, &
         cpl_hist_file_name_to_read, windstress_remap, write_time_dependent_history, &
-        yyg_correction_type, cpl_river_route, write_history_river, use_routehandle_files, &
-        use_runoff_spreading
+        yyg_correction_type, cpl_river_route, cpl_river_restart_file_in, cpl_river_restart_file_out, &
+        write_history_river, use_routehandle_files, use_runoff_spreading
 
   !> Namelist containing parameters that need to set/accessed across multiple programs that use this
   !! module
