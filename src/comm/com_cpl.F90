@@ -700,6 +700,8 @@ module com_cpl
   !     .true.  : get overland runoff from AGCM and calculate outflow at continental edges and send to ocean
   !     .false. : get outflow at contentinent edges from AGCM and send directly do ocean
   logical, public :: cpl_river_route = .false.
+  character(len=256), public :: cpl_river_restart_file_in  = "CPLRS_IN/cpl_river_restart.nc"
+  character(len=256), public :: cpl_river_restart_file_out = "cpl_river_restart_out.nc"
 
   !> Namelist containing parameters that must be set for the main coupler program
   !! Values should be moved to comm_coupler_par if they need to be accessed/set across

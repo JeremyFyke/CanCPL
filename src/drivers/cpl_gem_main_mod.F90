@@ -22,7 +22,7 @@ module cpl_gem_main_mod
     use com_cpl,        only : bcastGroup, impi
     use com_cpl,        only : write_time_dependent_history
     use com_cpl,        only : dp, sp, idp, isp
-    use com_cpl,        only : cpl_river_route
+    use com_cpl,        only : cpl_river_route, cpl_river_restart_file_in, cpl_river_restart_file_out
     use com_cpl,        only : cpl_verbosity
     use river_route,    only : river_routing_init, write_river_route_restart
     use ccc_esmf,       only : init_esmf, init_grids, create_atm_grid_file, create_ocn_grid_file, validate_land_fractions_yin_yang
@@ -60,8 +60,6 @@ module cpl_gem_main_mod
     !     and uses that to calculate river outflow at the continental edges. If deactivated, expectes to receive
     !     the river outflow directly from the AGCM.
     character(len=256), public :: cpl_river_param_file       = "cpl_river_parameters.nc"
-    character(len=256), public :: cpl_river_restart_file_in  = "cpl_river_restart.nc"
-    character(len=256), public :: cpl_river_restart_file_out = "cpl_river_restart_out.nc"
 
 contains
     subroutine cpl_init()
