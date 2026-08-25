@@ -654,9 +654,9 @@ module com_cpl
 
   !> When coupled in parallel mode coupler_parallel_type determines the order
   !! of communication between the coupler and component models
-  !!   coupler_parallel_type = 1
+  !!   coupler_parallel_type = 1 or 3 (when ocn is the slowest)
   !!      ... send to atm, send to ocn, recv from atm, recv from ocn
-  !!   coupler_parallel_type = 2
+  !!   coupler_parallel_type = 2 or 4  (when atm is the slowest)
   !!      ... send to atm, send to ocn, recv from ocn, recv from atm
   integer(kind=4), public :: coupler_parallel_type = 2
 
@@ -1314,6 +1314,10 @@ module com_cpl
         case ('start_ocn2cpl')
           found = .true.
         case ('stop_ocn2cpl')
+          found = .true.
+        case ('prepare_agcm')
+          found = .true.
+        case ('prepare_nemo')
           found = .true.
       end select
 
@@ -2345,6 +2349,52 @@ module com_cpl
 
     end subroutine add_events_agcm_to_cpl
 
+    subroutine add_events_prepare_agcm(nrec, tmp_event)
+      ! Add the remaping operations (nemo=>agcm) of the events list 
+      !> nrec is the current number of variables defined in tmp_event
+      integer :: nrec
+
+      !> The event list to be appended with agcm to cpl variables
+      type(event_t), pointer :: tmp_event(:)
+      type(event_t) :: this_event
+        !--- Set this_event element 
+        this_event%get_model = "ocn"
+        this_event%put_model = "atm"
+        this_event%get_var = "prepare_agcm"
+        this_event%put_var = "prepare_agcm"
+        this_event%is_msg = .true.
+        this_event%action = "Remap all the OCN fields to the ATM grid"
+        this_event%freq =cpl_atm_freq 
+
+        !--- Insert this event to the list
+        nrec = nrec + 1
+        call copy_event_t( this_event, tmp_event(nrec) )
+
+    end subroutine add_events_prepare_agcm
+
+    subroutine add_events_prepare_nemo(nrec, tmp_event)
+      ! Add the remaping operations (agcm=>agcm) of the events list 
+      !> nrec is the current number of variables defined in tmp_event
+      integer :: nrec
+
+      !> The event list to be appended with agcm to cpl variables
+      type(event_t), pointer :: tmp_event(:)
+      type(event_t) :: this_event
+        !--- Set this_event element 
+        this_event%get_model = "atm"
+        this_event%put_model = "ocn"
+        this_event%get_var = "prepare_nemo"
+        this_event%put_var = "prepare_nemo"
+        this_event%is_msg = .true.
+        this_event%action = "Remap all the ATM fields to the OCN grid"
+        this_event%freq = cpl_ocn_freq
+
+        !--- Insert this event to the list
+        nrec = nrec + 1
+        call copy_event_t( this_event, tmp_event(nrec) )
+
+    end subroutine add_events_prepare_nemo
+
     !> Initialize the default event list
     subroutine init_events_part1()
       integer :: indx, nrec, iev, iev_prev, tag
@@ -2364,26 +2414,40 @@ module com_cpl
         !***************************************************************************
         !--- The coupler communicates with component models serially
         !---   1) send data to agcm
+        !---      -- Wait --
         !---   2) receive data from agcm
+        !---      prepare NEMO fields
         !---   3) send data to ocean
+        !---      -- Wait --
         !---   4) receive data from ocean
+        !---      prepare AGCM fields
         !***************************************************************************
 
         !--- The coupler sends data to the AGCM
         !--- Append the event list with variables sent from the coupler to the AGCM
         call add_events_cpl_to_agcm(nrec, tmp_event)
 
+        !===========> coupler is waiting here
+
         !--- The coupler receives data from the AGCM
         !--- Append the event list with variables sent from the AGCM to the coupler
         call add_events_agcm_to_cpl(nrec, tmp_event)
+
+        ! prepare_nemo (agcm to nemo)
+        call add_events_prepare_nemo(nrec, tmp_event)
 
         !--- The coupler sends data to NEMO
         !--- Append the event list with variables sent from the coupler to NEMO
         call add_events_cpl_to_nemo(nrec, tmp_event)
 
+        !===========> coupler is waiting here
+
         !--- The coupler receives data from NEMO
         !--- Append the event list with variables sent from NEMO to the coupler
         call add_events_nemo_to_cpl(nrec, tmp_event)
+
+        ! prepare_agcm (nemo to agcm)
+        call add_events_prepare_agcm(nrec, tmp_event)
 
       else
         !***************************************************************************
@@ -2391,13 +2455,52 @@ module com_cpl
         !***************************************************************************
         write(6,*) "com_cpl.F90, init_events_part1(): selecting case for coupler_parallel_type = ", coupler_parallel_type
         select case (coupler_parallel_type)
-          case (1)
+          case (1) 
+            !***************************************************************************
+            !--- The order of operation is as follows
+            !---   1) send data to ocean
+            !---   2) send data to agcm
+            !---      -- Wait --
+            !---   3) receive data from agcm
+            !---      prepare NEMO fields
+            !---   4) receive data from ocean
+            !---      prepare AGCM fields
+            !***************************************************************************
+
+            !--- The coupler sends data to NEMO
+            !--- Append the event list with variables sent from the coupler to NEMO
+            call add_events_cpl_to_nemo(nrec, tmp_event)
+
+            !--- The coupler sends data to the AGCM
+            !--- Append the event list with variables sent from the coupler to the AGCM
+            call add_events_cpl_to_agcm(nrec, tmp_event)
+
+            !===========> coupler is waiting here
+
+            !--- The coupler receives data from the AGCM
+            !--- Append the event list with variables sent from the AGCM to the coupler
+            call add_events_agcm_to_cpl(nrec, tmp_event)
+
+            ! prepare_nemo (agcm to nemo)
+            call add_events_prepare_nemo(nrec, tmp_event)
+
+            !--- The coupler receives data from NEMO
+            !--- Append the event list with variables sent from NEMO to the coupler
+            call add_events_nemo_to_cpl(nrec, tmp_event)
+
+            ! prepare_agcm (nemo to agcm)
+            call add_events_prepare_agcm(nrec, tmp_event)
+
+          case (2)
             !***************************************************************************
             !--- The order of operation is as follows
             !---   1) send data to agcm
             !---   2) send data to ocean
-            !---   3) receive data from agcm
-            !---   4) receive data from ocean
+            !---      -- Wait --
+            !---   3) receive data from ocean
+            !---      prepare AGCM fields
+            !---   4) receive data from agcm
+            !---      prepare NEMO fields
             !***************************************************************************
 
             !--- The coupler sends data to the AGCM
@@ -2408,20 +2511,67 @@ module com_cpl
             !--- Append the event list with variables sent from the coupler to NEMO
             call add_events_cpl_to_nemo(nrec, tmp_event)
 
-            !--- The coupler receives data from the AGCM
-            !--- Append the event list with variables sent from the AGCM to the coupler
-            call add_events_agcm_to_cpl(nrec, tmp_event)
+            !===========> coupler is waiting here
 
             !--- The coupler receives data from NEMO
             !--- Append the event list with variables sent from NEMO to the coupler
             call add_events_nemo_to_cpl(nrec, tmp_event)
 
-          case (2)
+            ! prepare_agcm (nemo to agcm)
+            call add_events_prepare_agcm(nrec, tmp_event)
+
+            !--- The coupler receives data from the AGCM
+            !--- Append the event list with variables sent from the AGCM to the coupler
+            call add_events_agcm_to_cpl(nrec, tmp_event)
+
+            ! prepare_nemo (agcm to nemo)
+            call add_events_prepare_nemo(nrec, tmp_event)
+
+          case (3)  ! Same order of sending/receiving as "1", but with the prepare_* optimized for NEMO
+            !***************************************************************************
+            !--- The order of operation is as follows
+            !---   1) send data to ocean
+            !---      prepare AGCM fields
+            !---   2) send data to agcm
+            !---      -- Wait --
+            !---   3) receive data from agcm
+            !---      prepare NEMO fields
+            !---   4) receive data from ocean
+            !***************************************************************************
+
+            !--- The coupler sends data to NEMO
+            !--- Append the event list with variables sent from the coupler to NEMO
+            call add_events_cpl_to_nemo(nrec, tmp_event)
+
+            ! prepare_agcm (nemo to agcm)
+            call add_events_prepare_agcm(nrec, tmp_event)
+
+            !--- The coupler sends data to the AGCM
+            !--- Append the event list with variables sent from the coupler to the AGCM
+            call add_events_cpl_to_agcm(nrec, tmp_event)
+
+            !===========> coupler is waiting here
+
+            !--- The coupler receives data from the AGCM
+            !--- Append the event list with variables sent from the AGCM to the coupler
+            call add_events_agcm_to_cpl(nrec, tmp_event)
+
+            ! prepare_nemo (agcm to nemo)
+            call add_events_prepare_nemo(nrec, tmp_event)
+
+            !--- The coupler receives data from NEMO
+            !--- Append the event list with variables sent from NEMO to the coupler
+            call add_events_nemo_to_cpl(nrec, tmp_event)
+
+          case (4)  ! Same order of sending/receiving as "2", but with the prepare_* optimized for AGCM
             !***************************************************************************
             !--- The order of operation is as follows
             !---   1) send data to agcm
+            !---      prepare NEMO fields
             !---   2) send data to ocean
+            !---      -- Wait --
             !---   3) receive data from ocean
+            !---      prepare AGCM fields
             !---   4) receive data from agcm
             !***************************************************************************
 
@@ -2429,13 +2579,21 @@ module com_cpl
             !--- Append the event list with variables sent from the coupler to the AGCM
             call add_events_cpl_to_agcm(nrec, tmp_event)
 
+            ! prepare_nemo (agcm to nemo)
+            call add_events_prepare_nemo(nrec, tmp_event)
+
             !--- The coupler sends data to NEMO
             !--- Append the event list with variables sent from the coupler to NEMO
             call add_events_cpl_to_nemo(nrec, tmp_event)
 
+            !===========> coupler is waiting here
+
             !--- The coupler receives data from NEMO
             !--- Append the event list with variables sent from NEMO to the coupler
             call add_events_nemo_to_cpl(nrec, tmp_event)
+
+            ! prepare_agcm (nemo to agcm)
+            call add_events_prepare_agcm(nrec, tmp_event)
 
             !--- The coupler receives data from the AGCM
             !--- Append the event list with variables sent from the AGCM to the coupler

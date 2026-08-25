@@ -468,8 +468,6 @@ module field_ops
             !--- Start timing the transfer from ATM to coupler
             call wall_time("transfer ATM to CPL", reset=.true.)
 
-            !--- Start timing the transfer from ATM to coupler + prep ocn
-            call wall_time("transfer ATM to CPL and prepare OCN fields", reset=.true.)
           endif
 
         case ('stop_atm2cpl')
@@ -482,6 +480,33 @@ module field_ops
             !--- Stop timing the transfer from ATM to coupler
             call wall_time("transfer ATM to CPL", verbose=0)
 
+            !--- Start timing ATM stop to ATM start
+            call wall_time("ATM stop to ATM start", reset=.true.)
+          endif
+
+        case ('start_ocn2cpl')
+          !--- The transfer from the ocean to the coupler is about to start
+          if ( comm_with_ocn ) then
+            !--- Start timing the transfer from OCN to coupler
+            call wall_time("transfer OCN to CPL", reset=.true.)
+
+          endif
+
+        case ('stop_ocn2cpl')
+          !--- The transfer from the ocean to the coupler has just completed
+          if ( comm_with_ocn ) then
+
+            !--- Stop timing one NEMO coupling step
+            call wall_time("OCN coupling step", verbose=0)
+
+            !--- Stop timing the transfer from OCN to coupler
+            call wall_time("transfer OCN to CPL", verbose=0)
+
+            !--- Start timing OCN stop to OCN start
+            call wall_time("OCN stop to OCN start", reset=.true.)
+          endif
+
+        case ('prepare_nemo')
             !--- Start timing prepare NEMO fields
             call wall_time("prepare NEMO fields", reset=.true.)
 
@@ -507,33 +532,7 @@ module field_ops
             !--- Stop timing prepare NEMO fields
             call wall_time("prepare NEMO fields", verbose=0)
 
-            !--- Stop timing the transfer from ATM to coupler + prep ocn
-            call wall_time("transfer ATM to CPL and prepare OCN fields", verbose=0)
-
-            !--- Start timing ATM stop to ATM start
-            call wall_time("ATM stop to ATM start", reset=.true.)
-          endif
-
-        case ('start_ocn2cpl')
-          !--- The transfer from the ocean to the coupler is about to start
-          if ( comm_with_ocn ) then
-            !--- Start timing the transfer from OCN to coupler
-            call wall_time("transfer OCN to CPL", reset=.true.)
-
-            !--- Start timing the transfer from OCN to coupler + prep atm
-            call wall_time("transfer OCN to CPL and prepare ATM fields", reset=.true.)
-          endif
-
-        case ('stop_ocn2cpl')
-          !--- The transfer from the ocean to the coupler has just completed
-          if ( comm_with_ocn ) then
-
-            !--- Stop timing one NEMO coupling step
-            call wall_time("OCN coupling step", verbose=0)
-
-            !--- Stop timing the transfer from OCN to coupler
-            call wall_time("transfer OCN to CPL", verbose=0)
-
+        case ('prepare_agcm')
             !--- Start timing prepare ATM fields
             call wall_time("prepare ATM fields", reset=.true.)
 
@@ -557,13 +556,6 @@ module field_ops
 
             !--- Stop timing prepare ATM fields
             call wall_time("prepare ATM fields", verbose=0)
-
-            !--- Stop timing the transfer from OCN to coupler + prep atm
-            call wall_time("transfer OCN to CPL and prepare ATM fields", verbose=0)
-
-            !--- Start timing OCN stop to OCN start
-            call wall_time("OCN stop to OCN start", reset=.true.)
-          endif
 
         case default
           found = .false.
@@ -650,9 +642,9 @@ module field_ops
                     yang_src_field_name   = "-UFSO_atm_yang"
 
                     rec_size = store_readRecord(name = "UFSO_atm_yin", gid = atm_gid, fdata = yin_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "UFSO_atm_yang", gid = atm_gid, fdata = yang_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
 
                     ! apply negative sign to yin/yang fields
                     yin_src_field  = -1*yin_src_field
@@ -665,9 +657,9 @@ module field_ops
                     yang_src_field_name   = "-VFSO_atm_yang"
 
                     rec_size = store_readRecord(name = "VFSO_atm_yin", gid = atm_gid, fdata = yin_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "VFSO_atm_yang", gid = atm_gid, fdata = yang_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
 
                     ! apply negative sign to yin/yang fields
                     yin_src_field  = -1*yin_src_field
@@ -680,9 +672,9 @@ module field_ops
                     yang_src_field_name   = "-UFSI_atm_yang"
 
                     rec_size = store_readRecord(name = "UFSI_atm_yin", gid = atm_gid, fdata = yin_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "UFSI_atm_yang", gid = atm_gid, fdata = yang_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
 
                     ! apply negative sign to yin/yang fields
                     yin_src_field  = -1*yin_src_field
@@ -695,9 +687,9 @@ module field_ops
                     yang_src_field_name   = "-VFSI_atm_yang"
 
                     rec_size = store_readRecord(name = "VFSI_atm_yin", gid = atm_gid, fdata = yin_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "VFSI_atm_yang", gid = atm_gid, fdata = yang_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
 
                     ! apply negative sign to yin/yang fields
                     yin_src_field  = -1*yin_src_field
@@ -710,9 +702,9 @@ module field_ops
                     yang_src_field_name   = yang_src_info_varname
 
                     rec_size = store_readRecord(name = "FSGI_atm_yin", gid = atm_gid, fdata = yin_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "FSGI_atm_yang", gid = atm_gid, fdata = yang_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
 
                 case("O_QsrMix") ! mixed solar heat flux over ocean and ice
                     !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -727,19 +719,17 @@ module field_ops
 
                     ! YIN INPUTS
                     rec_size = store_readRecord(name = "FSGO_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld1, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "FSGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld2, &
-                                                    time = store_time_seconds)
-                    rec_size = store_readRecord(name = "SICN_atm_yin", gid = ocn_gid, fdata = tmp_yin_src_fld3, &
-                                                    time = store_time_seconds) ! DO WE WANT THE PREVIOUS TIME STEP?
+                                                    idx=-1 )
+                    rec_size = store_readRecord(name = "SICN_atm_yin", gid = ocn_gid, fdata = tmp_yin_src_fld3, idx=-1)
 
                     ! YANG INPUTS
                     rec_size = store_readRecord(name = "FSGO_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld1, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "FSGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld2, &
-                                                    time = store_time_seconds)
-                    rec_size = store_readRecord(name = "SICN_atm_yang", gid = ocn_gid, fdata = tmp_yang_src_fld3, &
-                                                    time = store_time_seconds) ! DO WE WANT THE PREVIOUS TIME STEP?
+                                                    idx=-1 )
+                    rec_size = store_readRecord(name = "SICN_atm_yang", gid = ocn_gid, fdata = tmp_yang_src_fld3, idx=-1)
 
                     ! Allocate space for actual inputs and then calculate them
                     allocate(yin_src_field(size(tmp_yin_src_fld1)), yang_src_field(size(tmp_yang_src_fld1)))
@@ -756,15 +746,15 @@ module field_ops
 
                     ! YIN INPUTS
                     rec_size = store_readRecord(name = "BEGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld1, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "FSGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld2, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
 
                     ! YANG INPUTS
                     rec_size = store_readRecord(name = "BEGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld1, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "FSGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld2, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
 
                     allocate(yin_src_field(size(tmp_yin_src_fld1)), yang_src_field(size(tmp_yang_src_fld1)))
                     yin_src_field = tmp_yin_src_fld1 - tmp_yin_src_fld2
@@ -780,27 +770,25 @@ module field_ops
 
                     ! YIN INPUTS
                     rec_size = store_readRecord(name = "FSGO_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld1, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "BEGO_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld2, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "FSGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld3, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "BEGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld4, &
-                                                    time = store_time_seconds)
-                    rec_size = store_readRecord(name = "SICN_atm_yin", gid = ocn_gid, fdata = tmp_yin_src_fld5, &
-                                                    time = store_time_seconds) ! DO WE WANT THE PREVIOUS TIME STEP?
+                                                    idx=-1 )
+                    rec_size = store_readRecord(name = "SICN_atm_yin", gid = ocn_gid, fdata = tmp_yin_src_fld5, idx=-1)
 
                     ! YANG INPUTS
                     rec_size = store_readRecord(name = "FSGO_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld1, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "BEGO_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld2, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "FSGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld3, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "BEGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld4, &
-                                                    time = store_time_seconds)
-                    rec_size = store_readRecord(name = "SICN_atm_yang", gid = ocn_gid, fdata = tmp_yang_src_fld5, &
-                                                    time = store_time_seconds) ! DO WE WANT THE PREVIOUS TIME STEP?
+                                                    idx=-1 )
+                    rec_size = store_readRecord(name = "SICN_atm_yang", gid = ocn_gid, fdata = tmp_yang_src_fld5, idx=-1)
 
                     allocate(yin_src_field(size(tmp_yin_src_fld1)), yang_src_field(size(tmp_yang_src_fld1)))
                     yin_src_field = (1 - tmp_yin_src_fld5)*(tmp_yin_src_fld2 - tmp_yin_src_fld1) +&   ! over ocean
@@ -817,9 +805,9 @@ module field_ops
                     correct_negative_to_zero = .true.
 
                     rec_size = store_readRecord(name = "RAIN_atm_yin", gid = atm_gid, fdata = yin_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "RAIN_atm_yang", gid = atm_gid, fdata = yang_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
 
                 case("OTotSnow") ! solid precip over ocean (snow)
                     yin_src_info_varname  = "SNOW_atm_yin"
@@ -829,9 +817,9 @@ module field_ops
                     correct_negative_to_zero = .true.
 
                     rec_size = store_readRecord(name = "SNOW_atm_yin", gid = atm_gid, fdata = yin_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "SNOW_atm_yang", gid = atm_gid, fdata = yang_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
 
                 case("OTotEvap") ! total evaporation over ocean
                     ! REVISIT THE USE OF SICN HERE - DO WE WANT THE PREVIOUS TIMESTEP (see comments in spectral prepare nemo
@@ -843,27 +831,25 @@ module field_ops
 
                     ! YIN INPUTS
                     rec_size = store_readRecord(name = "RAIN_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld1, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "SNOW_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld2, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "BWGO_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld3, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "BWGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld4, &
-                                                    time = store_time_seconds)
-                    rec_size = store_readRecord(name = "SICN_atm_yin", gid = ocn_gid, fdata = tmp_yin_src_fld5, &
-                                                    time = store_time_seconds) ! DO WE WANT THE PREVIOUS TIME STEP
+                                                    idx=-1 )
+                    rec_size = store_readRecord(name = "SICN_atm_yin", gid = ocn_gid, fdata = tmp_yin_src_fld5, idx=-1)
 
                     ! YANG INPUTS
                     rec_size = store_readRecord(name = "RAIN_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld1, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "SNOW_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld2, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "BWGO_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld3, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "BWGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld4, &
-                                                    time = store_time_seconds)
-                    rec_size = store_readRecord(name = "SICN_atm_yang", gid = ocn_gid, fdata = tmp_yang_src_fld5, &
-                                                    time = store_time_seconds) ! DO WE WANT THE PREVIOUS TIME STEP
+                                                    idx=-1 )
+                    rec_size = store_readRecord(name = "SICN_atm_yang", gid = ocn_gid, fdata = tmp_yang_src_fld5, idx=-1)
 
                     allocate(yin_src_field(size(tmp_yin_src_fld1)), yang_src_field(size(tmp_yang_src_fld1)))
                     yin_src_field = tmp_yin_src_fld1 + tmp_yin_src_fld2 - &
@@ -880,23 +866,21 @@ module field_ops
 
                     ! YIN INPUTS
                     rec_size = store_readRecord(name = "RAIN_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld1, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "SNOW_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld2, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "BWGI_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld3, &
-                                                    time = store_time_seconds)
-                    rec_size = store_readRecord(name = "SICN_atm_yin", gid = ocn_gid, fdata = tmp_yin_src_fld4, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
+                    rec_size = store_readRecord(name = "SICN_atm_yin", gid = ocn_gid, fdata = tmp_yin_src_fld4, idx=-1)
 
                     ! YANG INPUTS
                     rec_size = store_readRecord(name = "RAIN_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld1, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "SNOW_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld2, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "BWGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld3, &
-                                                    time = store_time_seconds)
-                    rec_size = store_readRecord(name = "SICN_atm_yang", gid = ocn_gid, fdata = tmp_yang_src_fld4, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
+                    rec_size = store_readRecord(name = "SICN_atm_yang", gid = ocn_gid, fdata = tmp_yang_src_fld4, idx=-1)
 
                     allocate(yin_src_field(size(tmp_yin_src_fld1)), yang_src_field(size(tmp_yang_src_fld1)))
                     yin_src_field = tmp_yin_src_fld1 + tmp_yin_src_fld2 - tmp_yin_src_fld3
@@ -917,9 +901,9 @@ module field_ops
                     yang_src_field_name   = yang_src_info_varname
 
                     rec_size = store_readRecord(name = "SWMX_atm_yin", gid = atm_gid, fdata = yin_src_field , &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "SWMX_atm_yang", gid = atm_gid, fdata = yang_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
 
                 case("O_dQnsdT") ! non_solar sensitivity to temp over sea ice
                     yin_src_info_varname  = "SLIM_atm_yin"
@@ -928,9 +912,9 @@ module field_ops
                     yang_src_field_name   = yang_src_info_varname
 
                     rec_size = store_readRecord(name = "SLIM_atm_yin", gid = atm_gid, fdata = yin_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "SLIM_atm_yang", gid = atm_gid, fdata = yang_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     ! Set the dynamic mask for O_dQnsdT
                     src_dynmask_local= 0.0_8
                     dst_dynmask_local= 0.0_8
@@ -975,9 +959,9 @@ module field_ops
                     yang_src_field_name   = "co2_mmr2ppm*CO2_atm_yang"
 
                     rec_size = store_readRecord(name = "CO2_atm_yin", gid = atm_gid, fdata = yin_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "CO2_atm_yang", gid = atm_gid, fdata = yang_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
 
                     ! convert to ppm
                     yin_src_field  = co2_mmr2ppm*yin_src_field
@@ -990,9 +974,9 @@ module field_ops
                     yang_src_field_name   = "PMSL_atm_yang multiply by 100."
 
                     rec_size = store_readRecord(name = "PMSL_atm_yin", gid = atm_gid, fdata = yin_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                     rec_size = store_readRecord(name = "PMSL_atm_yang", gid = atm_gid, fdata = yang_src_field, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
 
                     ! convert from hPa to Pa
                     yin_src_field  = yin_src_field*100.
@@ -1088,7 +1072,8 @@ module field_ops
             tmp_target_field1=tmp_target_field1+tmp_target_field2 ! Evap+Rain
             rec_size = store_readRecord("OTotSnow", atm_gid, tmp_target_field2, idx=-1)
             tmp_target_field1=tmp_target_field1+tmp_target_field2 ! Evap+Rain+Snow
-            hc_global_deltat = (hc_global_sum / rcp) / sum(area_data*tmp_target_field1)
+            hc_global_deltat = 0. 
+            if (sum(area_data*tmp_target_field1) .ne. 0.) hc_global_deltat = (hc_global_sum / rcp) / sum(area_data*tmp_target_field1)
 
             ! Change O_QnsMix by the heat of Rain at +Delta t and Evap at -Delta t,
             ! so Rain enters SST + Delta t and Evap removes at SST - Delta t.
@@ -1535,9 +1520,9 @@ module field_ops
               yin_src_field_name    = yin_src_info_varname
               yang_src_field_name   = yang_src_info_varname
               rec_size = store_readRecord(name = "ROF_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld1, &
-                                              time = store_time_seconds)
+                                              idx=-1 )
               rec_size = store_readRecord(name = "ROF_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld1, &
-                                              time = store_time_seconds)
+                                              idx=-1 )
               riv_output_name="ROF"
               if ( .not. cpl_var_name_exists("ROF") ) then
                 call define_cpl_var_by_name("ROF", "riv")
@@ -1565,9 +1550,9 @@ module field_ops
               yin_src_field_name    = yin_src_info_varname
               yang_src_field_name   = yang_src_info_varname
               rec_size = store_readRecord(name = "ROFO_atm_yin", gid = atm_gid, fdata = tmp_yin_src_fld2, &
-                                              time = store_time_seconds)
+                                              idx=-1 )
               rec_size = store_readRecord(name = "ROFO_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld2, &
-                                              time = store_time_seconds)
+                                              idx=-1 )
               riv_output_name="ROFO"
               if ( .not. cpl_var_name_exists("ROFO") ) then
                 call define_cpl_var_by_name("ROFO", "riv")
@@ -1830,7 +1815,7 @@ module field_ops
                             src_field_name   = "O_SSTSST"
                             src_info_varname = "O_SSTSST"
                             rec_size = store_readRecord(name = "O_SSTSST", gid = ocn_gid, fdata = nemo_src_fld, &
-                                                            time = store_time_seconds)
+                                                            idx=-1 )
                         case default
                             write(stderr,*) curr_method, ": unsupported sea surface temp description! --> ", &
                                                 trim(nemo_namsbc_cpl_cldes(1))," <--"
@@ -1849,7 +1834,7 @@ module field_ops
                             src_field_name   = "O_TepIce"
                             src_info_varname = "O_TepIce"
                             rec_size = store_readRecord(name = "O_TepIce", gid = ocn_gid, fdata = nemo_src_fld, &
-                                                            time = store_time_seconds)
+                                                            idx=-1 )
                             ! Set the dynamic mask for O_dQnsdT
                             src_dynmask_local= 0.0_8
                             dst_dynmask_local= 0.0_8
@@ -1875,7 +1860,7 @@ module field_ops
                             !   i.e. (frac_ice*height_ice*ice_density) - no processing necessary
                             src_field_name = "OIceTck"
                             rec_size = store_readRecord(name = "OIceTck", gid = ocn_gid, fdata = nemo_src_fld, &
-                                                            time = store_time_seconds)
+                                                            idx=-1 )
                         case default
                             write(stderr,*) curr_method, ": unsupported ice/snow thickness description! -->", &
                                                 trim(nemo_namsbc_cpl_cldes(3)), " <--"
@@ -1890,7 +1875,7 @@ module field_ops
                     src_field_name   = "OIceFrc"
                     correct_negative_to_zero = .true.
                     rec_size = store_readRecord(name = "OIceFrc", gid = ocn_gid, fdata = nemo_src_fld, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
                 case ("SNO_atm_yin") ! snow thickness
                     yin_output_name  = "SNO_atm_yin"
                     yang_output_name = "SNO_atm_yang"
@@ -1905,9 +1890,9 @@ module field_ops
                             !   OVER ICE. Divide out ice frac.
                             src_field_name = "OSnwTck divby OIceFrc"
                             rec_size = store_readRecord(name = "OSnwTck", gid = ocn_gid, fdata = tmp_src_fld1, &
-                                                            time = store_time_seconds)
+                                                            idx=-1 )
                             rec_size = store_readRecord(name = "OIceFrc", gid = ocn_gid, fdata = tmp_src_fld2, &
-                                                            time = store_time_seconds)
+                                                            idx=-1 )
                             allocate(nemo_src_fld(rec_size))
                             do j = 1, rec_size
                                 if ( tmp_src_fld2(j) > 0 ) then
@@ -1929,7 +1914,7 @@ module field_ops
                     src_info_varname = "O_CO2FLX"
                     src_field_name   = "O_CO2FLX*0.044011*-1.0"
                     rec_size = store_readRecord(name = "O_CO2FLX", gid = ocn_gid, fdata = nemo_src_fld, &
-                                                    time = store_time_seconds)
+                                                    idx=-1 )
 
                     ! convert from (mol C m-2 s-1) to (kg CO2 m-2 s-1) and change sign
                     nemo_src_fld = nemo_src_fld * 0.044011 * (-1.0)
