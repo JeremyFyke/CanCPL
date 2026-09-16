@@ -6,26 +6,34 @@ Definitions
 **Field Sent**: Names of fields before the regrid; received from the component models.
 The first entry is the name used in the coupler; the second is the name used in the component model.
 Currently, there may be multiple entries for a given field, if the field has multiple destination fields it affects. Later work will reformat the table so that cells can span multiple rows where needed. 
-**TODO: add component internal names and review!**
 
-**Field Received**: names of fields after the regrid; passed to the component models. **TODO: add component internal names**
+.. **TODO: add component internal names and review!**
+
+**Field Received**: names of fields after the regrid; passed to the component models.
+
+.. **TODO: add component internal names**
 
 **Field Description**: CanCPL's internal description of the field.
 
 **Rep Area**: Area that the field represents, mainly for flux units in mixed land/ocean/sea ice grid cells. E.g. does m\ :sup:`-2` mean per *total* cell area or per *ocean-only* area?
-**needs review from nemo/canam experts!**
+
+.. **needs review from nemo/canam experts!**
 
  * C = complete area of grid cells (land, open ocean, and sea ice)
  * OI = full non-land component of grid cells (open ocean and sea ice)
  * O = open ocean component of grid cells
  * I = sea ice compoment of grid cells 
 
-**Sign**: For fluxes. Refers to whether positive values are flux into or out of the ocean/atmosphere. **I think? Needs review!**
+**Sign**: For fluxes. Refers to whether positive values are flux into or out of the ocean/atmosphere.
+
+.. **I think? Needs review!**
 
 **Units**: Physical units of the field. A "1" indicates a unitless quantity.
 
 **Time Avg**: Whether the field is passed to/from the component model as a time average
-or instantaneous value. **needs review from nemo/canam experts!**
+or instantaneous value. 
+
+.. **needs review from nemo/canam experts!**
 
 **Pre-proc**: 
 Transformations performed on fields before the regrid. The resulting field is the quantity that actually enters the ESMF FieldRegrid operation.
@@ -51,9 +59,12 @@ flags and options passed to the ESMF FieldRegrid objects.
 **Destination**: 
 corresponding names of fields after the regrid; passed to the component models. 
 Note that some **Fields Sent** have multiple **Destination** entries. Transformations and remap settings may differ with destination.  
-**add component internal names**
 
-**Source**: Corresponding names of fields before the regrid; received from the component models. **add component internal names**
+.. **add component internal names**
+
+**Source**: Corresponding names of fields before the regrid; received from the component models.
+
+.. **add component internal names**
 
 **Namelist Param**: For NEMO fields. The namelist parameter and value that configure the treatment of the field on the NEMO side. 
 See ``namelist_cfg`` and ``namelist_ref``.
