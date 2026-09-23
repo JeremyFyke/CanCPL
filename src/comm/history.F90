@@ -1056,8 +1056,8 @@ contains
             end do
 
         else
-            if (write_time_dependent_history) then
-                write(stderr,*) method, ": Error: write_time_dependent_history = .true. but 0 variables selected."
+            if (write_fields_history) then
+                write(stderr,*) method, ": Error: write_fields_history = .true. but 0 variables selected."
                 call err_exit(method,-1)
             end if
         end if

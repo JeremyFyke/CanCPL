@@ -20,7 +20,7 @@ module cpl_gem_main_mod
     use com_cpl,        only : cpl_rs_file_name_in, cpl_rs_file_name_out, cpl_hist_file_name
     use com_cpl,        only : cpl_use_initial_conditions
     use com_cpl,        only : bcastGroup, impi
-    use com_cpl,        only : write_time_dependent_history
+    use com_cpl,        only : write_fields_history
     use com_cpl,        only : dp, sp, idp, isp
     use com_cpl,        only : cpl_river_route, cpl_river_restart_file_in, cpl_river_restart_file_out
     use com_cpl,        only : cpl_verbosity
@@ -209,7 +209,7 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~
         ! Write to history file
         !~~~~~~~~~~~~~~~~~~~~~~~
-        if ( write_time_dependent_history ) then
+        if ( write_fields_history ) then
             write(stdout,*) curr_method, ": Writing requested variables to history file at ", cpl_elapsed_time_secs
             fractional_days = real(cpl_elapsed_time_secs,dp)/real(seconds_per_day,dp)
             call history_write(cpl_hist_file_name, &

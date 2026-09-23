@@ -689,7 +689,7 @@ module com_cpl
   !! FIXME: NOT YET SUPPORTED
   integer(kind=8), public :: specified_bc_years_in_loop = 0
 
-  logical, public :: write_time_dependent_history = .false.
+  logical, public :: write_fields_history = .false.
   logical, public :: write_history_river = .false.
   integer(kind=8), public :: cpl_verbosity = 0
 
@@ -713,7 +713,7 @@ module com_cpl
         sim_start_year, sim_start_month, sim_start_day, sim_start_hour, sim_start_min, &
         sim_stop_year, sim_stop_month, sim_stop_day,  sim_stop_hour, sim_stop_min, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, balance_hc_watermass, &
-        cpl_hist_file_name_to_read, windstress_remap, write_time_dependent_history, &
+        cpl_hist_file_name_to_read, windstress_remap, write_fields_history, &
         yyg_correction_type, cpl_river_route, cpl_river_restart_file_in, cpl_river_restart_file_out, &
         write_history_river, use_routehandle_files, use_runoff_spreading
 
