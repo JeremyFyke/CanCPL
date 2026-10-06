@@ -7357,11 +7357,11 @@ module ccc_esmf
             endif
         endif
 
-        call validate_fland(diff_flno_yin, rc)
+        call validate_fland(diff_flno_yang, rc)
         !--- check the error code      
         if ( enforce_land_mask_match ) then
             if ( rc /= 0 ) then
-                call err_exit("validate_land_fractions_yin_yang: mismatch between atmos land mask and ocean tmask on yin grid", -1)
+                call err_exit("validate_land_fractions_yin_yang: mismatch between atmos land mask and ocean tmask on yang grid", -1)
             endif
         endif
     end subroutine validate_land_fractions_yin_yang
