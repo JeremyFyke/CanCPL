@@ -33,8 +33,8 @@ module field_ops
   !--- Used for access to variable info (nx, ny, size, etc)
   type(cpl_vinfo_t), save :: curr_vinfo
 
-  !--- Latent heat of sublimation for fresh ice or snow (J/kg)
-  real(kind=8), parameter :: Lsub = 2.834e6
+  !--- Latent heat of fusion for fresh ice or snow (J/kg)
+  real(kind=8), parameter :: Lfub = 0.334e6
 
   !--- Conversion factor for CO2 in mass mixing ratio to CO2 in ppm
   real(kind=8), parameter :: co2_mmr2ppm = 1e6_8 * 28.97_8/44.0_8
@@ -604,8 +604,8 @@ module field_ops
         logical :: correct_negative_to_zero, make_default_remap
         integer :: tmp_regrid_id
 
-        real hc_global_sum,hc_global_deltat
-        real(kind=8) ::  rcp = 3991.86795711963_8           !: ocean specific heat           [J/Kelvin/kg]
+        real(kind = dp) :: hc_global_sum,hc_global_deltat, value_YY_glb, value_ORCA_glb
+        real(kind = dp) :: rcp = 3991.86795711963_8           !: ocean specific heat           [J/Kelvin/kg]
 
         ! field pointers
         real(kind = dp), pointer, dimension(:) :: yin_src_field     => null()
@@ -626,6 +626,10 @@ module field_ops
         real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld5 => null()
         real(kind=8), dimension(:)  , pointer :: area_data => null()
         real(kind=8), allocatable, dimension(:,:) :: glo_tmask 
+
+        logical :: exist_file  
+        integer(kind=4),save :: fid, vid(20), dimid(10), ncstat, nrec_heat_glb
+        character(64) :: msg
 
         curr_method = "prepare_nemo_fields_from_yy_agcm_grid"
         store_time_seconds = cpl_elapsed_time_secs
@@ -1047,7 +1051,153 @@ module field_ops
             if ( associated(tmp_yang_src_fld5) )    deallocate(tmp_yang_src_fld5)
         end do
 
-        ! Calculate the the budget of the heat content of [E-P-R] to add it to O_Qnsmix 
+        ! calculate the integral of the fields associated with the head budget
+        !
+        if (write_heat_budgets) then
+          ! ATM and OCN constant
+          allocate(tmp_yang_src_fld1(atm_nlon*atm_nlat) ,tmp_yin_src_fld1(atm_nlon*atm_nlat))
+          tmp_yang_src_fld1 = reshape( atm_panel_weights_yang * atm_cell_areas_yang * (1 - atm_fland_yang),(/ atm_nlon*atm_nlat/))
+          tmp_yin_src_fld1  = reshape( atm_panel_weights_yin  * atm_cell_areas_yin  * (1 - atm_fland_yin) ,(/ atm_nlon*atm_nlat/))
+          value_YY_glb = sum( tmp_yang_src_fld1 + tmp_yin_src_fld1 ) * 1e-15
+
+          allocate( tmp_target_field1(nemo_jpiglo*nemo_jpjglo) )
+          allocate( glo_tmask(nemo_jpiglo,nemo_jpjglo) )
+          glo_tmask=nemo_tmask
+          if (olap_o.ne.0.) then !overlap column present, remove them from the global integral
+             glo_tmask(int(olap_o/2),:)=0.
+             glo_tmask(nlon_o+olap_o,:)=0.
+          endif
+          tmp_target_field1  = reshape (nemo_e1t * nemo_e2t * glo_tmask, (/nemo_jpiglo*nemo_jpjglo/))
+          value_ORCA_glb = sum( tmp_target_field1 )
+
+          ! Create the file and have the variables definition
+          inquire(file =  "cpl_heat_budget.nc", exist = exist_file)
+          if (.not.exist_file) then
+
+            ncstat = nf90_create("cpl_heat_budget.nc", ior(NF90_NETCDF4,NF90_CLOBBER), fid)
+            ncstat = nf90_def_dim(fid, "time", NF90_UNLIMITED, dimid(0))
+            ncstat = nf90_def_var(fid, "time", NF90_INT, (/ dimid(0) /), vid(1) )
+            write(msg,'(a, i4.4, a, i2.2, a, i2.2)'),"seconds since ",sim_start_year,"-",sim_start_month,"-",sim_start_day
+            ncstat = nf90_put_att( fid, vid(1), "units", trim(msg))
+             ! atm 
+            ncstat = nf90_def_var(fid, "Area_YY_glb", NF90_DOUBLE, vid(2) )
+            ncstat = nf90_put_att( fid, vid(2), "units", "1e15 m²")
+            ncstat = nf90_def_var(fid, "BEGO_glb", NF90_DOUBLE, (/ dimid(0) /), vid(3) )
+            ncstat = nf90_put_att( fid, vid(3), "long_name", "Total heat flux over ocean")
+            ncstat = nf90_put_att( fid, vid(3), "units", "PW")
+            ncstat = nf90_def_var(fid, "BEGI_glb", NF90_DOUBLE, (/ dimid(0) /), vid(4) )
+            ncstat = nf90_put_att( fid, vid(4), "long_name", "Total heat flux over Sea Ice")
+            ncstat = nf90_put_att( fid, vid(4), "units", "PW")
+            ncstat = nf90_def_var(fid, "FSGO_glb", NF90_DOUBLE, (/ dimid(0) /), vid(5) )
+            ncstat = nf90_put_att( fid, vid(5), "long_name", "Solar Flux Over Ocean")
+            ncstat = nf90_put_att( fid, vid(5), "units", "PW")
+            ncstat = nf90_def_var(fid, "FGSI_glb", NF90_DOUBLE, (/ dimid(0) /), vid(6) )
+            ncstat = nf90_put_att( fid, vid(6), "long_name", "Solar Flux Over Sea Ice")
+            ncstat = nf90_put_att( fid, vid(6), "units", "PW")
+            ncstat = nf90_def_var(fid, "PCPN_melt_glb", NF90_DOUBLE, (/ dimid(0) /), vid(7) )
+            ncstat = nf90_put_att( fid, vid(7), "long_name", "Latent heat flux due to melting of snow")
+            ncstat = nf90_put_att( fid, vid(7), "units", "PW")
+             !
+             ! ocn
+            ncstat = nf90_def_var(fid, "Area_ORCA_glb", NF90_DOUBLE, vid(8) )
+            ncstat = nf90_put_att( fid, vid(8), "units", "1e15 m²")
+            ncstat = nf90_def_var(fid, "O_QnsMix_glb", NF90_DOUBLE, (/ dimid(0) /), vid(9) )
+            ncstat = nf90_put_att( fid, vid(9), "long_name", "Non-Solar Heat Flux Over Ocean and Ice")
+            ncstat = nf90_put_att( fid, vid(9), "units", "PW")
+            ncstat = nf90_def_var(fid, "O_QnsIce_glb", NF90_DOUBLE, (/ dimid(0) /), vid(10) )
+            ncstat = nf90_put_att( fid, vid(10), "long_name", "Non-Solar Heat Flux Over Ice")
+            ncstat = nf90_put_att( fid, vid(10), "units", "PW")
+            ncstat = nf90_def_var(fid, "O_QsrMix_glb", NF90_DOUBLE, (/ dimid(0) /), vid(11) )
+            ncstat = nf90_put_att( fid, vid(11), "long_name", "Solar Heat Flux Over Ocean and Ice")
+            ncstat = nf90_put_att( fid, vid(11), "units", "PW")
+            ncstat = nf90_def_var(fid, "O_QsrIce_glb", NF90_DOUBLE, (/ dimid(0) /), vid(12) )
+            ncstat = nf90_put_att( fid, vid(12), "long_name", "Solar Heat Flux Over Ice")
+            ncstat = nf90_put_att( fid, vid(12), "units", "PW")
+            ncstat = nf90_def_var(fid, "hc_corr_glb", NF90_DOUBLE, (/ dimid(0) /), vid(13) )
+            ncstat = nf90_put_att( fid, vid(13), "long_name", "Heat Flux correction due to Heat Content of the water mass fluxes")
+            ncstat = nf90_put_att( fid, vid(13), "units", "PW")
+            ncstat = nf90_enddef(fid)
+            ncstat = nf90_put_var(fid, vid(2), value_YY_glb)
+            ncstat = nf90_put_var(fid, vid(8), value_YY_glb)
+
+
+            ncstat = nf90_close(fid)
+            nrec_heat_glb=0
+          endif
+
+          nrec_heat_glb = nrec_heat_glb+1
+          ncstat = nf90_open("cpl_heat_budget.nc", NF90_WRITE, fid)
+          ! remove cpl_time_step_secs/2 to have the time axis in the middle of the time step
+          ncstat = nf90_put_var(fid, vid(1), cpl_elapsed_time_secs-int(cpl_time_step_secs/2), start=(/nrec_heat_glb/))
+          ! atm ( panel_weights * area * ( 1 - fland ) )
+          rec_size = store_readRecord(name = "SICN_atm_yang", gid = ocn_gid, fdata = tmp_yang_src_fld2, idx=-1 )
+          rec_size = store_readRecord(name = "SICN_atm_yin" , gid = ocn_gid, fdata = tmp_yin_src_fld2,  idx=-1 )
+          ! BEGO
+          rec_size = store_readRecord(name = "BEGO_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld3, idx=-1 )
+          rec_size = store_readRecord(name = "BEGO_atm_yin" , gid = atm_gid, fdata = tmp_yin_src_fld3,  idx=-1 )
+          value_YY_glb = sum(tmp_yang_src_fld3 * ( 1 - tmp_yang_src_fld2 ) * tmp_yang_src_fld1 + &
+                          tmp_yin_src_fld3  * ( 1 - tmp_yin_src_fld2 )  * tmp_yin_src_fld1 ) * 1e-15
+          ncstat = nf90_put_var(fid, vid(3), value_YY_glb, start=(/nrec_heat_glb/))
+          ! BEGI
+          rec_size = store_readRecord(name = "BEGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld3, idx=-1 )
+          rec_size = store_readRecord(name = "BEGI_atm_yin" , gid = atm_gid, fdata = tmp_yin_src_fld3,  idx=-1 )
+          value_YY_glb = sum(tmp_yang_src_fld3 * tmp_yang_src_fld2 * tmp_yang_src_fld1 + &
+                          tmp_yin_src_fld3  * tmp_yin_src_fld2 * tmp_yin_src_fld1 ) * 1e-15
+          ncstat = nf90_put_var(fid, vid(4), value_YY_glb, start=(/nrec_heat_glb/))
+          ! FSGO
+          rec_size = store_readRecord(name = "FSGO_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld3, idx=-1 )
+          rec_size = store_readRecord(name = "FSGO_atm_yin" , gid = atm_gid, fdata = tmp_yin_src_fld3,  idx=-1 )
+          value_YY_glb = sum(tmp_yang_src_fld3 * ( 1 - tmp_yang_src_fld2 ) * tmp_yang_src_fld1 + &
+                          tmp_yin_src_fld3  * ( 1 - tmp_yin_src_fld2 )  * tmp_yin_src_fld1 ) * 1e-15
+          ncstat = nf90_put_var(fid, vid(5), value_YY_glb, start=(/nrec_heat_glb/))
+          ! FSGI
+          rec_size = store_readRecord(name = "FSGI_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld3, idx=-1 )
+          rec_size = store_readRecord(name = "FSGI_atm_yin" , gid = atm_gid, fdata = tmp_yin_src_fld3,  idx=-1 )
+          value_YY_glb = sum(tmp_yang_src_fld3 * tmp_yang_src_fld2 * tmp_yang_src_fld1 + &
+                          tmp_yin_src_fld3  * tmp_yin_src_fld2 * tmp_yin_src_fld1 ) * 1e-15
+          ncstat = nf90_put_var(fid, vid(6), value_YY_glb, start=(/nrec_heat_glb/))
+          ! melt(PCPN)
+          rec_size = store_readRecord(name = "SNOW_atm_yang", gid = atm_gid, fdata = tmp_yang_src_fld3, idx=-1 )
+          rec_size = store_readRecord(name = "SNOW_atm_yin" , gid = atm_gid, fdata = tmp_yin_src_fld3,  idx=-1 )
+          value_YY_glb = sum(tmp_yang_src_fld3 * ( 1 - tmp_yang_src_fld2 ) * tmp_yang_src_fld1 + &
+                          tmp_yin_src_fld3  * ( 1 - tmp_yin_src_fld2 )  * tmp_yin_src_fld1 ) * 1e-15 * Lfub
+          ncstat = nf90_put_var(fid, vid(7), value_YY_glb, start=(/nrec_heat_glb/))
+          ! ocn
+          rec_size = store_readRecord("OIceFrc", ocn_gid, tmp_target_field2, idx=-1)
+          ! O_QnsMix * nemo_tmask * ( nemo_e1t * nemo_e2t )
+          rec_size = store_readRecord("O_QnsMix", atm_gid, tmp_target_field3, idx=-1)
+          value_ORCA_glb = sum( tmp_target_field1 * tmp_target_field3) * 1e-15
+          ncstat = nf90_put_var(fid, vid(9), value_ORCA_glb, start=(/nrec_heat_glb/))
+          rec_size = store_readRecord("O_QnsIce", atm_gid, tmp_target_field3, idx=-1)
+          value_ORCA_glb = sum( tmp_target_field1 * tmp_target_field2 * tmp_target_field3) * 1e-15
+          ncstat = nf90_put_var(fid, vid(10), value_ORCA_glb, start=(/nrec_heat_glb/))
+          rec_size = store_readRecord("O_QsrMix", atm_gid, tmp_target_field3, idx=-1)
+          value_ORCA_glb = sum( tmp_target_field1 * tmp_target_field3) * 1e-15
+          ncstat = nf90_put_var(fid, vid(11), value_ORCA_glb, start=(/nrec_heat_glb/))
+          rec_size = store_readRecord("O_QsrIce", atm_gid, tmp_target_field3, idx=-1)
+          value_ORCA_glb = sum( tmp_target_field1 * tmp_target_field2 * tmp_target_field3) * 1e-15
+          ncstat = nf90_put_var(fid, vid(12), value_ORCA_glb, start=(/nrec_heat_glb/))
+          !
+          ncstat = nf90_close(fid)
+
+          if ( associated(tmp_yin_src_fld1) )     deallocate(tmp_yin_src_fld1)
+          if ( associated(tmp_yin_src_fld2) )     deallocate(tmp_yin_src_fld2)
+          if ( associated(tmp_yin_src_fld3) )     deallocate(tmp_yin_src_fld3)
+          if ( associated(tmp_yang_src_fld1) )    deallocate(tmp_yang_src_fld1)
+          if ( associated(tmp_yang_src_fld2) )    deallocate(tmp_yang_src_fld2)
+          if ( associated(tmp_yang_src_fld3) )    deallocate(tmp_yang_src_fld3)
+          if ( associated(tmp_target_field1) ) deallocate(tmp_target_field1)
+          if ( associated(tmp_target_field2) ) deallocate(tmp_target_field2)
+          if ( associated(tmp_target_field3) ) deallocate(tmp_target_field3)
+          if ( associated(area_data) ) deallocate(area_data)
+          if ( allocated(glo_tmask) ) deallocate(glo_tmask)
+
+
+        endif
+
+
+
+        ! Calculate the budget of the heat content of [E-P-R] to add it to O_Qnsmix 
         ! to compensate the heat fluxes of (-)[E-P-R] added in NEMO.
         ! This is done after the loop over cpl2ocn_name(idx1) because few different fields are needed. 
         if (balance_hc_watermass) then
@@ -1071,6 +1221,7 @@ module field_ops
 
             ! calculate the global integral 
             if ( associated(area_data) ) deallocate(area_data)
+            if ( allocated(glo_tmask) ) deallocate(glo_tmask)
             allocate( area_data(nemo_jpiglo*nemo_jpjglo) )
             allocate( glo_tmask(nemo_jpiglo,nemo_jpjglo) )
             glo_tmask=nemo_tmask
@@ -1102,6 +1253,11 @@ module field_ops
                 flush(6)
             endif
       
+            if (write_heat_budgets) then
+              ncstat = nf90_open("cpl_heat_budget.nc", NF90_WRITE, fid)
+              ncstat = nf90_put_var(fid, vid(13), sum(area_data*nemo_target_field - area_data*tmp_target_field3)  * 1e-15, start=(/nrec_heat_glb/))
+              ncstat = nf90_close(fid)
+            endif
             !Store O_QnsMix again (Pop last record to not have double the data )
             call store_PopRecord('O_QnsMix', atm_gid)
             call store_AppendRecord('O_QnsMix', atm_gid, nemo_target_field, verbosity=cpl_verbosity)
