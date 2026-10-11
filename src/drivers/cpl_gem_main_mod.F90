@@ -214,13 +214,8 @@ contains
             fractional_days = real(cpl_elapsed_time_secs,dp)/real(seconds_per_day,dp)
             call history_write(cpl_hist_file_name, &
                                 days_since_sim_start = fractional_days, &
-                                write_variable_correction = write_corrections_to_history_file , &
-                                write_srcdst_frac = write_srcdst_fracs_to_history_file )
-
-            ! After writing corrections and source/dest fractions on the first run through
-            !   avoid trying to write them again
-            write_corrections_to_history_file  = .false.
-            write_srcdst_fracs_to_history_file = .false.
+                                write_variable_correction = .false. , &
+                                write_srcdst_frac = .false. )
         end if
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -456,8 +451,13 @@ contains
         call history_write(cpl_hist_file_name, &
                             days_since_sim_start = 0.0_dp, &
                             date_of_sim_start = start_date, &
-                            write_variable_correction = .false., &
-                            write_srcdst_frac = .false. )
+                            write_variable_correction = write_corrections_to_history_file , &
+                            write_srcdst_frac = write_srcdst_fracs_to_history_file )
+
+            ! After writing corrections and source/dest fractions on the first run through
+            !   avoid trying to write them again
+            write_corrections_to_history_file  = .false.
+            write_srcdst_fracs_to_history_file = .false.
 
         call validate_land_fractions_yin_yang()
 
