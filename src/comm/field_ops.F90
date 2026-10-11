@@ -1113,9 +1113,12 @@ module field_ops
             ncstat = nf90_def_var(fid, "O_QsrIce_glb", NF90_DOUBLE, (/ dimid(0) /), vid(12) )
             ncstat = nf90_put_att( fid, vid(12), "long_name", "Solar Heat Flux Over Ice")
             ncstat = nf90_put_att( fid, vid(12), "units", "PW")
-            ncstat = nf90_def_var(fid, "hc_corr_glb", NF90_DOUBLE, (/ dimid(0) /), vid(13) )
-            ncstat = nf90_put_att( fid, vid(13), "long_name", "Heat Flux correction due to Heat Content of the water mass fluxes")
+            ncstat = nf90_def_var(fid, "O_QmeltPCPN_glb", NF90_DOUBLE, (/ dimid(0) /), vid(13) )
+            ncstat = nf90_put_att( fid, vid(13), "long_name", "Latent heat flux due to melting of snow")
             ncstat = nf90_put_att( fid, vid(13), "units", "PW")
+            ncstat = nf90_def_var(fid, "hc_corr_glb", NF90_DOUBLE, (/ dimid(0) /), vid(14) )
+            ncstat = nf90_put_att( fid, vid(14), "long_name", "Heat Flux correction due to Heat Content of the water mass fluxes")
+            ncstat = nf90_put_att( fid, vid(14), "units", "PW")
             ncstat = nf90_enddef(fid)
             ncstat = nf90_put_var(fid, vid(2), value_YY_glb)
             ncstat = nf90_put_var(fid, vid(8), value_YY_glb)
@@ -1177,6 +1180,9 @@ module field_ops
           rec_size = store_readRecord("O_QsrIce", atm_gid, tmp_target_field3, idx=-1)
           value_ORCA_glb = sum( tmp_target_field1 * tmp_target_field2 * tmp_target_field3) * 1e-15
           ncstat = nf90_put_var(fid, vid(12), value_ORCA_glb, start=(/nrec_heat_glb/))
+          rec_size = store_readRecord("OTotSnow", atm_gid, tmp_target_field3, idx=-1)
+          value_ORCA_glb = sum( tmp_target_field1 * (1-tmp_target_field2) * tmp_target_field3) * 1e-15 * Lfub
+          ncstat = nf90_put_var(fid, vid(13), value_ORCA_glb, start=(/nrec_heat_glb/))
           !
           ncstat = nf90_close(fid)
 
@@ -1255,7 +1261,7 @@ module field_ops
       
             if (write_heat_budgets) then
               ncstat = nf90_open("cpl_heat_budget.nc", NF90_WRITE, fid)
-              ncstat = nf90_put_var(fid, vid(13), sum(area_data*nemo_target_field - area_data*tmp_target_field3)  * 1e-15, start=(/nrec_heat_glb/))
+              ncstat = nf90_put_var(fid, vid(14), sum(area_data*nemo_target_field - area_data*tmp_target_field3)  * 1e-15, start=(/nrec_heat_glb/))
               ncstat = nf90_close(fid)
             endif
             !Store O_QnsMix again (Pop last record to not have double the data )
