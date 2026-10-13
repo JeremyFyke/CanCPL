@@ -2,6 +2,10 @@
 
 CanCPL is a component of [CanESM](https://gitlab.com/cccma/canesm).
 
+## Documentation
+
+[![Documentation Status](https://readthedocs.org/projects/canesm/badge/?version=latest)](https://cccma-cancpl.readthedocs.io/en/latest/?badge=latest)
+
 ## License
 
 CanESM is distributed under the [Open Government License - Canada version 2.0](https://open.canada.ca/en/open-government-licence-canada).
