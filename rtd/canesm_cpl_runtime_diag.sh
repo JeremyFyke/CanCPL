@@ -8,6 +8,13 @@ if (( $with_rtd_cpl != 1 )); then
     echo cpl_runtime_diag skipped
     return
 fi
+
+if ! fdb exists ${prefix}_${job_start_YYYY}_m01_cplhist_heat_budget.nc; then
+    echo "cplhist_heat_budget.nc file does not exist (write_heat_budgets = .true. ?)"
+    echo cpl_runtime_diag skipped
+    return
+fi
+
 mkdir tmp_cpl_rtds
 cd tmp_cpl_rtds
 
@@ -50,7 +57,7 @@ for im in $( seq -w 01 $MODEL_FILES_SIZE_MONTHS $POSTPROC_CHUNK_SIZE_MONTHS ); d
     ncap2 -h -O -s 'O_Qtot_OCN_glb=O_QtotMix_PCPN_glb-hc_corr_glb' cplhist_m${im}_rtd.nc cplhist_m${im}_rtd.nc
     ncatted -O -a long_name,O_Qtot_OCN_glb,o,c,"Total corrected Heat Flux Over Ocean and Ice (OGCM)" cplhist_m${im}_rtd.nc
     # Add geothermal heat from ocean bottom (HARD CODED to 0.03195949 PW)
-    ncap2 -h -O -s 'O_Qtot_OCN_hfgeou_glb=O_Qtot_OCN_glb+0.03195949' cplhist_m${im}_rtd.nc 
+    ncap2 -h -O -s 'O_Qtot_OCN_hfgeou_glb=O_Qtot_OCN_glb+0.03195949' cplhist_m${im}_rtd.nc cplhist_m${im}_rtd.nc 
     ncatted -O -a long_name,O_Qtot_OCN_hfgeou_glb,o,c,"Total corrected Heat Flux + hfgeou Over Ocean and Ice (OGCM)" cplhist_m${im}_rtd.nc
     # 
     cat_list="$cat_list cplhist_m${im}_rtd.nc " 

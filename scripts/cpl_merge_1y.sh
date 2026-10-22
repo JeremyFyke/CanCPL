@@ -14,6 +14,12 @@ if (( $MODEL_CHUNK_SIZE_MONTHS == $POSTPROC_CHUNK_SIZE_MONTHS ));then
     return
 fi
 
+if ! fdb exists ${prefix}_${job_start_YYYY}_m01_cplhist_heat_budget.nc; then
+    echo "cplhist_heat_budget.nc file does not exist (write_heat_budgets = .true. ?)"
+    echo cpl_runtime_diag skipped
+    return
+fi
+
 # access the model_chunk file and built the concatenate streak
 cat_list=" "
 for im in $( seq -w 01 $MODEL_CHUNK_SIZE_MONTHS $POSTPROC_CHUNK_SIZE_MONTHS ); do
