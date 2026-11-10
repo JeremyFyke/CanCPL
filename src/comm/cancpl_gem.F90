@@ -20,10 +20,10 @@ module cancpl_gem
 
 contains
 
-    subroutine cpl_cancpl_init( num_lon, num_lat, yinyang_center_lats, yinyang_center_lons,     &
-                                yinyang_corner_lats, yinyang_corner_lons,                       &
-                                yinyang_cell_areas, earths_radius, agcm_timestep,               &
-                                number_of_steps_between_coupling, with_biogeochem, model_comm,  &
+    subroutine cpl_cancpl_init( num_lon, num_lat, yinyang_center_lats, yinyang_center_lons,  &
+                                yinyang_corner_lats, yinyang_corner_lons,                    &
+                                yinyang_cell_areas, earths_radius, agcm_timestep,            &
+                                number_of_steps_between_coupling, cpl_init_mode, model_comm, &
                                 agcm_root, send_sequence, recv_sequence)
         !====================================================================================
         !> @author
@@ -42,6 +42,7 @@ contains
         use com_cpl, only: atm_nlon, atm_nlat
         use com_cpl, only: atm_earth_radius
         use com_cpl, only: cpl_time_string
+        use com_cpl, only: cpl_use_initial_conditions
 
         ! SUBROUTINE/FUNCTION IMPORT
         use com_cpl, only: init_common_coupler_parameters, cpl_initialize_events
@@ -52,7 +53,7 @@ contains
         integer,                                             intent(in ) :: num_lon, num_lat
         integer,                                             intent(in ) :: number_of_steps_between_coupling
         real,                                                intent(in ) :: earths_radius, agcm_timestep
-        logical,                                             intent(in ) :: with_biogeochem
+        logical,                                             intent(out) :: cpl_init_mode
         integer,                                             intent(out) :: model_comm
         integer,                                             intent(out) :: agcm_root
         character(32), allocatable, dimension(:),            intent(out) :: send_sequence
@@ -85,6 +86,7 @@ contains
         ! load common coupler namelist params
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         call init_common_coupler_parameters()
+        cpl_init_mode = cpl_use_initial_conditions
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         ! create the gem send/receive sequences

@@ -709,7 +709,7 @@ module com_cpl
   public :: main_coupler_par
   namelist /main_coupler_par/ atm_grid_desc, ocn_grid_desc, ice_grid_desc, &
         nemo_mesh_mask_file, agcm_grid_area_file, cpl_rs_file_name_in, cpl_rs_file_name_out, &
-        cpl_use_initial_conditions, env_model, env_start, env_runid, &
+        env_model, env_start, env_runid, &
         sim_start_year, sim_start_month, sim_start_day, sim_start_hour, sim_start_min, &
         sim_stop_year, sim_stop_month, sim_stop_day,  sim_stop_hour, sim_stop_min, &
         cpl_rs_abort_if_missing_field, bulk_in_cpl, zero_runoff_sent_to_ocean, balance_hc_watermass, &
@@ -722,7 +722,7 @@ module com_cpl
   public :: comm_coupler_par
   namelist /comm_coupler_par/ specified_bc_type, specified_bc_file, couple_serial, coupler_parallel_type, &
                     specified_bc_year_offset, specified_bc_years_in_loop, atm_forcing_from_file, use_nemo, &
-                    use_gem, cpl_verbosity
+                    use_gem, cpl_verbosity, cpl_use_initial_conditions
 
   !> size_char_msg is the size of message that will be passed in a
   !! single mpi send or receive when using the MSG array
