@@ -1323,6 +1323,7 @@ contains
             ncstat = nf90_def_var(fid, "time", NF90_INT, (/ dimid(0) /), vid(1) )
             write(msg,'(a, i4.4, a, i2.2, a, i2.2)'),"seconds since ",sim_start_year,"-",sim_start_month,"-",sim_start_day
             ncstat = nf90_put_att( fid, vid(1), "units", trim(msg))
+            ncstat = nf90_put_att( fid, vid(1), "calendar", "noleap")
              ! atm 
             ncstat = nf90_def_var(fid, "Area_YY_glb", NF90_DOUBLE, vid(2) )
             ncstat = nf90_put_att( fid, vid(2), "units", "1e15 m²")
