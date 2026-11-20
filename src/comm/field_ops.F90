@@ -21,6 +21,7 @@ module field_ops
   use timer
   use restart
   use spreading
+  use history, only: heat_budgets_write_yy, cpl_heat_budget_file, nrec_heat_glb
   use river_route, only: river_state, river_routing, river_grid_areas, river_grid_flno_mask, &
                          total_runoff, overland_runoff, output_ocean_flux
   use cpl_timers,     only : start_timer, stop_timer
@@ -32,9 +33,6 @@ module field_ops
 
   !--- Used for access to variable info (nx, ny, size, etc)
   type(cpl_vinfo_t), save :: curr_vinfo
-
-  !--- Latent heat of sublimation for fresh ice or snow (J/kg)
-  real(kind=8), parameter :: Lsub = 2.834e6
 
   !--- Conversion factor for CO2 in mass mixing ratio to CO2 in ppm
   real(kind=8), parameter :: co2_mmr2ppm = 1e6_8 * 28.97_8/44.0_8
@@ -604,8 +602,8 @@ module field_ops
         logical :: correct_negative_to_zero, make_default_remap
         integer :: tmp_regrid_id
 
-        real hc_global_sum,hc_global_deltat
-        real(kind=8) ::  rcp = 3991.86795711963_8           !: ocean specific heat           [J/Kelvin/kg]
+        real(kind = dp) :: hc_global_sum,hc_global_deltat
+        real(kind = dp) :: rcp = 3991.86795711963_8           !: ocean specific heat           [J/Kelvin/kg]
 
         ! field pointers
         real(kind = dp), pointer, dimension(:) :: yin_src_field     => null()
@@ -626,6 +624,8 @@ module field_ops
         real(kind = dp), pointer, dimension(:) :: tmp_yang_src_fld5 => null()
         real(kind=8), dimension(:)  , pointer :: area_data => null()
         real(kind=8), allocatable, dimension(:,:) :: glo_tmask 
+        integer(kind=4) fid, vid, ncstat
+
 
         curr_method = "prepare_nemo_fields_from_yy_agcm_grid"
         store_time_seconds = cpl_elapsed_time_secs
@@ -1047,7 +1047,13 @@ module field_ops
             if ( associated(tmp_yang_src_fld5) )    deallocate(tmp_yang_src_fld5)
         end do
 
-        ! Calculate the the budget of the heat content of [E-P-R] to add it to O_Qnsmix 
+        ! calculate the integral of the fields associated with the head budget
+        !
+        if (write_heat_budgets) then
+          CALL heat_budgets_write_yy
+        endif
+
+        ! Calculate the budget of the heat content of [E-P-R] to add it to O_Qnsmix 
         ! to compensate the heat fluxes of (-)[E-P-R] added in NEMO.
         ! This is done after the loop over cpl2ocn_name(idx1) because few different fields are needed. 
         if (balance_hc_watermass) then
@@ -1071,6 +1077,7 @@ module field_ops
 
             ! calculate the global integral 
             if ( associated(area_data) ) deallocate(area_data)
+            if ( allocated(glo_tmask) ) deallocate(glo_tmask)
             allocate( area_data(nemo_jpiglo*nemo_jpjglo) )
             allocate( glo_tmask(nemo_jpiglo,nemo_jpjglo) )
             glo_tmask=nemo_tmask
@@ -1102,6 +1109,12 @@ module field_ops
                 flush(6)
             endif
       
+            if (write_heat_budgets) then
+              ncstat = nf90_open(cpl_heat_budget_file, NF90_WRITE, fid)
+              ncstat = nf90_inq_varid(fid, "hc_corr_glb", vid)
+              ncstat = nf90_put_var(fid, vid, sum(area_data*nemo_target_field - area_data*tmp_target_field3)  * 1e-15, start=(/nrec_heat_glb/))
+              ncstat = nf90_close(fid)
+            endif
             !Store O_QnsMix again (Pop last record to not have double the data )
             call store_PopRecord('O_QnsMix', atm_gid)
             call store_AppendRecord('O_QnsMix', atm_gid, nemo_target_field, verbosity=cpl_verbosity)

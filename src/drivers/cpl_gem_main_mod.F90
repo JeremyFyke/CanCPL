@@ -20,7 +20,7 @@ module cpl_gem_main_mod
     use com_cpl,        only : cpl_rs_file_name_in, cpl_rs_file_name_out, cpl_hist_file_name
     use com_cpl,        only : cpl_use_initial_conditions
     use com_cpl,        only : bcastGroup, impi
-    use com_cpl,        only : write_time_dependent_history
+    use com_cpl,        only : write_fields_history
     use com_cpl,        only : dp, sp, idp, isp
     use com_cpl,        only : cpl_river_route, cpl_river_restart_file_in, cpl_river_restart_file_out
     use com_cpl,        only : cpl_verbosity
@@ -209,18 +209,13 @@ contains
         !~~~~~~~~~~~~~~~~~~~~~~~
         ! Write to history file
         !~~~~~~~~~~~~~~~~~~~~~~~
-        if ( write_time_dependent_history ) then
+        if ( write_fields_history ) then
             write(stdout,*) curr_method, ": Writing requested variables to history file at ", cpl_elapsed_time_secs
             fractional_days = real(cpl_elapsed_time_secs,dp)/real(seconds_per_day,dp)
             call history_write(cpl_hist_file_name, &
                                 days_since_sim_start = fractional_days, &
-                                write_variable_correction = write_corrections_to_history_file , &
-                                write_srcdst_frac = write_srcdst_fracs_to_history_file )
-
-            ! After writing corrections and source/dest fractions on the first run through
-            !   avoid trying to write them again
-            write_corrections_to_history_file  = .false.
-            write_srcdst_fracs_to_history_file = .false.
+                                write_variable_correction = .false. , &
+                                write_srcdst_frac = .false. )
         end if
 
         !~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -456,8 +451,13 @@ contains
         call history_write(cpl_hist_file_name, &
                             days_since_sim_start = 0.0_dp, &
                             date_of_sim_start = start_date, &
-                            write_variable_correction = .false., &
-                            write_srcdst_frac = .false. )
+                            write_variable_correction = write_corrections_to_history_file , &
+                            write_srcdst_frac = write_srcdst_fracs_to_history_file )
+
+            ! After writing corrections and source/dest fractions on the first run through
+            !   avoid trying to write them again
+            write_corrections_to_history_file  = .false.
+            write_srcdst_fracs_to_history_file = .false.
 
         call validate_land_fractions_yin_yang()
 
